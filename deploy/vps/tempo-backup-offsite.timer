@@ -1,0 +1,11 @@
+[Unit]
+Description=Tempo - copie hors site facultative (activation manuelle uniquement)
+
+[Timer]
+OnCalendar=*-*-* 05:30:00 Europe/Paris
+RandomizedDelaySec=900
+Persistent=true
+Unit=tempo-backup-offsite.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,15 @@
+[Unit]
+Description=Tempo - rotation des journaux privés
+OnFailure=tempo-alert@%n.service
+
+[Service]
+StandardOutput=append:%h/apps/tempo/shared/log/tempo-logrotate.log
+StandardError=inherit
+Type=oneshot
+ExecStart=%h/apps/tempo/current/deploy/vps/rotate-logs.sh
+TimeoutStartSec=2min
+Nice=10
+MemoryMax=256M
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true

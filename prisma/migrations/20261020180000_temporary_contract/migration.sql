@@ -1,0 +1,1 @@
+ALTER TABLE "User" ADD COLUMN "temporaryContract" BOOLEAN NOT NULL DEFAULT false;

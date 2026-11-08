@@ -1,0 +1,14 @@
+[Unit]
+Description=Tempo - rappels de sorties oubliées activés par équipe
+OnFailure=tempo-alert@%n.service
+Requires=tempo-postgres.service
+After=tempo-postgres.service
+
+[Service]
+UMask=0077
+StandardOutput=append:%h/apps/tempo/shared/log/tempo-attendance-reminders.log
+StandardError=inherit
+EnvironmentFile=%h/apps/tempo/shared/env.prod
+Type=oneshot
+ExecStart=%h/apps/tempo/current/deploy/vps/attendance-reminders.sh
+TimeoutStartSec=4min

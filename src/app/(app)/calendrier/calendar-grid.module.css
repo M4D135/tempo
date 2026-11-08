@@ -1,0 +1,212 @@
+/*
+ * Cases du calendrier. Une case ne porte qu'un code court (data-s, data-w) :
+ * la couleur, la coupe matin/après-midi et les hachures du repère NV sont
+ * dessinées ici, sans élément supplémentaire dans la page. Les couleurs
+ * viennent des jetons du design system, donc suivent le mode sombre.
+ *
+ * Codes de demi-journée : e présent, a absent confirmé, t en attente de
+ * pré-validation (NV), n non travaillé, o hors équipe.
+ * --c : couleur de la personne ou du type d'absence (posée sur la ligne).
+ */
+
+/* Les mélanges sont calculés sur la case elle-même, pour lire son --c. */
+.cells [data-s],
+.cells .swatch {
+  --cal-neutral: color-mix(in srgb, var(--fg-muted) 55%, var(--bg-raised));
+  --cal-away: color-mix(in srgb, var(--c, var(--cal-neutral)) 72%, var(--bg-raised));
+  --cal-pending: repeating-linear-gradient(
+      135deg,
+      transparent 0 3px,
+      var(--bg-raised) 3px 5px
+    ),
+    color-mix(in srgb, var(--c, var(--cal-neutral)) 55%, var(--bg-raised));
+  --cal-off: color-mix(in srgb, var(--bg-sunken) 85%, transparent);
+  --cal-outside: repeating-linear-gradient(
+    45deg,
+    var(--bg-sunken) 0 2px,
+    transparent 2px 5px
+  );
+}
+
+/* ── Planning semaine / mois : une case par demi-journée ─────────────── */
+
+.halfGrid td[data-s] {
+  position: relative;
+  height: 2rem;
+  width: 1.75rem;
+  min-width: 1.75rem;
+  padding: 0;
+  border-bottom: 1px solid var(--border);
+  text-align: center;
+  vertical-align: bottom;
+}
+.halfGrid td[data-s][data-pm] {
+  border-right: 1px solid var(--border);
+}
+.halfGrid td[data-s="a"] {
+  background: var(--cal-away);
+}
+.halfGrid td[data-s="t"] {
+  background: var(--cal-pending);
+}
+.halfGrid td[data-s="n"] {
+  background: var(--cal-off);
+}
+.halfGrid td[data-s="o"] {
+  background: var(--cal-outside);
+}
+
+/* ── Planning trimestre / semestre : une case par jour, coupée en deux ── */
+
+.dayGrid td[data-s] {
+  position: relative;
+  height: 1.6rem;
+  padding: 0;
+  border-bottom: 1px solid var(--border);
+}
+.dayGrid col[data-d] {
+  width: var(--day-width, 0.9rem);
+}
+.dayGrid col[data-m] {
+  border-left: 1px solid var(--border-strong);
+}
+.dayGrid col[data-t],
+.halfGrid col[data-t] {
+  background: color-mix(in srgb, var(--primary-soft) 70%, transparent);
+}
+
+/* Moitié haute = matin, moitié basse = après-midi (frise : gauche, droite). */
+.split [data-s]::before,
+.split [data-s]::after,
+.splitRow [data-s]::before,
+.splitRow [data-s]::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+}
+.split [data-s]::before {
+  inset: 0 0 50% 0;
+}
+.split [data-s]::after {
+  inset: 50% 0 0 0;
+}
+.splitRow [data-s]::before {
+  inset: 0 50% 0 0;
+  border-radius: 0.3rem 0 0 0.3rem;
+}
+.splitRow [data-s]::after {
+  inset: 0 0 0 50%;
+  border-radius: 0 0.3rem 0.3rem 0;
+}
+
+:is(.split, .splitRow) [data-s^="a"]::before,
+:is(.split, .splitRow) [data-s$="a"]::after {
+  background: var(--cal-away);
+}
+:is(.split, .splitRow) [data-s^="t"]::before,
+:is(.split, .splitRow) [data-s$="t"]::after {
+  background: var(--cal-pending);
+}
+:is(.split, .splitRow) [data-s^="n"]::before,
+:is(.split, .splitRow) [data-s$="n"]::after {
+  background: var(--cal-off);
+}
+:is(.split, .splitRow) [data-s^="o"]::before,
+:is(.split, .splitRow) [data-s$="o"]::after {
+  background: var(--cal-outside);
+}
+.splitRow [data-s^="e"]::before,
+.splitRow [data-s$="e"]::after {
+  background: color-mix(in srgb, var(--success-soft) 80%, var(--bg-raised));
+}
+
+/* ── Planning année : une case par semaine ───────────────────────────── */
+
+.weekGrid td[data-w] {
+  height: 1.6rem;
+  min-width: 1.25rem;
+  padding: 0;
+  border-bottom: 1px solid var(--border);
+  border-right: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+}
+.weekGrid td[data-w^="1"] {
+  background-color: color-mix(in srgb, var(--c, var(--coral)) 30%, var(--bg-raised));
+}
+.weekGrid td[data-w^="2"] {
+  background-color: color-mix(in srgb, var(--c, var(--coral)) 55%, var(--bg-raised));
+}
+.weekGrid td[data-w^="3"] {
+  background-color: color-mix(in srgb, var(--c, var(--coral)) 82%, var(--bg-raised));
+}
+.weekGrid td[data-w="n"] {
+  background: var(--cal-off);
+}
+.weekGrid td[data-w="o"] {
+  background: var(--cal-outside);
+}
+.weekGrid td[data-w$="t"] {
+  background-image: repeating-linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--warning) 75%, transparent) 0 2px,
+    transparent 2px 6px
+  );
+}
+.weekGrid col[data-t] {
+  background: color-mix(in srgb, var(--primary-soft) 70%, transparent);
+}
+
+/* ── Frise compacte ──────────────────────────────────────────────────── */
+
+.frise {
+  display: grid;
+  align-items: center;
+}
+.frise > [data-s] {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 0.125rem;
+  height: 1.5rem;
+  margin-inline: 1px;
+  border-radius: 0.3rem;
+}
+.frise > [data-s][data-t] {
+  outline: 2px solid color-mix(in srgb, var(--primary) 45%, transparent);
+  outline-offset: -1px;
+}
+
+/* ── Légende ─────────────────────────────────────────────────────────── */
+
+.swatch {
+  position: relative;
+  display: inline-block;
+  width: 1.1rem;
+  height: 0.8rem;
+  border-radius: 0.2rem;
+  border: 1px solid var(--border);
+  vertical-align: -0.1rem;
+}
+
+@media print {
+  .halfGrid td[data-s],
+  .dayGrid td[data-s],
+  .weekGrid td[data-w] {
+    height: 1.1rem;
+  }
+}
+
+@media (forced-colors: active) {
+  :is(.split, .splitRow) [data-s^="a"]::before,
+  :is(.split, .splitRow) [data-s$="a"]::after,
+  .halfGrid td[data-s="a"] {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+  :is(.split, .splitRow) [data-s^="t"]::before,
+  :is(.split, .splitRow) [data-s$="t"]::after,
+  .halfGrid td[data-s="t"] {
+    forced-color-adjust: none;
+    background: repeating-linear-gradient(135deg, CanvasText 0 2px, Canvas 2px 5px);
+  }
+}

@@ -1,0 +1,18 @@
+[Unit]
+Description=Tempo - sauvegarde PROD hors site chiffrée (facultative)
+OnFailure=tempo-alert@%n.service
+After=tempo-backup.service
+ConditionPathExists=%h/apps/tempo/shared/backup-offsite.env
+StartLimitIntervalSec=2h
+StartLimitBurst=3
+
+[Service]
+StandardOutput=append:%h/apps/tempo/shared/log/tempo-backup-offsite.log
+StandardError=inherit
+Type=oneshot
+EnvironmentFile=%h/apps/tempo/shared/backup-offsite.env
+ExecStart=%h/apps/tempo/current/deploy/vps/backup-offsite.sh
+TimeoutStartSec=60min
+Restart=on-failure
+RestartSec=15min
+UMask=0077

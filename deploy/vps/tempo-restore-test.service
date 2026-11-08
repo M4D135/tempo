@@ -1,0 +1,13 @@
+[Unit]
+Description=Tempo - test hebdomadaire de restauration du dernier dump PROD
+OnFailure=tempo-alert@%n.service
+Requires=tempo-postgres.service
+After=tempo-postgres.service tempo-backup.service
+
+[Service]
+UMask=0077
+StandardOutput=append:%h/apps/tempo/shared/log/tempo-restore-test.log
+StandardError=inherit
+Type=oneshot
+ExecStart=%h/apps/tempo/current/deploy/vps/restore-test.sh
+TimeoutStartSec=30min

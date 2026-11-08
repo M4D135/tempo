@@ -1,0 +1,3 @@
+ALTER TABLE "User"
+  ADD COLUMN IF NOT EXISTS "calendarView" TEXT NOT NULL DEFAULT 'planning',
+  ADD COLUMN IF NOT EXISTS "calendarTeamId" TEXT;

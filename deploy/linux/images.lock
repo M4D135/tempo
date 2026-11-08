@@ -1,0 +1,38 @@
+# Images de base — références ÉPINGLÉES par empreinte.
+#
+# Ces trois empreintes ont été relevées par l'exploitant sur le registre avec
+# « docker buildx imagetools inspect » le 2026-10-24T05:30:10Z depuis le Spark
+# (reçu : LINUX-IMAGE-REGISTRY-RECEIPT-20261024.json). Elles sont utilisées
+# réellement : le Dockerfile les reçoit en ARG, Compose les utilise pour
+# postgres et caddy, et le manifeste d'archive les enregistre.
+#
+# Aucune étiquette flottante n'est acceptée : install-tempo.sh refuse toute
+# référence sans « @sha256: ». Il n'existe aucun contournement de livraison.
+#
+# caddy:2-bookworm N'EXISTE PAS sur le registre (vérifié, même reçu) : la base
+# retenue est caddy:2-alpine. Son parseur a servi à valider les Caddyfile.
+#
+# Architectures réellement publiées par le registre (mêmes reçu) :
+#   node:22-bookworm-slim    amd64, arm/v7, arm64/v8, ppc64le
+#   postgres:16.15-bookworm  386, amd64, arm/v7, arm64/v8, ppc64le
+#   caddy:2-alpine           amd64, arm/v6, arm/v7, arm64/v8, ppc64le, riscv64, s390x
+# Le Spark (hôte de construction validé) est en linux/arm64. Une construction
+# amd64 demande un hôte amd64 ou une émulation explicite : elle doit être
+# annoncée comme telle et ne peut pas être présentée comme testée.
+
+[node]
+ref=node:22-bookworm-slim@sha256:de170b39439eb0e5a3444ad7d60b015614a381e10fecae2e30ec9e735122f38d
+
+[postgres]
+ref=postgres:16.15-bookworm@sha256:d81f7b51697014367236d07ec58b54153fc28f828b72bf247fe5c7487520bcb0
+
+[caddy]
+ref=caddy:2-alpine@sha256:eb4d35b7452d1ab6171fbdbe8d9275b2301dad6dad92115d91e19fb9b24d510f
+
+# Dépendances téléchargées pendant la construction (réseaux officiels uniquement).
+# Les versions sont imposées par pnpm-lock.yaml, package.json et
+# pnpm-workspace.yaml (overrides + politique de build), aucun d'eux n'est modifié
+# par ce pack :
+#   packageManager pnpm@11.10.0 (corepack) · engines.node >=22
+#   next 16.4.1 · react/react-dom 19.2.8 · @prisma/client + prisma ^7.9.1 · pg ^8.22.0
+# L'installation finale n'accède à AUCUN dépôt privé.

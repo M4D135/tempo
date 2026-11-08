@@ -1,0 +1,110 @@
+tempo.estrasse.fr {
+	import security_headers
+	encode zstd gzip
+	log tempo_access {
+		output file /var/log/caddy/tempo-access.log {
+			mode 0600
+			roll_size 10MiB
+			roll_keep 5
+			roll_keep_for 336h
+		}
+		format filter {
+			wrap json
+			fields {
+				request delete
+				resp_headers delete
+				user_id delete
+			}
+		}
+	}
+
+	# Ancienne route retirée : ne jamais la laisser retomber vers la production.
+	handle /demo* {
+		header Set-Cookie "tempo_demo_session=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax"
+		respond 404
+	}
+
+	# Autorité d'identité commune : ces routes internes ne sont JAMAIS publiées.
+	# Le bloc est placé AVANT la distribution par environnement (cookie
+	# tempo_runtime) : sinon n'importe qui, en posant le cookie, atteindrait
+	# /api/internal/identity/* sur le processus visé. DEV joint l'autorité de PROD
+	# en boucle locale (http://127.0.0.1:3400), jamais par ce vhost.
+	@internal {
+		path /api/internal /api/internal/*
+	}
+	handle @internal {
+		respond 404
+	}
+
+	# Le sélecteur ne change jamais DATABASE_URL dans un processus. Ces trois
+	# endpoints exacts posent seulement le cookie de routage HttpOnly, puis le
+	# navigateur recharge la page de connexion sur l'autre service.
+	@switchDev {
+		method POST
+		path /__tempo/environment/dev
+		header Origin https://tempo.estrasse.fr
+	}
+	handle @switchDev {
+		header Cache-Control "no-store"
+		header Set-Cookie "tempo_runtime=dev; Path=/; Max-Age=28800; HttpOnly; Secure; SameSite=Strict"
+		redir * /login 303
+	}
+
+	@switchStaging {
+		method POST
+		path /__tempo/environment/staging
+		header Origin https://tempo.estrasse.fr
+	}
+	handle @switchStaging {
+		header Cache-Control "no-store"
+		header Set-Cookie "tempo_runtime=staging; Path=/; Max-Age=28800; HttpOnly; Secure; SameSite=Strict"
+		redir * /login 303
+	}
+
+	@switchProd {
+		method POST
+		path /__tempo/environment/prod
+		header Origin https://tempo.estrasse.fr
+	}
+	handle @switchProd {
+		header Cache-Control "no-store"
+		header Set-Cookie "tempo_runtime=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Strict"
+		redir * /login 303
+	}
+
+	# Valeur absente ou invalide = production. Le cookie est analysé comme un
+	# couple complet afin qu'un nom de cookie ressemblant ne puisse pas router.
+	@tempoDev header_regexp tempoRuntime Cookie "(^|;[ ]*)tempo_runtime=dev(;|$)"
+	handle @tempoDev {
+		header X-Robots-Tag "noindex, nofollow, noarchive"
+		# Identité commune PROD/DEV vérifiée : la connexion de DEV passe par les
+		# identifiants de l'environnement principal, sans authentification Caddy.
+		# Ce retrait n'est pas inconditionnel : install.sh refuse de publier ce
+		# vhost tant que deploy/vps/check-identity-transition.sh ne retourne pas
+		# zéro (preuve d'authentification auprès de l'autorité et état du magasin
+		# DEV). La protection d'accès de STAGING reste en place (décision D2).
+		reverse_proxy 127.0.0.1:3401
+	}
+
+	@tempoStaging header_regexp tempoRuntime Cookie "(^|;[ ]*)tempo_runtime=staging(;|$)"
+	handle @tempoStaging {
+		header X-Robots-Tag "noindex, nofollow, noarchive"
+		# Décision D2 : DEV et staging fermés au public. Identifiant et empreinte
+		# viennent de ~/.config/tempo/nonprod-auth.env (EnvironmentFile de
+		# caddy-shared-apply) ; sans fichier, la valeur par défaut est l'empreinte
+		# d'un mot de passe aléatoire jeté : personne n'entre.
+		basic_auth {
+			{$TEMPO_NONPROD_USER:ferme} {$TEMPO_NONPROD_HASH:$2a$14$Q.avrHwqZZzSxqqV6S2sruLVW0r5S9PMG8gWWfF8dU94TWVnD1hPy}
+		}
+		reverse_proxy 127.0.0.1:3402
+	}
+
+	handle {
+		# Constat X2 : pendant le redémarrage de PROD, Caddy réessaie l'amont
+		# jusqu'à 15 s au lieu de répondre 502 immédiatement.
+		reverse_proxy 127.0.0.1:3400 {
+			lb_try_duration 15s
+			lb_try_interval 250ms
+		}
+	}
+}

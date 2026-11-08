@@ -1,0 +1,10 @@
+[Unit]
+Description=Tempo - projection mensuelle des soldes
+
+[Timer]
+OnCalendar=*-*-01 02:10:00 Europe/Paris
+Persistent=true
+Unit=tempo-projection.service
+
+[Install]
+WantedBy=timers.target

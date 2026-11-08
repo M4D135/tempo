@@ -1,0 +1,150 @@
+# Disposable validation only: same operational services; no host ports; loopback databases.
+# Tempo — instance locale autonome (Debian / Ubuntu, Docker Compose).
+#
+# Instance indépendante du VPS : aucune donnée, aucun secret, aucun réseau
+# commun avec tempo.estrasse.fr.
+#
+# Ce fichier est toujours invoqué avec « --project-directory <STATE_DIR> » et
+# « --env-file <STATE_DIR>/compose.env » : les chemins ./ ci-dessous se
+# résolvent donc dans le répertoire de l'INSTANCE, pas dans le pack. Un
+# sous-ordre (backup, restore, update, health) peut ainsi reconstruire la pile
+# sans connaître le répertoire de travail d'origine.
+#
+# Invariants :
+#   - aucun port PostgreSQL publié ;
+#   - les conteneurs applicatifs ne publient rien : seul le proxy expose ;
+#   - utilisateur non root (UID 1001) pour l'application ;
+#   - volumes et réseau nommés, propres à CETTE instance (préfixe d'instance,
+#     jamais dérivé du SHA du source : une mise à jour ne renomme pas les données) ;
+#   - aucune tâche périodique : TEMPO_JOB_CONTROL n'est jamais défini ici.
+
+name: ${TEMPO_PROJECT_NAME}
+
+x-tempo-app: &tempo-app
+  image: ${TEMPO_IMAGE}
+  restart: unless-stopped
+  init: true
+  user: "1001:1001"
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  depends_on:
+    postgres:
+      condition: service_healthy
+  network_mode: service:postgres
+  healthcheck:
+    test: ["CMD", "curl", "--fail", "--silent", "--show-error", "http://127.0.0.1:3000/api/health"]
+    interval: 15s
+    timeout: 5s
+    retries: 10
+    start_period: 40s
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+services:
+  postgres:
+    image: ${TEMPO_PG_IMAGE}
+    restart: unless-stopped
+    user: "999:999"
+    shm_size: 128mb
+    env_file: [./secrets/env.postgres]
+    volumes:
+      - tempo_pgdata:/var/lib/postgresql/data
+      - ./initdb:/docker-entrypoint-initdb.d:ro
+    # Aucune clé « ports » : la base n'est jamais joignable depuis l'hôte ni le LAN.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -h 127.0.0.1"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 20s
+    networks: [tempo]
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  tempo-prod:
+    <<: *tempo-app
+    container_name: ${TEMPO_CONTAINER_PREFIX}-prod
+    env_file: [./secrets/env.prod]
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "--show-error", "http://127.0.0.1:3010/api/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 40s
+    volumes:
+      - tempo_uploads_prod:/app/uploads
+
+  tempo-dev:
+    <<: *tempo-app
+    container_name: ${TEMPO_CONTAINER_PREFIX}-dev
+    env_file: [./secrets/env.dev]
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "--show-error", "http://127.0.0.1:3011/api/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 40s
+    volumes:
+      - tempo_uploads_dev:/app/uploads
+
+  tempo-staging:
+    <<: *tempo-app
+    container_name: ${TEMPO_CONTAINER_PREFIX}-staging
+    env_file: [./secrets/env.staging]
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "--show-error", "http://127.0.0.1:3012/api/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 40s
+    volumes:
+      - tempo_uploads_staging:/app/uploads
+
+  proxy:
+    image: ${TEMPO_CADDY_IMAGE}
+    container_name: ${TEMPO_CONTAINER_PREFIX}-proxy
+    restart: unless-stopped
+    env_file: [./secrets/env.proxy]
+    depends_on:
+      tempo-prod:
+        condition: service_healthy
+      tempo-dev:
+        condition: service_healthy
+      tempo-staging:
+        condition: service_healthy
+    network_mode: service:postgres
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - tempo_caddy_data:/data
+      - tempo_caddy_config:/config
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  tempo:
+    name: ${TEMPO_NETWORK_NAME}
+    driver: bridge
+    internal: true
+
+volumes:
+  tempo_pgdata:
+    name: ${TEMPO_VOLUME_PREFIX}_pgdata
+  tempo_uploads_prod:
+    name: ${TEMPO_VOLUME_PREFIX}_uploads_prod
+  tempo_uploads_dev:
+    name: ${TEMPO_VOLUME_PREFIX}_uploads_dev
+  tempo_uploads_staging:
+    name: ${TEMPO_VOLUME_PREFIX}_uploads_staging
+  tempo_caddy_data:
+    name: ${TEMPO_VOLUME_PREFIX}_caddy_data
+  tempo_caddy_config:
+    name: ${TEMPO_VOLUME_PREFIX}_caddy_config

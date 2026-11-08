@@ -1,0 +1,16 @@
+[Unit]
+Description=Tempo - audit hebdomadaire des dépendances
+OnFailure=tempo-alert@%n.service
+After=network-online.target
+
+[Service]
+StandardOutput=append:%h/apps/tempo/shared/log/tempo-dependency-audit.log
+StandardError=inherit
+Type=oneshot
+ExecStart=%h/apps/tempo/current/deploy/vps/dependency-audit.sh
+TimeoutStartSec=10min
+Nice=10
+MemoryMax=1G
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true

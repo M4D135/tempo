@@ -1,0 +1,10 @@
+[Unit]
+Description=Tempo - audit des dépendances chaque lundi
+
+[Timer]
+OnCalendar=Mon *-*-* 07:15:00 Europe/Paris
+RandomizedDelaySec=600
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,27 @@
+[Unit]
+Description=Tempo - production (Next.js standalone, 127.0.0.1:3400)
+Wants=network-online.target
+After=network-online.target tempo-postgres.service
+
+[Service]
+StandardOutput=append:%h/apps/tempo/shared/log/tempo.log
+StandardError=inherit
+Type=simple
+WorkingDirectory=/home/ddd/apps/tempo/current/prod
+EnvironmentFile=/home/ddd/apps/tempo/shared/env.prod
+Environment=NODE_ENV=production
+Environment=TEMPO_ENV=prod
+Environment=NEXT_TELEMETRY_DISABLED=1
+Environment=PORT=3400
+Environment=HOSTNAME=127.0.0.1
+ExecStart=/usr/bin/node server.js
+SuccessExitStatus=143
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=default.target

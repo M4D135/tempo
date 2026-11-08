@@ -1,0 +1,11 @@
+[Unit]
+Description=Tempo - vérification des rappels de pointage toutes les cinq minutes
+
+[Timer]
+OnCalendar=*:0/5
+Persistent=true
+RandomizedDelaySec=30s
+Unit=tempo-attendance-reminders.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,16 @@
+[Unit]
+Description=Tempo - livraison durable des emails transactionnels
+OnFailure=tempo-alert@%n.service
+Requires=tempo-postgres.service
+After=tempo-postgres.service
+
+[Service]
+StandardOutput=append:%h/apps/tempo/shared/log/tempo-email-outbox.log
+StandardError=inherit
+EnvironmentFile=%h/apps/tempo/shared/env.prod
+Type=oneshot
+ExecStart=%h/apps/tempo/current/deploy/vps/email-outbox.sh
+TimeoutStartSec=25min
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true

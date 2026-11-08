@@ -1,0 +1,11 @@
+[Unit]
+Description=Tempo - rappels quotidiens
+
+[Timer]
+OnCalendar=*-*-* 08:00:00 Europe/Paris
+Persistent=true
+RandomizedDelaySec=5m
+Unit=tempo-reminders.service
+
+[Install]
+WantedBy=timers.target

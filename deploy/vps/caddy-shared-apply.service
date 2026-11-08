@@ -1,0 +1,9 @@
+[Unit]
+Description=Application partagee des vhosts Caddy runtime
+
+[Service]
+Type=oneshot
+# Accès DEV et staging de Tempo (constat X7). Le tiret rend le fichier
+# facultatif : son absence ne doit pas faire échouer cette unité partagée.
+EnvironmentFile=-%h/.config/tempo/nonprod-auth.env
+ExecStart=/home/ddd/apps/caddy-shared/apply-vhosts.sh

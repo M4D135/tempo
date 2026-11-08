@@ -1,0 +1,11 @@
+[Unit]
+Description=Tempo - exécutions des programmes de recharge (OFF par défaut)
+
+[Timer]
+OnCalendar=*-*-* 01:45:00 Europe/Paris
+Persistent=true
+RandomizedDelaySec=300
+Unit=tempo-recharge.service
+
+[Install]
+WantedBy=timers.target

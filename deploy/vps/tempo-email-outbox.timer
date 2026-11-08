@@ -1,0 +1,11 @@
+[Unit]
+Description=Tempo - relève de la file email toutes les 5 minutes
+
+[Timer]
+OnCalendar=*:0/5
+RandomizedDelaySec=15
+Persistent=true
+Unit=tempo-email-outbox.service
+
+[Install]
+WantedBy=timers.target

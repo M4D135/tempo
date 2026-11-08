@@ -1,0 +1,107 @@
+# Tempo — proxy de TEST. Mêmes invariants que le Caddyfile de production
+# (routes internes fermées, sélecteur par cookie, STAGING protégé par Basic
+# Auth, TLS réel), sur une adresse purement interne et sans aucune publication
+# de port.
+#
+# L'agent de test l'interroge depuis un conteneur outillé (l'image Caddy
+# officielle n'embarque pas curl) :
+#   docker compose ... run --rm --no-deps tempo-prod-test curl ...
+#
+# « tls » est déclaré au niveau du SITE : dans un handle, le parseur épinglé le
+# refuse.
+
+# « auto_https off » désactivait aussi l'automatisation du certificat interne :
+# le parseur restait vert mais le handshake échouait (curl exit 35, « tlsv1 alert
+# internal error »), ce qui faisait passer une fixture cassée pour un succès.
+# La production utilise « disable_redirects » : aucune redirection HTTP->HTTPS
+# non désirée ici (le site HTTP de test n'existe pas), mais l'émission et le
+# renouvellement du certificat interne restent actifs. C'est la seule divergence
+# levée entre production et test sur ce point.
+{
+	admin off
+	skip_install_trust
+	auto_https disable_redirects
+}
+
+(security_headers) {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "same-origin"
+		-Server
+	}
+}
+
+{$TEMPO_TEST_SITE_ADDRESS} {
+	tls internal
+	import security_headers
+	encode zstd gzip
+
+	handle /demo* {
+		header Set-Cookie "tempo_demo_session=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax"
+		respond 404
+	}
+
+	@internal {
+		path /api/internal /api/internal/*
+	}
+	handle @internal {
+		respond 404
+	}
+
+	@switchDev {
+		method POST
+		path /__tempo/environment/dev
+		header Origin {$TEMPO_TEST_PUBLIC_ORIGIN}
+	}
+	handle @switchDev {
+		header Cache-Control "no-store"
+		header Set-Cookie "tempo_runtime=dev; Path=/; Max-Age=28800; HttpOnly; Secure; SameSite=Strict"
+		redir * /login 303
+	}
+
+	@switchStaging {
+		method POST
+		path /__tempo/environment/staging
+		header Origin {$TEMPO_TEST_PUBLIC_ORIGIN}
+	}
+	handle @switchStaging {
+		header Cache-Control "no-store"
+		header Set-Cookie "tempo_runtime=staging; Path=/; Max-Age=28800; HttpOnly; Secure; SameSite=Strict"
+		redir * /login 303
+	}
+
+	@switchProd {
+		method POST
+		path /__tempo/environment/prod
+		header Origin {$TEMPO_TEST_PUBLIC_ORIGIN}
+	}
+	handle @switchProd {
+		header Cache-Control "no-store"
+		header Set-Cookie "tempo_runtime=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Strict"
+		redir * /login 303
+	}
+
+	@tempoDev header_regexp tempoRuntime Cookie "(^|;[ ]*)tempo_runtime=dev(;|$)"
+	handle @tempoDev {
+		header X-Robots-Tag "noindex, nofollow, noarchive"
+		reverse_proxy 127.0.0.1:3011
+	}
+
+	# STAGING reste protégé en test aussi : l'assertion « la protection est
+	# conservée » doit porter sur la configuration réellement parsée, pas sur un
+	# commentaire.
+	@tempoStaging header_regexp tempoRuntime Cookie "(^|;[ ]*)tempo_runtime=staging(;|$)"
+	handle @tempoStaging {
+		header X-Robots-Tag "noindex, nofollow, noarchive"
+		basic_auth {
+			{$TEMPO_TEST_NONPROD_USER:ferme} {$TEMPO_TEST_NONPROD_HASH:$2a$14$Q.avrHwqZZzSxqqV6S2sruLVW0r5S9PMG8gWWfF8dU94TWVnD1hPy}
+		}
+		reverse_proxy 127.0.0.1:3012
+	}
+
+	handle {
+		reverse_proxy 127.0.0.1:3010
+	}
+}

@@ -1,0 +1,19 @@
+[Unit]
+Description=Tempo - PostgreSQL 16 dedie (cluster utilisateur, 127.0.0.1:55440)
+After=network.target
+
+[Service]
+Type=notify
+Environment=PGDATA=/home/ddd/apps/tempo/shared/postgres/data
+ExecStart=/usr/lib/postgresql/16/bin/postgres -D ${PGDATA}
+ExecReload=/bin/kill -HUP $MAINPID
+KillMode=mixed
+KillSignal=SIGINT
+TimeoutStopSec=90
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=default.target

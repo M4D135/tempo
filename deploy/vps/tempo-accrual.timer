@@ -1,0 +1,10 @@
+[Unit]
+Description=Tempo - acquisition mensuelle des droits
+
+[Timer]
+OnCalendar=*-*-01 01:30:00 Europe/Paris
+Persistent=true
+Unit=tempo-accrual.service
+
+[Install]
+WantedBy=timers.target

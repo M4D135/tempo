@@ -1,0 +1,102 @@
+# Tempo — pile de TEST jetable.
+#
+# Contraintes, non négociables :
+#   - AUCUN port publié sur l'hôte : l'accès se fait par « docker compose exec »
+#     ou « docker compose run » depuis un conteneur déjà outillé ;
+#   - les bases de test portent le suffixe _test et sont atteintes en 127.0.0.1 :
+#     tous les conteneurs partagent l'espace réseau du conteneur postgres
+#     (network_mode: service:) et écoutent sur des ports INTERNES DISTINCTS ;
+#   - projet, réseau, conteneurs et volumes propres au harnais, détruits à la fin ;
+#   - rien ici ne touche la pile de production, ni les conteneurs déjà présents
+#     sur l'hôte : aucun nettoyage global, aucun prune, aucun montage du socket
+#     Docker dans un conteneur applicatif.
+#
+# Les noms de bases imposent TEMPO_ENV=dev (garde de src/server/domain/
+# database-target.ts : « prod » exige tempo_prod, « staging » exige
+# tempo_staging, « dev » accepte *_test). La pile exerce donc le parcours
+# d'installation complet en mode dev, y compris l'autorité d'identité commune
+# entre deux processus dev distincts. C'est une limite assumée et documentée,
+# pas un contournement de la garde du produit.
+name: ${TEMPO_TEST_PROJECT_NAME}
+
+x-tempo-test: &tempo-test
+  image: ${TEMPO_TEST_IMAGE}
+  init: true
+  user: "1001:1001"
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  # Loopback partagé avec la base : DATABASE_URL pointe sur 127.0.0.1.
+  network_mode: service:postgres
+  depends_on:
+    postgres:
+      condition: service_healthy
+  healthcheck:
+    test: ["CMD", "curl", "--fail", "--silent", "--show-error", "http://127.0.0.1:3010/api/health"]
+    interval: 10s
+    timeout: 5s
+    retries: 30
+    start_period: 40s
+
+services:
+  postgres:
+    image: ${TEMPO_PG_IMAGE}
+    user: "999:999"
+    shm_size: 64mb
+    env_file: [./secrets/env.postgres.test]
+    volumes:
+      - tempo_test_pgdata:/var/lib/postgresql/data
+      - ./initdb-test:/docker-entrypoint-initdb.d:ro
+    # Pas de clé « ports » : la base de test n'est jamais servie sur l'hôte.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -h 127.0.0.1"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+      start_period: 15s
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "2"
+
+  # Trois processus applicatifs dans le même espace réseau, sur des ports
+  # internes distincts : c'est ce qui donne 127.0.0.1 sans rien exposer.
+  tempo-authority-test:
+    <<: *tempo-test
+    container_name: ${TEMPO_TEST_PREFIX}-authority
+    env_file: [./secrets/env.authority.test]
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "--show-error", "http://127.0.0.1:3010/api/health"]
+
+  tempo-dev-test:
+    <<: *tempo-test
+    container_name: ${TEMPO_TEST_PREFIX}-dev
+    env_file: [./secrets/env.dev.test]
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "--show-error", "http://127.0.0.1:3011/api/health"]
+
+  tempo-staging-test:
+    <<: *tempo-test
+    container_name: ${TEMPO_TEST_PREFIX}-staging
+    env_file: [./secrets/env.staging.test]
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "--show-error", "http://127.0.0.1:3012/api/health"]
+
+  # Le proxy est testé lui aussi sans publication. L'image Caddy officielle
+  # n'embarque pas curl : le client de test est lancé depuis l'image Tempo,
+  # qui partage le même espace réseau.
+  proxy-test:
+    image: ${TEMPO_CADDY_IMAGE}
+    container_name: ${TEMPO_TEST_PREFIX}-proxy
+    init: true
+    network_mode: service:postgres
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file: [./secrets/env.proxy.test]
+    volumes:
+      - ./caddy/Caddyfile.test:/etc/caddy/Caddyfile:ro
+
+volumes:
+  tempo_test_pgdata:
+    name: ${TEMPO_TEST_VOLUME_PREFIX}_pgdata

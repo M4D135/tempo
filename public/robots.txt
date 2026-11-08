@@ -1,0 +1,13 @@
+User-agent: *
+Allow: /$
+Disallow: /api/
+Disallow: /login
+Disallow: /accueil
+Disallow: /demandes
+Disallow: /calendrier
+Disallow: /validations
+Disallow: /notifications
+Disallow: /profil
+Disallow: /admin
+Disallow: /poser
+Disallow: /avatars/

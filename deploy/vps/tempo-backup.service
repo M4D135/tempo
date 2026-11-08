@@ -1,0 +1,17 @@
+[Unit]
+Description=Tempo - sauvegarde quotidienne des bases (pg_dump + SHA-256)
+OnFailure=tempo-alert@%n.service
+Requires=tempo-postgres.service
+After=tempo-postgres.service
+StartLimitIntervalSec=45min
+StartLimitBurst=3
+
+[Service]
+UMask=0077
+StandardOutput=append:%h/apps/tempo/shared/log/tempo-backup.log
+StandardError=inherit
+Type=oneshot
+ExecStart=%h/apps/tempo/current/deploy/vps/backup.sh
+TimeoutStartSec=60min
+Restart=on-failure
+RestartSec=10min

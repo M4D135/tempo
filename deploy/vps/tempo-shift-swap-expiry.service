@@ -1,0 +1,14 @@
+[Unit]
+Description=Tempo - expiration des propositions d’échange de planning
+OnFailure=tempo-alert@%n.service
+Requires=tempo-postgres.service
+After=tempo-postgres.service
+
+[Service]
+UMask=0077
+StandardOutput=append:%h/apps/tempo/shared/log/tempo-shift-swap-expiry.log
+StandardError=inherit
+EnvironmentFile=%h/apps/tempo/shared/env.prod
+Type=oneshot
+ExecStart=%h/apps/tempo/current/deploy/vps/shift-swap-expiry.sh
+TimeoutStartSec=4min

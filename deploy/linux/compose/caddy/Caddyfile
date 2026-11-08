@@ -1,0 +1,168 @@
+# Tempo — proxy local (LAN) pour une instance autonome.
+#
+# Transposé de deploy/vps/tempo.estrasse.fr.Caddyfile, avec trois écarts
+# volontaires et aucun autre :
+#   1. l'adresse servie vient de l'exploitant ({$TEMPO_SITE_ADDRESS}) : aucune
+#      adresse Spark ou VPS n'est codée en dur ;
+#   2. le TLS est rendu par l'autorité locale de Caddy, pas par Let's Encrypt :
+#      aucune exposition publique, aucun DNS ;
+#   3. les amonts sont les noms de services Compose, pas des ports localhost.
+#
+# Invariants conservés depuis le VPS :
+#   - /api/internal* n'est JAMAIS publié (l'autorité d'identité reste interne) ;
+#   - le sélecteur d'environnement ne pose qu'un cookie HttpOnly de routage ;
+#   - STAGING reste protégé par une authentification Caddy ;
+#   - l'ancienne route /demo ne retombe jamais sur la production.
+#
+# « tls » est une directive de SITE, pas un manipulateur HTTP : placée dans un
+# handle, le parseur épinglé la refuse (« directive 'tls' is not an ordered HTTP
+# handler »). Elle est donc déclarée une seule fois au niveau du site.
+
+{
+	admin off
+	skip_install_trust
+	auto_https disable_redirects
+	# Les clients HTTPS par IP n'envoient pas de SNI. Utiliser l'hôte LAN
+	# validé, sans port ni schéma, pour choisir leur certificat derrière Docker.
+	# Le SNI explicite des clients utilisant un nom d'hôte reste prioritaire.
+	default_sni {$TEMPO_DEFAULT_SNI}
+}
+
+(security_headers) {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "same-origin"
+		Permissions-Policy "geolocation=(), microphone=(), camera=(), payment=()"
+		-Server
+	}
+}
+
+{$TEMPO_SITE_ADDRESS} {
+	# Directive de SITE (et non un manipulateur HTTP) : c'est la seule position
+	# que le parseur accepte pour « tls ».
+	tls internal
+	import security_headers
+	encode zstd gzip
+
+	log {
+		output file /var/log/caddy/tempo-access.log {
+			mode 0600
+			roll_size 10MiB
+			roll_keep 5
+			roll_keep_for 336h
+		}
+		format filter {
+			wrap json
+			fields {
+				request delete
+				resp_headers delete
+				user_id delete
+			}
+		}
+	}
+
+	# Ancienne route retirée : ne jamais la laisser retomber vers la production.
+	handle /demo* {
+		header Set-Cookie "tempo_demo_session=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax"
+		respond 404
+	}
+
+	# Routes internes de l'autorité d'identité : jamais publiées, placées AVANT
+	# la distribution par environnement, sinon le cookie de routage permettrait
+	# d'atteindre /api/internal/identity/* sur le processus visé.
+	@internal {
+		path /api/internal /api/internal/*
+	}
+	handle @internal {
+		respond 404
+	}
+
+	# Le sélecteur ne change jamais DATABASE_URL : il pose seulement le cookie de
+	# routage HttpOnly, puis le navigateur recharge la page de connexion.
+	# L'Origine attendue inclut le port quand il n'est pas 443.
+	@switchDev {
+		method POST
+		path /__tempo/environment/dev
+		header Origin {$TEMPO_PUBLIC_ORIGIN}
+	}
+	handle @switchDev {
+		header Cache-Control "no-store"
+		header Set-Cookie "tempo_runtime=dev; Path=/; Max-Age=28800; HttpOnly; Secure; SameSite=Strict"
+		redir * /login 303
+	}
+
+	@switchStaging {
+		method POST
+		path /__tempo/environment/staging
+		header Origin {$TEMPO_PUBLIC_ORIGIN}
+	}
+	handle @switchStaging {
+		header Cache-Control "no-store"
+		header Set-Cookie "tempo_runtime=staging; Path=/; Max-Age=28800; HttpOnly; Secure; SameSite=Strict"
+		redir * /login 303
+	}
+
+	@switchProd {
+		method POST
+		path /__tempo/environment/prod
+		header Origin {$TEMPO_PUBLIC_ORIGIN}
+	}
+	handle @switchProd {
+		header Cache-Control "no-store"
+		header Set-Cookie "tempo_runtime=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Strict"
+		redir * /login 303
+	}
+
+	# Valeur absente ou invalide = production. Le cookie est analysé comme un
+	# couple complet afin qu'un nom de cookie ressemblant ne puisse pas router.
+	@tempoDev header_regexp tempoRuntime Cookie "(^|;[ ]*)tempo_runtime=dev(;|$)"
+	handle @tempoDev {
+		header X-Robots-Tag "noindex, nofollow, noarchive"
+		# Identité commune PROD/DEV : la connexion de DEV passe par les
+		# identifiants de l'environnement principal, sans authentification Caddy.
+		# Ce retrait n'est PAS inconditionnel : install-tempo.sh refuse de publier
+		# ce vhost tant que deploy/linux/bin/tempo-identity-check.sh ne retourne
+		# pas zéro (preuve d'authentification réelle auprès de l'autorité et état
+		# du magasin DEV). La protection d'accès de STAGING reste en place
+		# (décision D2).
+		reverse_proxy {$TEMPO_DEV_UPSTREAM:tempo-dev:3000} {
+			lb_try_duration 15s
+			lb_try_interval 250ms
+		}
+	}
+
+	@tempoStaging header_regexp tempoRuntime Cookie "(^|;[ ]*)tempo_runtime=staging(;|$)"
+	handle @tempoStaging {
+		header X-Robots-Tag "noindex, nofollow, noarchive"
+		# Décision D2 conservée : staging fermé. Sans fichier d'exploitant,
+		# l'empreinte par défaut est celle d'un mot de passe aléatoire jeté :
+		# personne n'entre.
+		basic_auth {
+			{$TEMPO_NONPROD_USER:ferme} {$TEMPO_NONPROD_HASH:$2a$14$Q.avrHwqZZzSxqqV6S2sruLVW0r5S9PMG8gWWfF8dU94TWVnD1hPy}
+		}
+		reverse_proxy {$TEMPO_STAGING_UPSTREAM:tempo-staging:3000} {
+			lb_try_duration 15s
+			lb_try_interval 250ms
+		}
+	}
+
+	handle {
+		# Pendant le redémarrage de PROD, Caddy réessaie l'amont jusqu'à 15 s au
+		# lieu de répondre 502 immédiatement.
+		reverse_proxy {$TEMPO_PROD_UPSTREAM:tempo-prod:3000} {
+			lb_try_duration 15s
+			lb_try_interval 250ms
+		}
+	}
+}
+
+# Redirection HTTP -> HTTPS. Site distinct en écoute sur le port interne 80
+# (Compose mappe le port externe choisi vers 80). La cible est l'Origine publique
+# rendue par l'installateur, port externe compris : « {host} » renverrait le port
+# HTTP et enverrait le client sur un port fermé. « redir » est une directive
+# ordonnée du site, pas un manipulateur.
+{$TEMPO_HTTP_SITE_ADDRESS} {
+	redir {$TEMPO_PUBLIC_ORIGIN}{uri} 308
+}

@@ -1,0 +1,2092 @@
+// Tempo — schéma de données
+// Modèle comptable pour les soldes (grand livre immuable), machine à états
+// explicite pour les demandes, audit systématique.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ── Organisation ────────────────────────────────────────────────────────────
+
+enum OrganizationAccessMode {
+  INTERNAL
+  TRIAL
+  ACTIVE
+  SUSPENDED
+}
+
+model Organization {
+  id                   String                 @id @default(cuid())
+  name                 String
+  slug                 String                 @unique
+  locale               String                 @default("fr-FR")
+  timezone             String                 @default("Europe/Paris")
+  // Champs historiques dormants, conservés pour éviter une migration destructive.
+  // Ils ne pilotent plus aucun accès au produit.
+  accessMode           OrganizationAccessMode @default(INTERNAL)
+  trialStartedAt       DateTime?
+  trialEndsAt          DateTime?
+  // Réglages libres (semaine de travail par défaut, préférences produit…)
+  settings             Json                   @default("{}")
+  // Interrupteur tenant explicite et fail-closed du module Message du jour.
+  dailyMessagesEnabled Boolean                @default(false)
+  // Messagerie interne : module optionnel par tenant. Le défaut true préserve
+  // le comportement historique des tenants existants.
+  messagingEnabled     Boolean                @default(true)
+  // Zone de vacances scolaires françaises (A, B, C ou CORSE). Null = module
+  // désactivé, aucune période n'est calculée ni affichée.
+  schoolHolidaysZone   String?
+  createdAt            DateTime               @default(now())
+  updatedAt            DateTime               @updatedAt
+
+  users                     User[]
+  teams                     Team[]
+  sites                     Site[]
+  leaveTypes                LeaveType[]
+  leaveRequests             LeaveRequest[]
+  skills                    Skill[]
+  workSchedules             WorkSchedule[]
+  holidayCalendars          HolidayCalendar[]
+  sensitivePeriods          SensitivePeriod[]
+  auditEvents               AuditEvent[]
+  accountRequests           AccountRequest[]
+  importJobs                ImportJob[]
+  subscriptions             CalendarSubscription[]
+  teamEvents                TeamEvent[]
+  teamEventTypes            TeamEventType[]
+  teamEventReminderOptions  TeamEventReminderOption[]
+  dailyMessages             DailyMessage[]
+  dailyMessageConfigs       DailyMessageConfig[]
+  aclRoles                  AclRole[]
+  messages                  Message[]
+  closeoutRuns              CloseoutRun[]
+  balanceAdjustmentRequests BalanceAdjustmentRequest[]
+  schoolHolidayPeriods      SchoolHolidayPeriod[]
+  teamTransfers             TeamResponsibilityRequest[]
+  retentionPolicy           RetentionPolicy?
+  emailOutbox               EmailOutbox[]
+  leaveHandovers            LeaveHandover[]
+  planningConfigs           TeamPlanningConfig[]
+  cycleAssignments          TeamCycleAssignment[]
+  rotationGroups            TeamRotationGroup[]
+  rotationApplications      TeamRotationApplication[]
+  planningDrafts            TeamPlanningDraft[]
+  shifts                    TeamShift[]
+  shiftSwaps                ShiftSwapRequest[]
+  attendancePolicies        TeamAttendancePolicy[]
+  attendancePunches         AttendancePunch[]
+  attendanceCorrections     AttendanceCorrection[]
+  attendanceDayApprovals    AttendanceDayApproval[]
+  timeClockDevices          TimeClockDevice[]
+  timeClockBadges           TimeClockBadge[]
+  featureConfiguration      OrganizationFeatureConfig?
+  teamFeatureConfigurations TeamFeatureConfig[]
+  shiftHandovers ShiftHandover[]
+  skillValidityRevisions UserSkillRevision[]
+  departureOrders DepartureOrder[]
+  leaveEntitlementCases LeaveEntitlementCase[]
+  rechargePrograms RechargeProgram[]
+  rechargeRuns RechargeRun[]
+}
+
+// Absence de ligne ou de clé = comportement historique. Une désactivation
+// ne modifie jamais les paramètres datés ni les enregistrements métier.
+model OrganizationFeatureConfig {
+  id             String       @id @default(cuid())
+  organizationId String       @unique
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  version        Int          @default(1)
+  values         Json         @default("{}")
+  legacyDefaults Json         @default("{}")
+  disabledAt     Json         @default("{}")
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+}
+
+model TeamFeatureConfig {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  teamId         String       @unique
+  team           Team         @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  version        Int          @default(1)
+  overrides      Json         @default("{}")
+  disabledAt     Json         @default("{}")
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@index([organizationId])
+}
+
+model Site {
+  id                String           @id @default(cuid())
+  organizationId    String
+  organization      Organization     @relation(fields: [organizationId], references: [id])
+  name              String
+  countryCode       String           @default("FR")
+  timezone          String           @default("Europe/Paris")
+  holidayCalendarId String?
+  holidayCalendar   HolidayCalendar? @relation(fields: [holidayCalendarId], references: [id])
+  // Localisation de l'agence : affichée sur la carte (/agences) et dans les
+  // informations des personnes rattachées. Coordonnées facultatives (WGS-84).
+  address           String?
+  postalCode        String?
+  city              String?
+  latitude          Float?
+  longitude         Float?
+  active            Boolean          @default(true)
+  users             User[]
+
+  @@unique([organizationId, name])
+}
+
+// ── Utilisateurs et rôles ───────────────────────────────────────────────────
+
+enum Role {
+  EMPLOYEE
+  MANAGER
+  ADMIN
+  AUDITOR
+}
+
+enum UserStatus {
+  ACTIVE
+  DISABLED
+}
+
+enum AvatarKind {
+  EMOJI
+  IMAGE
+}
+
+model User {
+  id                 String        @id @default(cuid())
+  organizationId     String
+  organization       Organization  @relation(fields: [organizationId], references: [id])
+  email              String        @unique
+  firstName          String
+  lastName           String
+  displayName        String?
+  role               Role          @default(EMPLOYEE)
+  status             UserStatus    @default(ACTIVE)
+  // Auth locale (null si compte fédéré OIDC un jour, ou identité portée par
+  // l'autorité commune DEV/PROD).
+  passwordHash       String?
+  mustChangePassword Boolean       @default(false)
+  // Autorité d'identité commune : sujet stable partagé entre DEV et PROD.
+  // Droits et données métier restent rattachés à CETTE ligne locale, donc isolés
+  // par environnement et par organisation ; seuls les identifiants sont communs.
+  // 'local' = empreinte dans ce contexte ; 'shared' = empreinte dans le magasin
+  // de l'hôte ; 'dev-local' = compte admin local du développement (exception
+  // strictement réservée à TEMPO_ENV=dev, jamais reconnue en mode partagé).
+  identitySubjectId  String?       @unique
+  identitySource     String        @default("local")
+  locale             String        @default("fr-FR")
+  timezone           String        @default("Europe/Paris")
+  // Date civile privée. Seuls le mois et le jour sont rendus aux collègues.
+  birthDate          String?
+  birthdayVisible    Boolean       @default(false)
+  // Avatar : emoji de la bibliothèque intégrée + couleur, ou image importée
+  avatarEmoji        String?
+  avatarColor        String?
+  avatarImage        String? // chemin de stockage relatif, servi par /avatars/[userId]
+  // Cadrage commun aux images et aux emojis. Les offsets sont des pourcentages.
+  avatarZoom         Float         @default(1)
+  avatarOffsetX      Int           @default(0)
+  avatarOffsetY      Int           @default(0)
+  // Préférences de notification (les alertes critiques restent toujours actives)
+  notifyDecisions    Boolean       @default(true) // décisions sur mes demandes
+  notifyApprovals    Boolean       @default(true) // demandes à valider / annulations
+  notifyReminders    Boolean       @default(true) // rappels et informations d'équipe
+  // Préférences du calendrier, persistées sur le compte (tous appareils).
+  calendarView       String        @default("planning")
+  // Mode de gestion : true = « confiance » — ses demandes sont pré-validées
+  // d'office et le manager reçoit une alerte informative ; false = circuit
+  // de validation classique. Le choix appartient au manager/administration.
+  autoApprove        Boolean       @default(false)
+  // Repère de planning administré explicitement ; ne se déduit pas d'un rattachement daté.
+  temporaryContract  Boolean       @default(false)
+  calendarTeamId     String?
+  managerId          String?
+  manager            User?         @relation("Hierarchy", fields: [managerId], references: [id])
+  reports            User[]        @relation("Hierarchy")
+  primaryTeamId      String?
+  primaryTeam        Team?         @relation("PrimaryMembers", fields: [primaryTeamId], references: [id])
+  siteId             String?
+  site               Site?         @relation(fields: [siteId], references: [id])
+  workScheduleId     String?
+  workSchedule       WorkSchedule? @relation(fields: [workScheduleId], references: [id])
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+  deactivatedAt      DateTime?
+  // Suppression applicative irréversible : l'identité est anonymisée, tandis
+  // que les écritures métier restent rattachées à cet identifiant technique.
+  deletedAt          DateTime?
+
+  memberships                TeamMembership[]
+  managedTeams               Team[]                     @relation("TeamManager")
+  teamRuleEditorAssignments  TeamRuleEditor[]
+  skills                     UserSkill[]
+  balanceAccounts            LeaveBalanceAccount[]
+  leaveRequests              LeaveRequest[]
+  backupFor                  LeaveRequest[]             @relation("BackupUser")
+  approvalSteps              ApprovalStep[]             @relation("Approver")
+  balanceAdjustmentRequests  BalanceAdjustmentRequest[] @relation("BalanceAdjustmentRequester")
+  balanceAdjustmentApprovals BalanceAdjustmentRequest[] @relation("BalanceAdjustmentApprover")
+  balanceAdjustmentDecisions BalanceAdjustmentRequest[] @relation("BalanceAdjustmentDecider")
+  sessions                   Session[]
+  notifications              Notification[]
+  emailOutbox                EmailOutbox[]
+  receivedHandovers          LeaveHandover[]
+  delegationsGiven           Delegation[]               @relation("Delegator")
+  delegationsGotten          Delegation[]               @relation("Delegate")
+  subscriptions              CalendarSubscription[]
+  createdTeamEvents          TeamEvent[]                @relation("TeamEventCreator")
+  createdDailyMessages       DailyMessage[]             @relation("DailyMessageCreator")
+  sentMessages               Message[]                  @relation("Message_sender")
+  receivedMessages           Message[]                  @relation("Message_recipient")
+  // ACL : rôles/profils assignés. Le champ role (enum) ci-dessus reste présent
+  // pour affichage COSMÉTIQUE uniquement — les accès passent par les rôles ACL.
+  isSuperAdmin               Boolean                    @default(false) // bypass total (compte fondateur)
+  // Offboarding : date à laquelle le traitement de cohérence a été exécuté.
+  offboardingProcessedAt     DateTime?
+  roleAssignments            UserAclRole[]
+  permissionOverrides        UserPermissionOverride[]
+  grantedPermissionOverrides UserPermissionOverride[] @relation("PermissionOverrideActor")
+  teamTransfersSent          TeamResponsibilityRequest[] @relation("TeamTransferFrom")
+  teamTransfersReceived      TeamResponsibilityRequest[] @relation("TeamTransferTo")
+  cycleAssignments           TeamCycleAssignment[]
+  rotationGroupMemberships    TeamRotationGroupMember[]
+  rotationApplicationsCreated TeamRotationApplication[] @relation("RotationApplicationCreator")
+  plannedShifts              TeamShift[]
+  planningConfigsCreated     TeamPlanningConfig[] @relation("PlanningConfigCreator")
+  planningDraftsCreated      TeamPlanningDraft[] @relation("PlanningDraftCreator")
+  planningDraftsPublished    TeamPlanningDraft[] @relation("PlanningDraftPublisher")
+  shiftSwapsRequested        ShiftSwapRequest[] @relation("SwapRequester")
+  shiftSwapsReceived         ShiftSwapRequest[] @relation("SwapRecipient")
+  shiftSwapsDecided          ShiftSwapRequest[] @relation("SwapDecider")
+  attendancePoliciesCreated TeamAttendancePolicy[] @relation("AttendancePolicyCreator")
+  attendancePunches          AttendancePunch[]
+  attendanceCorrections     AttendanceCorrection[] @relation("AttendanceCorrectionSubject")
+  attendanceCorrectionRequests AttendanceCorrection[] @relation("AttendanceCorrectionRequester")
+  attendanceCorrectionReviews AttendanceCorrection[] @relation("AttendanceCorrectionReviewer")
+  attendanceDayApprovals     AttendanceDayApproval[] @relation("AttendanceApprovalSubject")
+  attendanceDaysApproved    AttendanceDayApproval[] @relation("AttendanceApprover")
+  timeClockDevicesCreated   TimeClockDevice[] @relation("TimeClockDeviceCreator")
+  timeClockBadges            TimeClockBadge[]
+
+  departureOrdersCreated        DepartureOrder[]      @relation("DepartureOrderCreator")
+  departureOrdersPublished      DepartureOrder[]      @relation("DepartureOrderPublisher")
+  departureOrdersArchived       DepartureOrder[]      @relation("DepartureOrderArchiver")
+  departureOrderEntriesInformed DepartureOrderEntry[] @relation("DepartureOrderEntryInformedBy")
+  leaveEntitlementCasesSubject   LeaveEntitlementCase[] @relation("LeaveEntitlementCaseSubject")
+  leaveEntitlementCasesCreated   LeaveEntitlementCase[] @relation("LeaveEntitlementCaseCreator")
+  leaveEntitlementCasesDecided   LeaveEntitlementCase[] @relation("LeaveEntitlementCaseDecider")
+  leaveEntitlementCasesCancelled LeaveEntitlementCase[] @relation("LeaveEntitlementCaseCanceller")
+  @@index([organizationId, deletedAt])
+  @@index([managerId])
+  @@index([primaryTeamId])
+  createdShiftHandovers ShiftHandover[] @relation("ShiftHandoverCreator")
+  publishedShiftHandoverRevisions ShiftHandoverRevision[] @relation("ShiftHandoverPublisher")
+  shiftHandoverReads ShiftHandoverRead[]
+  skillValidityHistory UserSkillRevision[] @relation("SkillValiditySubject")
+  skillValidityChanges UserSkillRevision[] @relation("SkillValidityAuthor")
+}
+
+model Session {
+  id        String   @id // hash SHA-256 du token, jamais le token lui-même
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  userAgent String?
+  // Version du sujet partagé connue à la connexion. Une session ouverte avant la
+  // mise en service (null) n'a aucun droit de contournement : elle est traitée
+  // comme périmée dès qu'un sujet partagé existe.
+  subjectVersion Int?
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+enum AccountRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum TrialRequestStatus {
+  NEW
+  CONTACTED
+  ACTIVATED
+  CLOSED
+}
+
+// Modèle historique dormant, conservé temporairement pour ne pas supprimer de
+// données existantes lors du retrait des anciennes surfaces.
+model TrialRequest {
+  id            String             @id @default(cuid())
+  firstName     String
+  lastName      String
+  email         String
+  company       String
+  teamSize      String
+  message       String?
+  requestedSlug String?
+  consentedAt   DateTime
+  status        TrialRequestStatus @default(NEW)
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  @@index([status, createdAt])
+  @@index([email])
+}
+
+model AccountRequest {
+  id             String               @id @default(cuid())
+  organizationId String
+  organization   Organization         @relation(fields: [organizationId], references: [id])
+  email          String
+  firstName      String
+  lastName       String
+  message        String?
+  status         AccountRequestStatus @default(PENDING)
+  decidedById    String?
+  decisionNote   String?
+  decidedAt      DateTime?
+  createdAt      DateTime             @default(now())
+
+  @@index([organizationId, status])
+}
+
+// ── Équipes et compétences ──────────────────────────────────────────────────
+
+model Team {
+  id                      String                @id @default(cuid())
+  organizationId          String
+  organization            Organization          @relation(fields: [organizationId], references: [id])
+  name                    String
+  description             String?
+  managerId               String?
+  manager                 User?                 @relation("TeamManager", fields: [managerId], references: [id])
+  color                   String                @default("#5B5BD6")
+  // Identité visuelle de l’activité : emoji Unicode ou chemin d’image privé.
+  avatarKind              AvatarKind            @default(EMOJI)
+  avatarValue             String?
+  avatarZoom              Float                 @default(1)
+  avatarOffsetX           Int                   @default(0)
+  avatarOffsetY           Int                   @default(0)
+  // Couverture minimale : nb de personnes devant rester disponibles (0 = désactivé)
+  minimumAvailable        Int                   @default(0)
+  coverageThresholdType   CoverageThresholdType @default(ABSOLUTE)
+  minimumAvailablePercent Int                   @default(0)
+  coverageMode            RuleMode              @default(WARN)
+  active                  Boolean               @default(true)
+
+  primaryMembers     User[]                @relation("PrimaryMembers")
+  memberships        TeamMembership[]
+  ruleEditors        TeamRuleEditor[]
+  events             TeamEvent[]
+  dailyMessages      DailyMessage[]
+  dailyMessageConfig DailyMessageConfig?
+  sensitivePeriods   SensitivePeriodTeam[]
+  transferRequests   TeamResponsibilityRequest[]
+  planningConfigs    TeamPlanningConfig[]
+  cycleAssignments   TeamCycleAssignment[]
+  rotationGroups     TeamRotationGroup[]
+  rotationApplications TeamRotationApplication[]
+  planningDrafts     TeamPlanningDraft[]
+  shifts             TeamShift[]
+  shiftSwaps         ShiftSwapRequest[]
+  attendancePolicies TeamAttendancePolicy[]
+  attendancePunches  AttendancePunch[]
+  attendanceCorrections AttendanceCorrection[]
+  attendanceDayApprovals AttendanceDayApproval[]
+  timeClockBadges    TimeClockBadge[]
+
+  featureConfiguration TeamFeatureConfig?
+
+  departureOrders DepartureOrder[]
+  @@unique([organizationId, name])
+  shiftHandovers ShiftHandover[]
+}
+
+model TeamMembership {
+  id        String    @id @default(cuid())
+  teamId    String
+  team      Team      @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  startDate DateTime?
+  endDate   DateTime?
+
+  @@unique([teamId, userId])
+  @@index([userId])
+  @@index([teamId, userId, startDate, endDate], name: "TeamMembership_team_user_dates")
+}
+
+enum RuleMode {
+  OFF
+  WARN
+  BLOCK
+}
+
+enum CoverageThresholdType {
+  ABSOLUTE
+  PERCENT
+}
+
+enum TeamRuleEditorRole {
+  OWNER
+  DEPUTY
+}
+
+// Responsabilité opérationnelle distincte de l'administration structurelle.
+// Un éditeur ne peut modifier que la règle de continuité de l'équipe assignée.
+model TeamRuleEditor {
+  id        String             @id @default(cuid())
+  teamId    String
+  team      Team               @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role      TeamRuleEditorRole @default(DEPUTY)
+  createdAt DateTime           @default(now())
+
+  @@unique([teamId, userId])
+  @@index([userId])
+}
+
+// Abonnement calendrier ICS révocable par URL secrète — UN seul actif par
+// utilisateur. Le scope est dérivé du rôle (pas de choix multiple).
+enum CalendarSubscriptionScope {
+  OWN
+  TEAM
+  FULL
+}
+
+model CalendarSubscription {
+  id             String                    @id @default(cuid())
+  organizationId String
+  userId         String
+  // Hash SHA-256 (hex) du token secret porté par l'URL /calendrier/abonnement/feed/[token]
+  tokenHash      String                    @unique
+  label          String?
+  scope          CalendarSubscriptionScope @default(OWN)
+  createdAt      DateTime                  @default(now())
+  lastSeenAt     DateTime?
+  revokedAt      DateTime?
+
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+enum TeamEventRecurrence {
+  NONE
+  WEEKLY
+  MONTHLY
+  YEARLY
+}
+
+model TeamEventType {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  label          String
+  emoji          String       @default("📅")
+  color          String       @default("#5B5BD6")
+  active         Boolean      @default(true)
+  sortOrder      Int          @default(100)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  events         TeamEvent[]
+
+  @@unique([organizationId, label])
+  @@index([organizationId, active, sortOrder])
+}
+
+model TeamEventReminderOption {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  daysBefore     Int
+  label          String
+  active         Boolean      @default(true)
+  sortOrder      Int          @default(100)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  events         TeamEvent[]
+
+  @@unique([organizationId, daysBefore])
+  @@index([organizationId, active, sortOrder])
+}
+
+// Événement collectif rattaché à une activité. Les dates sont civiles :
+// l'expansion des récurrences ne dépend jamais du fuseau du serveur.
+model TeamEvent {
+  id                 String                   @id @default(cuid())
+  organizationId     String
+  organization       Organization             @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  teamId             String
+  team               Team                     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  createdById        String
+  createdBy          User                     @relation("TeamEventCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  eventTypeId        String
+  eventType          TeamEventType            @relation(fields: [eventTypeId], references: [id], onDelete: Restrict)
+  reminderOptionId   String?
+  reminderOption     TeamEventReminderOption? @relation(fields: [reminderOptionId], references: [id], onDelete: SetNull)
+  title              String
+  description        String?
+  startDate          String
+  endDate            String
+  startPart          DayPart                  @default(FULL)
+  endPart            DayPart                  @default(FULL)
+  recurrence         TeamEventRecurrence      @default(NONE)
+  recurrenceInterval Int                      @default(1)
+  recurrenceUntil    String?
+  createdAt          DateTime                 @default(now())
+  updatedAt          DateTime                 @updatedAt
+
+  @@index([organizationId, startDate, endDate])
+  @@index([organizationId, reminderOptionId, recurrence, startDate])
+  @@index([teamId, startDate])
+  @@index([eventTypeId])
+}
+
+enum DailyMessageMode {
+  DAILY_RANDOM
+  MANUAL
+}
+
+// Familles proposées pour le bandeau LED. SYSTEM reste la police de l'app ;
+// les autres sont des piles génériques multi-plateformes.
+enum DailyMessageFontFamily {
+  SYSTEM
+  SERIF
+  MONO
+  ROUNDED
+}
+
+// Hauteur du panneau LED : modifie le padding et l'aire de défilement.
+enum DailyMessageBannerHeight {
+  COMPACT
+  NORMAL
+  LARGE
+}
+
+// Grand catalogue tenant. Une entrée sans teamId est commune à l'organisation ;
+// une entrée rattachée à une équipe reste réservée à cette équipe.
+model DailyMessage {
+  id             String               @id @default(cuid())
+  organizationId String
+  organization   Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  teamId         String?
+  team           Team?                @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  text           String
+  origin         String?
+  culture        String?
+  country        String?
+  theme          String
+  tone           String
+  active         Boolean              @default(true)
+  author         String?
+  source         String?
+  createdById    String?
+  createdBy      User?                @relation("DailyMessageCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  selectedBy     DailyMessageConfig[] @relation("DailyMessageManualSelection")
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+
+  @@index([organizationId, active, theme, tone])
+  @@index([teamId, active])
+}
+
+// Réglages du bandeau propres à une équipe. Les listes de filtres contiennent
+// des libellés libres provenant du catalogue du tenant.
+model DailyMessageConfig {
+  id              String           @id @default(cuid())
+  organizationId  String
+  organization    Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  teamId          String           @unique
+  team            Team             @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  enabled         Boolean          @default(true)
+  // Titre facultatif du panneau. NULL affiche uniquement le texte.
+  label           String?
+  mode            DailyMessageMode @default(DAILY_RANDOM)
+  filterThemes    String[]         @default([])
+  filterTones     String[]         @default([])
+  filterOrigins   String[]         @default([])
+  filterCultures  String[]         @default([])
+  filterCountries String[]         @default([])
+  manualMessageId String?
+  manualMessage   DailyMessage?    @relation("DailyMessageManualSelection", fields: [manualMessageId], references: [id], onDelete: SetNull)
+  // ── Apparence du bandeau ──
+  // Couleurs libres en hexadécimal ; le rendu vérifie le contraste réel et
+  // retombe sur l'encre calculée si la paire choisie est illisible (AAA visé).
+  appearanceBgColor    String? // #rrggbb — null = fond LED sombre historique
+  appearanceTextColor  String? // #rrggbb — null = encre dérivée de l'équipe
+  appearanceFontFamily DailyMessageFontFamily  @default(SYSTEM)
+  appearanceFontScale  Int                     @default(100) // 70 à 160 (%)
+  appearanceHeight     DailyMessageBannerHeight @default(NORMAL)
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  @@index([organizationId])
+  @@index([manualMessageId])
+}
+
+enum AclRoleKind {
+  // Grade hiérarchique : seul le ou les grades du niveau maximal s'appliquent.
+  GRADE
+  // Responsabilité applicative orthogonale : ses droits se cumulent aux grades.
+  APP
+}
+
+// Rôles/permissions ACL. Un user porte 0..N rôles. Les responsabilités APP se
+// cumulent au(x) grade(s) du niveau maximal (+ bypass si isSuperAdmin).
+model AclRole {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String
+  description    String?
+  icon           String       @default("shield")
+  color          String       @default("#5B5BD6")
+  permissions    Json         @default("[]") // tableau de clés Permission (cf acl/permissions.ts)
+  kind           AclRoleKind  @default(APP)
+  level          Int          @default(0)
+  isSystem       Boolean      @default(false) // rôles par défaut non supprimables
+  sortOrder      Int          @default(100)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  assignments UserAclRole[]
+
+  @@unique([organizationId, name])
+  @@index([organizationId, kind, level])
+}
+
+model UserAclRole {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  roleId    String
+  role      AclRole  @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, roleId])
+}
+
+enum PermissionOverrideEffect {
+  ALLOW
+  DENY
+}
+
+// Surcharge individuelle de permission, à la manière d'une ACE Active
+// Directory : DENY retire à CE compte une permission accordée par ses rôles,
+// ALLOW la lui accorde sans toucher aux profils. Une seule surcharge par
+// (compte, permission) : DENY et ALLOW ne peuvent pas se contredire. Le compte
+// fondateur (isSuperAdmin) contourne toujours l'ACL et ignore les surcharges.
+model UserPermissionOverride {
+  id          String                   @id @default(cuid())
+  userId      String
+  user        User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  permission  String // clé du catalogue PERMISSIONS (acl/permissions.ts)
+  effect      PermissionOverrideEffect @default(DENY)
+  createdById String?
+  createdBy   User?                    @relation("PermissionOverrideActor", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime                 @default(now())
+  updatedAt   DateTime                 @updatedAt
+
+  @@unique([userId, permission])
+}
+
+// Vacances scolaires françaises : périodes datées par organisation (zone
+// choisie par l'administration). Les dates restent civiles ISO.
+model SchoolHolidayPeriod {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String // « Vacances d'hiver », « Vacances de printemps »…
+  zone           String // A, B, CORSE — information d'origine
+  startDate      String // date civile ISO, premier jour de vacances
+  endDate        String // date civile ISO, dernier jour de vacances
+  source         String       @default("manual") // manual | official_fr
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@unique([organizationId, name, startDate])
+  @@index([organizationId, startDate, endDate])
+}
+
+enum TeamResponsibilityRequestStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  CANCELLED
+}
+
+// Négociation de responsabilité d'équipe entre managers : le responsable
+// actuel propose la cession (remplacement définitif) à un autre manager, qui
+// l'accepte ou la refuse. L'acceptation ne réussit que si le cédant est
+// toujours responsable au moment de la décision (garde concurrente).
+model TeamResponsibilityRequest {
+  id             String                          @id @default(cuid())
+  organizationId String
+  organization   Organization                     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  teamId         String
+  team           Team                            @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  fromManagerId  String
+  fromManager    User                            @relation("TeamTransferFrom", fields: [fromManagerId], references: [id], onDelete: Cascade)
+  toManagerId    String
+  toManager      User                            @relation("TeamTransferTo", fields: [toManagerId], references: [id], onDelete: Cascade)
+  message        String?
+  status         TeamResponsibilityRequestStatus @default(PENDING)
+  decisionNote   String?
+  decidedAt      DateTime?
+  createdAt      DateTime                         @default(now())
+  updatedAt      DateTime                         @updatedAt
+
+  @@index([organizationId, status])
+  @@index([toManagerId, status])
+  @@index([fromManagerId, status])
+}
+
+model Skill {
+  id               String       @id @default(cuid())
+  organizationId   String
+  organization     Organization @relation(fields: [organizationId], references: [id])
+  name             String
+  description      String?
+  criticality      Int          @default(1) // 1 info, 2 important, 3 critique
+  minimumAvailable Int          @default(1)
+  mode             RuleMode     @default(WARN)
+  active           Boolean      @default(true)
+  holders          UserSkill[]
+
+  @@unique([organizationId, name])
+  validityRevisions UserSkillRevision[]
+}
+
+model UserSkill {
+  userId  String
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  skillId String
+  skill   Skill   @relation(fields: [skillId], references: [id], onDelete: Cascade)
+  primary Boolean @default(false)
+  validity Json?
+  version Int @default(1)
+
+  @@id([userId, skillId])
+}
+
+// ── Organisation opérationnelle : configurations datées et planning publié ──
+
+enum TeamPlanningMode {
+  OFFICE
+  CYCLE
+}
+
+enum TeamPlanningDraftStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+// Révision immuable : une nouvelle configuration n'écrase jamais la précédente.
+model TeamPlanningConfig {
+  id             String @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  teamId         String
+  team           Team @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  version        Int @default(1)
+  effectiveFrom  String
+  mode           TeamPlanningMode @default(OFFICE)
+  timeZone       String @default("Europe/Paris")
+  settings       Json
+  createdById    String
+  createdBy      User @relation("PlanningConfigCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([teamId, version])
+  @@index([organizationId, teamId, effectiveFrom])
+}
+
+model TeamCycleAssignment {
+  id             String @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  teamId         String
+  team           Team @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  userId         String
+  user           User @relation(fields: [userId], references: [id], onDelete: Restrict)
+  startDate      String
+  endDate        String?
+  offset         Int @default(0)
+  positionCode   String
+  slotCode       String?
+  cycleCode      String?
+  version        Int @default(1)
+  rotationApplicationId String?
+  rotationApplication TeamRotationApplication? @relation(fields: [rotationApplicationId], references: [id], onDelete: Restrict)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([organizationId, teamId, startDate, endDate])
+  @@index([userId, startDate, endDate])
+  @@index([rotationApplicationId])
+}
+
+// Le groupe conserve sa composition courante ; une application en garde une
+// photographie immuable et produit les affectations datées du moteur existant.
+model TeamRotationGroup {
+  id             String @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  teamId         String
+  team           Team @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  name           String @db.VarChar(60)
+  normalizedName String @db.VarChar(60)
+  version        Int @default(1)
+  active         Boolean @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  members        TeamRotationGroupMember[]
+  applications   TeamRotationApplication[]
+
+  @@unique([teamId, normalizedName])
+  @@index([organizationId, teamId, active])
+}
+
+model TeamRotationGroupMember {
+  groupId String
+  group   TeamRotationGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  userId  String
+  user    User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@id([groupId, userId])
+  @@index([userId])
+}
+
+model TeamRotationApplication {
+  id             String @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  teamId         String
+  team           Team @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  groupId        String
+  group          TeamRotationGroup @relation(fields: [groupId], references: [id], onDelete: Restrict)
+  groupVersion   Int
+  configVersion  Int
+  startDate      String
+  endDate        String?
+  firstCycleDay  Int
+  offset         Int
+  positionCode   String
+  cycleCode      String?
+  snapshot       Json
+  createdById    String
+  createdBy      User @relation("RotationApplicationCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt      DateTime @default(now())
+  assignments    TeamCycleAssignment[]
+
+  @@index([organizationId, teamId, createdAt])
+  @@index([groupId, createdAt])
+}
+
+model TeamPlanningDraft {
+  id               String @id @default(cuid())
+  organizationId   String
+  organization     Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  teamId           String
+  team             Team @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  startDate        String
+  endDate          String
+  configVersion    Int
+  settingsSnapshot Json
+  version          Int @default(1)
+  status           TeamPlanningDraftStatus @default(DRAFT)
+  name             String? @db.VarChar(100)
+  createdById      String
+  createdBy        User @relation("PlanningDraftCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  publishedById    String?
+  publishedBy      User? @relation("PlanningDraftPublisher", fields: [publishedById], references: [id], onDelete: Restrict)
+  publishedAt      DateTime?
+  simulationHash   String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  shifts           TeamShift[]
+
+  @@index([organizationId, teamId, status, startDate, endDate])
+}
+
+// Date = date civile de début de service, y compris pour un service de nuit.
+// Les instants et règles nécessaires sont figés à la création du brouillon.
+model TeamShift {
+  id               String @id @default(cuid())
+  organizationId   String
+  organization     Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  teamId           String
+  team             Team @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  draftId          String
+  draft            TeamPlanningDraft @relation(fields: [draftId], references: [id], onDelete: Cascade)
+  userId           String
+  user             User @relation(fields: [userId], references: [id], onDelete: Restrict)
+  date             String
+  slotCode         String
+  positionCode     String
+  startMinute      Int
+  endMinute        Int
+  endDayOffset     Int @default(0)
+  breakMinutes     Int @default(0)
+  plannedBreaks    Json @default("[]")
+  timeZone         String @default("Europe/Paris")
+  startsAt         DateTime
+  endsAt           DateTime
+  requiredSkillIds Json @default("[]")
+  active           Boolean @default(false)
+  version          Int @default(1)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  offeredSwaps     ShiftSwapRequest[] @relation("SwapOfferedShift")
+  requestedSwaps   ShiftSwapRequest[] @relation("SwapRequestedShift")
+
+  @@index([organizationId, teamId, date, active])
+  @@index([organizationId, userId, startsAt, endsAt, active])
+  @@index([draftId])
+}
+
+enum ShiftSwapStatus {
+  PEER_PENDING
+  MANAGER_PENDING
+  APPROVED
+  DECLINED
+  CANCELLED
+  STALE
+}
+
+model ShiftSwapRequest {
+  id                    String @id @default(cuid())
+  organizationId        String
+  organization          Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  teamId                String
+  team                  Team @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  requesterId           String
+  requester             User @relation("SwapRequester", fields: [requesterId], references: [id], onDelete: Restrict)
+  recipientId           String
+  recipient             User @relation("SwapRecipient", fields: [recipientId], references: [id], onDelete: Restrict)
+  offeredShiftId        String
+  offeredShift          TeamShift @relation("SwapOfferedShift", fields: [offeredShiftId], references: [id], onDelete: Restrict)
+  requestedShiftId      String
+  requestedShift        TeamShift @relation("SwapRequestedShift", fields: [requestedShiftId], references: [id], onDelete: Restrict)
+  offeredShiftVersion   Int
+  requestedShiftVersion Int
+  status                ShiftSwapStatus @default(PEER_PENDING)
+  invalidationReason    String?
+  invalidatedAt         DateTime?
+  version               Int @default(1)
+  message               String?
+  createdAt             DateTime @default(now())
+  peerRespondedAt       DateTime?
+  decidedAt            DateTime?
+  decidedById          String?
+  decidedBy            User? @relation("SwapDecider", fields: [decidedById], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, teamId, status])
+  @@index([requesterId, status])
+  @@index([recipientId, status])
+  @@index([offeredShiftId, requestedShiftId])
+}
+
+model TeamAttendancePolicy {
+  id                         String @id @default(cuid())
+  organizationId             String
+  organization               Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  teamId                     String
+  team                       Team @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  version                    Int @default(1)
+  effectiveFrom              String
+  timeZone                   String @default("Europe/Paris")
+  attendanceEnabled          Boolean @default(false)
+  webClockEnabled            Boolean @default(false)
+  deviceClockEnabled         Boolean @default(false)
+  workDayStartMinutes        Int @default(0)
+  attendanceToleranceMinutes Int @default(0)
+  reminderEnabled Boolean @default(false)
+  reminderDelayMinutes Int @default(30)
+  reminderQuietStartMinutes Int?
+  reminderQuietEndMinutes Int?
+  reminderManagerEscalationMinutes Int?
+  createdById                String
+  createdBy                  User @relation("AttendancePolicyCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt                  DateTime @default(now())
+  punches                    AttendancePunch[]
+
+  @@unique([teamId, version])
+  @@index([organizationId, teamId, effectiveFrom])
+}
+
+enum AttendancePunchKind {
+  IN
+  BREAK_START
+  BREAK_END
+  OUT
+}
+
+enum AttendancePunchSource {
+  WEB
+  DEVICE
+}
+
+model AttendancePunch {
+  id             String @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  teamId         String
+  team           Team @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  userId         String
+  user           User @relation(fields: [userId], references: [id], onDelete: Restrict)
+  kind           AttendancePunchKind
+  occurredAt     DateTime
+  recordedAt     DateTime @default(now())
+  workDate       String
+  timeZone       String
+  source         AttendancePunchSource
+  sourceKey      String
+  payloadHash    String
+  policyId       String
+  policy         TeamAttendancePolicy @relation(fields: [policyId], references: [id], onDelete: Restrict)
+  deviceId       String?
+  device         TimeClockDevice? @relation(fields: [deviceId], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, sourceKey])
+  @@index([organizationId, teamId, userId, workDate])
+  @@index([organizationId, userId, occurredAt])
+  @@index([organizationId, teamId, workDate])
+}
+
+enum AttendanceCorrectionStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  WITHDRAWN
+}
+
+model AttendanceCorrection {
+  id                String @id @default(cuid())
+  organizationId    String
+  organization      Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  teamId            String
+  team              Team @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  userId            String
+  user              User @relation("AttendanceCorrectionSubject", fields: [userId], references: [id], onDelete: Restrict)
+  workDate          String
+  timeZone          String
+  proposedPunches   Json
+  reason            String
+  status            AttendanceCorrectionStatus @default(PENDING)
+  requestedById     String
+  requestedBy       User @relation("AttendanceCorrectionRequester", fields: [requestedById], references: [id], onDelete: Restrict)
+  reviewedById      String?
+  reviewedBy        User? @relation("AttendanceCorrectionReviewer", fields: [reviewedById], references: [id], onDelete: Restrict)
+  reviewComment     String?
+  reviewedAt        DateTime?
+  version           Int @default(1)
+  createdAt         DateTime @default(now())
+  sourceFingerprint String
+
+  @@index([organizationId, teamId, userId, workDate, status])
+  @@index([organizationId, status, createdAt])
+  @@index([organizationId, userId, status, workDate])
+}
+
+model AttendanceDayApproval {
+  id                String @id @default(cuid())
+  organizationId    String
+  organization      Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  teamId            String
+  team              Team @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  userId            String
+  user              User @relation("AttendanceApprovalSubject", fields: [userId], references: [id], onDelete: Restrict)
+  workDate          String
+  sourceFingerprint String
+  approvedMilliseconds BigInt
+  approvedById      String
+  approvedBy        User @relation("AttendanceApprover", fields: [approvedById], references: [id], onDelete: Restrict)
+  approvedAt        DateTime @default(now())
+  version           Int @default(1)
+
+  @@unique([organizationId, teamId, userId, workDate])
+}
+
+model TimeClockDevice {
+  id             String @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  teamIds        Json
+  label          String
+  tokenHash      String @unique
+  active         Boolean @default(true)
+  version        Int @default(1)
+  lastSeenAt     DateTime?
+  createdById    String
+  createdBy      User @relation("TimeClockDeviceCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt      DateTime @default(now())
+  punches        AttendancePunch[]
+
+  @@index([organizationId, active])
+}
+
+model TimeClockBadge {
+  id             String @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  teamId         String
+  team           Team @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  userId         String
+  user           User @relation(fields: [userId], references: [id], onDelete: Restrict)
+  badgeHash      String
+  label          String?
+  active         Boolean @default(true)
+  createdAt      DateTime @default(now())
+
+  @@unique([organizationId, teamId, badgeHash])
+  @@index([organizationId, teamId, userId])
+}
+
+// ── Temps de travail et jours fériés ────────────────────────────────────────
+
+model WorkSchedule {
+  id             String            @id @default(cuid())
+  organizationId String
+  organization   Organization      @relation(fields: [organizationId], references: [id])
+  name           String
+  active         Boolean           @default(true)
+  days           WorkScheduleDay[]
+  users          User[]
+
+  @@unique([organizationId, name])
+}
+
+model WorkScheduleDay {
+  id               String       @id @default(cuid())
+  workScheduleId   String
+  workSchedule     WorkSchedule @relation(fields: [workScheduleId], references: [id], onDelete: Cascade)
+  weekday          Int // 1 = lundi … 7 = dimanche (ISO-8601)
+  working          Boolean
+  morningWorking   Boolean      @default(true)
+  afternoonWorking Boolean      @default(true)
+
+  @@unique([workScheduleId, weekday])
+}
+
+model HolidayCalendar {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  name           String
+  countryCode    String       @default("FR")
+  zone           String       @default("metropole")
+  holidays       Holiday[]
+  sites          Site[]
+
+  @@unique([organizationId, name])
+}
+
+model Holiday {
+  id                String          @id @default(cuid())
+  holidayCalendarId String
+  holidayCalendar   HolidayCalendar @relation(fields: [holidayCalendarId], references: [id], onDelete: Cascade)
+  date              String // date civile ISO "YYYY-MM-DD" — jamais un timestamp
+  name              String
+  source            HolidaySource   @default(MANUAL)
+
+  @@unique([holidayCalendarId, date])
+  @@index([date])
+}
+
+enum HolidaySource {
+  MANUAL
+  OFFICIAL_FR
+  IMPORT
+}
+
+// ── Types d'absence et politiques ───────────────────────────────────────────
+
+enum LeaveUnit {
+  DAYS
+  HOURS
+}
+
+enum PrivacyLevel {
+  PUBLIC // type visible par l'équipe
+  MASKED // l'équipe voit « Absent » sans le type
+  SENSITIVE // masqué + motif réservé à l'administration
+}
+
+model LeaveType {
+  id              String       @id @default(cuid())
+  organizationId  String
+  organization    Organization @relation(fields: [organizationId], references: [id])
+  code            String
+  label           String
+  description     String?
+  icon            String       @default("sun")
+  color           String       @default("#5B5BD6")
+  unit            LeaveUnit    @default(DAYS)
+  privacyLevel    PrivacyLevel @default(PUBLIC)
+  requiresBalance Boolean      @default(true)
+  // Inclut ce type PUBLIC dans l'assistant factuel de planification des pauses.
+  // Explicite et indépendant du solde : certains imports historiques n'ont pas de comptes.
+  countsAsRest    Boolean      @default(false)
+  active          Boolean      @default(true)
+  sortOrder       Int          @default(0)
+
+  policies                  LeavePolicy[]
+  balanceAccounts           LeaveBalanceAccount[]
+  requests                  LeaveRequest[]
+  balanceAdjustmentRequests BalanceAdjustmentRequest[]
+
+  leaveEntitlementCases LeaveEntitlementCase[]
+  rechargePrograms      RechargeProgram[]
+  @@unique([organizationId, code])
+}
+
+model LeavePolicy {
+  id                         String    @id @default(cuid())
+  leaveTypeId                String
+  leaveType                  LeaveType @relation(fields: [leaveTypeId], references: [id])
+  name                       String
+  balanceRequired            Boolean   @default(true)
+  allowNegative              Boolean   @default(false)
+  negativeLimit              Decimal   @default(0) @db.Decimal(8, 2)
+  reserveOnSubmit            Boolean   @default(true)
+  minimumNoticeDays          Int       @default(0)
+  maximumConsecutiveDays     Decimal?  @db.Decimal(8, 2)
+  // Étape d'approbation supplémentaire (admin) au-delà de ce seuil de jours
+  extraApprovalThresholdDays Decimal?  @db.Decimal(8, 2)
+  // Plafond de report à la clôture annuelle (null = report illimité,
+  // 0 = aucun report : tout le reliquat expire au 31/12).
+  carryoverLimit             Decimal?  @db.Decimal(8, 2)
+  // Validité et acquisition mensuelle. null = politique historique / pas d'acquisition.
+  validFrom                  String?
+  validTo                    String?
+  accrualRate                Decimal?  @db.Decimal(8, 2)
+  // Champ historique conservé pour compatibilité. La pose reste toujours facultative.
+  requireComment             Boolean   @default(false)
+  active                     Boolean   @default(true)
+
+  requests LeaveRequest[]
+
+  @@index([leaveTypeId, validFrom, validTo])
+}
+
+// ── Soldes : comptes + grand livre immuable ─────────────────────────────────
+
+model LeaveBalanceAccount {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id])
+  leaveTypeId String
+  leaveType   LeaveType @relation(fields: [leaveTypeId], references: [id])
+  periodStart String // date civile ISO
+  periodEnd   String // date civile ISO
+  // Verrou de période : une fois clôturée, plus aucune écriture (hors correction admin).
+  locked      Boolean   @default(false)
+  lockedAt    DateTime?
+  // Gel d'offboarding : l'utilisateur est désactivé, le solde est figé (plus d'ACCRUAL/ALLOCATION).
+  frozen      Boolean   @default(false)
+  frozenAt    DateTime?
+  createdAt   DateTime  @default(now())
+
+  transactions LeaveBalanceTransaction[]
+
+  @@unique([userId, leaveTypeId, periodStart])
+}
+
+enum BalanceTransactionType {
+  ALLOCATION
+  ACCRUAL
+  CARRYOVER
+  ADJUSTMENT
+  RESERVATION
+  RESERVATION_RELEASE
+  CONSUMPTION
+  RESTITUTION
+  EXPIRATION
+  MIGRATION
+  // Sortie du compte clôturé vers l'exercice suivant : contrepartie du CARRYOVER.
+  CARRYOVER_OUT
+}
+
+// ── Clôture annuelle ────────────────────────────────────────────────────────
+
+enum CloseoutStatus {
+  PENDING
+  COMPLETED
+  FAILED
+}
+
+model CloseoutRun {
+  id             String         @id @default(cuid())
+  organizationId String
+  organization   Organization   @relation(fields: [organizationId], references: [id])
+  year           Int
+  status         CloseoutStatus @default(PENDING)
+  startedAt      DateTime       @default(now())
+  completedAt    DateTime?
+  actorId        String?
+  // Lease de traitement : le token clôt les anciens workers après reprise et
+  // le heartbeat permet de récupérer un run abandonné sans doubler un run actif.
+  leaseToken     String?
+  heartbeatAt    DateTime?
+  // Résumé chiffré du run (accounts/expired/carried/skipped).
+  result         Json?
+
+  // Idempotence : une seule clôture par (organisation, année).
+  @@unique([organizationId, year])
+}
+
+model LeaveBalanceTransaction {
+  id                  String                    @id @default(cuid())
+  accountId           String
+  account             LeaveBalanceAccount       @relation(fields: [accountId], references: [id])
+  requestId           String?
+  request             LeaveRequest?             @relation(fields: [requestId], references: [id])
+  adjustmentRequestId String?                   @unique
+  adjustmentRequest   BalanceAdjustmentRequest? @relation(fields: [adjustmentRequestId], references: [id])
+  sourceKey           String?                   @unique
+  type                BalanceTransactionType
+  // Signe porté par la quantité : réservations/consommations négatives.
+  quantity            Decimal                   @db.Decimal(8, 2)
+  effectiveDate       String // date civile ISO
+  reason              String?
+  createdById         String?
+  createdAt           DateTime                  @default(now())
+
+  @@index([accountId])
+  @@index([requestId])
+}
+
+// ── Demandes d'ajustement de solde ─────────────────────────────────────────
+
+enum BalanceAdjustmentRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model BalanceAdjustmentRequest {
+  id                  String                         @id @default(cuid())
+  organizationId      String
+  organization        Organization                   @relation(fields: [organizationId], references: [id])
+  requesterId         String
+  requester           User                           @relation("BalanceAdjustmentRequester", fields: [requesterId], references: [id])
+  leaveTypeId         String
+  leaveType           LeaveType                      @relation(fields: [leaveTypeId], references: [id])
+  effectiveDate       String
+  quantity            Decimal                        @db.Decimal(8, 2)
+  reason              String
+  status              BalanceAdjustmentRequestStatus @default(PENDING)
+  approverUserId      String
+  approver            User                           @relation("BalanceAdjustmentApprover", fields: [approverUserId], references: [id])
+  delegatedFromUserId String?
+  decidedById         String?
+  decidedBy           User?                          @relation("BalanceAdjustmentDecider", fields: [decidedById], references: [id])
+  decisionComment     String?
+  decidedAt           DateTime?
+  version             Int                            @default(1)
+  clientRequestId     String
+  createdAt           DateTime                       @default(now())
+  updatedAt           DateTime                       @updatedAt
+
+  ledgerTransaction LeaveBalanceTransaction?
+
+  @@unique([requesterId, clientRequestId])
+  @@index([organizationId, status])
+  @@index([requesterId, createdAt])
+  @@index([approverUserId, status])
+}
+
+// ── Demandes de congé ───────────────────────────────────────────────────────
+
+enum LeaveRequestStatus {
+  DRAFT
+  PENDING
+  CHANGES_REQUESTED
+  APPROVED
+  REJECTED
+  CANCELLATION_PENDING
+  CANCELLED
+  SHORTEN_PENDING
+}
+
+enum DayPart {
+  FULL
+  MORNING
+  AFTERNOON
+}
+
+model LeaveRequest {
+  id              String             @id @default(cuid())
+  organizationId  String
+  organization    Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  userId          String
+  user            User               @relation(fields: [userId], references: [id])
+  leaveTypeId     String
+  leaveType       LeaveType          @relation(fields: [leaveTypeId], references: [id])
+  policyId        String?
+  policy          LeavePolicy?       @relation(fields: [policyId], references: [id])
+  startDate       String // date civile ISO
+  endDate         String // date civile ISO
+  // startPart: FULL ou AFTERNOON (début l'après-midi). endPart: FULL ou MORNING (fin le matin).
+  // Journée unique : startPart == endPart == MORNING ou AFTERNOON pour une demi-journée.
+  startPart       DayPart            @default(FULL)
+  endPart         DayPart            @default(FULL)
+  chargedQuantity Decimal            @db.Decimal(8, 2)
+  status          LeaveRequestStatus @default(DRAFT)
+  publicComment   String?
+  privateReason   String?
+  backupUserId    String?
+  backupUser      User?              @relation("BackupUser", fields: [backupUserId], references: [id])
+  handoverNote    String?
+  submittedAt     DateTime?
+  decidedAt       DateTime?
+  // Verrouillage optimiste : toute décision référence la version qu'elle a vue.
+  version         Int                @default(1)
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  approvalSteps ApprovalStep[]
+  transactions  LeaveBalanceTransaction[]
+  events        LeaveRequestEvent[]
+  handover      LeaveHandover?
+
+  departureOrderEntries DepartureOrderEntry[]
+  @@index([organizationId, status])
+  @@index([userId, startDate])
+  @@index([startDate, endDate])
+}
+
+enum LeaveHandoverStatus {
+  REQUESTED
+  ACCEPTED
+  DECLINED
+  INVALIDATED
+}
+
+// Sollicitation explicite du relais : aucun accord créé pour l'historique.
+model LeaveHandover {
+  id             String              @id @default(cuid())
+  organizationId String
+  organization   Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  requestId      String              @unique
+  request        LeaveRequest        @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  backupUserId   String
+  backupUser     User                @relation(fields: [backupUserId], references: [id], onDelete: Cascade)
+  status         LeaveHandoverStatus @default(REQUESTED)
+  version        Int                 @default(1)
+  startDate      String
+  endDate        String
+  startPart      DayPart
+  endPart        DayPart
+  handoverNote   String?
+  requestedAt    DateTime            @default(now())
+  respondedAt    DateTime?
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  @@index([organizationId, backupUserId, status])
+}
+
+model LeaveRequestEvent {
+  id        String       @id @default(cuid())
+  requestId String
+  request   LeaveRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  type      String // created | submitted | approved | rejected | changes_requested | cancelled | …
+  actorId   String?
+  data      Json         @default("{}")
+  createdAt DateTime     @default(now())
+
+  @@index([requestId])
+}
+
+enum ApprovalStepStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  OBSOLETE
+}
+
+model ApprovalStep {
+  id                  String             @id @default(cuid())
+  leaveRequestId      String
+  leaveRequest        LeaveRequest       @relation(fields: [leaveRequestId], references: [id], onDelete: Cascade)
+  sequence            Int
+  approverUserId      String
+  approver            User               @relation("Approver", fields: [approverUserId], references: [id])
+  delegatedFromUserId String?
+  status              ApprovalStepStatus @default(PENDING)
+  comment             String?
+  actedById           String?
+  actedAt             DateTime?
+  requestVersion      Int
+
+  @@index([leaveRequestId])
+  @@index([approverUserId, status])
+}
+
+model Delegation {
+  id          String   @id @default(cuid())
+  delegatorId String
+  delegator   User     @relation("Delegator", fields: [delegatorId], references: [id])
+  delegateId  String
+  delegate    User     @relation("Delegate", fields: [delegateId], references: [id])
+  startsAt    DateTime
+  endsAt      DateTime
+  active      Boolean  @default(true)
+
+  @@index([delegatorId])
+  @@index([delegateId])
+}
+
+// ── Périodes sensibles ──────────────────────────────────────────────────────
+
+model SensitivePeriod {
+  id             String                @id @default(cuid())
+  organizationId String
+  organization   Organization          @relation(fields: [organizationId], references: [id])
+  title          String
+  description    String?
+  startDate      String // date civile ISO
+  endDate        String // date civile ISO
+  mode           RuleMode              @default(WARN)
+  active         Boolean               @default(true)
+  teams          SensitivePeriodTeam[]
+
+  @@index([organizationId, startDate, endDate])
+}
+
+model SensitivePeriodTeam {
+  sensitivePeriodId String
+  sensitivePeriod   SensitivePeriod @relation(fields: [sensitivePeriodId], references: [id], onDelete: Cascade)
+  teamId            String
+  team              Team            @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@id([sensitivePeriodId, teamId])
+}
+
+// ── Messagerie in-app ────────────────────────────────────────────────────────
+
+model Message {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  senderId       String
+  sender         User         @relation("Message_sender", fields: [senderId], references: [id], onDelete: Cascade)
+  recipientId    String?
+  recipient      User?        @relation("Message_recipient", fields: [recipientId], references: [id], onDelete: SetNull)
+  subject        String       @default("")
+  body           String
+  sentAt         DateTime?
+  readAt         DateTime?
+
+  @@index([recipientId, sentAt])
+  @@index([senderId])
+  @@index([organizationId])
+}
+
+// ── Notifications ───────────────────────────────────────────────────────────
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String
+  title     String
+  body      String?
+  actionUrl String?
+  // Idempotence : une notification par (userId, sourceKey)
+  sourceKey String?
+  createdAt DateTime  @default(now())
+  readAt    DateTime?
+
+  @@unique([userId, sourceKey])
+  @@index([userId, readAt])
+}
+
+// Outbox transactionnelle : uniquement des références et métadonnées techniques.
+// Aucun destinataire SMTP, commentaire privé ou jeton d'action n'est persisté.
+enum EmailOutboxStatus {
+  PENDING
+  PROCESSING
+  SENT
+  SKIPPED
+  EXPIRED
+  FAILED
+}
+
+model EmailOutbox {
+  id               String            @id @default(cuid())
+  organizationId   String
+  organization     Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  userId           String
+  user             User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sourceKey        String
+  eventType        String
+  actionUrl        String
+  requestId        String?
+  requestVersion   Int?
+  status           EmailOutboxStatus @default(PENDING)
+  attempts         Int               @default(0)
+  availableAt      DateTime          @default(now())
+  expiresAt        DateTime
+  lockedUntil      DateTime?
+  leaseToken       String?
+  // Code technique borné, jamais le message d'erreur SMTP (peut contenir des PII).
+  lastErrorCode    String?
+  completedAt      DateTime?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  @@unique([organizationId, userId, sourceKey])
+  @@index([status, availableAt])
+  @@index([expiresAt])
+  @@index([organizationId, createdAt])
+  @@index([userId])
+}
+
+// ── Audit ───────────────────────────────────────────────────────────────────
+
+model AuditEvent {
+  id             String       @id @default(cuid())
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  actorId        String?
+  action         String // leave_request.approve, balance.adjust, auth.login, …
+  subjectType    String
+  subjectId      String?
+  data           Json         @default("{}")
+  createdAt      DateTime     @default(now())
+
+  @@index([organizationId, createdAt])
+  @@index([subjectType, subjectId])
+}
+
+// ── Supervision des tâches planifiées (lot 17, constat X4) ──────────────────
+// Table globale à la plateforme : chaque tâche boucle sur toutes les
+// organisations. Écrite par scripts/lib/job-run.ts, lue par le bandeau des
+// superadministrateurs. Compteurs et codes techniques seulement, jamais de
+// donnée personnelle ni de message d'erreur.
+
+enum JobRunStatus {
+  RUNNING
+  SUCCEEDED
+  FAILED
+}
+
+model JobRun {
+  id         String       @id @default(cuid())
+  job        String // clé de src/server/domain/job-schedule.ts (accrual, retention…)
+  status     JobRunStatus @default(RUNNING)
+  startedAt  DateTime     @default(now())
+  finishedAt DateTime?
+  summary    Json         @default("{}")
+  errorCode  String?
+
+  @@index([job, startedAt])
+  @@index([startedAt])
+}
+
+// ── Programmes de recharge (crédits récurrents planifiés) ────────────────────
+//
+// Un programme crédite des jours à ses bénéficiaires à chaque occurrence de sa
+// cadence. OFF par défaut (status PAUSED) : rien n'est crédité tant qu'un
+// administrateur ne l'active pas, et le minuteur systemd reste installé mais non
+// activé pendant le chantier. La résolution des bénéficiaires se fait à la DATE
+// D'OCCURRENCE (équipes datées), pas à aujourd'hui. L'idempotence est double :
+// une ligne RechargeRun par (programme, occurrence) et une écriture de grand
+// livre par (programme, occurrence, bénéficiaire) via sourceKey.
+//
+// activationEffectiveDate borne le rattrapage implicite : une activation ou une
+// reprise ne crédite jamais une occurrence antérieure à cette date civile. Le
+// rattrapage explicite reste disponible pour les runs FAILED/PARTIAL.
+
+enum RechargeProgramStatus {
+  ACTIVE
+  PAUSED
+}
+
+model RechargeProgram {
+  id             String                @id @default(cuid())
+  organizationId String
+  organization   Organization          @relation(fields: [organizationId], references: [id])
+  name           String
+  leaveTypeId    String
+  leaveType      LeaveType             @relation(fields: [leaveTypeId], references: [id])
+  cadence        String // ONCE | MONTHLY | YEARLY (voir domain/recharge-programs.ts)
+  firstDate      String // YYYY-MM-DD, date civile de première attribution
+  endDate        String? // fin optionnelle, aucune occurrence strictement après
+  dayOfMonth     Int? // MONTHLY : 1..31 (clamp documenté)
+  monthOfYear    Int? // YEARLY : 1..12
+  quantity       Decimal               @db.Decimal(6, 2)
+  scope          String // ALL_ACTIVE | TEAM | USERS
+  teamId         String?
+  // Liste JSON des IDs pour le périmètre USERS (résolue à la date d'occurrence).
+  userIds        Json?
+  status         RechargeProgramStatus @default(PAUSED)
+  // Version incrémentée à chaque édition : l'historique des exécutions garde la
+  // version en vigueur ; l'idempotence d'écriture ne dépend PAS de la version.
+  version        Int                   @default(1)
+  // Motif lisible (visible dans l'historique et repris dans le grand livre).
+  reason         String?
+  // Date civile (fuseau de l'organisation) à partir de laquelle les occurrences
+  // sont créditées. Null tant que le programme n'a jamais été activé.
+  activationEffectiveDate String?
+  activatedAt    DateTime?
+  activatedById  String?
+  createdById    String?
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+
+  runs RechargeRun[]
+
+  @@index([organizationId, status])
+  @@index([organizationId, leaveTypeId])
+}
+
+model RechargeRun {
+  id             String   @id @default(cuid())
+  programId      String
+  program        RechargeProgram @relation(fields: [programId], references: [id], onDelete: Cascade)
+  organizationId String
+  organization   Organization    @relation(fields: [organizationId], references: [id])
+  occurrenceDate String // YYYY-MM-DD
+  programVersion Int
+  // RUNNING | POSTED | COMPLETED | PARTIAL | FAILED | DEFERRED | SKIPPED
+  // Rejouables : PARTIAL/FAILED/DEFERRED/RUNNING. DEFERRED = clôture encore
+  // PENDING, à rejouer ; jamais SKIPPED définitif.
+  status         String
+  posted         Int      @default(0)
+  skipped        Int      @default(0)
+  failed         Int      @default(0)
+  // Gel de l'occurrence à sa première exécution : la liste des bénéficiaires
+  // créditables, ceux ignorés (gelé/verrou/clôture), et la quantité en vigueur.
+  // Un réessai ne re-résout PAS le périmètre (pas d'extension implicite d'un lot
+  // historique à des entrants arrivés après l'occurrence) ; seul un rattrapage
+  // explicite le fait.
+  beneficiaryIds Json?
+  skippedIds     Json?
+  quantity       Decimal  @db.Decimal(6, 2)
+  // Paramètres effectifs de l'écriture, figés avec le run : une édition
+  // ultérieure du programme ne change ni leur type, ni leur motif, ni l'année
+  // de compte consommée par un réessai ou un rattrapage.
+  leaveTypeId    String?
+  reason         String?
+  accountYear    Int?
+  executedAt     DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([programId, occurrenceDate])
+  @@index([organizationId, occurrenceDate])
+}
+
+// ── Imports ─────────────────────────────────────────────────────────────────
+
+enum ImportJobStatus {
+  DRY_RUN
+  APPLIED
+  FAILED
+}
+
+model ImportJob {
+  id             String           @id @default(cuid())
+  organizationId String
+  organization   Organization     @relation(fields: [organizationId], references: [id])
+  type           String // users | balances | absences | holidays
+  filename       String
+  fileHash       String
+  status         ImportJobStatus
+  totalRows      Int              @default(0)
+  validRows      Int              @default(0)
+  warningRows    Int              @default(0)
+  invalidRows    Int              @default(0)
+  createdById    String?
+  createdAt      DateTime         @default(now())
+  completedAt    DateTime?
+  issues         ImportRowIssue[]
+
+  @@index([organizationId, fileHash])
+}
+
+model ImportRowIssue {
+  id          String    @id @default(cuid())
+  importJobId String
+  importJob   ImportJob @relation(fields: [importJobId], references: [id], onDelete: Cascade)
+  rowNumber   Int
+  severity    String // error | warning
+  code        String
+  message     String
+
+  @@index([importJobId])
+}
+
+// ── Rétention RGPD ───────────────────────────────────────────────────────────
+
+model RetentionPolicy {
+  id                   String       @id @default(cuid())
+  organizationId       String       @unique
+  organization         Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  notificationsDays    Int          @default(365)
+  auditDays            Int          @default(1825)
+  archivedRequestsDays Int          @default(730)
+  messagesDays         Int          @default(365)
+  // Pointages, corrections, planning publié, échanges et relèves.
+  operationsDays       Int          @default(1825)
+  // Demandes de compte déjà décidées.
+  accountRequestsDays  Int          @default(365)
+  updatedAt            DateTime     @updatedAt
+}
+
+
+// Validité datée des compétences : null conserve l'attribution historique sans limite.
+model UserSkillRevision {
+  id String @id @default(cuid())
+  organizationId String
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  userId String
+  user User @relation("SkillValiditySubject", fields: [userId], references: [id], onDelete: Restrict)
+  skillId String
+  skill Skill @relation(fields: [skillId], references: [id], onDelete: Restrict)
+  version Int
+  validity Json?
+  changedById String
+  changedBy User @relation("SkillValidityAuthor", fields: [changedById], references: [id], onDelete: Restrict)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, skillId, version])
+  @@index([organizationId, skillId, createdAt])
+}
+
+enum ShiftHandoverStatus {
+  DRAFT
+  PUBLISHED
+}
+
+model ShiftHandover {
+  id String @id @default(cuid())
+  organizationId String
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  teamId String
+  team Team @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  workDate String
+  slotCode String?
+  slotLabel String?
+  title String
+  instructions String
+  incidents String
+  followUp String
+  version Int @default(1)
+  status ShiftHandoverStatus @default(DRAFT)
+  createdById String
+  createdBy User @relation("ShiftHandoverCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  publishedAt DateTime?
+  revisions ShiftHandoverRevision[]
+
+  @@index([organizationId, teamId, workDate, status])
+}
+
+model ShiftHandoverRevision {
+  id String @id @default(cuid())
+  handoverId String
+  handover ShiftHandover @relation(fields: [handoverId], references: [id], onDelete: Cascade)
+  version Int
+  slotCode String?
+  slotLabel String?
+  title String
+  instructions String
+  incidents String
+  followUp String
+  publishedAt DateTime
+  publishedById String
+  publishedBy User @relation("ShiftHandoverPublisher", fields: [publishedById], references: [id], onDelete: Restrict)
+  // Constat G9 : version retirée par un responsable, plus servie à l'équipe.
+  withdrawnAt DateTime?
+  withdrawnById String?
+  reads ShiftHandoverRead[]
+
+  @@unique([handoverId, version])
+}
+
+model ShiftHandoverRead {
+  revisionId String
+  revision ShiftHandoverRevision @relation(fields: [revisionId], references: [id], onDelete: Cascade)
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+  readAt DateTime @default(now())
+
+  @@id([revisionId, userId])
+  @@index([userId, readAt])
+}
+
+// Ordre des départs : décision humaine consignée, sans calcul ni notification.
+enum DepartureOrderStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+model DepartureOrder {
+  id                    String                @id @default(cuid())
+  organizationId        String
+  organization          Organization          @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  teamId                String
+  team                  Team                  @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  periodStart           String
+  periodEnd             String
+  status                DepartureOrderStatus  @default(DRAFT)
+  version               Int                   @default(1)
+  clientRequestId       String
+  criteria              String
+  consultationReference String?
+  rulesSnapshot         Json?
+  createdById           String
+  createdBy             User                  @relation("DepartureOrderCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  publishedById         String?
+  publishedBy           User?                 @relation("DepartureOrderPublisher", fields: [publishedById], references: [id], onDelete: Restrict)
+  publishedAt           DateTime?
+  archivedById          String?
+  archivedBy            User?                 @relation("DepartureOrderArchiver", fields: [archivedById], references: [id], onDelete: Restrict)
+  archivedAt            DateTime?
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+  entries               DepartureOrderEntry[]
+
+  @@unique([organizationId, clientRequestId])
+  @@index([organizationId, teamId, periodStart])
+  @@index([organizationId, status, createdAt])
+}
+
+model DepartureOrderEntry {
+  id                  String          @id @default(cuid())
+  orderId             String
+  order               DepartureOrder  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  leaveRequestId      String
+  leaveRequest        LeaveRequest    @relation(fields: [leaveRequestId], references: [id], onDelete: Cascade)
+  position            Int
+  informedOn          String?
+  informedById        String?
+  informedBy          User?           @relation("DepartureOrderEntryInformedBy", fields: [informedById], references: [id], onDelete: Restrict)
+  informedRecordedAt  DateTime?
+
+  @@unique([orderId, leaveRequestId])
+  @@unique([orderId, position])
+}
+
+// Dossiers de droits : report maladie et fractionnement à décision humaine.
+enum LeaveEntitlementKind {
+  SICK_CARRYOVER
+  SPLITTING
+}
+
+enum LeaveEntitlementStatus {
+  OPEN
+  CREDITED
+  NO_CREDIT
+  CANCELLED
+}
+
+model LeaveEntitlementCase {
+  id                  String                   @id @default(cuid())
+  organizationId      String
+  organization        Organization             @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  userId              String
+  user                User                     @relation("LeaveEntitlementCaseSubject", fields: [userId], references: [id], onDelete: Restrict)
+  leaveTypeId         String
+  leaveType           LeaveType                @relation(fields: [leaveTypeId], references: [id], onDelete: Restrict)
+  kind                LeaveEntitlementKind
+  status              LeaveEntitlementStatus   @default(OPEN)
+  version             Int                      @default(1)
+  clientRequestId     String
+  sourcePeriodStart   String
+  quantity            Decimal                  @db.Decimal(8, 2)
+  basis               String
+  returnDate          String?
+  informationDate     String?
+  deadlineDate        String?
+  rightsAlreadyCarried Boolean?
+  rulesSnapshot       Json?
+  creditSourceKey     String?                  @unique
+  creditedPeriodStart String?
+  createdById         String
+  createdBy           User                     @relation("LeaveEntitlementCaseCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  decidedById         String?
+  decidedBy           User?                    @relation("LeaveEntitlementCaseDecider", fields: [decidedById], references: [id], onDelete: Restrict)
+  decidedAt           DateTime?
+  decisionComment     String?
+  cancelledById       String?
+  cancelledBy         User?                    @relation("LeaveEntitlementCaseCanceller", fields: [cancelledById], references: [id], onDelete: Restrict)
+  cancelledAt         DateTime?
+  createdAt           DateTime                 @default(now())
+  updatedAt           DateTime                 @updatedAt
+
+  @@unique([organizationId, clientRequestId])
+  @@index([organizationId, status, createdAt])
+  @@index([organizationId, userId, leaveTypeId, sourcePeriodStart], map: "LeaveEntitlementCase_person_type_source_idx")
+}
+
+// ── Autorité d'identité commune DEV/PROD ─────────────────────────────────────
+// Magasin dédié des identités partagées, détenu par le seul environnement hôte.
+// Il ne contient AUCUNE donnée métier (ni solde, ni congé, ni équipe, ni droit) :
+// l'identifiant, l'empreinte du mot de passe et l'état de révocation.
+// `User.identitySubjectId` relie la ligne locale à ce sujet dans chaque
+// environnement ; droits et données métier restent bornés à son organisation.
+model IdentitySubject {
+  id                String    @id @default(cuid())
+  email             String    @unique
+  passwordHash      String?
+  // ACTIVE | DISABLED | DELETED. La révocation partagée s'appuie sur ce statut.
+  status            String    @default("ACTIVE")
+  // Version de révocation : incrémentée à chaque changement de mot de passe,
+  // désactivation ou suppression. La session mémorise la version connue à la
+  // connexion ; un écart (ou un statut non ACTIVE) révoque les sessions, y
+  // compris celles ouvertes dans l'AUTRE environnement.
+  version           Int       @default(1)
+  passwordChangedAt DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([status])
+}
+
+// Journal sans FK : survit à la purge du tenant et interdit le rejeu.
+model EnvironmentResetRequest {
+  id String @id
+  actorId String
+  organizationId String
+  target Json
+  planDigest String
+  schemaDigest String
+  release String
+  identityEffect String
+  authProof Json
+  nonceHash String
+  status String @default("prepared")
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+  consumedTx String?
+  consumedBy String?
+  backupReceipt Json?
+  completedAt DateTime?
+  @@index([organizationId, actorId, createdAt])
+}

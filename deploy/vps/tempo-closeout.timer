@@ -1,0 +1,9 @@
+[Unit]
+Description=Tempo - verifie chaque jour les exercices arrives a echeance a 04h05
+
+[Timer]
+OnCalendar=*-*-* 04:05:00 Europe/Paris
+Persistent=true
+
+[Install]
+WantedBy=timers.target

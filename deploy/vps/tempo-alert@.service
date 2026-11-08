@@ -1,0 +1,12 @@
+[Unit]
+Description=Tempo - alerte d'échec de %i
+
+[Service]
+StandardOutput=append:%h/apps/tempo/shared/log/tempo-alert.log
+StandardError=inherit
+Type=oneshot
+ExecStart=%h/apps/tempo/current/deploy/vps/job-alert.sh %i
+TimeoutStartSec=2min
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true

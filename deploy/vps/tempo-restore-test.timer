@@ -1,0 +1,10 @@
+[Unit]
+Description=Tempo - declenche le test hebdomadaire de restauration
+
+[Timer]
+OnCalendar=Sun *-*-* 04:30:00 Europe/Paris
+RandomizedDelaySec=900
+Persistent=true
+
+[Install]
+WantedBy=timers.target

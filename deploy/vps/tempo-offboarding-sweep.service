@@ -1,0 +1,18 @@
+[Unit]
+Description=Tempo - balayage offboarding nocturne des comptes DISABLED non traites
+OnFailure=tempo-alert@%n.service
+Requires=tempo-postgres.service
+After=tempo-postgres.service
+StartLimitIntervalSec=20min
+StartLimitBurst=3
+
+[Service]
+UMask=0077
+StandardOutput=append:%h/apps/tempo/shared/log/tempo-offboarding-sweep.log
+StandardError=inherit
+EnvironmentFile=%h/apps/tempo/shared/env.prod
+Type=oneshot
+ExecStart=%h/apps/tempo/current/deploy/vps/offboarding-sweep.sh
+TimeoutStartSec=30min
+Restart=on-failure
+RestartSec=5min

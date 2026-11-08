@@ -1,0 +1,83 @@
+import { randomUUID } from 'node:crypto';
+import { expect, test } from '@playwright/test';
+import pg from 'pg';
+import { hashPassword } from '../../src/server/auth-password';
+import { addDays, todayISO } from '../../src/lib/dates';
+import { defaultTeamPlanningSettings } from '../../src/server/domain/team-planning';
+import { E2E_PASSWORD, projectDatabaseUrl } from './environment';
+
+let client: pg.Client;
+test.beforeAll(async ({}, testInfo) => {
+  client = new pg.Client({ connectionString: projectDatabaseUrl(testInfo.project.name) });
+  await client.connect();
+});
+test.afterAll(async () => { await client?.end(); });
+
+test('configuration guidée : dates réelles, sauvegarde et protection des saisies @release @mobile', async ({ page }, testInfo) => {
+  test.setTimeout(120_000);
+  const orgId = `release-setup-${randomUUID()}`; const userId = randomUUID(); const teamId = randomUUID();
+  const email = `${randomUUID()}@tempo.test`;
+  const date = addDays(todayISO('Europe/Paris'), 1); const future = addDays(date, 3);
+  try {
+    await client.query('INSERT INTO "Organization" (id,name,slug,"updatedAt") VALUES ($1,\'Configuration synthétique\',$1,NOW())', [orgId]);
+    await client.query('INSERT INTO "User" (id,"organizationId",email,"firstName","lastName",role,"isSuperAdmin","passwordHash","updatedAt") VALUES ($1,$2,$3,\'Camille\',\'Test\',\'ADMIN\',true,$4,NOW())', [userId, orgId, email, await hashPassword(E2E_PASSWORD)]);
+    await client.query('INSERT INTO "Team" (id,"organizationId",name,"managerId") VALUES ($1,$2,\'Équipe guidée\',$3)', [teamId, orgId, userId]);
+    await client.query('UPDATE "User" SET "primaryTeamId"=$1 WHERE id=$2', [teamId, userId]);
+    await client.query('INSERT INTO "TeamPlanningConfig" (id,"organizationId","teamId",version,mode,"timeZone",settings,"effectiveFrom","createdById","updatedAt") VALUES ($1,$2,$3,1,\'OFFICE\',\'Europe/Paris\',$4,$5,$6,NOW())', [randomUUID(), orgId, teamId, JSON.stringify(defaultTeamPlanningSettings(future, 'Europe/Paris')), future, userId]);
+    await client.query('INSERT INTO "TeamAttendancePolicy" (id,"organizationId","teamId","effectiveFrom","attendanceEnabled","webClockEnabled","createdById") VALUES ($1,$2,$3,$4,true,true,$5)', [randomUUID(), orgId, teamId, future, userId]);
+    await page.goto('/login');
+    await page.getByLabel('Adresse email').fill(email); await page.getByLabel('Mot de passe').fill(E2E_PASSWORD);
+    await page.getByRole('button', { name: 'Se connecter', exact: true }).click(); await page.waitForURL('**/accueil');
+    await page.goto('/admin/fonctionnalites');
+    const choice = page.getByRole('combobox', { name: 'Choix · Demandes de congés', exact: true });
+    await choice.selectOption('off');
+    await page.getByLabel('Périmètre des réglages', { exact: true }).selectOption(teamId);
+    page.once('dialog', async (dialog) => { expect(dialog.message()).toContain('modifications ne sont pas enregistrées'); await dialog.dismiss(); });
+    await page.getByRole('button', { name: 'Afficher les réglages', exact: true }).click();
+    await expect(page).toHaveURL(/\/admin\/fonctionnalites$/); await expect(choice).toHaveValue('off');
+    await page.getByRole('button', { name: 'Enregistrer les fonctionnalités', exact: true }).click();
+    await expect(page.getByText(/Réglages enregistrés · version/)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Enregistrer les fonctionnalités', exact: true })).toBeDisabled();
+    await page.getByRole('button', { name: 'Afficher les réglages', exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`teamId=${teamId}`));
+    await page.getByRole('link', { name: 'Configuration guidée de cette équipe', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Configurer · Équipe guidée', exact: true })).toBeVisible();
+    const clockChoice = page.getByRole('combobox', { name: 'Choix · Pointage', exact: true });
+    await clockChoice.selectOption('off');
+    const steps = page.getByRole('navigation', { name: 'Étapes de configuration', exact: true });
+    page.once('dialog', async (dialog) => { await dialog.dismiss(); });
+    await steps.getByRole('link', { name: /2\. Horaires/ }).click();
+    await expect(clockChoice).toHaveValue('off');
+    expect((await client.query('SELECT id FROM "TeamFeatureConfig" WHERE "teamId"=$1', [teamId])).rowCount).toBe(0);
+    page.once('dialog', async (dialog) => { await dialog.accept(); });
+    await steps.getByRole('link', { name: /2\. Horaires/ }).click();
+    await expect(page).toHaveURL(/step=schedule/);
+    await expect(page.getByText('Aucun créneau', { exact: true })).toHaveCount(0);
+    await page.goto(`/admin/equipes/${teamId}/configuration?step=review&date=${date}`);
+    await expect(page.getByText('Horaires à définir', { exact: true })).toBeVisible();
+    await expect(page.getByText('Règle de pointage à créer', { exact: true })).toBeVisible();
+    await page.getByLabel('Vérifier pour le', { exact: true }).fill(future);
+    await page.getByRole('button', { name: 'Actualiser la vérification', exact: true }).click();
+    await expect(page.getByText('Badgeuse paramétrée', { exact: true })).toBeVisible();
+    await expect(page.getByText('Horaires de bureau', { exact: true })).toBeVisible();
+    await steps.getByRole('link', { name: /4\. Badgeuse/ }).click();
+    await page.getByLabel('Tolérance d’écart de durée (minutes)').fill('12');
+    await page.getByRole('button', { name: 'Enregistrer une nouvelle révision', exact: true }).click();
+    await expect.poll(async () => (await client.query('SELECT version,"attendanceToleranceMinutes","reminderEnabled" FROM "TeamAttendancePolicy" WHERE "teamId"=$1 ORDER BY version DESC LIMIT 1', [teamId])).rows[0]).toEqual({ version: 2, attendanceToleranceMinutes: 12, reminderEnabled: false });
+    await expect(page.locator('input[name="version"]')).toHaveValue('2');
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+    if (process.env.E2E_CAPTURE_SCREENSHOTS === '1') await page.screenshot({ path: testInfo.outputPath('team-setup-badgeuse.png'), fullPage: true });
+    await steps.getByRole('link', { name: /5\. Vérification/ }).click();
+    await expect(page.getByText(/Révision 2 · Europe\/Paris/)).toBeVisible();
+    expect((await client.query('SELECT "reminderEnabled" FROM "TeamAttendancePolicy" WHERE "teamId"=$1 AND version=1', [teamId])).rows[0].reminderEnabled).toBe(false);
+    expect((await client.query('SELECT id FROM "TeamFeatureConfig" WHERE "teamId"=$1', [teamId])).rowCount).toBe(0);
+  } finally {
+    await client.query('DELETE FROM "TeamPlanningConfig" WHERE "organizationId"=$1', [orgId]);
+    await client.query('DELETE FROM "TeamAttendancePolicy" WHERE "organizationId"=$1', [orgId]);
+    await client.query('DELETE FROM "AuditEvent" WHERE "organizationId"=$1', [orgId]);
+    await client.query('UPDATE "User" SET "primaryTeamId"=NULL WHERE "organizationId"=$1', [orgId]);
+    await client.query('DELETE FROM "Team" WHERE "organizationId"=$1', [orgId]);
+    await client.query('DELETE FROM "User" WHERE "organizationId"=$1', [orgId]);
+    await client.query('DELETE FROM "Organization" WHERE id=$1', [orgId]);
+  }
+});
