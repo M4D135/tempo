@@ -11,8 +11,10 @@ de type bridge. L'adresse LAN et le nom servi sont choisis à l'installation.
 
 ## Le plus simple : un fichier, un menu
 
-Pour installer la version distribuée sur votre VM, suivez le
-[guide simple en trois étapes](INSTALLATION.md) : téléchargement privé, menu et accès LAN.
+Pour installer sur votre VM, suivez le
+[guide simple en trois étapes](INSTALLATION.md) : fabrication du fichier, menu et accès LAN.
+La version publiée en release est l'[installateur hors ligne](HORS-LIGNE.md),
+qui embarque tout et ne demande pas Internet.
 
 Le fichier autonome `tempo-installer-linux-<version>.sh` contient le pack complet.
 Copiez-le sur votre VM avec son fichier `.sha256`, vérifiez l'empreinte du reçu

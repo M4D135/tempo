@@ -10,24 +10,34 @@ VM et ne contient aucune donnée ni aucun secret du VPS.
 > l'installateur léger, qui construit l'image sur la machine et a besoin
 > d'Internet.
 
-## 1. Télécharger et copier sur la VM
+## 1. Fabriquer l’installateur et le copier sur la VM
 
-Connectez-vous à GitHub avec votre navigateur, puis ouvrez la
-[version Linux du 2 novembre 2026](https://github.com/M4D135/tempo/releases/tag/linux-20261102T195315Z-82870df).
-Le dépôt est privé : une connexion autorisée est nécessaire. Téléchargez ces
-deux fichiers dans le même dossier :
+L’installateur léger n’est pas publié : la
+[dernière version publiée](https://github.com/M4D135/tempo/releases/latest)
+(dépôt privé, connexion autorisée nécessaire) porte l’installateur hors ligne.
+Le léger se fabrique depuis les sources, sur un poste muni de Git, Bash et
+Python 3 — le Mac convient. À la racine du dépôt :
 
-- [installer-tempo.sh](https://github.com/M4D135/tempo/releases/download/linux-20261102T195315Z-82870df/installer-tempo.sh)
-- [installer-tempo.sh.sha256](https://github.com/M4D135/tempo/releases/download/linux-20261102T195315Z-82870df/installer-tempo.sh.sha256)
+```bash
+OUT_DIR="$HOME/tempo-livraisons" ./scripts/build-linux-package.sh HEAD
+```
 
-Depuis ce dossier sur le Mac, remplacez les valeurs par votre utilisateur Linux
+La commande affiche le chemin de l’archive `tempo-linux-<version>.tar.gz`.
+Donnez-le à la seconde :
+
+```bash
+OUT_DIR="$HOME/tempo-livraisons" ./scripts/build-linux-installer.sh "$HOME/tempo-livraisons/tempo-linux-<version>.tar.gz"
+```
+
+Elle produit `tempo-installer-linux-<version>.sh` et son `.sha256` dans le même
+dossier. Depuis ce dossier, remplacez les valeurs par votre utilisateur Linux
 et l’adresse LAN de la VM :
 
 ```bash
 VM_USER='UTILISATEUR_VM'
 VM_IP='IP_VM'
-shasum -a 256 -c installer-tempo.sh.sha256
-scp installer-tempo.sh installer-tempo.sh.sha256 "${VM_USER}@${VM_IP}:"
+shasum -a 256 -c tempo-installer-linux-*.sh.sha256
+scp tempo-installer-linux-*.sh tempo-installer-linux-*.sh.sha256 "${VM_USER}@${VM_IP}:"
 ssh "${VM_USER}@${VM_IP}"
 ```
 
@@ -43,7 +53,7 @@ Dans le terminal SSH de la VM :
 
 ```bash
 cd "$HOME"
-sha256sum -c installer-tempo.sh.sha256 && sudo bash installer-tempo.sh
+sha256sum -c tempo-installer-linux-*.sh.sha256 && sudo bash tempo-installer-linux-*.sh
 ```
 
 Continuez uniquement si la vérification affiche **OK**. Il n’y a aucune archive
@@ -114,7 +124,7 @@ opération.
 
 ## Reprendre et entretenir
 
-Conservez `installer-tempo.sh`. Après une interruption, relancez le même
+Conservez le fichier d’installation. Après une interruption, relancez le même
 fichier, sélectionnez le même répertoire d’instance avec **7**, puis choisissez
 **1**. Les comptes, sessions, paramètres et données sont conservés. L’extraction
 temporaire est nettoyée à la sortie. Si vous avez changé le répertoire dans
@@ -133,25 +143,21 @@ installé :
 
 ## Version et validation
 
-Source exacte de l’installateur distribué :
-`82870dfe8b6b33ad5788b4d6b22787f27bd9a50c`.
+L’installateur léger n’est plus distribué en release : chacun le fabrique
+depuis les sources (étape 1), et son empreinte est celle de son `.sha256`.
 
-SHA256 de `installer-tempo.sh` :
+Sa dernière installation éprouvée sur machine date du 2 novembre 2026 : une VM
+**Ubuntu Server 24.04 x86_64**, avec 2 vCPU, 3 Gio de mémoire, 4 Gio de swap et
+un disque de 40 Gio. La construction de l’image conserve le contrôle TypeScript
+et accorde au compilateur le budget mémoire nécessaire. Les cinq services
+avaient repris automatiquement après le redémarrage de la VM. Les contrôles
+couvraient la restauration avec comparaison du contenu de toutes les tables, la
+sauvegarde complète de l’instance, le redémarrage, l’accès HTTPS depuis le LAN
+et une connexion DEV par le navigateur. Une version antérieure avait été
+éprouvée sur ARM64. Les releases de ces deux versions ne sont plus publiées.
 
-```text
-19ed9ff179f2e27a99cb8c4f33a853ea08a68617376e4696e54f4cd6a76e885d
-```
-
-Cette version a été installée sur une VM **Ubuntu Server 24.04 x86_64**, avec
-2 vCPU, 3 Gio de mémoire, 4 Gio de swap et un disque de 40 Gio. La construction
-de l’image conserve le contrôle TypeScript et accorde au compilateur le budget
-mémoire nécessaire. Les cinq services ont repris automatiquement après le
-redémarrage de la VM.
-
-Les 162 tests ciblés du pack passent. Les contrôles sur la VM couvrent la
-restauration avec comparaison du contenu de toutes les tables, la sauvegarde
-complète de l’instance, le redémarrage, l’accès HTTPS depuis le LAN et une
-connexion DEV par le navigateur. Le paquet et le fichier autonome ont été
-reconstruits deux fois à l’identique. Le bilan joint à la release précise
-la portée de ces essais. La [version précédente, éprouvée sur ARM64](https://github.com/M4D135/tempo/releases/tag/linux-20261026T091934Z-4b05189)
-reste disponible.
+Depuis, l’installateur léger fabriqué à partir des commits suivants se
+construit et vérifie son contenu, mais **n’a pas été rejoué en ligne sur une
+machine**. Ce qui a été éprouvé le 25 novembre 2026 — installation hors ligne,
+première installation dans le navigateur, mise à jour, redémarrage — l’a été
+avec l’installateur hors ligne : voir le [guide hors ligne](HORS-LIGNE.md).
