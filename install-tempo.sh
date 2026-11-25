@@ -2,12 +2,21 @@
 # Public entry point of the extracted, checksum-verified Linux package.
 #
 # Sans argument dans un terminal, ouvre le menu d'installation et d'exploitation.
+# --auto installe, reprend ou met à jour sans aucune question : c'est ce que fait
+# le fichier d'installation hors ligne lancé sans option.
 # --assistant garde l'accès direct à l'assistant testé ; les options de la CLI
 # sans interaction sont toujours transmises au véritable installateur.
 set -Eeuo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WIZARD="${ROOT}/deploy/linux/bin/tempo-install-wizard.sh"
 MENU="${ROOT}/deploy/linux/bin/tempo-menu.sh"
+AUTO="${ROOT}/deploy/linux/bin/tempo-auto.sh"
+
+for arg in "$@"; do
+  if [[ "$arg" == "--auto" ]]; then
+    exec bash "$AUTO" --pack-root "$ROOT" "$@"
+  fi
+done
 
 if [[ $# -eq 0 ]]; then
   if [[ -t 0 ]]; then

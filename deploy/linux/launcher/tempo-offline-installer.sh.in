@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # Tempo — installateur HORS LIGNE en un seul fichier.
 #
+# Un seul geste : « sudo bash CE_FICHIER ». Aucune question, aucun menu : Tempo
+# s'installe à l'adresse du serveur, puis le fichier affiche le lien à ouvrir.
+#
 # Ce fichier porte, après ses dernières lignes de script, une archive tar : le
 # pack Tempo vérifié, l'image Tempo déjà construite, PostgreSQL, Caddy, Docker
 # Engine et Compose. Il ne télécharge RIEN : il s'installe sur un serveur relié
@@ -8,6 +11,10 @@
 #
 # Prérequis du lanceur : Debian ou Ubuntu, bash, coreutils, tar et setsid
 # (util-linux). Tout le reste vient de la charge embarquée.
+#
+# Lancé par « sh CE_FICHIER », il se confie de lui-même à bash : cette ligne est
+# la seule que sh ait à comprendre.
+if [ -z "${BASH_VERSION:-}" ]; then exec bash "$0" "$@"; fi
 set -Eeuo pipefail
 # A caller's tar/compression defaults must not redirect extraction or execute
 # checkpoint hooks before validation. This launcher has one fixed tar policy.
@@ -48,9 +55,9 @@ stop_owned_group() {
   fi
 }
 relaunch_guidance() {
-  printf '\nPour rouvrir le menu, relancez le fichier original :\n'
+  printf '\nPour reprendre, relancez ce même fichier :\n'
   printf '  sudo bash %q\n' "$ORIGINAL_FILE"
-  printf 'Choisissez le même répertoire d’état pour reprendre une instance existante.\n'
+  printf 'Rien de ce qui est déjà installé n’est réinitialisé. Menu complet : ajoutez --menu.\n'
 }
 interrupted() {
   local code="$1"
@@ -75,15 +82,20 @@ if [[ "${1:-}" == '--bundle-info' ]]; then
   bundle_info
   exit 0
 fi
-if [[ "${1:-}" == '--launcher-help' ]]; then
+# L'aide est immédiate : ni vérification de la charge, ni droits d'administration.
+if [[ "${1:-}" == '--help' || "${1:-}" == '-h' || "${1:-}" == '--launcher-help' ]]; then
   printf 'Tempo — un seul fichier pour installer et gérer votre instance, sans Internet.\n\n'
-  printf '  sudo bash %s                         menu interactif\n' "${0##*/}"
-  printf '  bash %s --verify-bundle               vérifier sans installer\n' "${0##*/}"
-  printf '  bash %s --bundle-info                 version et empreinte\n' "${0##*/}"
-  printf '  bash %s --extract-to DOSSIER          extraire le pack et le paquet hors ligne\n' "${0##*/}"
-  printf '                                        (mise à jour d’une instance existante)\n'
-  printf '\nLes options --menu, --assistant, --non-interactive et --help sont transmises\n'
-  printf 'au véritable installateur. Il demande confirmation avant les mutations système.\n'
+  printf '  sudo bash %s\n' "${0##*/}"
+  printf '      installe Tempo sans rien demander ; sur un serveur où Tempo est déjà\n'
+  printf '      installé, reprend l’installation ou la met à jour.\n\n'
+  printf '  --menu                    menu complet : santé, accès, sauvegarde, certificat\n'
+  printf '  --lan-host ADRESSE        adresse servie aux postes, si la détection ne convient pas\n'
+  printf '  --https-port N --http-port N   ports publiés (443 et 80 par défaut)\n'
+  printf '  --verify-bundle           vérifier le fichier sans installer\n'
+  printf '  --bundle-info             version et empreinte\n'
+  printf '  --extract-to DOSSIER      extraire le pack et le paquet hors ligne\n'
+  printf '\nLes options --assistant et --non-interactive sont transmises au véritable\n'
+  printf 'installateur.\n'
   printf 'Rien n’est téléchargé : Docker, les images et Tempo viennent de ce fichier.\n'
   printf 'Prérequis du lanceur : bash, coreutils, tar et util-linux (setsid).\n'
   exit 0
@@ -123,6 +135,18 @@ case "$(uname -m)" in
 esac
 if [[ "$VERIFY_ONLY" == 0 && "$HOST_ARCHITECTURE" != "$BUNDLE_ARCHITECTURE" ]]; then
   fail "Ce fichier a été construit pour $BUNDLE_ARCHITECTURE et cette machine est en $HOST_ARCHITECTURE. Reconstruisez-le sur une machine de même architecture que la cible."
+fi
+
+# Installer demande les droits d'administration : plutôt que d'échouer plus loin,
+# le fichier se relance lui-même avec sudo, AVANT la longue vérification, pour
+# que le mot de passe soit demandé tout de suite et une seule fois. Vérifier ou
+# extraire n'en a pas besoin.
+if [[ "$VERIFY_ONLY" == 0 && -z "$EXTRACT_TO" && "${EUID}" -ne 0 ]]; then
+  if command -v sudo >/dev/null 2>&1; then
+    printf 'Droits d’administration requis : relance avec sudo.\n'
+    exec sudo -- bash "$ORIGINAL_FILE" "$@"
+  fi
+  fail "Droits d’administration requis et sudo absent. Lancez ce fichier en root : su -c 'bash $ORIGINAL_FILE'"
 fi
 
 printf 'Vérification du fichier d’installation (%s Mo)…\n' "$((PAYLOAD_BYTES / 1048576))"
@@ -184,10 +208,21 @@ if [[ -n "$EXTRACT_TO" ]]; then
   exit 0
 fi
 
-if [[ $# -eq 0 ]]; then set -- --menu; fi
+# Sans option, ou avec les seuls réglages d'adresse et de ports : installation
+# sans aucune question. Toute autre option garde son sens d'origine.
+MODE=auto
+for argument in "$@"; do
+  case "$argument" in
+    --auto|--lan-host|--https-port|--http-port|--state-dir) ;;
+    --*) MODE=given ;;
+  esac
+done
+if [[ "$MODE" == auto ]]; then set -- --auto "$@"; fi
 # Le paquet hors ligne voyage À CÔTÉ du pack : l'installateur le reçoit par
 # l'environnement et n'ira chercher ni registre ni dépôt distant.
 export TEMPO_OFFLINE_DIR="$WORK/offline"
+# Chemin de ce fichier, pour que l'installateur sache dire comment le relancer.
+export TEMPO_LAUNCHER_FILE="$ORIGINAL_FILE"
 # stdin remains the user's terminal. The private session lets signal handling
 # stop only the launcher-owned group, including descendants, without pkill.
 set +m
@@ -197,6 +232,10 @@ STATUS=0
 wait "$CHILD" || STATUS=$?
 # A returned entry point must not leave a forgotten descendant using its payload.
 stop_owned_group
-relaunch_guidance
+# Une installation sans question qui a réussi a déjà dit tout ce qu'il faut : le
+# lien à ouvrir doit rester la dernière chose à l'écran.
+if [[ "$STATUS" != 0 || "$MODE" != auto ]]; then
+  relaunch_guidance
+fi
 exit "$STATUS"
 __TEMPO_PAYLOAD_BELOW__

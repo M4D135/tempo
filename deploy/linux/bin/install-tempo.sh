@@ -692,31 +692,58 @@ INSTALLED_TOOLS="${TEMPO_PACK_DIR}"
 if [[ -d "${TEMPO_STATE_DIR}/current-package/deploy/linux/bin" ]]; then
   INSTALLED_TOOLS="${TEMPO_STATE_DIR}/current-package/deploy/linux"
 fi
-FIRST_RUN_LINES=""
+ORIGIN="$(tempo_public_origin)"
 CREDENTIALS_LINE="Identifiants     ${SECRETS_DIR}/initial-credentials.txt (0600, à changer à la première connexion)"
+# Ce qu'il reste à faire, et rien d'autre : c'est la DERNIÈRE chose affichée,
+# pour qu'elle reste sous les yeux une fois l'installation terminée.
 if [[ "$TEMPO_ADMIN_SETUP" == first-run ]]; then
   CREDENTIALS_LINE="Comptes DEV/STAGING ${SECRETS_DIR}/initial-credentials.txt (0600, comptes techniques)"
   if [[ "$(cat "$(first_run_state_file)" 2>/dev/null || true)" == pending ]]; then
-    FIRST_RUN_LINES="
-  PREMIER LANCEMENT
-    1. Ouvrez $(tempo_public_origin) dans un navigateur du réseau local.
-    2. Tempo ouvre son assistant : saisissez ce code d'installation,
-         $(secret_value "$(first_run_code_file)" code)
-       puis créez votre organisation et votre compte administrateur.
-    Relire le code plus tard : sudo cat $(first_run_code_file)
-"
-  else
-    FIRST_RUN_LINES="
-  Premier compte   déjà créé dans le navigateur : connectez-vous avec lui.
-"
-  fi
-fi
+    FIRST_RUN_CODE="$(secret_value "$(first_run_code_file)" code)"
+    # Le code voyage après le « # » : cette partie de l'adresse reste dans le
+    # navigateur, elle n'est ni envoyée au serveur ni écrite dans un journal.
+    NEXT_STEP="  Pour créer votre compte, ouvrez ce lien depuis un poste du réseau local :
 
-cat <<EOF
+      ${ORIGIN}/premiere-installation#code=${FIRST_RUN_CODE}
+
+  Ou ouvrez ${ORIGIN} et saisissez le code d'installation : ${FIRST_RUN_CODE}
+  Le navigateur signale d'abord un certificat inconnu : c'est celui de ce
+  serveur, acceptez-le. Relire le code : sudo cat $(first_run_code_file)"
+    unset FIRST_RUN_CODE
+  else
+    NEXT_STEP="  Votre compte existe déjà : connectez-vous sur ${ORIGIN}"
+  fi
+else
+  NEXT_STEP="  Connectez-vous sur ${ORIGIN}/login avec les identifiants initiaux de
+  ${SECRETS_DIR}/initial-credentials.txt"
+fi
+# Le menu se lance depuis le pack INSTALLÉ : il s'ouvre aussitôt, sans relire le
+# gros fichier d'installation, qui peut donc être supprimé du serveur.
+if [[ -x "${TEMPO_STATE_DIR}/current-package/install-tempo.sh" || -z "${TEMPO_LAUNCHER_FILE:-}" ]]; then
+  MANAGE_LINE="  Gérer ce serveur (santé, sauvegarde, certificat) : sudo ${TEMPO_STATE_DIR}/current-package/install-tempo.sh --menu"
+else
+  MANAGE_LINE="  Gérer ce serveur (santé, sauvegarde, certificat) : sudo bash $(printf '%q' "$TEMPO_LAUNCHER_FILE") --menu"
+fi
+FINAL_NOTE=""
+[[ -z "${TEMPO_FINAL_NOTE:-}" ]] || FINAL_NOTE="
+${TEMPO_FINAL_NOTE}
+"
+
+if [[ "${TEMPO_QUIET:-0}" == "1" ]]; then
+  cat <<EOF
+
+Tempo est installé sur ce serveur.
+
+${NEXT_STEP}
+${FINAL_NOTE}
+${MANAGE_LINE}
+EOF
+else
+  cat <<EOF
 
 Tempo est installé.
-${FIRST_RUN_LINES}
-  Adresse LAN      $(tempo_public_origin)
+
+  Adresse LAN      ${ORIGIN}
   Environnements   prod (défaut), dev et staging via le sélecteur de la page de connexion
   Confiance client importez ${TEMPO_STATE_DIR}/caddy/tempo-lan-root-ca.crt sur les postes du LAN
   ${CREDENTIALS_LINE}
@@ -726,4 +753,7 @@ ${FIRST_RUN_LINES}
                      -f ${INSTALLED_TOOLS}/compose/docker-compose.yml logs -f
 
 Aucune tâche périodique n'est active, aucune réinitialisation n'est armée.
+
+${NEXT_STEP}
 EOF
+fi

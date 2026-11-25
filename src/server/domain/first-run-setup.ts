@@ -14,6 +14,7 @@ import {
   normalizeSetupCode,
   SETUP_CODE_ALPHABET,
   SETUP_CODE_INPUT_MAX,
+  SETUP_CODE_LEGACY_LENGTH,
   SETUP_CODE_LENGTH,
 } from '@/lib/setup-code';
 import { SCHOOL_HOLIDAY_ZONES } from '@/server/domain/school-holidays';
@@ -24,6 +25,7 @@ export {
   normalizeSetupCode,
   SETUP_CODE_ALPHABET,
   SETUP_CODE_INPUT_MAX,
+  SETUP_CODE_LEGACY_LENGTH,
   SETUP_CODE_LENGTH,
 };
 

@@ -13,6 +13,13 @@ const TEMPLATE = path.resolve(__dirname, '../../deploy/linux/launcher/tempo-offl
 const VERSION = 'linux-20261125T091534Z-f2c553c';
 const SOURCE = 'b'.repeat(40);
 const HOST_ARCH = process.arch === 'arm64' ? 'arm64' : 'amd64';
+// Installer exige les droits d'administration : le lanceur se relance avec sudo.
+// Les parcours d'installation se jouent donc en root (conteneur d'essai), et la
+// relance elle-même en simple utilisateur.
+const ROOT = process.getuid?.() === 0;
+// Ce qui contrôle la charge se joue dans les deux cas : en root par le parcours
+// d'installation, sinon par la vérification seule, qui passe par le même code.
+const INSTALL_OR_VERIFY = ROOT ? ['--non-interactive'] : ['--verify-bundle'];
 const directories: string[] = [];
 
 afterEach(() => {
@@ -30,7 +37,7 @@ interface Built { file: string; log: string; work: string; header: number; }
 // Assemblage identique à scripts/build-linux-offline-bundle.sh : quatre
 // marqueurs de taille libre, puis deux tailles complétées de zéros à la longueur
 // exacte de leur marqueur, pour que l'en-tête garde sa taille.
-function build(options: { architecture?: string; members?: (payload: string) => string[] } = {}): Built {
+function build(options: { architecture?: string; exitCode?: number; members?: (payload: string) => string[] } = {}): Built {
   const work = tempDir('tempo-offline-launcher-');
   const payload = path.join(work, 'payload');
   const log = path.join(work, 'appel.log');
@@ -41,7 +48,8 @@ function build(options: { architecture?: string; members?: (payload: string) => 
     `printf 'args=%s\\n' "$*" > '${log}'`,
     `printf 'offline=%s\\n' "\${TEMPO_OFFLINE_DIR:-}" >> '${log}'`,
     `if [ -f "\${TEMPO_OFFLINE_DIR:-/absent}/OFFLINE.json" ]; then printf 'inventaire=present\\n' >> '${log}'; fi`,
-    'exit 0',
+    `printf 'lanceur=%s\\n' "\${TEMPO_LAUNCHER_FILE:-}" >> '${log}'`,
+    `exit ${options.exitCode ?? 0}`,
     '',
   ].join('\n'), { mode: 0o755 });
   writeFileSync(path.join(payload, 'offline', 'OFFLINE.json'), `${JSON.stringify({ schemaVersion: 1, packVersion: VERSION })}\n`);
@@ -75,6 +83,26 @@ function run(file: string, args: string[], env: Record<string, string> = {}) {
   return spawnSync('bash', [file, ...args], { encoding: 'utf8', env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
 }
 
+// Dossier de commandes factices placé devant le PATH.
+function fakeCommands(commands: Record<string, string>): string {
+  const bin = tempDir('tempo-offline-bin-');
+  for (const [name, body] of Object.entries(commands)) {
+    writeFileSync(path.join(bin, name), `#!/bin/bash\n${body}\n`, { mode: 0o755 });
+  }
+  return bin;
+}
+
+// PATH réduit aux seuls outils cités : tout le reste, dont sudo, est absent.
+function onlyTools(names: string[]): string {
+  const bin = tempDir('tempo-offline-outils-');
+  for (const name of names) {
+    const found = spawnSync('bash', ['-c', `command -v ${name}`], { encoding: 'utf8' }).stdout.trim();
+    expect(found, name).not.toBe('');
+    symlinkSync(found, path.join(bin, name));
+  }
+  return bin;
+}
+
 function leftovers(parent: string): string[] {
   return readdirSync(parent).filter((name) => name.startsWith('tempo-installer.'));
 }
@@ -89,6 +117,16 @@ describe.skipIf(process.platform !== 'linux')('lanceur hors ligne : un fichier, 
     expect(existsSync(built.log)).toBe(false);
   });
 
+  it('lancé par sh, se confie de lui-même à bash', () => {
+    const built = build();
+    const info = spawnSync('sh', [built.file, '--bundle-info'], { encoding: 'utf8' });
+    expect(info.status, info.stderr).toBe(0);
+    expect(info.stdout).toContain(VERSION);
+    const verified = spawnSync('sh', [built.file, '--verify-bundle'], { encoding: 'utf8', env: { ...process.env, TMPDIR: tempDir('tempo-offline-tmp-') } });
+    expect(verified.status, verified.stderr).toBe(0);
+    expect(verified.stdout).toContain('Charge vérifiée');
+  });
+
   it('vérifie sa charge sans installer ni laisser de dossier', () => {
     const built = build();
     const scratch = tempDir('tempo-offline-tmp-');
@@ -99,17 +137,90 @@ describe.skipIf(process.platform !== 'linux')('lanceur hors ligne : un fichier, 
     expect(leftovers(scratch)).toEqual([]);
   });
 
-  it('transmet ses arguments au pack, lui désigne le paquet hors ligne, puis nettoie', () => {
+  it.skipIf(!ROOT)('sans option, installe sans rien demander et laisse le dernier mot à l’installateur', () => {
+    const built = build();
+    const scratch = tempDir('tempo-offline-tmp-');
+    const result = run(built.file, [], { TMPDIR: scratch });
+    expect(result.status, result.stderr).toBe(0);
+    const log = readFileSync(built.log, 'utf8');
+    expect(log).toContain('args=--auto\n');
+    expect(log).toMatch(new RegExp(`offline=${scratch}/tempo-installer\\.[A-Za-z0-9]+/offline`));
+    expect(log).toContain('inventaire=present');
+    // L'installateur sait d'où il vient, pour dire comment être relancé.
+    expect(log).toContain(`lanceur=${built.file}\n`);
+    // Réussite : le lien affiché par l'installateur reste la dernière chose à l'écran.
+    expect(result.stdout).not.toContain('Pour reprendre');
+    expect(leftovers(scratch)).toEqual([]);
+  });
+
+  it.skipIf(!ROOT)('garde le mode sans question quand seuls l’adresse et les ports sont réglés', () => {
+    const built = build();
+    const result = run(built.file, ['--lan-host', '192.168.1.50', '--https-port', '8443', '--http-port', '8080']);
+    expect(result.status, result.stderr).toBe(0);
+    expect(readFileSync(built.log, 'utf8')).toContain('args=--auto --lan-host 192.168.1.50 --https-port 8443 --http-port 8080\n');
+    expect(result.stdout).not.toContain('Pour reprendre');
+  });
+
+  it.skipIf(!ROOT)('dit comment reprendre quand l’installation sans question échoue', () => {
+    const built = build({ exitCode: 7 });
+    const scratch = tempDir('tempo-offline-tmp-');
+    const result = run(built.file, [], { TMPDIR: scratch });
+    expect(result.status).toBe(7);
+    expect(result.stdout).toContain('Pour reprendre, relancez ce même fichier');
+    expect(result.stdout).toContain(`sudo bash ${built.file}`);
+    expect(leftovers(scratch)).toEqual([]);
+  });
+
+  it.skipIf(!ROOT)('transmet toute autre option telle quelle, sans imposer le mode sans question', () => {
     const built = build();
     const scratch = tempDir('tempo-offline-tmp-');
     const result = run(built.file, ['--non-interactive', '--state-dir', '/var/lib/essai'], { TMPDIR: scratch });
     expect(result.status, result.stderr).toBe(0);
     const log = readFileSync(built.log, 'utf8');
-    expect(log).toContain('args=--non-interactive --state-dir /var/lib/essai');
+    expect(log).toContain('args=--non-interactive --state-dir /var/lib/essai\n');
     expect(log).toMatch(new RegExp(`offline=${scratch}/tempo-installer\\.[A-Za-z0-9]+/offline`));
     expect(log).toContain('inventaire=present');
     // Le dossier de travail privé disparaît à la sortie.
     expect(leftovers(scratch)).toEqual([]);
+    const menu = build();
+    expect(run(menu.file, ['--menu']).status).toBe(0);
+    expect(readFileSync(menu.log, 'utf8')).toContain('args=--menu\n');
+  });
+
+  it.skipIf(ROOT)('lancé en simple utilisateur, se relance lui-même avec sudo en gardant ses arguments', () => {
+    const built = build();
+    const sudoLog = path.join(built.work, 'sudo.log');
+    const bin = fakeCommands({ sudo: `printf '%s\\n' "$@" > '${sudoLog}'` });
+    const scratch = tempDir('tempo-offline-tmp-');
+    const result = run(built.file, ['--lan-host', '192.168.1.50'], { PATH: `${bin}:${process.env.PATH ?? ''}`, TMPDIR: scratch });
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toContain('relance avec sudo');
+    expect(readFileSync(sudoLog, 'utf8').trimEnd().split('\n')).toEqual(['--', 'bash', built.file, '--lan-host', '192.168.1.50']);
+    // Rien n'est vérifié, extrait ni exécuté avant d'avoir les droits.
+    expect(result.stdout).not.toContain('Vérification du fichier');
+    expect(existsSync(built.log)).toBe(false);
+    expect(leftovers(scratch)).toEqual([]);
+  });
+
+  it.skipIf(ROOT)('sans sudo, dit comment le lancer en root', () => {
+    const built = build();
+    const bin = onlyTools(['bash', 'sha256sum', 'tar', 'mktemp', 'rm', 'sort', 'uniq', 'tail', 'stat', 'df', 'setsid', 'dirname', 'basename', 'uname']);
+    const result = run(built.file, [], { PATH: bin });
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('sudo absent');
+    expect(result.stderr).toContain(`su -c 'bash ${built.file}'`);
+    expect(existsSync(built.log)).toBe(false);
+  });
+
+  it('donne son aide aussitôt, sans droits ni vérification', () => {
+    const built = build();
+    for (const option of ['--help', '-h', '--launcher-help']) {
+      const help = run(built.file, [option]);
+      expect(help.status, help.stderr).toBe(0);
+      expect(help.stdout, option).toContain('installe Tempo sans rien demander');
+      expect(help.stdout, option).not.toContain('Vérification du fichier');
+    }
+    expect(existsSync(built.log)).toBe(false);
   });
 
   it('refuse une charge modifiée, sans rien exécuter', () => {
@@ -118,7 +229,7 @@ describe.skipIf(process.platform !== 'linux')('lanceur hors ligne : un fichier, 
     bytes[bytes.length - 700] ^= 0xff;
     writeFileSync(built.file, bytes);
     const scratch = tempDir('tempo-offline-tmp-');
-    const result = run(built.file, ['--non-interactive'], { TMPDIR: scratch });
+    const result = run(built.file, INSTALL_OR_VERIFY, { TMPDIR: scratch });
     expect(result.status).not.toBe(0);
     expect(result.stderr).toContain('Charge embarquée corrompue');
     expect(existsSync(built.log)).toBe(false);
@@ -137,7 +248,8 @@ describe.skipIf(process.platform !== 'linux')('lanceur hors ligne : un fichier, 
 
   it('refuse de s’installer sur une autre architecture, mais sait encore se vérifier', () => {
     const built = build({ architecture: HOST_ARCH === 'amd64' ? 'arm64' : 'amd64' });
-    const install = run(built.file, ['--non-interactive']);
+    // Refus immédiat, avant toute demande de droits : il vaut pour tout utilisateur.
+    const install = run(built.file, []);
     expect(install.status).not.toBe(0);
     expect(install.stderr).toContain('même architecture');
     expect(existsSync(built.log)).toBe(false);
@@ -151,7 +263,7 @@ describe.skipIf(process.platform !== 'linux')('lanceur hors ligne : un fichier, 
         return ['tempo/install-tempo.sh', 'offline/OFFLINE.json', 'offline/lien'];
       },
     });
-    const result = run(built.file, ['--non-interactive']);
+    const result = run(built.file, INSTALL_OR_VERIFY);
     expect(result.status).not.toBe(0);
     expect(result.stderr).toContain('interdit dans la charge');
     expect(existsSync(built.log)).toBe(false);
@@ -165,7 +277,7 @@ describe.skipIf(process.platform !== 'linux')('lanceur hors ligne : un fichier, 
         return ['tempo/install-tempo.sh', 'offline/OFFLINE.json', 'ailleurs/fichier'];
       },
     });
-    const result = run(built.file, ['--non-interactive']);
+    const result = run(built.file, INSTALL_OR_VERIFY);
     expect(result.status).not.toBe(0);
     expect(result.stderr).toContain('Chemin non sûr');
     expect(existsSync(built.log)).toBe(false);
@@ -208,6 +320,33 @@ describe('gabarit du lanceur hors ligne', () => {
 
   it('ne contient aucune commande de téléchargement', () => {
     expect(template).not.toMatch(/\b(curl|wget|apt-get|docker pull)\b/);
+  });
+
+  it('demande les droits d’administration après les refus immédiats et avant la longue vérification', () => {
+    const size = template.indexOf('tronqué ou modifié');
+    const architecture = template.indexOf('même architecture');
+    const elevation = template.indexOf('exec sudo -- bash "$ORIGINAL_FILE" "$@"');
+    const hash = template.indexOf('sha256sum)"');
+    expect(size).toBeGreaterThan(-1);
+    expect(architecture).toBeGreaterThan(size);
+    expect(elevation).toBeGreaterThan(architecture);
+    expect(hash).toBeGreaterThan(elevation);
+  });
+
+  it('installe sans question par défaut et ne garde un autre mode que sur option explicite', () => {
+    expect(template).toContain('MODE=auto');
+    expect(template).toContain('if [[ "$MODE" == auto ]]; then set -- --auto "$@"; fi');
+    expect(template).toContain('--auto|--lan-host|--https-port|--http-port|--state-dir) ;;');
+    expect(template).toContain('export TEMPO_LAUNCHER_FILE="$ORIGINAL_FILE"');
+  });
+
+  it('passe la main à bash avant toute syntaxe que sh ne comprend pas', () => {
+    const lines = template.split('\n');
+    const guard = lines.indexOf('if [ -z "${BASH_VERSION:-}" ]; then exec bash "$0" "$@"; fi');
+    expect(guard).toBeGreaterThan(-1);
+    // Avant elle : le shebang et des commentaires, rien d'autre.
+    expect(lines[0]).toBe('#!/usr/bin/env bash');
+    for (const line of lines.slice(1, guard)) expect(line.startsWith('#'), line).toBe(true);
   });
 
   it('contrôle empreinte, noms et types avant toute extraction', () => {

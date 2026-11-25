@@ -103,10 +103,19 @@ offline_apt_install() { # offline_apt_install DÉPÔT -> 0 si installé
     -o "APT::Sandbox::User=root"
     -o "Acquire::Languages=none"
   )
-  priv env DEBIAN_FRONTEND=noninteractive apt-get "${options[@]}" update -qq || rc=$?
+  # Aucune question ne peut surgir : ni debconf, ni le « quels services
+  # redémarrer ? » de needrestart sur Ubuntu Server. La sortie d'apt — des
+  # dizaines de lignes — n'est montrée que si l'installation échoue.
+  local -a quiet=(env DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a NEEDRESTART_SUSPEND=1)
+  priv "${quiet[@]}" apt-get "${options[@]}" update -qq >"${work}/apt.log" 2>&1 || rc=$?
   if (( rc == 0 )); then
-    priv env DEBIAN_FRONTEND=noninteractive apt-get "${options[@]}" install -y --no-install-recommends \
-      docker-ce docker-ce-cli containerd.io docker-compose-plugin iptables openssl ca-certificates apparmor || rc=$?
+    priv "${quiet[@]}" apt-get "${options[@]}" install -y --no-install-recommends \
+      docker-ce docker-ce-cli containerd.io docker-compose-plugin iptables openssl ca-certificates apparmor \
+      >>"${work}/apt.log" 2>&1 || rc=$?
+  fi
+  if (( rc != 0 )); then
+    warn "Sortie d'apt (fin) :"
+    tail -n 25 "${work}/apt.log" >&2 || true
   fi
   priv rm -rf -- "$work"
   return "$rc"
@@ -133,7 +142,7 @@ offline_static_install() {
     getent group docker >/dev/null 2>&1 || priv groupadd --system docker
     priv install -m 0644 "${units}/containerd.service" "${units}/docker.service" "${units}/docker.socket" /etc/systemd/system/
     priv systemctl daemon-reload
-    priv systemctl enable --now containerd.service docker.socket docker.service \
+    priv systemctl enable --now containerd.service docker.socket docker.service >/dev/null 2>&1 \
       || die "Démarrage de Docker impossible. Diagnostic : journalctl -u docker.service -n 50."
   fi
   if ! docker compose version >/dev/null 2>&1; then

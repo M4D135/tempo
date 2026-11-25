@@ -52,6 +52,9 @@ if find "$OUT_DIR" -maxdepth 1 -type f -name '*.key' | grep -q .; then
   die "une clé privée avait été copiée par erreur : supprimée. Signalez ce comportement."
 fi
 
+# En installation sans question, l'écran final dit l'essentiel ; ce mode d'emploi
+# par système reste donné par le menu (« Exporter le certificat »).
+[[ "${TEMPO_QUIET:-0}" != "1" ]] || exit 0
 cat <<EOF
 
 Pour faire confiance à l'instance depuis un poste du LAN :

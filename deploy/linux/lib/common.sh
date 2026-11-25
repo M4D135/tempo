@@ -54,6 +54,21 @@ tempo_runtime_path() {
 }
 tempo_runtime_path
 
+# « su » sans tiret, sur Debian, garde le PATH de l'utilisateur : sans /usr/sbin,
+# dpkg refuse d'installer quoi que ce soit (ldconfig, start-stop-daemon). Les
+# dossiers d'administration sont ajoutés À LA FIN : rien n'est masqué.
+tempo_admin_path() {
+  local directory
+  for directory in /usr/local/sbin /usr/sbin /sbin; do
+    case ":${PATH}:" in
+      *":${directory}:"*) ;;
+      *) PATH="${PATH}:${directory}" ;;
+    esac
+  done
+  export PATH
+}
+tempo_admin_path
+
 # Ne change jamais les droits de la socket, les groupes ou un daemon sain.
 # L'appelant fournit priv(), puis réexécute l'installation entière si le client
 # courant ne peut joindre une socket locale pourtant accessible avec sudo.
@@ -213,7 +228,7 @@ state_load() {
   local target
   target="$(state_file)"
   [[ -f "$target" ]] || die "Aucune instance dans ${TEMPO_STATE_DIR} : passez le bon --state-dir, ou installez d'abord."
-  node "${TEMPO_PACK_DIR}/bin/tempo-state.mjs" validate "$target" \
+  node "${TEMPO_PACK_DIR}/bin/tempo-state.mjs" validate "$target" >/dev/null \
     || die "État d'instance invalide ou incomplet : ${target}"
 }
 
@@ -424,21 +439,26 @@ write_once() { # write_once CHEMIN CONTENU [MODE]
   ok "Créé : ${target}"
 }
 
-# Code de première installation : 16 symboles d'un alphabet sans caractères
-# ambigus, par groupes de quatre. L'alphabet et la normalisation sont un CONTRAT
-# partagé avec l'application (src/lib/setup-code.ts) : elle compare l'empreinte
-# SHA-256 du code normalisé, calculée ici par setup_code_hash.
+# Code de première installation : 8 symboles d'un alphabet sans caractères
+# ambigus, en deux groupes de quatre — assez court pour être recopié à la main
+# depuis la console d'un serveur. Il ne se devine pas pour autant : il ne se
+# vérifie qu'en ligne, auprès de l'application, qui borne les tentatives par
+# adresse (31^8, soit environ 850 milliards de codes). L'alphabet et la
+# normalisation sont un CONTRAT partagé avec l'application
+# (src/lib/setup-code.ts) : elle compare l'empreinte SHA-256 du code normalisé,
+# calculée ici par setup_code_hash. Les codes de 16 symboles des installations
+# antérieures restent acceptés.
 generate_setup_code() {
   local alphabet='ABCDEFGHJKMNPQRSTUVWXYZ23456789' raw
   raw="$(head -c 2048 /dev/urandom | LC_ALL=C tr -dc "$alphabet")"
-  (( ${#raw} >= 16 )) || die "Génération du code de première installation impossible."
-  printf '%s-%s-%s-%s' "${raw:0:4}" "${raw:4:4}" "${raw:8:4}" "${raw:12:4}"
+  (( ${#raw} >= 8 )) || die "Génération du code de première installation impossible."
+  printf '%s-%s' "${raw:0:4}" "${raw:4:4}"
 }
 
 setup_code_hash() { # setup_code_hash CODE -> SHA-256 hexadécimal du code normalisé
   local normalized
   normalized="$(printf '%s' "$1" | LC_ALL=C tr -dc 'A-Za-z0-9' | LC_ALL=C tr 'a-z' 'A-Z')"
-  [[ "$normalized" =~ ^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{16}$ ]] || die "Code de première installation mal formé."
+  [[ "$normalized" =~ ^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{8}([ABCDEFGHJKMNPQRSTUVWXYZ23456789]{8})?$ ]] || die "Code de première installation mal formé."
   printf '%s' "$normalized" | sha256sum | awk '{print $1}'
 }
 

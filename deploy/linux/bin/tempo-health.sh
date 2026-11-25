@@ -103,5 +103,6 @@ compose exec -T tempo-prod sh -c 'rm -f /tmp/tempo-ca.crt' 2>/dev/null || true
 
 "${HERE}/tempo-identity-check.sh" --state-dir "$TEMPO_STATE_DIR"
 
-compose ps
+# Le tableau des conteneurs sert au diagnostic, pas à l'installation sans question.
+[[ "${TEMPO_QUIET:-0}" == "1" ]] || compose ps
 ok "Instance saine"

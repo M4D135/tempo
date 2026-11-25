@@ -20,7 +20,8 @@ const TOO_MANY = 'Trop de tentatives depuis cette adresse. Patientez un quart d�
 const BAD_CODE = 'Ce code n’est pas celui de cette installation. Vérifiez-le dans le terminal où Tempo a été installé.';
 const CLOSED = 'La première installation est déjà terminée sur cette instance. Ouvrez la page de connexion.';
 
-/** Plafond par adresse : le code fait 79 bits, mais personne n'a à le deviner. */
+/** Plafond par adresse : c'est lui qui rend un code court impossible à deviner
+ *  (dix essais par quart d'heure, pour environ 850 milliards de codes). */
 async function allowed(): Promise<boolean> {
   return checkRateLimit(`first-run:${await clientIp()}`);
 }
@@ -28,7 +29,7 @@ async function allowed(): Promise<boolean> {
 export async function verifySetupCodeAction(code: unknown): Promise<SetupCodeState> {
   if (!(await allowed())) return { ok: false, error: TOO_MANY };
   if (typeof code !== 'string' || code.length > SETUP_CODE_INPUT_MAX || !isWellFormedSetupCode(code)) {
-    return { ok: false, error: 'Le code d’installation compte 16 lettres et chiffres, par exemple ABCD-EFGH-JKMN-PQRS.' };
+    return { ok: false, error: 'Le code d’installation compte 8 lettres et chiffres, par exemple ABCD-EFGH.' };
   }
   return (await verifyFirstRunCode(code)) ? { ok: true } : { ok: false, error: BAD_CODE };
 }

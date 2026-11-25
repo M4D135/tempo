@@ -1,9 +1,9 @@
 'use client';
 
-import { useId, useState, useTransition, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, useTransition, type FormEvent, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRight, Building2, Check, KeyRound, ShieldCheck, UserRound } from 'lucide-react';
 import { Alert, Button, Card, cn } from '@/components/ui';
-import { formatSetupCode, isWellFormedSetupCode, SETUP_CODE_LENGTH } from '@/lib/setup-code';
+import { formatSetupCode, isWellFormedSetupCode, SETUP_CODE_LEGACY_LENGTH, SETUP_CODE_LENGTH } from '@/lib/setup-code';
 import { completeSetupAction, verifySetupCodeAction } from './actions';
 
 type StepId = 'code' | 'organization' | 'account' | 'review';
@@ -17,6 +17,11 @@ const STEPS: Array<{ id: StepId; label: string; icon: typeof KeyRound }> = [
 
 const PASSWORD_MIN = 10;
 const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const CODE_EXAMPLE = 'ABCD-EFGH';
+const CODE_SHAPE_ERROR = `Le code d’installation compte ${SETUP_CODE_LENGTH} lettres et chiffres, par exemple ${CODE_EXAMPLE}.`;
+// Lien affiché par l'installateur : « …/premiere-installation#code=ABCD-EFGH ».
+// Ce qui suit le « # » ne quitte jamais le navigateur.
+const CODE_IN_LINK = /^#code=([A-Za-z0-9 -]{1,40})$/;
 const inputClass = 'w-full h-11 px-3.5 rounded-control border border-line bg-raised text-fg placeholder:text-faint focus:border-primary';
 
 interface Zone { id: string; label: string }
@@ -99,18 +104,45 @@ export function SetupWizard({ zones }: { zones: Zone[] }) {
     setStep(next);
   }
 
-  function submitCode(event: FormEvent) {
-    event.preventDefault();
-    if (!isWellFormedSetupCode(code)) {
-      setError(`Le code d’installation compte ${SETUP_CODE_LENGTH} lettres et chiffres, par exemple ABCD-EFGH-JKMN-PQRS.`);
+  function checkCode(candidate: string) {
+    if (!isWellFormedSetupCode(candidate)) {
+      setError(CODE_SHAPE_ERROR);
       return;
     }
     setError(null);
     startTransition(async () => {
-      const result = await verifySetupCodeAction(code);
+      const result = await verifySetupCodeAction(candidate);
       if (result.ok) setStep('organization');
       else setError(result.error ?? 'Code refusé.');
     });
+  }
+
+  // Arrivée par le lien de l'installateur : le code qu'il porte est retiré de la
+  // barre d'adresse et de l'historique, puis vérifié comme une saisie. Refusé,
+  // il reste affiché dans le champ pour être corrigé.
+  const linkHandled = useRef(false);
+  useEffect(() => {
+    if (linkHandled.current) return;
+    linkHandled.current = true;
+    const match = CODE_IN_LINK.exec(window.location.hash);
+    if (!match) return;
+    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    const fromLink = formatSetupCode(match[1]!);
+    startTransition(async () => {
+      setCode(fromLink);
+      if (!isWellFormedSetupCode(fromLink)) {
+        setError(CODE_SHAPE_ERROR);
+        return;
+      }
+      const result = await verifySetupCodeAction(fromLink);
+      if (result.ok) setStep('organization');
+      else setError(result.error ?? 'Code refusé.');
+    });
+  }, []);
+
+  function submitCode(event: FormEvent) {
+    event.preventDefault();
+    checkCode(code);
   }
 
   function submitOrganization(event: FormEvent) {
@@ -178,20 +210,20 @@ export function SetupWizard({ zones }: { zones: Zone[] }) {
           </p>
           <Field
             label="Code d’installation"
-            hint="16 lettres et chiffres, affichés à la fin de l’installation. Le choix « Accès » du menu d’installation indique où le relire."
+            hint={`${SETUP_CODE_LENGTH} lettres et chiffres, affichés à la fin de l’installation, par exemple ${CODE_EXAMPLE}. Le lien affiché par l’installateur le remplit tout seul.`}
           >
             {(id, hintId) => (
               <input
                 id={id}
                 aria-describedby={hintId}
                 value={code}
-                onChange={(event) => setCode(formatSetupCode(event.target.value).slice(0, SETUP_CODE_LENGTH + 3))}
+                onChange={(event) => setCode(formatSetupCode(event.target.value).slice(0, SETUP_CODE_LEGACY_LENGTH + 3))}
                 autoComplete="off"
                 autoCapitalize="characters"
                 autoCorrect="off"
                 spellCheck={false}
                 required
-                placeholder="ABCD-EFGH-JKMN-PQRS"
+                placeholder={CODE_EXAMPLE}
                 className={cn(inputClass, 'font-mono tracking-[0.12em]')}
               />
             )}

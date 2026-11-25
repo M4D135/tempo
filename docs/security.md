@@ -25,9 +25,13 @@ sur pièces jointes (pas de pièces jointes en v1).
   base (ligne `FirstRunSetup`) **et** que la base ne contient ni organisation ni
   compte ; sans cette ligne, la page est introuvable. Elle exige le code
   d'installation remis par l'installateur, dont seule l'empreinte SHA-256 est
-  stockée, comparée à temps constant, sous limitation de débit. Organisation,
-  administrateur et fermeture de la porte sont écrits dans une même transaction
-  sérialisable. Le compte créé n'est pas super-administrateur.
+  stockée, comparée à temps constant, sous limitation de débit (dix essais par
+  quart d'heure et par adresse, pour 31⁸ codes). Le lien affiché par
+  l'installateur porte ce code après le `#` : cette partie de l'adresse n'est
+  ni envoyée au serveur ni journalisée, et la page la retire de la barre
+  d'adresse dès son ouverture. Organisation, administrateur et fermeture de la
+  porte sont écrits dans une même transaction sérialisable. Le compte créé
+  n'est pas super-administrateur.
 
 ## Autorisation
 
