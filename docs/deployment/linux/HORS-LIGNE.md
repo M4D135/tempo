@@ -115,6 +115,16 @@ La mise à jour garde ses règles : sauvegarde et restauration de contrôle avan
 de toucher à l'instance, migrations additives seulement, changement de
 PostgreSQL ou du proxy refusé (plan séparé).
 
+Une instance installée avec un pack antérieur au 25 novembre 2026 doit lancer
+ses outils par le chemin réel du pack, pas par le lien `current-package` : son
+outil de release restait muet derrière ce lien, et la mise à jour s'arrêtait
+sur « Exécutez la mise à jour depuis le pack actuellement installé ».
+
+```bash
+PACK="$(sudo readlink -f /var/lib/tempo-linux/current-package)"
+sudo "$PACK/deploy/linux/bin/tempo-update.sh" --state-dir /var/lib/tempo-linux --package /chemin/du/nouveau/pack
+```
+
 ## Ce que contient le fichier
 
 | Élément | Rôle |

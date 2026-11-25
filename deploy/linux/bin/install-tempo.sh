@@ -686,7 +686,9 @@ fi
 # à la personne qui installe — c'est elle qui doit le saisir. Il n'est rappelé que
 # tant que l'assistant n'a pas abouti, et n'est jamais écrit dans le journal.
 FIRST_RUN_LINES=""
+CREDENTIALS_LINE="Identifiants     ${SECRETS_DIR}/initial-credentials.txt (0600, à changer à la première connexion)"
 if [[ "$TEMPO_ADMIN_SETUP" == first-run ]]; then
+  CREDENTIALS_LINE="Comptes DEV/STAGING ${SECRETS_DIR}/initial-credentials.txt (0600, comptes techniques)"
   if [[ "$(cat "$(first_run_state_file)" 2>/dev/null || true)" == pending ]]; then
     FIRST_RUN_LINES="
   PREMIER LANCEMENT
@@ -710,7 +712,7 @@ ${FIRST_RUN_LINES}
   Adresse LAN      $(tempo_public_origin)
   Environnements   prod (défaut), dev et staging via le sélecteur de la page de connexion
   Confiance client importez ${TEMPO_STATE_DIR}/caddy/tempo-lan-root-ca.crt sur les postes du LAN
-  Identifiants     ${SECRETS_DIR}/initial-credentials.txt (0600, à changer à la première connexion)
+  ${CREDENTIALS_LINE}
   État d'instance  ${TEMPO_STATE_DIR}/instance.json
   Sauvegardes      deploy/linux/bin/tempo-backup.sh --state-dir ${TEMPO_STATE_DIR}
   Journaux         docker compose --project-directory ${TEMPO_STATE_DIR} --env-file ${TEMPO_STATE_DIR}/compose.env \\

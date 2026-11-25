@@ -188,6 +188,21 @@ async function main() {
     default: throw new Error('Unknown release command');
   }
 }
-if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+// Lancé comme programme, ou importé par un autre outil ? Node charge le module
+// principal par son chemin RÉEL, alors que process.argv[1] garde le chemin tapé.
+// Les deux sont comparés une fois les liens résolus : les outils installés sont
+// appelés par « <état>/current-package/… », qui EST un lien symbolique, et une
+// comparaison sur le chemin tapé rendait alors cet outil muet — sortie vide,
+// statut 0 — donc la mise à jour, le retour arrière et la restauration
+// inutilisables depuis le chemin documenté.
+function invokedAsProgram() {
+  if (!process.argv[1]) return false;
+  try {
+    return pathToFileURL(fs.realpathSync(path.resolve(process.argv[1]))).href === import.meta.url;
+  } catch {
+    return false;
+  }
+}
+if (invokedAsProgram()) {
   main().catch((error) => { console.error('Release refused: ' + error.message); process.exitCode = 1; });
 }

@@ -247,3 +247,30 @@ describe('installateur : options de première installation et de paquet hors lig
     expect(help.stdout).toContain('--help');
   });
 });
+
+// Les outils installés sont appelés par « <état>/current-package/… », un lien
+// symbolique vers le pack retenu. L'outil de release se croyait alors importé
+// et ne faisait rien, sans erreur : la mise à jour documentée échouait.
+describe('outil de release appelé par un lien symbolique', () => {
+  it('s’exécute et rend sa valeur, comme par son chemin réel', () => {
+    const directory = tempDir('tempo-release-lien-');
+    const link = path.join(directory, 'current-package');
+    symlinkSync(path.resolve(PACK, '../..'), link);
+    const data = path.join(directory, 'valeur.json');
+    writeFileSync(data, JSON.stringify({ release: { version: 'linux-essai' } }));
+    const direct = spawnSync('node', [path.join(PACK, 'bin', 'tempo-release.mjs'), 'json-get', data, 'release.version'], { encoding: 'utf8' });
+    const viaLink = spawnSync('node', [path.join(link, 'deploy', 'linux', 'bin', 'tempo-release.mjs'), 'json-get', data, 'release.version'], { encoding: 'utf8' });
+    expect(direct.stdout).toBe('linux-essai');
+    expect(viaLink.status, viaLink.stderr).toBe(0);
+    expect(viaLink.stdout).toBe('linux-essai');
+  });
+
+  it('refuse toujours une commande inconnue, lien ou non', () => {
+    const directory = tempDir('tempo-release-lien-');
+    const link = path.join(directory, 'current-package');
+    symlinkSync(path.resolve(PACK, '../..'), link);
+    const result = spawnSync('node', [path.join(link, 'deploy', 'linux', 'bin', 'tempo-release.mjs'), 'commande-inconnue'], { encoding: 'utf8' });
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('Release refused');
+  });
+});

@@ -936,10 +936,16 @@ wizard_final_screen() {
   printf '  Contrôle santé     sudo %s/tempo-health.sh --state-dir %s\n' \
     "$(wizard_shell_quote "$current_tools")" "$state_dir_quote"
   if [[ "$WIZ_ADMIN_SETUP" == "first-run" ]]; then
-    printf '  Premier lancement  ouvrez %s dans un navigateur du réseau local :\n' "$origin"
-    printf "                     Tempo demande le code d'installation affiché ci-dessus par\n"
-    printf "                     l'installateur, puis crée votre organisation et votre compte.\n"
-    printf '                     Relire le code : sudo cat %s\n' "$(wizard_shell_quote "${WIZ_STATE_DIR}/secrets/first-run-code.txt")"
+    # L'installateur note, à chaque passage, si le premier compte existe déjà :
+    # une relance après sa création ne doit plus parler du code.
+    if [[ "$(cat "${WIZ_STATE_DIR}/first-run-state" 2>/dev/null || true)" == "completed" ]]; then
+      printf '  Premier compte     déjà créé dans le navigateur : connectez-vous sur %s\n' "$origin"
+    else
+      printf '  Premier lancement  ouvrez %s dans un navigateur du réseau local :\n' "$origin"
+      printf "                     Tempo demande le code d'installation affiché ci-dessus par\n"
+      printf "                     l'installateur, puis crée votre organisation et votre compte.\n"
+      printf '                     Relire le code : sudo cat %s\n' "$(wizard_shell_quote "${WIZ_STATE_DIR}/secrets/first-run-code.txt")"
+    fi
     printf "  Comptes techniques %s/secrets/initial-credentials.txt (0600 : DEV et STAGING)\n" "$WIZ_STATE_DIR"
   else
     printf "  Identifiants       %s/secrets/initial-credentials.txt (0600, à changer à la première connexion)\n" "$WIZ_STATE_DIR"

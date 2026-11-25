@@ -114,10 +114,15 @@ menu_access() {
   if [[ "$(menu_state_value adminSetup)" == first-run ]]; then
     # Le premier compte naît dans le navigateur. Le code d'installation n'est pas
     # affiché ici : le menu indique seulement où le relire, en privé.
-    printf '  Premier lancement : cette adresse ouvre l’assistant de Tempo tant qu’aucun\n'
-    printf '  compte n’existe. Il demande le code d’installation, à relire en privé :\n    '
-    printf 'sudo cat '; menu_text "${MENU_STATE_DIR}/secrets/first-run-code.txt"; printf '\n'
-    printf '  Une fois le premier compte créé, ce code n’ouvre plus rien.\n'
+    if [[ "$(cat "${MENU_STATE_DIR}/first-run-state" 2>/dev/null || true)" == completed ]]; then
+      printf '  Premier compte : déjà créé dans le navigateur lors de la dernière installation\n'
+      printf '  ou reprise. Connectez-vous avec lui ; le code d’installation ne sert plus.\n'
+    else
+      printf '  Premier lancement : cette adresse ouvre l’assistant de Tempo tant qu’aucun\n'
+      printf '  compte n’existe. Il demande le code d’installation, à relire en privé :\n    '
+      printf 'sudo cat '; menu_text "${MENU_STATE_DIR}/secrets/first-run-code.txt"; printf '\n'
+      printf '  Une fois le premier compte créé, ce code n’ouvre plus rien.\n'
+    fi
     printf '  Comptes techniques DEV et STAGING, à consulter uniquement dans votre terminal privé :\n    '
   else
     printf '  Identifiants initiaux, à consulter uniquement dans votre terminal privé :\n    '
