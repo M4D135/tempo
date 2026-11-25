@@ -35,7 +35,10 @@ serveur, acceptez-le (voir plus bas pour ne plus avoir cet avertissement).
 - les ports 80 et 443 libres ;
 - de préférence une **adresse fixe** sur le réseau local : Tempo garde
   l'adresse que le serveur avait à l'installation. Si elle vient d'un DHCP,
-  l'installateur le signale : réservez-la dans votre routeur.
+  l'installateur le signale : réservez-la dans votre routeur ;
+- une **heure juste** : sans Internet, le serveur ne peut pas la demander aux
+  serveurs de temps publics. Une VM la tient de son hyperviseur ; sinon,
+  indiquez-lui un serveur de temps de votre réseau.
 
 L'installateur contrôle la place, la mémoire et les ports avant de rien
 changer, et s'arrête avec un message clair si l'un d'eux manque.
@@ -218,6 +221,17 @@ le bon lien ouvre l'assistant sans rien saisir, le code quitte la barre
 d'adresse et n'apparaît dans aucune adresse de requête, le compte créé se
 connecte, puis le lien ne mène plus qu'à la page de connexion.
 
+**Réseau d'un vrai serveur** : Ubuntu Server 26.04.1 installé depuis l'ISO,
+adresse fixe, passerelle et serveur DNS déclarés mais muets — les paquets vers
+Internet y disparaissent sans réponse, au lieu d'être refusés. L'installation
+aboutit en 113 s, l'adresse retenue est celle de la route par défaut, aucune
+étape ne reste bloquée. Une écoute de la passerelle a relevé tout ce que le
+serveur tentait d'envoyer dehors : pendant l'installation, une seule sortie de
+Tempo, la vérification de version que l'outil de migration (Prisma) fait à
+chaque base, 4 s d'attente à chaque fois ; en usage, sur 60 pages et 2 898
+requêtes, aucune. Cette vérification est désormais coupée dans l'image. Le
+reste du trafic relevé vient du système lui-même, qui cherche l'heure.
+
 **Fonctionnement sans Internet** : 300 pages de Tempo parcourues dans un
 navigateur où toute requête vers un autre hôte que le serveur était bloquée et
 comptée — 15 278 requêtes vers le serveur, aucune vers l'extérieur, aucune
@@ -240,7 +254,6 @@ Le fichier publié est accompagné d'un `VALIDATION.json` : il consigne les
 essais joués sur ce fichier précis, refabriqué après ceux décrits ici.
 
 Non éprouvé : un fichier **arm64** ; Debian 12 et Ubuntu 24.04 installés depuis
-l'ISO (leurs paquets sont dans le fichier) ; un serveur à adresse fixe (toutes
-les VM recevaient la leur par DHCP) ; un Docker installé par un autre moyen que
-ce fichier ; une machine physique ; les distributions hors Debian et Ubuntu,
-que l'installateur refuse.
+l'ISO (leurs paquets sont dans le fichier) ; un Docker installé par un autre
+moyen que ce fichier ; une machine physique ; les distributions hors Debian et
+Ubuntu, que l'installateur refuse.

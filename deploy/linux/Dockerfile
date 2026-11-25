@@ -35,6 +35,7 @@ RUN pnpm install --frozen-lockfile
 FROM ${NODE_BASE} AS build
 ARG TEMPO_PNPM_VERSION=11.10.0
 ENV NEXT_TELEMETRY_DISABLED=1 \
+    CHECKPOINT_DISABLE=1 \
     NODE_ENV=production \
     COREPACK_ENABLE_DOWNLOAD_PROMPT=0 \
     DEBIAN_FRONTEND=noninteractive
@@ -55,8 +56,14 @@ RUN pnpm exec prisma generate && NODE_OPTIONS=--max-old-space-size=4096 pnpm bui
 # ── 3. Exécution ─────────────────────────────────────────────────────────────
 FROM ${NODE_BASE} AS runner
 ARG TEMPO_PNPM_VERSION=11.10.0
+# Aucune sortie vers Internet depuis le conteneur : ni la télémétrie de Next, ni
+# la vérification de version que le CLI Prisma tente à chaque « migrate deploy »
+# (checkpoint.prisma.io). Sur un serveur dont le réseau avale les paquets, cette
+# vérification coûtait 4 s par base ; capturée sur la passerelle, c'était la
+# seule sortie tentée par Tempo.
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
+    CHECKPOINT_DISABLE=1 \
     PORT=3000 \
     HOSTNAME=0.0.0.0 \
     COREPACK_ENABLE_DOWNLOAD_PROMPT=0 \
