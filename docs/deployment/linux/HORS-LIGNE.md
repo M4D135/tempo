@@ -27,7 +27,8 @@ serveur, acceptez-le (voir plus bas pour ne plus avoir cet avertissement).
 ## Ce qu'il faut au serveur
 
 - **Ubuntu Server 26.04 ou 24.04, Debian 13 ou 12**, sur processeur Intel ou AMD
-  64 bits (amd64) ;
+  64 bits (amd64), installé depuis l'ISO ou une image cloud, dans la langue de
+  votre choix ; une installation minimale suffit ;
 - 6 Go de disque libres avant d'y copier le fichier (10 Go conseillés, pour
   les sauvegardes) ;
 - 2 Go de mémoire au minimum (4 Go conseillés) ;
@@ -183,16 +184,30 @@ ses publications officielles, puis assemble le fichier et son `.sha256`.
 
 ## Ce qui a été éprouvé, et ce qui ne l'a pas été
 
-Essais du 25 novembre 2026, sur des machines virtuelles KVM **amd64** neuves
-(images cloud officielles), reliées à un réseau **sans route ni DNS vers
-Internet**, sans Docker ni Node au départ. Le fichier est fabriqué sur une
-autre VM, connectée.
+Essais du 25 novembre 2026, sur des machines virtuelles KVM **amd64** neuves,
+reliées à un réseau **sans route ni DNS vers Internet**, sans Docker ni Node au
+départ. Le fichier est fabriqué sur une autre VM, connectée.
 
-Parcours « une commande, aucune question » :
+Serveurs installés **depuis l'ISO officielle**, sans réseau extérieur, en
+français :
 
 | Système | Lancement | Constaté |
 |---|---|---|
-| Ubuntu Server 26.04.1 | `bash fichier.sh` en simple utilisateur : le fichier se relance avec sudo (ici sudo-rs) | installé en 91 s ; lien joué dans un vrai navigateur jusqu'à la connexion ; même fichier relancé (reprise, 33 s) ; menu depuis le pack installé ; redémarrage |
+| Ubuntu Server 26.04.1, profil par défaut de l'installateur, sudo avec mot de passe | `bash fichier.sh` en simple utilisateur : relance par sudo, mot de passe saisi | installé en 88 s |
+| Debian 13.8, ISO « netinst » sans miroir : 257 paquets, ni sudo, ni curl, ni iptables | simple utilisateur : le fichier dit de passer par `su` ; puis vrai `su` avec mot de passe | installé en 87 s, Docker et iptables venus du fichier ; mise à jour en 73 s |
+
+Ces essais ont révélé un défaut, corrigé depuis : sur un serveur installé en
+français, l'installation s'arrêtait au rendu des fichiers de configuration
+(« jetons non résolus »). Les outils imposent désormais leur propre locale
+(C.UTF-8) ; la langue du serveur n'y change plus rien. L'installation Debian en
+87 s date d'avant ce correctif, langue neutralisée à la main ; la mise à jour
+qui a suivi s'est faite sans rien neutraliser.
+
+Serveurs partis d'une **image cloud officielle** (locale C.UTF-8) :
+
+| Système | Lancement | Constaté |
+|---|---|---|
+| Ubuntu Server 26.04.1 | `bash fichier.sh` en simple utilisateur : relance par sudo (ici sudo-rs) | installé en 91 s ; lien joué dans un vrai navigateur jusqu'à la connexion ; même fichier relancé (reprise, 33 s) ; menu depuis le pack installé ; redémarrage |
 | Debian 13 | root, avec le `PATH` d'un `su` sans tiret (sans les dossiers `sbin`) | installé en 93 s ; lien collé dans un onglet déjà ouvert sur la page ; redémarrage ; menu |
 | Ubuntu Server 24.04, instance de la version publiée le 25 novembre (`bbd1ced`) | fichier plus récent lancé sans option | mise à jour en 74 s : sauvegarde, restauration de contrôle, contrôle de santé ; le compte créé avant la mise à jour se connecte toujours |
 
@@ -202,6 +217,14 @@ PROD ↔ DEV). Dans le navigateur : un lien portant un mauvais code est refusé,
 le bon lien ouvre l'assistant sans rien saisir, le code quitte la barre
 d'adresse et n'apparaît dans aucune adresse de requête, le compte créé se
 connecte, puis le lien ne mène plus qu'à la page de connexion.
+
+**Fonctionnement sans Internet** : 300 pages de Tempo parcourues dans un
+navigateur où toute requête vers un autre hôte que le serveur était bloquée et
+comptée — 15 278 requêtes vers le serveur, aucune vers l'extérieur, aucune
+erreur, polices chargées. Côté serveur, aucune tentative de sortie dans les
+journaux des conteneurs. Les courriels, eux, ne partent que si un serveur SMTP
+joignable est configuré, et les vacances scolaires embarquées vont jusqu'en
+2028.
 
 Les essais automatiques du dépôt jouent en plus, avec de fausses commandes
 `ip`, `ss` et `df` : le choix de l'adresse (route par défaut, sinon première
@@ -216,8 +239,8 @@ Le menu, l'assistant terminal et la ligne de commande détaillée ont été
 Le fichier publié est accompagné d'un `VALIDATION.json` : il consigne les
 essais joués sur ce fichier précis, refabriqué après ceux décrits ici.
 
-Non éprouvé : un fichier **arm64** ; Debian 12 (ses paquets sont dans le
-fichier, aucune VM ne l'a installé) ; un vrai `su` avec mot de passe (seul son
-`PATH` a été reproduit) ; un serveur à adresse fixe (toutes les VM recevaient
-la leur par DHCP) ; un Docker déjà présent avant l'installation ; une machine
-physique ; les distributions hors Debian et Ubuntu, que l'installateur refuse.
+Non éprouvé : un fichier **arm64** ; Debian 12 et Ubuntu 24.04 installés depuis
+l'ISO (leurs paquets sont dans le fichier) ; un serveur à adresse fixe (toutes
+les VM recevaient la leur par DHCP) ; un Docker installé par un autre moyen que
+ce fichier ; une machine physique ; les distributions hors Debian et Ubuntu,
+que l'installateur refuse.

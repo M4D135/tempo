@@ -40,7 +40,8 @@ describe('outils du pack Linux : indépendants de la langue du serveur', () => {
     expect(comment).toBeDefined();
     const result = shell(`source '${COMMON}'; source '${RENDER}'; assert_no_placeholder prod "$1"`, `${comment}\nAPP_URL=https://192.168.1.50\n`);
     expect(result.status, result.stderr).toBe(0);
-    expect(result.stderr).toBe('');
+    // Là où fr_FR.UTF-8 n'existe pas, bash le signale lui-même au démarrage : ce n'est pas le pack.
+    expect(result.stderr.replace(/^.*setlocale.*\n/gm, '')).toBe('');
   });
 
   it('refusent toujours un vrai jeton oublié', () => {
