@@ -4,6 +4,12 @@ Un seul fichier ouvre un menu en français, puis installe une instance Tempo
 vierge sur une machine **Debian ou Ubuntu existante**. Le pack ne crée pas la
 VM et ne contient aucune donnée ni aucun secret du VPS.
 
+> **Serveur sans accès Internet ?** Suivez le
+> [guide d'installation hors ligne](HORS-LIGNE.md) : un fichier unique embarque
+> Docker, les images et Tempo, et ne télécharge rien. Le guide ci-dessous décrit
+> l'installateur léger, qui construit l'image sur la machine et a besoin
+> d'Internet.
+
 ## 1. Télécharger et copier sur la VM
 
 Connectez-vous à GitHub avec votre navigateur, puis ouvrez la
@@ -42,10 +48,15 @@ sha256sum -c installer-tempo.sh.sha256 && sudo bash installer-tempo.sh
 
 Continuez uniquement si la vérification affiche **OK**. Il n’y a aucune archive
 à extraire manuellement. Choisissez **1 — Installer / reprendre** : l’assistant
-demande l’adresse LAN, l’interface d’écoute, les ports, l’organisation et les
-coordonnées de l’administrateur. Le répertoire d’état proposé est
-`/var/lib/tempo-linux`. Relisez le résumé et saisissez `OUI` pour lancer
-l’installation.
+demande l’adresse LAN, l’interface d’écoute et les ports. Le répertoire d’état
+proposé est `/var/lib/tempo-linux`. Relisez le résumé et saisissez `OUI` pour
+lancer l’installation.
+
+L’assistant ne demande ni organisation ni administrateur : à la fin,
+l’installateur affiche un **code d’installation**, et Tempo ouvre son propre
+assistant au premier lancement, dans le navigateur. Vous y saisissez ce code,
+puis le nom de votre organisation et votre compte administrateur (adresse
+email et mot de passe de votre choix).
 
 | Choix | Action |
 |---|---|
@@ -65,15 +76,19 @@ Le choix **3** affiche l’URL exacte, par exemple
 Ouvrez-la depuis un poste du LAN. Si vous choisissez un nom plutôt qu’une IP,
 ce nom doit déjà se résoudre vers la VM sur vos postes clients.
 
-Le menu n’affiche jamais les mots de passe. Consultez le fichier indiqué par
-le choix **3** uniquement dans votre terminal privé. Avec le répertoire par
-défaut :
+Au premier lancement, cette adresse ouvre l’assistant de première
+installation. Le code demandé est celui affiché en fin d’installation ; pour le
+relire, dans votre terminal privé :
 
 ```bash
-sudo cat /var/lib/tempo-linux/secrets/initial-credentials.txt
+sudo cat /var/lib/tempo-linux/secrets/first-run-code.txt
 ```
 
-Changez les mots de passe initiaux dans Tempo et ne partagez pas ce fichier.
+Une fois le premier compte créé, l’assistant se ferme et ce code ne sert plus.
+Le menu n’affiche jamais de mot de passe ni ce code : il indique où les lire.
+Les comptes techniques des environnements DEV et STAGING sont dans
+`/var/lib/tempo-linux/secrets/initial-credentials.txt` ; ne partagez pas ce
+fichier.
 
 Pour faire confiance au HTTPS local, choisissez **4**, puis copiez uniquement
 le certificat public. Sur la VM, avec le répertoire par défaut :

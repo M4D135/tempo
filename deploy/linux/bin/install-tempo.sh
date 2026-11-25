@@ -384,8 +384,12 @@ else
   ORGANIZATION="$(printf '%s' "$ORGANIZATION" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9-' '-')"
   ORGANIZATION="${ORGANIZATION#-}"; ORGANIZATION="${ORGANIZATION%-}"
   validate_slug "$ORGANIZATION" "Nom d'organisation"
+  # Aucun courriel à valider quand le compte naît dans le navigateur. Les prénom
+  # et nom, eux, gardent leurs valeurs génériques : ce sont ceux des comptes
+  # techniques de DEV et STAGING, et ils passent le même contrôle.
   if [[ "$ADMIN_SETUP" != first-run ]]; then
-  validate_email "$ADMIN_EMAIL"
+    validate_email "$ADMIN_EMAIL"
+  fi
   ADMIN_FIRST="${ADMIN_FIRST:-Administrateur}"; ADMIN_LAST="${ADMIN_LAST:-Tempo}"
   # Le prénom et le nom sont validés par le validateur d'état lui-même, et par
   # lui seul. La copie bash (« ^[A-Za-zÀ-ÿ' -]{1,60}$ ») dépendait de la
@@ -398,7 +402,6 @@ else
     || die "Prénom de l'administrateur invalide : lettres accentuées comprises, espace, trait d’union et apostrophe, de 1 à 60 caractères."
   node "${HERE}/tempo-state.mjs" check-person-name "$ADMIN_LAST" \
     || die "Nom de l'administrateur invalide : lettres accentuées comprises, espace, trait d’union et apostrophe, de 1 à 60 caractères."
-  fi
 
   INSTANCE_ID="$(node "${HERE}/tempo-state.mjs" new-instance-id)"
   PUBLISHED_ORIGIN="https://${LAN_HOST}"

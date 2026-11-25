@@ -31,12 +31,21 @@ n'affiche jamais les mots de passe : il indique leur emplacement privé.
 
 Le lanceur contrôle son contenu intégré, l'extrait dans un répertoire temporaire
 privé et le supprime à la sortie. Il n'a besoin ni de Node ni de Python pour
-s'ouvrir et ne télécharge pas de script distant. La construction des images
-et l'installation des dépendances manquantes nécessitent toujours Internet.
+s'ouvrir et ne télécharge pas de script distant. Avec ce fichier léger, la
+construction des images et l'installation des dépendances manquantes
+nécessitent Internet. Pour un serveur relié au seul réseau local, utilisez le
+[fichier hors ligne](HORS-LIGNE.md) : il embarque Docker, les images et Tempo.
 Conservez le fichier autonome pour reprendre une installation interrompue.
 Le lanceur utilise les outils système Bash, tar, gzip, coreutils et `setsid`
 (paquet util-linux), normalement présents sur Debian et Ubuntu. Il indique
 explicitement un prérequis absent avant de lancer une opération.
+
+Le premier compte administrateur se crée dans Tempo, au premier lancement :
+l'assistant terminal ne demande ni organisation ni administrateur, et
+l'installateur affiche le code d'installation que l'assistant de Tempo
+réclamera. L'ancien parcours, où l'installateur crée lui-même l'administrateur,
+reste disponible en ligne de commande (`--organization`, `--admin-email`…) et,
+pour l'assistant terminal, par `TEMPO_WIZARD_ADMIN_SETUP=installer`.
 
 `--menu --state-dir /chemin/instance` sélectionne une instance différente.
 `--assistant` ouvre directement les questions de configuration ; le parcours

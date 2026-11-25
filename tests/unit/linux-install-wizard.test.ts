@@ -1388,7 +1388,7 @@ describe('assistant : premier compte créé dans le navigateur (parcours par dé
     expect(argv[argv.indexOf('--state-dir') + 1]).toBe(stateDir);
   }, 60_000);
 
-  it('refuse une valeur inconnue du mode de création du compte, avant toute question', () => {
+  it('refuse une valeur inconnue du mode de création du compte, sans jamais appeler l’installateur', () => {
     const pack = fakePack();
     const stateDir = path.join(tempDir('tempo-wizard-state-'), 'instance');
     const run = runWizard(pack, [], firstRunInputs(stateDir), { TEMPO_WIZARD_ADMIN_SETUP: 'les-deux' });

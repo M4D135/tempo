@@ -238,7 +238,12 @@ assert_public_closure() {
   [[ "$proxy_ip" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] \
     || die "sonde publique : adresse IPv4 du proxy invalide ou vide (${proxy_ip})."
 
-  printf 'url = "https://%s:443/api/internal/identity/identities/get-status"\nrequest = "POST"\nheader = "content-type: application/json"\nheader = "authorization: Bearer %s"\ndata = "{\\"subjectId\\":\\"%s\\"}"\nresolve = "%s:443:%s"\ninsecure\nsilent\nshow-error\nmax-time = 5\nwrite-out = "%%{http_code}"\n' \
+  # HTTP/1.1 imposé. Le proxy répond 404 sans attendre le corps de la requête ;
+  # en HTTP/2 il referme alors le flux (RST_STREAM), ce que le curl de l'image
+  # (7.88) rapporte comme une erreur de transport 92 environ une fois sur six
+  # — mesuré : 5 échecs sur 30 en HTTP/2, aucun sur 30 en HTTP/1.1. L'assertion
+  # porte sur le statut rendu par le proxy, pas sur la version du protocole.
+  printf 'url = "https://%s:443/api/internal/identity/identities/get-status"\nrequest = "POST"\nhttp1.1\nheader = "content-type: application/json"\nheader = "authorization: Bearer %s"\ndata = "{\\"subjectId\\":\\"%s\\"}"\nresolve = "%s:443:%s"\ninsecure\nsilent\nshow-error\nmax-time = 5\nwrite-out = "%%{http_code}"\n' \
     "$TEMPO_LAN_HOST" "$read_dev" "$PROBE_ID" "$TEMPO_LAN_HOST" "$proxy_ip" >"${probe_dir}/public.conf"
   chmod 600 "${probe_dir}/public.conf"
   copy_into_container "${probe_dir}/public.conf" tempo-dev /tmp/tempo-public-probe.conf

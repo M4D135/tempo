@@ -1350,7 +1350,9 @@ describe('accès Docker utilisable sans modification des permissions', () => {
     expect(block).toContain('exec sudo');
     expect(block).toContain('"${ORIGINAL_ARGS[@]}"');
     const assignments = [...block.matchAll(/"([A-Z][A-Z_]+)=/g)].map((match) => match[1]).sort();
-    expect(assignments).toEqual(['DOCKER_HOST', 'TEMPO_ALLOW_DISPOSABLE_TEST']);
+    // TEMPO_OFFLINE_DIR est le chemin du paquet hors ligne extrait : ni secret,
+    // ni donnée d'instance — sans lui, la reprise sous sudo tenterait Internet.
+    expect(assignments).toEqual(['DOCKER_HOST', 'TEMPO_ALLOW_DISPOSABLE_TEST', 'TEMPO_OFFLINE_DIR']);
     expect(block).not.toMatch(/PASSWORD|TOKEN|SECRET|_KEY|BEGIN (RSA|OPENSSH) PRIVATE KEY/);
   });
 });
