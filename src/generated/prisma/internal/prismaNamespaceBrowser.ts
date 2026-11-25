@@ -124,7 +124,8 @@ export const ModelName = {
   DepartureOrderEntry: 'DepartureOrderEntry',
   LeaveEntitlementCase: 'LeaveEntitlementCase',
   IdentitySubject: 'IdentitySubject',
-  EnvironmentResetRequest: 'EnvironmentResetRequest'
+  EnvironmentResetRequest: 'EnvironmentResetRequest',
+  FirstRunSetup: 'FirstRunSetup'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -1434,6 +1435,17 @@ export const EnvironmentResetRequestScalarFieldEnum = {
 } as const
 
 export type EnvironmentResetRequestScalarFieldEnum = (typeof EnvironmentResetRequestScalarFieldEnum)[keyof typeof EnvironmentResetRequestScalarFieldEnum]
+
+
+export const FirstRunSetupScalarFieldEnum = {
+  id: 'id',
+  codeHash: 'codeHash',
+  organizationSlug: 'organizationSlug',
+  armedAt: 'armedAt',
+  completedAt: 'completedAt'
+} as const
+
+export type FirstRunSetupScalarFieldEnum = (typeof FirstRunSetupScalarFieldEnum)[keyof typeof FirstRunSetupScalarFieldEnum]
 
 
 export const SortOrder = {

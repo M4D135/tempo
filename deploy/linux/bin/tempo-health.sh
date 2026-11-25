@@ -49,10 +49,22 @@ curl_tls() { # curl_tls SERVICE [ARG...]
 
 # Le proxy tourne dans son propre conteneur : on l'interroge depuis un
 # conteneur applicatif joignable par le réseau commun.
-status="$(curl_tls tempo-prod -o /dev/null -w '%{http_code}' "https://${ORIGIN_HOST}:${ORIGIN_PORT}/login")" \
+login_probe="$(curl_tls tempo-prod -o /dev/null -w '%{http_code} %{redirect_url}' "https://${ORIGIN_HOST}:${ORIGIN_PORT}/login")" \
   || die "le proxy ne répond pas en HTTPS sur ${ORIGIN_HOST}:${ORIGIN_PORT}."
-[[ "$status" == "200" ]] || die "le proxy ne répond pas 200 sur la page de connexion (statut ${status})."
-ok "Proxy : page de connexion servie en HTTPS, certificat vérifié contre la CA locale"
+status="${login_probe%% *}"
+login_redirect="${login_probe#* }"
+if [[ "$status" == "200" ]]; then
+  ok "Proxy : page de connexion servie en HTTPS, certificat vérifié contre la CA locale"
+elif [[ "$TEMPO_ADMIN_SETUP" == first-run && "$status" =~ ^30[2378]$ && "$login_redirect" == */premiere-installation ]]; then
+  # Aucun compte n'existe encore : Tempo conduit à son assistant de première
+  # installation. La page elle-même doit répondre, sinon rien n'est sain.
+  setup_status="$(curl_tls tempo-prod -o /dev/null -w '%{http_code}' "https://${ORIGIN_HOST}:${ORIGIN_PORT}/premiere-installation")" \
+    || die "le proxy ne répond pas en HTTPS sur ${ORIGIN_HOST}:${ORIGIN_PORT}."
+  [[ "$setup_status" == "200" ]] || die "l'assistant de première installation ne répond pas 200 (statut ${setup_status})."
+  ok "Proxy : assistant de première installation servi en HTTPS (aucun compte encore créé), certificat vérifié contre la CA locale"
+else
+  die "le proxy ne répond pas 200 sur la page de connexion (statut ${status})."
+fi
 
 # Les routes internes de l'autorité doivent rester invisibles côté client.
 internal="$(curl_tls tempo-prod -o /dev/null -w '%{http_code}' "https://${ORIGIN_HOST}:${ORIGIN_PORT}/api/internal/identity/identities/get-status")"

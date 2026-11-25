@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import type { StaticImageData } from 'next/image';
 import { ThemedScreenshot } from '@/components/themed-screenshot';
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import type { ReactNode } from 'react';
 import {
   ArrowRight, BookOpenCheck, CalendarCheck, CalendarDays, Check, ChevronRight,
@@ -12,6 +13,7 @@ import { TempoLogo } from '@/components/logo';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { LegalTextLinks } from '@/components/legal-text';
 import { getPublicLegalTextLinks } from '@/server/services/legal-texts';
+import { isFirstRunPending } from '@/server/services/first-run-setup';
 import planningLight from '../../../public/screenshots/team-planning-light.jpg';
 import planningDark from '../../../public/screenshots/team-planning-dark.jpg';
 import attendanceLight from '../../../public/screenshots/attendance-light.jpg';
@@ -82,6 +84,8 @@ async function publishedLegalTextLinks() {
 }
 
 export default async function LandingPage() {
+  // Premier lancement d'une instance vierge : l'assistant passe avant la vitrine.
+  if (await isFirstRunPending()) redirect('/premiere-installation');
   const legalLinks = await publishedLegalTextLinks();
   return <div className="min-h-screen bg-bg text-fg">
     <a href="#contenu" className="skip-link">Aller au contenu</a>

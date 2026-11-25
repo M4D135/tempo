@@ -1,0 +1,202 @@
+#!/usr/bin/env bash
+# Tempo — installateur HORS LIGNE en un seul fichier.
+#
+# Ce fichier porte, après ses dernières lignes de script, une archive tar : le
+# pack Tempo vérifié, l'image Tempo déjà construite, PostgreSQL, Caddy, Docker
+# Engine et Compose. Il ne télécharge RIEN : il s'installe sur un serveur relié
+# au seul réseau local.
+#
+# Prérequis du lanceur : Debian ou Ubuntu, bash, coreutils, tar et setsid
+# (util-linux). Tout le reste vient de la charge embarquée.
+set -Eeuo pipefail
+# A caller's tar/compression defaults must not redirect extraction or execute
+# checkpoint hooks before validation. This launcher has one fixed tar policy.
+unset TAR_OPTIONS GZIP BZIP BZIP2 XZ_OPT XZ_DEFAULTS
+export CDPATH=''
+BUNDLE_VERSION='@TEMPO_BUNDLE_VERSION@'
+SOURCE_COMMIT='@TEMPO_SOURCE_COMMIT@'
+BUNDLE_ARCHITECTURE='@TEMPO_ARCHITECTURE@'
+PAYLOAD_SHA256='@TEMPO_PAYLOAD_SHA256@'
+# Décimaux complétés de zéros : la taille de l'en-tête ne dépend pas d'eux.
+PAYLOAD_BYTES_PADDED='@TEMPO_PAYLOAD_BYTES@'
+HEADER_BYTES_PADDED='@TEMPO_HEADER_BYTES@'
+WORK=''
+CHILD=''
+ORIGINAL_FILE=''
+
+fail() { printf 'Tempo : %s\n' "$*" >&2; exit 1; }
+cleanup() {
+  if [[ -n "$WORK" ]]; then
+    rm -rf -- "$WORK"
+    WORK=''
+  fi
+}
+stop_owned_group() {
+  local attempt
+  if [[ -n "$CHILD" ]]; then
+    # setsid creates a private group whose leader is exactly our child PID.
+    kill -TERM -- "-$CHILD" 2>/dev/null || true
+    for attempt in {1..50}; do
+      kill -0 -- "-$CHILD" 2>/dev/null || break
+      sleep 0.1
+    done
+    if kill -0 -- "-$CHILD" 2>/dev/null; then
+      kill -KILL -- "-$CHILD" 2>/dev/null || true
+    fi
+    wait "$CHILD" 2>/dev/null || true
+    CHILD=''
+  fi
+}
+relaunch_guidance() {
+  printf '\nPour rouvrir le menu, relancez le fichier original :\n'
+  printf '  sudo bash %q\n' "$ORIGINAL_FILE"
+  printf 'Choisissez le même répertoire d’état pour reprendre une instance existante.\n'
+}
+interrupted() {
+  local code="$1"
+  trap '' INT TERM HUP
+  stop_owned_group
+  printf '\nInterruption demandée. Le dossier temporaire du lanceur est supprimé.\n' >&2
+  printf 'Si une installation avait commencé, conservez son état et relancez ce même fichier.\n' >&2
+  relaunch_guidance >&2
+  exit "$code"
+}
+trap cleanup EXIT
+trap 'interrupted 130' INT
+trap 'interrupted 143' TERM
+trap 'interrupted 129' HUP
+
+bundle_info() {
+  printf 'Tempo — %s (hors ligne, %s)\nSource : %s\nCharge embarquée SHA256 : %s\n' \
+    "$BUNDLE_VERSION" "$BUNDLE_ARCHITECTURE" "$SOURCE_COMMIT" "$PAYLOAD_SHA256"
+}
+if [[ "${1:-}" == '--bundle-info' ]]; then
+  [[ $# -eq 1 ]] || fail '--bundle-info ne prend aucun autre argument.'
+  bundle_info
+  exit 0
+fi
+if [[ "${1:-}" == '--launcher-help' ]]; then
+  printf 'Tempo — un seul fichier pour installer et gérer votre instance, sans Internet.\n\n'
+  printf '  sudo bash %s                         menu interactif\n' "${0##*/}"
+  printf '  bash %s --verify-bundle               vérifier sans installer\n' "${0##*/}"
+  printf '  bash %s --bundle-info                 version et empreinte\n' "${0##*/}"
+  printf '  bash %s --extract-to DOSSIER          extraire le pack et le paquet hors ligne\n' "${0##*/}"
+  printf '                                        (mise à jour d’une instance existante)\n'
+  printf '\nLes options --menu, --assistant, --non-interactive et --help sont transmises\n'
+  printf 'au véritable installateur. Il demande confirmation avant les mutations système.\n'
+  printf 'Rien n’est téléchargé : Docker, les images et Tempo viennent de ce fichier.\n'
+  printf 'Prérequis du lanceur : bash, coreutils, tar et util-linux (setsid).\n'
+  exit 0
+fi
+VERIFY_ONLY=0
+EXTRACT_TO=''
+if [[ "${1:-}" == '--verify-bundle' ]]; then
+  [[ $# -eq 1 ]] || fail '--verify-bundle ne prend aucun autre argument.'
+  VERIFY_ONLY=1
+elif [[ "${1:-}" == '--extract-to' ]]; then
+  [[ $# -eq 2 && -n "${2:-}" ]] || fail '--extract-to attend un dossier de destination, et rien d’autre.'
+  EXTRACT_TO="$2"
+  [[ "$EXTRACT_TO" == /* ]] || fail '--extract-to attend un chemin absolu.'
+  [[ ! -e "$EXTRACT_TO" ]] || fail "Le dossier d’extraction existe déjà : $EXTRACT_TO. Choisissez un dossier neuf."
+fi
+for tool in sha256sum tar mktemp rm sort uniq tail stat df; do
+  command -v "$tool" >/dev/null || fail "Outil requis absent : $tool. Installez coreutils et tar sur votre Debian/Ubuntu."
+done
+if [[ "$VERIFY_ONLY" == 0 && -z "$EXTRACT_TO" ]]; then
+  command -v setsid >/dev/null || fail 'setsid est requis pour arrêter proprement les processus. Installez util-linux avant de relancer.'
+fi
+[[ -n "${BASH_SOURCE[0]:-}" && -f "${BASH_SOURCE[0]}" ]] || fail 'Enregistrez ce fichier .sh avant de le lancer ; une lecture depuis un pipe ne permet pas la reprise.'
+ORIGINAL_FILE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/$(basename "${BASH_SOURCE[0]}")"
+
+[[ "$PAYLOAD_BYTES_PADDED" =~ ^[0-9]+$ && "$HEADER_BYTES_PADDED" =~ ^[0-9]+$ ]] || fail 'Fichier d’installation incomplet (en-tête non renseigné).'
+PAYLOAD_BYTES=$((10#$PAYLOAD_BYTES_PADDED))
+HEADER_BYTES=$((10#$HEADER_BYTES_PADDED))
+FILE_BYTES="$(stat -c %s "$ORIGINAL_FILE")" || fail 'Taille du fichier d’installation illisible.'
+[[ "$FILE_BYTES" == "$((HEADER_BYTES + PAYLOAD_BYTES))" ]] \
+  || fail 'Fichier d’installation tronqué ou modifié : sa taille ne correspond pas. Recopiez-le et vérifiez son .sha256.'
+payload() { tail -c "+$((HEADER_BYTES + 1))" "$ORIGINAL_FILE"; }
+
+case "$(uname -m)" in
+  x86_64) HOST_ARCHITECTURE=amd64 ;;
+  aarch64|arm64) HOST_ARCHITECTURE=arm64 ;;
+  *) HOST_ARCHITECTURE="$(uname -m)" ;;
+esac
+if [[ "$VERIFY_ONLY" == 0 && "$HOST_ARCHITECTURE" != "$BUNDLE_ARCHITECTURE" ]]; then
+  fail "Ce fichier a été construit pour $BUNDLE_ARCHITECTURE et cette machine est en $HOST_ARCHITECTURE. Reconstruisez-le sur une machine de même architecture que la cible."
+fi
+
+printf 'Vérification du fichier d’installation (%s Mo)…\n' "$((PAYLOAD_BYTES / 1048576))"
+ACTUAL_SHA256="$(payload | sha256sum)"
+ACTUAL_SHA256="${ACTUAL_SHA256%% *}"
+[[ "$ACTUAL_SHA256" == "$PAYLOAD_SHA256" ]] || fail 'Charge embarquée corrompue : aucune extraction ni installation exécutée.'
+
+umask 077
+# Dossier de travail sur DISQUE : /tmp est souvent en mémoire vive, et la charge
+# pèse plus d'un gigaoctet. Un TMPDIR explicite est respecté.
+WORK_PARENT="${TMPDIR:-/var/tmp}"
+if [[ -n "$EXTRACT_TO" ]]; then
+  WORK_PARENT="$(dirname "$EXTRACT_TO")"
+fi
+[[ -d "$WORK_PARENT" ]] || fail "Dossier de travail introuvable : $WORK_PARENT."
+AVAILABLE_KB="$(df -Pk "$WORK_PARENT" | awk 'NR==2 {print $4}')"
+REQUIRED_KB="$((PAYLOAD_BYTES / 1024 + 204800))"
+if [[ "$AVAILABLE_KB" =~ ^[0-9]+$ ]] && (( AVAILABLE_KB < REQUIRED_KB )); then
+  fail "Espace insuffisant dans $WORK_PARENT : $((AVAILABLE_KB / 1024)) Mo libres, $((REQUIRED_KB / 1024)) Mo nécessaires. Libérez de la place ou désignez un autre dossier avec TMPDIR=/chemin."
+fi
+WORK="$(mktemp -d "${WORK_PARENT}/tempo-installer.XXXXXX")" || fail 'Impossible de créer le dossier temporaire privé.'
+
+# No extraction before both content hash and tar member checks pass.
+payload | LC_ALL=C tar -tf - > "$WORK/names" || fail 'Charge embarquée illisible.'
+payload | LC_ALL=C tar -tvf - > "$WORK/types" || fail 'Types de la charge illisibles.'
+[[ -s "$WORK/names" ]] || fail 'Charge vide.'
+SAFE_MEMBER_NAME='^(tempo|offline)/[][A-Za-z0-9._@+()~%/-]+$'
+while IFS= read -r entry; do
+  [[ "$entry" =~ $SAFE_MEMBER_NAME ]] || fail 'Chemin non sûr dans la charge.'
+  case "/${entry%/}/" in *'/../'*|*'/./'*|*'//'*) fail 'Chemin non canonique dans la charge.' ;; esac
+done < "$WORK/names"
+while IFS= read -r entry; do
+  [[ "${entry:0:1}" == '-' ]] || fail 'Lien, dossier ou fichier spécial interdit dans la charge.'
+done < "$WORK/types"
+[[ -z "$(LC_ALL=C sort "$WORK/names" | uniq -d)" ]] || fail 'Entrée dupliquée dans la charge.'
+bundle_info
+if [[ "$VERIFY_ONLY" == 1 ]]; then
+  printf 'Charge vérifiée. Aucun fichier extrait, aucune installation exécutée.\n'
+  exit 0
+fi
+rm -f -- "$WORK/names" "$WORK/types"
+# Preserve the reviewed archive modes within a private 0700 parent. Ownership
+# always stays with this launcher; archive metadata can never choose an owner.
+printf 'Extraction…\n'
+payload | tar -xpf - --no-same-owner -C "$WORK"
+[[ -f "$WORK/tempo/install-tempo.sh" && ! -L "$WORK/tempo/install-tempo.sh" ]] || fail 'Entrée du pack absente.'
+[[ -f "$WORK/offline/OFFLINE.json" && ! -L "$WORK/offline/OFFLINE.json" ]] || fail 'Inventaire du paquet hors ligne absent.'
+
+if [[ -n "$EXTRACT_TO" ]]; then
+  mv -- "$WORK" "$EXTRACT_TO"
+  WORK=''
+  printf 'Extrait dans %s\n' "$EXTRACT_TO"
+  printf '  Pack                %s/tempo\n' "$EXTRACT_TO"
+  printf '  Paquet hors ligne   %s/offline\n' "$EXTRACT_TO"
+  printf 'Mise à jour d’une instance existante, sans Internet :\n'
+  printf '  sudo /var/lib/tempo-linux/current-package/deploy/linux/bin/tempo-update.sh \\\n'
+  printf '    --state-dir /var/lib/tempo-linux --package %q --offline-dir %q\n' "$EXTRACT_TO/tempo" "$EXTRACT_TO/offline"
+  printf 'Supprimez ce dossier une fois l’opération terminée.\n'
+  exit 0
+fi
+
+if [[ $# -eq 0 ]]; then set -- --menu; fi
+# Le paquet hors ligne voyage À CÔTÉ du pack : l'installateur le reçoit par
+# l'environnement et n'ira chercher ni registre ni dépôt distant.
+export TEMPO_OFFLINE_DIR="$WORK/offline"
+# stdin remains the user's terminal. The private session lets signal handling
+# stop only the launcher-owned group, including descendants, without pkill.
+set +m
+setsid --wait bash "$WORK/tempo/install-tempo.sh" "$@" <&0 &
+CHILD=$!
+STATUS=0
+wait "$CHILD" || STATUS=$?
+# A returned entry point must not leave a forgotten descendant using its payload.
+stop_owned_group
+relaunch_guidance
+exit "$STATUS"
+__TEMPO_PAYLOAD_BELOW__

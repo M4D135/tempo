@@ -40,6 +40,9 @@ const EMAIL = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 const INSTANCE_ID = /^[a-z0-9]{16,64}$/;
 const STATUS_VALUES = ['installant', 'installe', 'a-verifier', 'pret', 'mise-a-jour'];
+const ADMIN_SETUP_VALUES = ['installer', 'first-run'];
+// Identité de l'administrateur créé par l'installateur : absente en « first-run ».
+const ADMIN_IDENTITY_FIELDS = ['adminEmail', 'adminFirstName', 'adminLastName'];
 
 const is = (re) => (v) => typeof v === 'string' && re.test(v);
 const int = (min, max) => (v) => Number.isInteger(v) && v >= min && v <= max;
@@ -85,6 +88,13 @@ const IDENTITY_SCHEMA = {
   // intervalle de points de code, indépendant de toute locale.
   adminFirstName: isPersonName,
   adminLastName: isPersonName,
+  // Où naît le premier compte administrateur de PROD :
+  //   « installer » (défaut, champ absent des instances antérieures) — créé par
+  //     l'installateur, avec l'identité ci-dessus ;
+  //   « first-run » — créé au premier lancement, dans l'assistant de Tempo. Les
+  //     trois champs d'identité de l'administrateur sont alors ABSENTS de l'état :
+  //     l'installateur ne connaît pas cette personne et n'invente rien.
+  adminSetup: (v) => ADMIN_SETUP_VALUES.includes(v),
   devAdminLogin: (v) => typeof v === 'string' && /^[a-z0-9][a-z0-9._-]{1,62}$/.test(v) && !v.includes('@'),
   // Contrat du CLIENT d'autorité (src/server/identity/authority.ts :: rawPost) :
   // la valeur configurée est une BASE à laquelle le produit ajoute « /authenticate »
@@ -116,7 +126,7 @@ export const RELEASE_FIELDS = Object.keys(RELEASE_SCHEMA);
 // Champs que l'installateur doit fournir ; le reste est généré ou dérivé.
 export const REQUIRED_INPUT = [
   ...IDENTITY_FIELDS.filter((key) => !['profile', 'schemaVersion', 'instanceId', 'createdAt',
-    'project', 'containerPrefix', 'network', 'volumePrefix'].includes(key)),
+    'project', 'containerPrefix', 'network', 'volumePrefix', 'adminSetup'].includes(key)),
   ...RELEASE_FIELDS.filter((key) => !['imageId', 'updatedAt', 'image'].includes(key)),
 ];
 // Champs dérivés de l'identifiant d'instance et du commit : personne ne peut
@@ -145,7 +155,16 @@ function validateObject(state) {
   if (unknown.length) fail(`champs inconnus (${unknown.join(', ')})`);
   const { release, ...identity } = state;
   identity.profile ??= 'standard';
-  checkObject('identité', identity, { ...IDENTITY_SCHEMA, status: (v) => STATUS_VALUES.includes(v) });
+  const identitySchema = { ...IDENTITY_SCHEMA, status: (v) => STATUS_VALUES.includes(v) };
+  // « adminSetup » est facultatif : les instances installées avant ce champ n'en
+  // portent pas et restent valides telles quelles.
+  if (!('adminSetup' in identity)) delete identitySchema.adminSetup;
+  if (identity.adminSetup === 'first-run') {
+    const present = ADMIN_IDENTITY_FIELDS.filter((key) => key in identity);
+    if (present.length) fail(`première installation dans le navigateur : champs d'administrateur inattendus (${present.join(', ')})`);
+    for (const key of ADMIN_IDENTITY_FIELDS) delete identitySchema[key];
+  }
+  checkObject('identité', identity, identitySchema);
   checkObject('release', release, RELEASE_SCHEMA);
   if (identity.profile === 'disposable-test' && (state.lanHost !== 'tempo.test' || state.lanBind !== '127.0.0.1' || state.httpsPort !== 443 || state.httpPort !== 80 || state.authorityUrl !== 'http://127.0.0.1:3010/api/internal/identity')) fail('profil jetable : hôte tempo.test, loopback, ports internes et autorité locale exigés');
   if (state.httpsPort === state.httpPort) fail('les ports HTTP et HTTPS doivent être distincts');
@@ -218,11 +237,19 @@ function initialize(outputFile, instanceIdArg, assignments) {
     if (separator < 1) fail(`paramètre mal formé (attendu CHAMP=VALEUR) : ${assignment}`);
     const key = assignment.slice(0, separator);
     const value = assignment.slice(separator + 1);
-    if (!REQUIRED_INPUT.includes(key) && key !== 'profile') fail(`paramètre d'installation inconnu : ${key}`);
+    if (!REQUIRED_INPUT.includes(key) && key !== 'profile' && key !== 'adminSetup') fail(`paramètre d'installation inconnu : ${key}`);
     if (key in input) fail(`paramètre d'installation dupliqué : ${key}`);
     input[key] = ['httpsPort', 'httpPort'].includes(key) ? Number(value) : value;
   }
-  const missing = REQUIRED_INPUT.filter((key) => !(key in input));
+  const adminSetup = input.adminSetup ?? 'installer';
+  if (!ADMIN_SETUP_VALUES.includes(adminSetup)) fail(`mode de création de l'administrateur inconnu : ${adminSetup}`);
+  const firstRun = adminSetup === 'first-run';
+  if (firstRun) {
+    const unexpected = ADMIN_IDENTITY_FIELDS.filter((key) => key in input);
+    if (unexpected.length) fail(`première installation dans le navigateur : paramètres d'administrateur inattendus (${unexpected.join(', ')})`);
+  }
+  const required = firstRun ? REQUIRED_INPUT.filter((key) => !ADMIN_IDENTITY_FIELDS.includes(key)) : REQUIRED_INPUT;
+  const missing = required.filter((key) => !(key in input));
   if (missing.length) fail(`paramètres d'installation manquants (${missing.join(', ')})`);
 
   const state = {
@@ -239,9 +266,9 @@ function initialize(outputFile, instanceIdArg, assignments) {
     httpsPort: input.httpsPort,
     httpPort: input.httpPort,
     organization: input.organization,
-    adminEmail: input.adminEmail,
-    adminFirstName: input.adminFirstName,
-    adminLastName: input.adminLastName,
+    ...(firstRun
+      ? { adminSetup }
+      : { adminEmail: input.adminEmail, adminFirstName: input.adminFirstName, adminLastName: input.adminLastName }),
     devAdminLogin: input.devAdminLogin,
     authorityUrl: input.authorityUrl,
     status: 'installant',
@@ -267,6 +294,7 @@ function readField(state, field) {
   }
   if (field === 'status') return state.status;
   if (field === 'profile') return state.profile ?? 'standard';
+  if (field === 'adminSetup') return state.adminSetup ?? 'installer';
   if (!(field in IDENTITY_SCHEMA)) fail(`champ inconnu : ${field}`);
   return state[field];
 }

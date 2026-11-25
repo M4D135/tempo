@@ -7,15 +7,28 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${HERE}/../lib/common.sh"
 RELEASE_TOOL="${HERE}/tempo-release.mjs"
 NEW_PACK=""
+# --offline-dir : dossier « offline » du paquet hors ligne de la NOUVELLE version
+# (extrait par « --extract-to » du fichier d'installation). L'image applicative
+# vient alors de lui, déjà construite ; rien n'est téléchargé.
+TEMPO_OFFLINE_DIR=""
 while (( $# )); do
   case "$1" in
     --state-dir) TEMPO_STATE_DIR="${2:?}"; shift ;;
     --package) NEW_PACK="${2:?}"; shift ;;
+    --offline-dir) TEMPO_OFFLINE_DIR="${2:?}"; shift ;;
     *) die "Option inconnue : $1" ;;
   esac
   shift
 done
 [[ -n "$TEMPO_STATE_DIR" && -n "$NEW_PACK" ]] || die "--state-dir et --package requis."
+if [[ -n "$TEMPO_OFFLINE_DIR" ]]; then
+  [[ "$TEMPO_OFFLINE_DIR" == /* && -d "$TEMPO_OFFLINE_DIR" ]] \
+    || die "--offline-dir doit désigner, par un chemin absolu, le dossier « offline » extrait d'un paquet hors ligne."
+  TEMPO_OFFLINE_DIR="$(cd "$TEMPO_OFFLINE_DIR" && pwd -P)"
+  export TEMPO_OFFLINE_DIR
+  # shellcheck source=../lib/offline.sh
+  source "${HERE}/../lib/offline.sh"
+fi
 state_load
 state_export
 [[ "$(state_get status)" == pret ]] || die "L'instance doit être prête avant une mise à jour."
@@ -81,8 +94,18 @@ BACKUP_DIR="${TEMPO_STATE_DIR}/backups/pre-update-${STAMP}"
 NEW_IMAGE="tempo:$(state_get instanceId)-${NEW_SHA:0:12}"
 NEW_NODE_IMAGE="$(node "$RELEASE_TOOL" get "$NEW_PACK" images.node)"
 case "$(uname -m)" in x86_64) ARCH=amd64 ;; aarch64|arm64) ARCH=arm64 ;; *) die "Architecture non prise en charge." ;; esac
+if [[ -n "$TEMPO_OFFLINE_DIR" ]]; then
+  # Hors ligne : l'image a été construite à la fabrication du paquet, depuis ce
+  # même commit. Elle est contrôlée contre l'inventaire avant d'être adoptée.
+  offline_verify_bundle "$(node "$RELEASE_TOOL" get "$NEW_PACK" version)" "$NEW_SHA" "$ARCH"
+  OFFLINE_APP_REF="$(offline_load_image app)"
+  [[ "$OFFLINE_APP_REF" == "tempo-bundle/app:${NEW_SHA:0:12}" ]] \
+    || die "Paquet hors ligne : l'image applicative n'est pas celle du commit ${NEW_SHA:0:12}."
+  docker tag "$OFFLINE_APP_REF" "$NEW_IMAGE"
+else
 docker build --platform "linux/$ARCH" --build-arg "NODE_BASE=$NEW_NODE_IMAGE" --tag "$NEW_IMAGE" \
   --file "${NEW_PACK}/deploy/linux/Dockerfile" "$NEW_PACK"
+fi
 NEW_ID="$(docker image inspect --format '{{.Id}}' "$NEW_IMAGE")"
 [[ "$NEW_ID" =~ ^sha256:[0-9a-f]{64}$ ]] || die "Empreinte de la nouvelle image absente."
 node - "$WORK" "$(state_file)" "$NEW_PACK/MANIFEST.json" "$NEW_IMAGE" "$NEW_ID" "$BACKUP_DIR" <<'NODE'

@@ -150,7 +150,7 @@ backup_compare_volume() {
 
 backup_image_id() {
   local id
-  id="$(docker image inspect --format '{{.Id}}' "$1")"
+  id="$(docker image inspect --format '{{.Id}}' "$(runtime_image_ref "$1")")"
   [[ "$id" =~ ^sha256:[a-f0-9]{64}$ ]] || die "Image locale absente ou non identifiée."
   printf '%s' "$id"
 }

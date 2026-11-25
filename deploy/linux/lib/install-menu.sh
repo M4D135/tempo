@@ -111,7 +111,17 @@ menu_access() {
   printf '  Adresse : https://%s' "$host"
   [[ "$port" == 443 ]] || printf ':%s' "$port"
   printf '/login\n'
-  printf '  Identifiants initiaux, à consulter uniquement dans votre terminal privé :\n    '
+  if [[ "$(menu_state_value adminSetup)" == first-run ]]; then
+    # Le premier compte naît dans le navigateur. Le code d'installation n'est pas
+    # affiché ici : le menu indique seulement où le relire, en privé.
+    printf '  Premier lancement : cette adresse ouvre l’assistant de Tempo tant qu’aucun\n'
+    printf '  compte n’existe. Il demande le code d’installation, à relire en privé :\n    '
+    printf 'sudo cat '; menu_text "${MENU_STATE_DIR}/secrets/first-run-code.txt"; printf '\n'
+    printf '  Une fois le premier compte créé, ce code n’ouvre plus rien.\n'
+    printf '  Comptes techniques DEV et STAGING, à consulter uniquement dans votre terminal privé :\n    '
+  else
+    printf '  Identifiants initiaux, à consulter uniquement dans votre terminal privé :\n    '
+  fi
   menu_text "${MENU_STATE_DIR}/secrets/initial-credentials.txt"; printf '\n'
   printf '  Certificat public pour les postes du LAN :\n    '
   menu_text "${MENU_STATE_DIR}/caddy/tempo-lan-root-ca.crt"; printf '\n'
@@ -154,9 +164,11 @@ menu_help() {
     '  1. Préparez une VM Debian/Ubuntu avec une adresse LAN stable et sudo.' \
     '  2. Choisissez « Installer » : l’assistant vérifie les paramètres,' \
     '     puis demande OUI avant l’installation des dépendances et de Tempo.' \
-    '  3. Consultez les accès et faites confiance au certificat public' \
-    '     sur chaque poste client. Changez ensuite vos mots de passe.' \
-    '  4. Une relance conserve configuration, comptes, sessions et données.' \
+    '  3. Ouvrez l’adresse affichée dans un navigateur : au premier lancement,' \
+    '     Tempo demande le code d’installation puis crée votre organisation' \
+    '     et votre compte administrateur.' \
+    '  4. Faites confiance au certificat public sur chaque poste client.' \
+    '  5. Une relance conserve configuration, comptes, sessions et données.' \
     '' \
     '  Ce menu n’effectue aucune remise à zéro ni mise à jour implicite.' \
     '  Restauration et mise à jour : suivez le guide livré avec votre pack.'

@@ -16,6 +16,13 @@
 # et jetons restent générés par l'installateur seul, dans le magasin privé de
 # l'instance. La relance ne lit que les champs PUBLICS de instance.json, par
 # l'implémentation exportée de tempo-state.mjs, et refuse un état invalide.
+#
+# Compte administrateur : par défaut, l'assistant ne demande NI organisation NI
+# administrateur. Tempo ouvre son propre assistant de première installation au
+# premier lancement, dans le navigateur (option --first-run-setup du backend).
+# L'ancien parcours, où l'installateur crée lui-même l'administrateur à partir
+# de questions posées ici, reste disponible sur opt-in d'exploitant :
+# TEMPO_WIZARD_ADMIN_SETUP=installer.
 
 # ── Valeurs collectées (aucune valeur secrète) ───────────────────────────────
 WIZ_STATE_DIR="/var/lib/tempo-linux"
@@ -24,6 +31,7 @@ WIZ_LAN_BIND="0.0.0.0"
 WIZ_HTTPS_PORT="443"
 WIZ_HTTP_PORT="80"
 WIZ_ORGANIZATION=""
+WIZ_ADMIN_SETUP="first-run"
 WIZ_ADMIN_EMAIL=""
 WIZ_ADMIN_FIRST="Administrateur"
 WIZ_ADMIN_LAST="Tempo"
@@ -273,7 +281,14 @@ wizard_load_public_settings() {
   WIZ_HTTPS_PORT="$(wizard_state_read httpsPort)"
   WIZ_HTTP_PORT="$(wizard_state_read httpPort)"
   WIZ_ORGANIZATION="$(wizard_state_read organization)"
-  WIZ_ADMIN_EMAIL="$(wizard_state_read adminEmail)"
+  WIZ_ADMIN_SETUP="$(wizard_state_read adminSetup)"
+  # Une instance dont le premier compte naît dans le navigateur ne porte aucune
+  # identité d'administrateur dans son état : il n'y a rien à lire.
+  if [[ "$WIZ_ADMIN_SETUP" == "first-run" ]]; then
+    WIZ_ADMIN_EMAIL=""
+  else
+    WIZ_ADMIN_EMAIL="$(wizard_state_read adminEmail)"
+  fi
   if [[ "$WIZ_PROFILE" == "disposable-test" ]]; then
     WIZ_DISPOSABLE_TEST=1
   else
@@ -309,6 +324,16 @@ wizard_apply_operator_profile() {
   fi
 }
 
+# Mode de création du compte administrateur d'une installation NEUVE. Une
+# relance, elle, relit le mode figé dans l'état de l'instance.
+wizard_apply_admin_setup() {
+  case "${TEMPO_WIZARD_ADMIN_SETUP:-first-run}" in
+    first-run) WIZ_ADMIN_SETUP="first-run" ;;
+    installer) WIZ_ADMIN_SETUP="installer" ;;
+    *) die "TEMPO_WIZARD_ADMIN_SETUP vaut « first-run » (défaut : compte créé dans le navigateur) ou « installer » (compte créé par l'installateur)." ;;
+  esac
+}
+
 # Valeurs que le profil jetable impose lui-même : l'installateur les écrase à
 # l'identique. L'assistant les affiche telles quelles au lieu de les demander.
 wizard_apply_profile_defaults() {
@@ -342,6 +367,7 @@ wizard_apply_mode() { # wizard_apply_mode [COLLECTER]
   else
     WIZ_EXISTING_INSTANCE=0
     wizard_apply_profile_defaults
+    wizard_apply_admin_setup
     if [[ "$previous" == "1" ]]; then
       printf '  Ce répertoire ne contient aucune instance : installation neuve.\n' >&2
       printf '  Les paramètres d’installation doivent donc être saisis maintenant.\n' >&2
@@ -415,8 +441,13 @@ wizard_prerequisites() {
     printf '  Docker           déjà présent\n'
   elif [[ "$WIZ_SKIP_DOCKER_INSTALL" == "1" ]]; then
     warn "Docker absent et installation refusée (--skip-docker-install) : l'installateur s'arrêtera."
+  elif [[ -n "${TEMPO_OFFLINE_DIR:-}" ]]; then
+    printf "  Docker           absent — l'installateur l'installera depuis ce fichier, sans Internet\n"
   else
     printf "  Docker           absent — l'installateur l'installera depuis le dépôt officiel\n"
+  fi
+  if [[ -n "${TEMPO_OFFLINE_DIR:-}" ]]; then
+    printf '  Réseau           installation hors ligne : rien ne sera téléchargé\n'
   fi
 
   if [[ "$WIZ_EXISTING_INSTANCE" != "1" && "$WIZ_DISPOSABLE_TEST" != "1" ]] && command -v ss >/dev/null 2>&1; then
@@ -431,7 +462,7 @@ wizard_prerequisites() {
   printf "  L'assistant ne crée aucune VM, aucune entrée DNS, aucun fichier hosts,\n"
   printf "  aucun pont réseau et n'active aucun service de son propre chef. Après\n"
   printf "  confirmation, l'installateur installe et démarre Docker si nécessaire ;\n"
-  printf "  l'installation d'apt peut l'activer au démarrage de l'hôte.\n"
+  printf "  l'installation de Docker l'active au démarrage de l'hôte.\n"
   printf '  Le certificat HTTPS est émis par\n'
   printf '  une autorité locale dont seule la PARTIE PUBLIQUE sera exportée pour les postes\n'
   printf '  du LAN.\n'
@@ -590,6 +621,14 @@ wizard_collect_install_params() {
     wizard_ask_bind
     wizard_ask_ports
   fi
+  if [[ "$WIZ_ADMIN_SETUP" == "first-run" ]]; then
+    # Rien à demander : l'organisation et le compte administrateur seront créés
+    # au premier lancement, dans l'assistant de Tempo. Seul l'identifiant
+    # technique de l'organisation est fixé, par le backend.
+    WIZ_ORGANIZATION="tempo"
+    WIZ_ADMIN_EMAIL=""
+    return 0
+  fi
   wizard_ask_organization
   wizard_ask_admin
 }
@@ -606,6 +645,7 @@ wizard_collect_new_install() {
   fi
   WIZ_EXISTING_INSTANCE=0
   wizard_apply_profile_defaults
+  wizard_apply_admin_setup
   wizard_collect_install_params
 }
 
@@ -639,8 +679,13 @@ wizard_summary() {
   printf "  Interface d'écoute   %s\n" "$WIZ_LAN_BIND"
   printf '  Ports publiés        HTTP %s, HTTPS %s\n' "$WIZ_HTTP_PORT" "$WIZ_HTTPS_PORT"
   printf '  Adresse LAN          %s\n' "$(wizard_public_origin)"
-  printf '  Organisation         %s\n' "$WIZ_ORGANIZATION"
-  printf '  Administrateur       %s %s <%s>\n' "$WIZ_ADMIN_FIRST" "$WIZ_ADMIN_LAST" "$WIZ_ADMIN_EMAIL"
+  if [[ "$WIZ_ADMIN_SETUP" == "first-run" ]]; then
+    printf '  Premier compte       créé au premier lancement, dans le navigateur : Tempo ouvre\n'
+    printf "                       son assistant et demande le code affiché en fin d'installation\n"
+  else
+    printf '  Organisation         %s\n' "$WIZ_ORGANIZATION"
+    printf '  Administrateur       %s %s <%s>\n' "$WIZ_ADMIN_FIRST" "$WIZ_ADMIN_LAST" "$WIZ_ADMIN_EMAIL"
+  fi
   printf "  Secrets              générés une seule fois par l'installateur, jamais demandés ni affichés ici\n"
   if [[ "$WIZ_EXISTING_INSTANCE" == "1" ]]; then
     printf "  Ces valeurs sont celles de l'état d'instance : la relance ne les modifie pas.\n"
@@ -649,12 +694,26 @@ wizard_summary() {
 
 wizard_planned_steps() {
   printf '\n  Étapes réelles qui seront exécutées par le véritable installateur :\n'
-  printf "    1. Vérification de l'hôte, puis installation des paquets et de Docker si absents\n"
+  if [[ -n "${TEMPO_OFFLINE_DIR:-}" ]]; then
+    printf "    1. Vérification de l'hôte et du paquet hors ligne, puis installation de Docker\n"
+    printf "       depuis ce fichier s'il est absent (aucun téléchargement)\n"
+  else
+    printf "    1. Vérification de l'hôte, puis installation des paquets et de Docker si absents\n"
+  fi
   printf "    2. Contrôle d'intégrité du pack et verrou des images épinglées\n"
   printf "    3. Création (unique) de l'état d'instance et des secrets privés\n"
-  printf "    4. Construction de l'image Tempo depuis les sources vérifiées\n"
+  if [[ -n "${TEMPO_OFFLINE_DIR:-}" ]]; then
+    printf "    4. Chargement des images embarquées : Tempo, PostgreSQL et le proxy\n"
+  else
+    printf "    4. Construction de l'image Tempo depuis les sources vérifiées\n"
+  fi
   printf '    5. PostgreSQL local, migrations par le rôle opérateur, droits des rôles\n'
-  printf '    6. Démarrage des environnements prod, dev et staging, puis initialisation\n'
+  if [[ "$WIZ_ADMIN_SETUP" == "first-run" ]]; then
+    printf "    6. Démarrage des environnements prod, dev et staging, puis ouverture de\n"
+    printf "       l'assistant de première installation de Tempo\n"
+  else
+    printf '    6. Démarrage des environnements prod, dev et staging, puis initialisation\n'
+  fi
   printf "    7. Contrôle de l'autorité d'identité AVANT publication, puis proxy local\n"
   printf '    8. Contrôle de santé final\n'
   printf "  Aucun pourcentage approximatif n'est affiché : seules les étapes réellement\n"
@@ -667,12 +726,21 @@ wizard_review_loop() {
     wizard_summary
     if [[ "$WIZ_EXISTING_INSTANCE" == "1" ]]; then
       printf "\n  [Entrée] relancer   1 changer de répertoire d'état   a annuler\n"
+    elif [[ "$WIZ_DISPOSABLE_TEST" == "1" && "$WIZ_ADMIN_SETUP" == "first-run" ]]; then
+      printf "\n  [Entrée] continuer   1 répertoire d'état   a annuler\n"
+      printf "  Adresse, interface et ports sont imposés par le profil jetable et ne sont pas modifiables ici.\n"
     elif [[ "$WIZ_DISPOSABLE_TEST" == "1" ]]; then
       # Adresse, interface et ports sont imposés par le profil : les proposer
       # laisserait croire à une valeur modifiable, puis l'installateur les
       # écraserait. Seuls les champs réellement libres sont proposés.
       printf "\n  [Entrée] continuer   1 répertoire d'état   6 organisation   7 courriel   8 prénom   9 nom   a annuler\n"
       printf "  Adresse, interface et ports sont imposés par le profil jetable et ne sont pas modifiables ici.\n"
+    elif [[ "$WIZ_ADMIN_SETUP" == "first-run" ]]; then
+      # Aucun champ de compte : il n'y a ni organisation ni administrateur à
+      # corriger ici, Tempo les demandera dans le navigateur.
+      printf '\n  [Entrée] continuer   1 à 5 corriger un champ   a annuler\n'
+      printf "    1 répertoire d'état   2 adresse servie   3 interface d'écoute\n"
+      printf "    4 port HTTPS          5 port HTTP\n"
     else
       printf '\n  [Entrée] continuer   1 à 9 corriger un champ   a annuler\n'
       printf "    1 répertoire d'état   2 adresse servie   3 interface d'écoute\n"
@@ -699,6 +767,15 @@ wizard_review_loop() {
           printf "  En relance, les paramètres d'installation sont figés avec l'instance.\n" >&2
           printf '  Choisissez 1 pour viser un autre répertoire d’état, ou a pour annuler.\n' >&2
           continue
+        fi
+        if [[ "$WIZ_ADMIN_SETUP" == "first-run" ]]; then
+          case "$choice" in
+            6|7|8|9)
+              printf "  L'organisation et le compte administrateur se créent au premier lancement, dans le navigateur :\n" >&2
+              printf '  il n’y a rien à saisir ici. Choisissez un champ proposé, Entrée, ou a pour annuler.\n' >&2
+              continue
+              ;;
+          esac
         fi
         if [[ "$WIZ_DISPOSABLE_TEST" == "1" ]]; then
           case "$choice" in
@@ -759,11 +836,19 @@ wizard_build_args() {
       --lan-bind "$WIZ_LAN_BIND"
       --https-port "$WIZ_HTTPS_PORT"
       --http-port "$WIZ_HTTP_PORT"
-      --organization "$WIZ_ORGANIZATION"
-      --admin-email "$WIZ_ADMIN_EMAIL"
-      --admin-first-name "$WIZ_ADMIN_FIRST"
-      --admin-last-name "$WIZ_ADMIN_LAST"
     )
+    if [[ "$WIZ_ADMIN_SETUP" == "first-run" ]]; then
+      # Aucune identité n'est transmise : le backend ouvre l'assistant de Tempo
+      # et refuserait de toute façon des options d'administrateur.
+      WIZ_INSTALLER_ARGS+=(--first-run-setup)
+    else
+      WIZ_INSTALLER_ARGS+=(
+        --organization "$WIZ_ORGANIZATION"
+        --admin-email "$WIZ_ADMIN_EMAIL"
+        --admin-first-name "$WIZ_ADMIN_FIRST"
+        --admin-last-name "$WIZ_ADMIN_LAST"
+      )
+    fi
   fi
   # Options d'exploitant : transmises seulement si l'opt-in explicite a été
   # vérifié plus haut. Jamais ajoutées d'office, jamais retirées en silence.
@@ -804,6 +889,9 @@ wizard_relaunch_command() {
   fi
   if [[ "$WIZ_SKIP_DOCKER_INSTALL" == "1" ]]; then
     prefix="${prefix}TEMPO_WIZARD_SKIP_DOCKER_INSTALL=1 "
+  fi
+  if [[ "$WIZ_ADMIN_SETUP" == "installer" && "$WIZ_EXISTING_INSTANCE" != "1" && ! -f "${WIZ_STATE_DIR}/instance.json" ]]; then
+    prefix="${prefix}TEMPO_WIZARD_ADMIN_SETUP=installer "
   fi
   printf 'sudo %s%s --assistant --state-dir %s' "$prefix" "$(wizard_shell_quote "$target")" "$(wizard_shell_quote "$WIZ_STATE_DIR")"
 }
@@ -847,7 +935,15 @@ wizard_final_screen() {
   printf '  Adresse LAN        %s\n' "$origin"
   printf '  Contrôle santé     sudo %s/tempo-health.sh --state-dir %s\n' \
     "$(wizard_shell_quote "$current_tools")" "$state_dir_quote"
-  printf "  Identifiants       %s/secrets/initial-credentials.txt (0600, à changer à la première connexion)\n" "$WIZ_STATE_DIR"
+  if [[ "$WIZ_ADMIN_SETUP" == "first-run" ]]; then
+    printf '  Premier lancement  ouvrez %s dans un navigateur du réseau local :\n' "$origin"
+    printf "                     Tempo demande le code d'installation affiché ci-dessus par\n"
+    printf "                     l'installateur, puis crée votre organisation et votre compte.\n"
+    printf '                     Relire le code : sudo cat %s\n' "$(wizard_shell_quote "${WIZ_STATE_DIR}/secrets/first-run-code.txt")"
+    printf "  Comptes techniques %s/secrets/initial-credentials.txt (0600 : DEV et STAGING)\n" "$WIZ_STATE_DIR"
+  else
+    printf "  Identifiants       %s/secrets/initial-credentials.txt (0600, à changer à la première connexion)\n" "$WIZ_STATE_DIR"
+  fi
   printf '                     Ce fichier privé ne se copie ni dans un journal ni dans les sources.\n'
   printf '  CA publique        sudo %s/tempo-export-ca.sh --state-dir %s\n' \
     "$(wizard_shell_quote "$current_tools")" "$state_dir_quote"

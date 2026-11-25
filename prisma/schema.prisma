@@ -2090,3 +2090,19 @@ model EnvironmentResetRequest {
   completedAt DateTime?
   @@index([organizationId, actorId, createdAt])
 }
+
+// ── Première installation ─────────────────────────────────────────────────────
+// Porte posée par l'exploitant sur une instance VIERGE (pack Linux, option
+// « --first-run-setup ») et refermée par la création du premier compte
+// administrateur dans l'assistant « /premiere-installation ». Une seule ligne,
+// d'identifiant fixe. Sans cette ligne, l'assistant n'existe pas : une instance
+// déjà en service (VPS, base restaurée) n'expose donc jamais de création de
+// compte sans session. Le code d'installation n'est jamais stocké : seule son
+// empreinte SHA-256 l'est.
+model FirstRunSetup {
+  id               String    @id
+  codeHash         String
+  organizationSlug String
+  armedAt          DateTime  @default(now())
+  completedAt      DateTime?
+}

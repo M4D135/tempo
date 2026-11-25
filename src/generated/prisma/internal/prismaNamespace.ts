@@ -470,7 +470,8 @@ export const ModelName = {
   DepartureOrderEntry: 'DepartureOrderEntry',
   LeaveEntitlementCase: 'LeaveEntitlementCase',
   IdentitySubject: 'IdentitySubject',
-  EnvironmentResetRequest: 'EnvironmentResetRequest'
+  EnvironmentResetRequest: 'EnvironmentResetRequest',
+  FirstRunSetup: 'FirstRunSetup'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -486,7 +487,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "organization" | "organizationFeatureConfig" | "teamFeatureConfig" | "site" | "user" | "session" | "trialRequest" | "accountRequest" | "team" | "teamMembership" | "teamRuleEditor" | "calendarSubscription" | "teamEventType" | "teamEventReminderOption" | "teamEvent" | "dailyMessage" | "dailyMessageConfig" | "aclRole" | "userAclRole" | "userPermissionOverride" | "schoolHolidayPeriod" | "teamResponsibilityRequest" | "skill" | "userSkill" | "teamPlanningConfig" | "teamCycleAssignment" | "teamRotationGroup" | "teamRotationGroupMember" | "teamRotationApplication" | "teamPlanningDraft" | "teamShift" | "shiftSwapRequest" | "teamAttendancePolicy" | "attendancePunch" | "attendanceCorrection" | "attendanceDayApproval" | "timeClockDevice" | "timeClockBadge" | "workSchedule" | "workScheduleDay" | "holidayCalendar" | "holiday" | "leaveType" | "leavePolicy" | "leaveBalanceAccount" | "closeoutRun" | "leaveBalanceTransaction" | "balanceAdjustmentRequest" | "leaveRequest" | "leaveHandover" | "leaveRequestEvent" | "approvalStep" | "delegation" | "sensitivePeriod" | "sensitivePeriodTeam" | "message" | "notification" | "emailOutbox" | "auditEvent" | "jobRun" | "rechargeProgram" | "rechargeRun" | "importJob" | "importRowIssue" | "retentionPolicy" | "userSkillRevision" | "shiftHandover" | "shiftHandoverRevision" | "shiftHandoverRead" | "departureOrder" | "departureOrderEntry" | "leaveEntitlementCase" | "identitySubject" | "environmentResetRequest"
+    modelProps: "organization" | "organizationFeatureConfig" | "teamFeatureConfig" | "site" | "user" | "session" | "trialRequest" | "accountRequest" | "team" | "teamMembership" | "teamRuleEditor" | "calendarSubscription" | "teamEventType" | "teamEventReminderOption" | "teamEvent" | "dailyMessage" | "dailyMessageConfig" | "aclRole" | "userAclRole" | "userPermissionOverride" | "schoolHolidayPeriod" | "teamResponsibilityRequest" | "skill" | "userSkill" | "teamPlanningConfig" | "teamCycleAssignment" | "teamRotationGroup" | "teamRotationGroupMember" | "teamRotationApplication" | "teamPlanningDraft" | "teamShift" | "shiftSwapRequest" | "teamAttendancePolicy" | "attendancePunch" | "attendanceCorrection" | "attendanceDayApproval" | "timeClockDevice" | "timeClockBadge" | "workSchedule" | "workScheduleDay" | "holidayCalendar" | "holiday" | "leaveType" | "leavePolicy" | "leaveBalanceAccount" | "closeoutRun" | "leaveBalanceTransaction" | "balanceAdjustmentRequest" | "leaveRequest" | "leaveHandover" | "leaveRequestEvent" | "approvalStep" | "delegation" | "sensitivePeriod" | "sensitivePeriodTeam" | "message" | "notification" | "emailOutbox" | "auditEvent" | "jobRun" | "rechargeProgram" | "rechargeRun" | "importJob" | "importRowIssue" | "retentionPolicy" | "userSkillRevision" | "shiftHandover" | "shiftHandoverRevision" | "shiftHandoverRead" | "departureOrder" | "departureOrderEntry" | "leaveEntitlementCase" | "identitySubject" | "environmentResetRequest" | "firstRunSetup"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -5966,6 +5967,80 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         }
       }
     }
+    FirstRunSetup: {
+      payload: Prisma.$FirstRunSetupPayload<ExtArgs>
+      fields: Prisma.FirstRunSetupFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.FirstRunSetupFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FirstRunSetupPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.FirstRunSetupFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FirstRunSetupPayload>
+        }
+        findFirst: {
+          args: Prisma.FirstRunSetupFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FirstRunSetupPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.FirstRunSetupFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FirstRunSetupPayload>
+        }
+        findMany: {
+          args: Prisma.FirstRunSetupFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FirstRunSetupPayload>[]
+        }
+        create: {
+          args: Prisma.FirstRunSetupCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FirstRunSetupPayload>
+        }
+        createMany: {
+          args: Prisma.FirstRunSetupCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.FirstRunSetupCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FirstRunSetupPayload>[]
+        }
+        delete: {
+          args: Prisma.FirstRunSetupDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FirstRunSetupPayload>
+        }
+        update: {
+          args: Prisma.FirstRunSetupUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FirstRunSetupPayload>
+        }
+        deleteMany: {
+          args: Prisma.FirstRunSetupDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.FirstRunSetupUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.FirstRunSetupUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FirstRunSetupPayload>[]
+        }
+        upsert: {
+          args: Prisma.FirstRunSetupUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FirstRunSetupPayload>
+        }
+        aggregate: {
+          args: Prisma.FirstRunSetupAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateFirstRunSetup>
+        }
+        groupBy: {
+          args: Prisma.FirstRunSetupGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.FirstRunSetupGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.FirstRunSetupCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.FirstRunSetupCountAggregateOutputType> | number
+        }
+      }
+    }
   }
 } & {
   other: {
@@ -7298,6 +7373,17 @@ export const EnvironmentResetRequestScalarFieldEnum = {
 export type EnvironmentResetRequestScalarFieldEnum = (typeof EnvironmentResetRequestScalarFieldEnum)[keyof typeof EnvironmentResetRequestScalarFieldEnum]
 
 
+export const FirstRunSetupScalarFieldEnum = {
+  id: 'id',
+  codeHash: 'codeHash',
+  organizationSlug: 'organizationSlug',
+  armedAt: 'armedAt',
+  completedAt: 'completedAt'
+} as const
+
+export type FirstRunSetupScalarFieldEnum = (typeof FirstRunSetupScalarFieldEnum)[keyof typeof FirstRunSetupScalarFieldEnum]
+
+
 export const SortOrder = {
   asc: 'asc',
   desc: 'desc'
@@ -8255,6 +8341,7 @@ export type GlobalOmitConfig = {
   leaveEntitlementCase?: Prisma.LeaveEntitlementCaseOmit
   identitySubject?: Prisma.IdentitySubjectOmit
   environmentResetRequest?: Prisma.EnvironmentResetRequestOmit
+  firstRunSetup?: Prisma.FirstRunSetupOmit
 }
 
 /* Types for Logging */

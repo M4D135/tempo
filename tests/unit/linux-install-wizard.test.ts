@@ -367,9 +367,14 @@ function fakePack(): FakePack {
   };
 }
 
+// Le parcours historique — l'installateur crée lui-même l'administrateur à
+// partir de questions posées en terminal — est désormais un opt-in d'exploitant.
+// Les essais ci-dessous le couvrent tel quel ; le parcours par défaut, où le
+// premier compte naît dans le navigateur, a son propre bloc en fin de fichier.
 function wizardEnvironment(pack: FakePack, extra: Record<string, string> = {}): Record<string, string> {
   return {
     TEMPO_WIZARD_FAKE_LOG: pack.log,
+    TEMPO_WIZARD_ADMIN_SETUP: 'installer',
     PATH: `${pack.fakeBin}:${process.env.PATH ?? ''}`,
     ...extra,
   };
@@ -725,7 +730,9 @@ describe('bibliothèque de l’assistant : validateurs, défauts et citation', (
     expect(run.exit).toBe(1);
     // current-package n'existe pas encore : il ne doit pas être inventé.
     expect(run.output).not.toContain('current-package');
-    const match = run.output.match(/sudo '([^']+)' --assistant --state-dir/);
+    // Aucun état n'existe encore : la relance doit reproduire l'opt-in du
+    // parcours historique, sinon elle rouvrirait l'autre parcours.
+    const match = run.output.match(/sudo TEMPO_WIZARD_ADMIN_SETUP=installer '([^']+)' --assistant --state-dir/);
     expect(match, run.output.slice(-800)).not.toBeNull();
     const target = match![1];
     expect(existsSync(target), `chemin de relance inexistant : ${target}`).toBe(true);
@@ -946,7 +953,7 @@ describe('assistant : parcours complet d’une installation neuve (PTY réel)', 
     expect(run.output).toContain(`--state-dir '${stateDir}'`);
     // current-package n'existe pas dans ce pack factice : la relance doit
     // pointer sur un installateur réellement présent, pas sur un chemin inventé.
-    const relaunch = run.output.match(/sudo '([^']+)' --assistant --state-dir/);
+    const relaunch = run.output.match(/sudo TEMPO_WIZARD_ADMIN_SETUP=installer '([^']+)' --assistant --state-dir/);
     expect(relaunch, run.output.slice(-600)).not.toBeNull();
     expect(existsSync(relaunch![1]), `chemin de relance inexistant : ${relaunch![1]}`).toBe(true);
   }, 60_000);
@@ -1294,4 +1301,99 @@ describe('assistant : CLI et garde-fous du point d’entrée', () => {
     expect(installerHelp.stdout).toContain('--non-interactive');
     expect(installerHelp.stdout).toContain('--assistant');
   });
+});
+
+// ── Parcours par défaut : le premier compte naît dans le navigateur ───────────
+// L'assistant ne demande ni organisation ni administrateur. Il transmet
+// --first-run-setup au backend, qui ouvre l'assistant de première installation
+// de Tempo au lieu de créer un compte. Ces essais ne posent PAS l'opt-in du
+// parcours historique.
+describe('assistant : premier compte créé dans le navigateur (parcours par défaut)', () => {
+  const firstRun = { TEMPO_WIZARD_ADMIN_SETUP: 'first-run' };
+
+  // Répertoire d'état, adresse, interface, deux ports, menu, confirmation :
+  // aucune question d'organisation ni d'administrateur.
+  function firstRunInputs(stateDir: string): string[] {
+    return [stateDir, '', '', '', '', '', 'OUI'];
+  }
+
+  it('ne pose aucune question de compte et transmet --first-run-setup sans identité', () => {
+    const pack = fakePack();
+    const stateDir = path.join(tempDir('tempo-wizard-state-'), 'instance');
+    const run = runWizard(pack, [], firstRunInputs(stateDir), firstRun);
+    expect(run.exit, run.output.slice(-800)).toBe(0);
+    expect(run.output).not.toContain("Nom de l'organisation");
+    expect(run.output).not.toContain("Courriel de connexion de l'administrateur");
+    expect(run.output).toContain('créé au premier lancement, dans le navigateur');
+    const argv = readArgv(pack.log);
+    expect(argv).toContain('--first-run-setup');
+    expect(argv).toContain('--non-interactive');
+    expect(argv[argv.indexOf('--state-dir') + 1]).toBe(stateDir);
+    for (const forbidden of ['--organization', '--admin-email', '--admin-first-name', '--admin-last-name']) {
+      expect(argv, `option inattendue : ${forbidden}`).not.toContain(forbidden);
+    }
+  }, 60_000);
+
+  it('est le parcours suivi quand aucun opt-in n’est posé', () => {
+    const pack = fakePack();
+    const stateDir = path.join(tempDir('tempo-wizard-state-'), 'instance');
+    const run = runPty(['bash', pack.wizard], {
+      inputs: firstRunInputs(stateDir),
+      env: { TEMPO_WIZARD_FAKE_LOG: pack.log, PATH: `${pack.fakeBin}:${process.env.PATH ?? ''}` },
+      timeout: 45,
+    });
+    expect(run.exit, run.output.slice(-800)).toBe(0);
+    expect(readArgv(pack.log)).toContain('--first-run-setup');
+  }, 60_000);
+
+  it('refuse de corriger un champ de compte : il n’y en a aucun', () => {
+    const pack = fakePack();
+    const stateDir = path.join(tempDir('tempo-wizard-state-'), 'instance');
+    // Au menu : 7 (courriel) est refusé, puis Entrée et confirmation.
+    const run = runWizard(pack, [], [stateDir, '', '', '', '', '7', '', 'OUI'], firstRun);
+    expect(run.exit, run.output.slice(-800)).toBe(0);
+    expect(run.output).toContain('se créent au premier lancement, dans le navigateur');
+    expect(run.output).toContain('1 à 5 corriger un champ');
+    expect(readArgv(pack.log)).not.toContain('--admin-email');
+  }, 60_000);
+
+  it('indique à l’écran final où ouvrir Tempo et où relire le code, sans afficher de secret', () => {
+    const pack = fakePack();
+    const stateDir = path.join(tempDir('tempo-wizard-state-'), 'instance');
+    const run = runWizard(pack, [], firstRunInputs(stateDir), firstRun);
+    expect(run.exit, run.output.slice(-800)).toBe(0);
+    expect(run.output).toContain('Premier lancement');
+    expect(run.output).toContain(`sudo cat '${path.join(stateDir, 'secrets', 'first-run-code.txt')}'`);
+    // La relance du parcours par défaut ne porte aucun opt-in.
+    expect(run.output).toMatch(/sudo '([^']+)' --assistant --state-dir/);
+    expect(run.output).not.toContain('TEMPO_WIZARD_ADMIN_SETUP=');
+  }, 60_000);
+
+  it('relance une instance dont l’état ne porte aucune identité d’administrateur', () => {
+    const pack = fakePack();
+    const stateDir = tempDir('tempo-wizard-existing-');
+    mkdirSync(stateDir, { recursive: true });
+    const assignments = initArguments({ organization: 'tempo' })
+      .filter((assignment) => !/^admin(Email|FirstName|LastName)=/.test(assignment));
+    const created = spawnSync('node', [STATE_VALIDATOR, 'init', path.join(stateDir, 'instance.json'), INSTANCE_ID, ...assignments, 'adminSetup=first-run'], { encoding: 'utf8' });
+    expect(created.status, created.stderr).toBe(0);
+    // Même sous l'opt-in historique, c'est le mode figé dans l'état qui décide.
+    const run = runWizard(pack, ['--state-dir', stateDir], ['', 'OUI']);
+    expect(run.exit, run.output.slice(-800)).toBe(0);
+    expect(run.output).toContain('relance d\'une instance existante');
+    expect(run.output).toContain('créé au premier lancement, dans le navigateur');
+    const argv = readArgv(pack.log);
+    expect(argv).not.toContain('--first-run-setup');
+    expect(argv).not.toContain('--admin-email');
+    expect(argv[argv.indexOf('--state-dir') + 1]).toBe(stateDir);
+  }, 60_000);
+
+  it('refuse une valeur inconnue du mode de création du compte, avant toute question', () => {
+    const pack = fakePack();
+    const stateDir = path.join(tempDir('tempo-wizard-state-'), 'instance');
+    const run = runWizard(pack, [], firstRunInputs(stateDir), { TEMPO_WIZARD_ADMIN_SETUP: 'les-deux' });
+    expect(run.exit).not.toBe(0);
+    expect(run.output).toContain('TEMPO_WIZARD_ADMIN_SETUP');
+    expect(existsSync(pack.log)).toBe(false);
+  }, 60_000);
 });

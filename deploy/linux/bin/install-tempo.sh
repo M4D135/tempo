@@ -15,6 +15,11 @@
 #     --organization nova --admin-email admin@nova.lan \
 #     --admin-first-name Administrateur --admin-last-name Tempo
 #
+# Installation avec création du compte dans le navigateur (aucune identité
+# d'administrateur n'est demandée ici) :
+#   sudo ./deploy/linux/bin/install-tempo.sh \
+#     --state-dir /var/lib/tempo-linux --lan-host 192.168.1.50 --first-run-setup
+#
 # Relance (aucun paramètre d'installation à reprendre) :
 #   sudo ./deploy/linux/bin/install-tempo.sh --state-dir /var/lib/tempo-linux
 #
@@ -27,6 +32,15 @@
 #   --organization NOM         organisation créée (minuscules, chiffres, tirets)
 #   --admin-email COURRIEL     courriel de l'administrateur
 #   --admin-first-name PRÉNOM / --admin-last-name NOM
+#   --first-run-setup          ne crée PAS l'administrateur de production : Tempo
+#                              ouvre son assistant de première installation au
+#                              premier lancement, protégé par un code affiché en fin
+#                              d'installation. --organization devient facultatif
+#                              (identifiant technique, défaut « tempo ») et les
+#                              options --admin-* sont refusées
+#   --offline-dir DIR          dossier « offline » d'un paquet hors ligne : Docker,
+#                              les images et Node viennent de lui, rien n'est
+#                              téléchargé (posé par le lanceur hors ligne)
 #   --non-interactive          aucune question ; échoue si une information manque
 #   --assistant                ouvre l'assistant interactif en terminal français,
 #                              qui questionne, valide, résume, confirme, puis
@@ -43,10 +57,13 @@ NON_INTERACTIVE=0
 LAN_HOST="" LAN_BIND="" HTTPS_PORT="443" HTTP_PORT="80"
 ORGANIZATION="" ADMIN_EMAIL="" ADMIN_FIRST="" ADMIN_LAST=""
 SKIP_DOCKER_INSTALL=0
+ADMIN_SETUP=""
+ADMIN_IDENTITY_GIVEN=0
+TEMPO_OFFLINE_DIR="${TEMPO_OFFLINE_DIR:-}"
 INSTALL_PROFILE=standard
 PACK_ROOT="${TEMPO_PACK_ROOT:-$(cd "${HERE}/../../.." && pwd)}"
 
-usage() { sed -n '2,34p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0; }
+usage() { sed -n '2,48p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0; }
 
 # Sélecteur explicite de l'assistant : testé AVANT l'analyse des options, pour
 # que « --assistant --help » montre l'aide de l'assistant. Les options courantes
@@ -67,9 +84,11 @@ while (( $# )); do
     --https-port) HTTPS_PORT="${2:?}"; shift ;;
     --http-port) HTTP_PORT="${2:?}"; shift ;;
     --organization) ORGANIZATION="${2:?}"; shift ;;
-    --admin-email) ADMIN_EMAIL="${2:?}"; shift ;;
-    --admin-first-name) ADMIN_FIRST="${2:?}"; shift ;;
-    --admin-last-name) ADMIN_LAST="${2:?}"; shift ;;
+    --admin-email) ADMIN_EMAIL="${2:?}"; ADMIN_IDENTITY_GIVEN=1; shift ;;
+    --admin-first-name) ADMIN_FIRST="${2:?}"; ADMIN_IDENTITY_GIVEN=1; shift ;;
+    --admin-last-name) ADMIN_LAST="${2:?}"; ADMIN_IDENTITY_GIVEN=1; shift ;;
+    --first-run-setup) ADMIN_SETUP=first-run ;;
+    --offline-dir) TEMPO_OFFLINE_DIR="${2:?}"; shift ;;
     --pack-root) PACK_ROOT="${2:?}"; shift ;;
     --skip-docker-install) SKIP_DOCKER_INSTALL=1 ;;
     --help|-h) usage ;;
@@ -79,6 +98,24 @@ while (( $# )); do
 done
 [[ -n "$TEMPO_STATE_DIR" ]] || die "--state-dir est obligatoire (répertoire d'état de l'instance)."
 validate_state_directory "$TEMPO_STATE_DIR"
+if [[ "$ADMIN_SETUP" == first-run && "$ADMIN_IDENTITY_GIVEN" == 1 ]]; then
+  die "--first-run-setup : l'administrateur est créé dans le navigateur au premier lancement. Retirez --admin-email, --admin-first-name et --admin-last-name, ou retirez --first-run-setup."
+fi
+
+# Installation hors ligne : le dossier « offline » du paquet fournit Node, Docker
+# et les images. Il est contrôlé avant tout usage, plus bas.
+OFFLINE=0
+OFFLINE_BUNDLE=0
+if [[ -n "$TEMPO_OFFLINE_DIR" ]]; then
+  [[ "$TEMPO_OFFLINE_DIR" == /* && -d "$TEMPO_OFFLINE_DIR" ]] \
+    || die "--offline-dir doit désigner, par un chemin absolu, le dossier « offline » extrait d'un paquet hors ligne."
+  TEMPO_OFFLINE_DIR="$(cd "$TEMPO_OFFLINE_DIR" && pwd -P)"
+  export TEMPO_OFFLINE_DIR
+  OFFLINE=1
+  # shellcheck source=../lib/offline.sh
+  source "${HERE}/../lib/offline.sh"
+  tempo_runtime_path
+fi
 
 if [[ "$INSTALL_PROFILE" == disposable-test ]]; then
   [[ "${TEMPO_ALLOW_DISPOSABLE_TEST:-}" == 1 && "$TEMPO_STATE_DIR" == /*_test ]] || die "Profil jetable : opt-in TEMPO_ALLOW_DISPOSABLE_TEST=1 et chemin absolu suffixé _test requis."
@@ -123,6 +160,37 @@ apt_install() {
   priv env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "$@"
 }
 
+if (( OFFLINE )); then
+  # Hors ligne : Node vient du paquet, et le paquet est contrôlé AVANT que quoi
+  # que ce soit en soit installé. « get » vérifie aussi l'inventaire du pack.
+  info "Installation hors ligne : aucune ressource ne sera téléchargée"
+  require_cmd node sha256sum tar
+  [[ -f "${PACK_ROOT}/MANIFEST.json" ]] \
+    || die "Une installation hors ligne part d'un pack livré (MANIFEST.json), pas d'un dépôt de sources."
+  OFFLINE_PACK_VERSION="$(node "${HERE}/tempo-release.mjs" get "$PACK_ROOT" version)" \
+    || die "Pack illisible ou altéré : contrôle d'intégrité refusé."
+  OFFLINE_PACK_SHA="$(node "${HERE}/tempo-release.mjs" get "$PACK_ROOT" sourceSha)" \
+    || die "Pack illisible ou altéré : contrôle d'intégrité refusé."
+  OFFLINE_BUNDLE=1
+  if [[ -f "${TEMPO_STATE_DIR}/instance.json" ]] \
+    && [[ "$(offline_get packVersion 2>/dev/null || true)" != "$OFFLINE_PACK_VERSION" ]]; then
+    # Relance d'une instance par un fichier d'installation d'une AUTRE version :
+    # la relance n'a besoin d'aucune ressource du paquet (Docker et les images
+    # sont en place). Le paquet est laissé de côté, jamais mélangé à ce pack.
+    warn "Relance de l'instance installée (${OFFLINE_PACK_VERSION}) : le paquet hors ligne de ce fichier porte une autre version et n'est pas utilisé. Pour mettre à jour, voir l'option --extract-to du fichier d'installation."
+    OFFLINE_BUNDLE=0
+  else
+    offline_verify_bundle "$OFFLINE_PACK_VERSION" "$OFFLINE_PACK_SHA" "$DOCKER_ARCH"
+    ok "Paquet hors ligne vérifié (${OFFLINE_PACK_VERSION}, ${DOCKER_ARCH})"
+    offline_install_runtime
+    if [[ "$SKIP_DOCKER_INSTALL" != "1" ]]; then
+      offline_install_docker
+    fi
+  fi
+  command -v openssl >/dev/null 2>&1 \
+    || die "openssl est absent de cet hôte et Docker y était déjà installé : installez le paquet « openssl » de la distribution, puis relancez."
+  require_cmd openssl node
+else
 # Outils attendus par ce script : openssl (génération de secrets), node
 # (validateur d'état et lecture du manifeste), curl (téléchargements signés).
 missing=()
@@ -133,6 +201,7 @@ if (( ${#missing[@]} )); then
   apt_install openssl ca-certificates curl nodejs npm
 fi
 require_cmd openssl node curl
+fi
 
 # Clé officielle en .asc puis « gpg --dearmor » : c'est le flux pris en charge
 # par Docker. Enregistrer la clé ASCII sous un nom en .gpg la rend inutilisable
@@ -154,7 +223,7 @@ configure_docker_apt_repo() {
   priv apt-get update -qq
 }
 
-if [[ "$SKIP_DOCKER_INSTALL" != "1" ]]; then
+if [[ "$SKIP_DOCKER_INSTALL" != "1" && "$OFFLINE" == 0 ]]; then
   if ! command -v docker >/dev/null 2>&1; then
     info "Docker Engine absent : installation depuis le dépôt officiel Docker"
     apt_install ca-certificates curl gnupg
@@ -183,6 +252,7 @@ if (( TEMPO_DOCKER_REEXEC )); then
   [[ "$INSTALL_PROFILE" != disposable-test ]] || safe_test_opt_in=1
   exec sudo "${sudo_options[@]}" -- env \
     "TEMPO_ALLOW_DISPOSABLE_TEST=${safe_test_opt_in}" \
+    "TEMPO_OFFLINE_DIR=${TEMPO_OFFLINE_DIR}" \
     "DOCKER_HOST=${TEMPO_DOCKER_ENDPOINT}" DOCKER_CONTEXT= \
     bash "${HERE}/install-tempo.sh" "${ORIGINAL_ARGS[@]}" \
     --state-dir "$TEMPO_STATE_DIR" --pack-root "$PACK_ROOT"
@@ -275,6 +345,8 @@ if (( EXISTING_INSTANCE )); then
   state_load
   state_export
   [[ "$INSTALL_PROFILE" == "$TEMPO_PROFILE" ]] || die "Le profil ne peut pas changer à la relance."
+  [[ -z "$ADMIN_SETUP" || "$ADMIN_SETUP" == "$TEMPO_ADMIN_SETUP" ]] \
+    || die "Cette instance a été installée avec un administrateur créé par l'installateur : --first-run-setup ne s'applique qu'à une instance neuve."
   [[ "$(state_get release.version)" == "$PACK_VERSION" ]] \
     || die "Instance installée avec la version « $(state_get release.version) », pack courant « ${PACK_VERSION} ». Utilisez tempo-update.sh."
   [[ "$(state_get release.sourceSha)" == "$SOURCE_SHA" ]] \
@@ -285,10 +357,17 @@ else
   ask LAN_BIND "Adresse d'écoute sur l'hôte (0.0.0.0 ou une IP locale)" "0.0.0.0" 0
   ask HTTPS_PORT "Port HTTPS publié" "443" 0
   ask HTTP_PORT "Port HTTP de redirection publié" "80" 0
-  ask ORGANIZATION "Nom de l'organisation principale" "" 1
-  ask ADMIN_EMAIL "Courriel de connexion de l'administrateur" "" 1
-  ask ADMIN_FIRST "Prénom de l'administrateur" "Administrateur" 0
-  ask ADMIN_LAST "Nom de l'administrateur" "Tempo" 0
+  if [[ "$ADMIN_SETUP" == first-run ]]; then
+    # Ni organisation ni administrateur ne sont demandés : l'assistant de Tempo
+    # s'en charge au premier lancement. Seul l'identifiant technique de
+    # l'organisation est fixé ici, parce que PROD et DEV doivent le partager.
+    ORGANIZATION="${ORGANIZATION:-tempo}"
+  else
+    ask ORGANIZATION "Nom de l'organisation principale" "" 1
+    ask ADMIN_EMAIL "Courriel de connexion de l'administrateur" "" 1
+    ask ADMIN_FIRST "Prénom de l'administrateur" "Administrateur" 0
+    ask ADMIN_LAST "Nom de l'administrateur" "Tempo" 0
+  fi
 
   # Les valeurs composées uniquement de chiffres et de points doivent être
   # des IPv4 complètes : ne pas accepter « 1.2.3 » comme nom d'hôte.
@@ -305,6 +384,7 @@ else
   ORGANIZATION="$(printf '%s' "$ORGANIZATION" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9-' '-')"
   ORGANIZATION="${ORGANIZATION#-}"; ORGANIZATION="${ORGANIZATION%-}"
   validate_slug "$ORGANIZATION" "Nom d'organisation"
+  if [[ "$ADMIN_SETUP" != first-run ]]; then
   validate_email "$ADMIN_EMAIL"
   ADMIN_FIRST="${ADMIN_FIRST:-Administrateur}"; ADMIN_LAST="${ADMIN_LAST:-Tempo}"
   # Le prénom et le nom sont validés par le validateur d'état lui-même, et par
@@ -318,6 +398,7 @@ else
     || die "Prénom de l'administrateur invalide : lettres accentuées comprises, espace, trait d’union et apostrophe, de 1 à 60 caractères."
   node "${HERE}/tempo-state.mjs" check-person-name "$ADMIN_LAST" \
     || die "Nom de l'administrateur invalide : lettres accentuées comprises, espace, trait d’union et apostrophe, de 1 à 60 caractères."
+  fi
 
   INSTANCE_ID="$(node "${HERE}/tempo-state.mjs" new-instance-id)"
   PUBLISHED_ORIGIN="https://${LAN_HOST}"
@@ -332,11 +413,17 @@ else
   install -d -m 0700 "$TEMPO_STATE_DIR"
   AUTHORITY_URL=http://tempo-prod:3000/api/internal/identity
   [[ "$INSTALL_PROFILE" != disposable-test ]] || AUTHORITY_URL=http://127.0.0.1:3010/api/internal/identity
+  # L'identité de l'administrateur n'entre dans l'état que si c'est
+  # l'installateur qui le crée ; sinon l'état porte « adminSetup=first-run ».
+  if [[ "$ADMIN_SETUP" == first-run ]]; then
+    ADMIN_STATE_ARGS=("adminSetup=first-run")
+  else
+    ADMIN_STATE_ARGS=("adminEmail=${ADMIN_EMAIL}" "adminFirstName=${ADMIN_FIRST}" "adminLastName=${ADMIN_LAST}")
+  fi
   node "${HERE}/tempo-state.mjs" init "${TEMPO_STATE_DIR}/instance.json" "$INSTANCE_ID" \
     "profile=${INSTALL_PROFILE}" "lanHost=${LAN_HOST}" "lanBind=${LAN_BIND}" \
     "httpsPort=${HTTPS_PORT}" "httpPort=${HTTP_PORT}" \
-    "organization=${ORGANIZATION}" "adminEmail=${ADMIN_EMAIL}" \
-    "adminFirstName=${ADMIN_FIRST}" "adminLastName=${ADMIN_LAST}" \
+    "organization=${ORGANIZATION}" "${ADMIN_STATE_ARGS[@]}" \
     "devAdminLogin=admin" "authorityUrl=${AUTHORITY_URL}" \
     "version=${PACK_VERSION}" "sourceSha=${SOURCE_SHA}" \
     "postgresImage=${PG_IMAGE}" "caddyImage=${CADDY_IMAGE}" >/dev/null \
@@ -457,14 +544,37 @@ for env in prod dev staging; do
 done
 render_proxy_env "${SECRETS_DIR}/env.proxy"
 
+# Première installation dans le navigateur : le code qui ouvre l'assistant est
+# généré une seule fois, comme les autres secrets. Seule son empreinte ira en
+# base (tempo-bootstrap.sh) ; le code lui-même ne quitte pas ce fichier 0600 et
+# l'écran final de l'installateur.
+if [[ "$TEMPO_ADMIN_SETUP" == first-run && ! -f "$(first_run_code_file)" ]]; then
+  FIRST_RUN_CODE="$(generate_setup_code)"
+  ( umask 077; cat >"$(first_run_code_file)" <<EOF
+# Code de première installation de Tempo — demandé par l'assistant du navigateur.
+# 0600. Il ne sert qu'une fois : après la création du premier compte, il n'ouvre plus rien.
+code=${FIRST_RUN_CODE}
+EOF
+  )
+  chmod 0600 "$(first_run_code_file)"
+  unset FIRST_RUN_CODE
+  ok "Code de première installation généré : $(first_run_code_file) (0600)"
+fi
+
 # Identifiants initiaux : un seul fichier 0600, jamais dans les journaux.
 if [[ ! -f "${SECRETS_DIR}/initial-credentials.txt" ]]; then
+  if [[ "$TEMPO_ADMIN_SETUP" == first-run ]]; then
+    PROD_CREDENTIAL_LINES="prod.administrateur=à créer au premier lancement, dans le navigateur (assistant de Tempo)
+prod.code_premiere_installation=voir $(first_run_code_file)"
+  else
+    PROD_CREDENTIAL_LINES="prod.administrateur=$(state_get adminEmail)
+prod.administrateur.mot_de_passe=$(secret_value "$ENV_SECRETS" PROD_ADMIN_PASSWORD)"
+  fi
   ( umask 077; cat >"${SECRETS_DIR}/initial-credentials.txt" <<EOF
 # Identifiants initiaux Tempo — à changer à la première connexion.
 # 0600. Ne pas committer, ne pas coller dans un journal ni un billet.
 organisation=$(state_get organization)
-prod.administrateur=$(state_get adminEmail)
-prod.administrateur.mot_de_passe=$(secret_value "$ENV_SECRETS" PROD_ADMIN_PASSWORD)
+${PROD_CREDENTIAL_LINES}
 dev.administrateur_local=$(state_get devAdminLogin)
 dev.administrateur_local.mot_de_passe=$(secret_value "$ENV_SECRETS" DEV_ADMIN_PASSWORD)
 staging.administrateur=staging-admin@$(state_get organization).lan
@@ -472,6 +582,7 @@ staging.administrateur.mot_de_passe=$(secret_value "$ENV_SECRETS" STAGING_ADMIN_
 EOF
   )
   chmod 0600 "${SECRETS_DIR}/initial-credentials.txt"
+  unset PROD_CREDENTIAL_LINES
   ok "Identifiants initiaux (prod, dev, staging) : ${SECRETS_DIR}/initial-credentials.txt (0600)"
 else
   warn "Identifiants initiaux déjà présents : conservés tels quels."
@@ -483,6 +594,18 @@ if [[ "$RECORDED_IMAGE_ID" != null ]]; then
   IMAGE_ID="$(docker image inspect --format '{{.Id}}' "$TEMPO_IMAGE" 2>/dev/null || true)"
   [[ "$IMAGE_ID" == "$RECORDED_IMAGE_ID" ]] || die "Image installée absente ou modifiée ; aucune reconstruction ni substitution implicite. Restaurez l'image ou utilisez la procédure de mise à jour."
   ok "Image installée vérifiée et réutilisée"
+elif (( OFFLINE && ! OFFLINE_BUNDLE )); then
+  die "L'image Tempo de cette instance n'a pas encore été chargée, et ce fichier d'installation porte une autre version : relancez le fichier d'installation d'origine (${PACK_VERSION})."
+elif (( OFFLINE )); then
+  # Aucune construction ni téléchargement : l'image a été construite quand le
+  # paquet a été fabriqué, depuis ces mêmes sources, et elle est contrôlée contre
+  # l'inventaire du paquet avant d'être adoptée par l'instance.
+  info "Chargement des images embarquées (${DOCKER_ARCH}, aucun téléchargement)"
+  offline_load_images "$TEMPO_IMAGE" "$PG_IMAGE" "$CADDY_IMAGE" "$SOURCE_SHA"
+  IMAGE_ID="$(docker image inspect --format '{{.Id}}' "$TEMPO_IMAGE")"
+  [[ "$IMAGE_ID" =~ ^sha256:[a-f0-9]{64}$ ]] || die "Empreinte de l'image chargée invalide."
+  state_release_set release.imageId "$IMAGE_ID"
+  ok "Images chargées et empreinte de l'image Tempo enregistrée"
 else
   info "Construction de l'image Tempo (${DOCKER_ARCH})"
   docker build --platform "linux/${DOCKER_ARCH}" --build-arg "NODE_BASE=${NODE_IMAGE}" \
@@ -556,10 +679,31 @@ if [[ -f "${PACK_ROOT}/MANIFEST.json" ]]; then
   node "${HERE}/tempo-release.mjs" select "$TEMPO_STATE_DIR" "$TEMPO_SOURCE_SHA" >/dev/null
 fi
 
+# Première installation dans le navigateur : le code est montré ICI, une fois,
+# à la personne qui installe — c'est elle qui doit le saisir. Il n'est rappelé que
+# tant que l'assistant n'a pas abouti, et n'est jamais écrit dans le journal.
+FIRST_RUN_LINES=""
+if [[ "$TEMPO_ADMIN_SETUP" == first-run ]]; then
+  if [[ "$(cat "$(first_run_state_file)" 2>/dev/null || true)" == pending ]]; then
+    FIRST_RUN_LINES="
+  PREMIER LANCEMENT
+    1. Ouvrez $(tempo_public_origin) dans un navigateur du réseau local.
+    2. Tempo ouvre son assistant : saisissez ce code d'installation,
+         $(secret_value "$(first_run_code_file)" code)
+       puis créez votre organisation et votre compte administrateur.
+    Relire le code plus tard : sudo cat $(first_run_code_file)
+"
+  else
+    FIRST_RUN_LINES="
+  Premier compte   déjà créé dans le navigateur : connectez-vous avec lui.
+"
+  fi
+fi
+
 cat <<EOF
 
 Tempo est installé.
-
+${FIRST_RUN_LINES}
   Adresse LAN      $(tempo_public_origin)
   Environnements   prod (défaut), dev et staging via le sélecteur de la page de connexion
   Confiance client importez ${TEMPO_STATE_DIR}/caddy/tempo-lan-root-ca.crt sur les postes du LAN

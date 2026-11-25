@@ -169,7 +169,20 @@ process.exit(ok ? 0 : 1);
   # vérifié.
   prod_subjects="$(pg_readonly "$(instance_db prod)" 'SELECT count(*) FROM public."IdentitySubject"')"
   [[ "$prod_subjects" =~ ^[0-9]+$ ]] || die "lecture du magasin PROD impossible"
-  (( prod_subjects >= 1 )) || die "aucun sujet d'identité préparé sur l'hôte : la bascule partagée n'a pas été effectuée"
+  if (( prod_subjects < 1 )); then
+    # Seule exception, et elle se PROUVE : l'instance a été installée pour créer
+    # son premier compte dans le navigateur, la porte de l'assistant est toujours
+    # ouverte et la base de PROD ne contient aucun compte. Tout autre magasin vide
+    # reste une bascule non effectuée.
+    local prod_users pending_setup
+    [[ "$TEMPO_ADMIN_SETUP" == first-run ]] \
+      || die "aucun sujet d'identité préparé sur l'hôte : la bascule partagée n'a pas été effectuée"
+    prod_users="$(pg_readonly "$(instance_db prod)" 'SELECT count(*) FROM public."User"')"
+    pending_setup="$(pg_readonly "$(instance_db prod)" 'SELECT count(*) FROM public."FirstRunSetup" WHERE "completedAt" IS NULL')"
+    [[ "$prod_users" == 0 && "$pending_setup" == 1 ]] \
+      || die "aucun sujet d'identité préparé sur l'hôte alors que la première installation n'est plus en attente : connectez-vous une fois avec le compte administrateur, ou relancez la préparation du magasin"
+    warn "Première installation en attente : PROD n'a encore aucun compte, son magasin d'identités se remplira à la création du premier."
+  fi
 
   local dev_admins dev_eligible
   dev_admins="$(pg_readonly "$(instance_db dev)" 'SELECT count(*) FROM public."User" WHERE "identitySource" = '"'"'dev-local'"'"' AND "deletedAt" IS NULL')"

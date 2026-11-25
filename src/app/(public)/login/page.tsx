@@ -10,6 +10,7 @@ import { Alert, Card } from '@/components/ui';
 import { currentRuntimeEnvironment } from '@/server/runtime-environment';
 import { LegalTextLinks } from '@/components/legal-text';
 import { getPublicLegalTextLinks } from '@/server/services/legal-texts';
+import { isFirstRunPending } from '@/server/services/first-run-setup';
 import { LoginForm } from './login-form';
 
 export const metadata: Metadata = { title: 'Connexion' };
@@ -36,10 +37,13 @@ const SSO_MESSAGES: Record<string, string> = {
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ sso?: string | string[]; espace?: string | string[] }>;
+  searchParams: Promise<{ sso?: string | string[]; espace?: string | string[]; installation?: string | string[] }>;
 }) {
   const user = await getSessionUser();
   if (user) redirect('/accueil');
+  // Instance vierge armée par l'exploitant : personne ne peut encore se
+  // connecter, la seule page utile est l'assistant de première installation.
+  if (await isFirstRunPending()) redirect('/premiere-installation');
   const environment = currentRuntimeEnvironment();
   const params = await searchParams;
   const ssoCode = typeof params.sso === 'string' ? params.sso : null;
@@ -76,6 +80,11 @@ export default async function LoginPage({
           </div>
 
           {ssoMessage && <Alert level="danger">{ssoMessage}</Alert>}
+          {params.installation === 'terminee' && (
+            <Alert level="success" title="Tempo est prêt">
+              Connectez-vous avec l’adresse email et le mot de passe que vous venez de choisir.
+            </Alert>
+          )}
 
           {sso && (
             <>

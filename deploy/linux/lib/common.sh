@@ -29,6 +29,31 @@ require_cmd() {
 
 tempo_systemd_available() { command -v systemctl >/dev/null 2>&1 && [[ -d /run/systemd/system ]]; }
 
+# ── Node embarqué (installation hors ligne) ──────────────────────────────────
+# Les outils du pack ont besoin de Node sur l'HÔTE (validateur d'état, manifestes).
+# Sans Internet, apt ne peut pas l'amener : le paquet hors ligne en fournit un,
+# celui de l'image applicative. Il est utilisé depuis le paquet pendant
+# l'installation, puis depuis /opt/tempo-linux/runtime où l'installateur le
+# dépose pour les opérations ultérieures (santé, sauvegarde, mise à jour).
+# Quand ce Node embarqué existe, il passe DEVANT celui de la distribution : les
+# outils du pack sont éprouvés avec lui, alors qu'un Node système peut être trop
+# ancien pour eux. Rien n'est remplacé ni désinstallé sur l'hôte.
+TEMPO_RUNTIME_DIR="/opt/tempo-linux/runtime"
+tempo_runtime_path() {
+  local candidate
+  for candidate in "${TEMPO_OFFLINE_DIR:+${TEMPO_OFFLINE_DIR}/runtime/bin}" "${TEMPO_RUNTIME_DIR}/bin"; do
+    if [[ -n "$candidate" && -x "${candidate}/node" ]]; then
+      case ":${PATH}:" in
+        *":${candidate}:"*) ;;
+        *) PATH="${candidate}:${PATH}"; export PATH ;;
+      esac
+      return 0
+    fi
+  done
+  return 0
+}
+tempo_runtime_path
+
 # Ne change jamais les droits de la socket, les groupes ou un daemon sain.
 # L'appelant fournit priv(), puis réexécute l'installation entière si le client
 # courant ne peut joindre une socket locale pourtant accessible avec sudo.
@@ -148,6 +173,36 @@ lock_ref() { # lock_ref SECTION -> image@sha256:...
   printf '%s' "$value"
 }
 
+# ── Images tierces chargées hors ligne ───────────────────────────────────────
+# PostgreSQL et Caddy sont épinglés par empreinte de registre
+# (« nom:tag@sha256:… »). Docker n'enregistre une telle référence qu'à un
+# « pull » : après un « docker load » depuis le paquet hors ligne, elle peut ne
+# pas se résoudre localement, et Compose tenterait alors un téléchargement
+# impossible. Le chargement pose donc une étiquette LOCALE dérivée de la MÊME
+# empreinte épinglée, et c'est elle que Docker reçoit. L'état d'instance, lui,
+# garde la référence épinglée : rien de ce qui compare les releases ne change.
+offline_alias_ref() { # offline_alias_ref nom:tag@sha256:HEX -> tempo-pinned/nom:HEX
+  local pinned="$1" name digest
+  validate_digest_ref "$pinned" "référence d'image"
+  name="${pinned%%@*}"
+  name="${name%%:*}"
+  digest="${pinned##*@sha256:}"
+  printf 'tempo-pinned/%s:%s' "${name//\//-}" "$digest"
+}
+
+offline_images_marker() { printf '%s/offline-images' "$TEMPO_STATE_DIR"; }
+
+# Référence réellement passée à Docker pour une image de l'instance. Seules les
+# références épinglées d'une instance installée hors ligne sont traduites ;
+# l'étiquette locale de l'image applicative est rendue telle quelle.
+runtime_image_ref() { # runtime_image_ref RÉFÉRENCE
+  if [[ "$1" == *@sha256:* && -n "${TEMPO_STATE_DIR:-}" && -f "$(offline_images_marker)" ]]; then
+    offline_alias_ref "$1"
+  else
+    printf '%s' "$1"
+  fi
+}
+
 # ── État d'instance ──────────────────────────────────────────────────────────
 # Écrit une seule fois, relu et validé par chaque commande. Une réinstallation ne
 # peut ni changer l'adresse LAN, ni faire pivoter un préfixe de volume, ni
@@ -213,6 +268,7 @@ state_write_compose_env() {
 # l'identité (figée) : une mise à jour ne peut donc pas déplacer les volumes.
 state_export() {
   TEMPO_PROFILE="$(state_get profile)"
+  TEMPO_ADMIN_SETUP="$(state_get adminSetup)"
   TEMPO_PROJECT_NAME="$(state_get project)"
   TEMPO_CONTAINER_PREFIX="$(state_get containerPrefix)"
   TEMPO_NETWORK_NAME="$(state_get network)"
@@ -230,7 +286,7 @@ state_export() {
   export TEMPO_PROJECT_NAME TEMPO_CONTAINER_PREFIX TEMPO_NETWORK_NAME TEMPO_VOLUME_PREFIX
   export TEMPO_IMAGE TEMPO_PG_IMAGE TEMPO_CADDY_IMAGE
   export TEMPO_LAN_BIND TEMPO_HTTPS_PORT TEMPO_HTTP_PORT TEMPO_LAN_HOST
-  export TEMPO_SOURCE_SHA TEMPO_PACK_VERSION TEMPO_PROFILE TEMPO_INSTANCE_ID
+  export TEMPO_SOURCE_SHA TEMPO_PACK_VERSION TEMPO_PROFILE TEMPO_INSTANCE_ID TEMPO_ADMIN_SETUP
 }
 
 # ── Arborescence d'instance ───────────────────────────────────────────────────
@@ -270,11 +326,18 @@ compose() {
     [[ "$TEMPO_STATE_DIR" == /*_test && -f "$TEMPO_STATE_DIR/.disposable-test" && "$(cat "$TEMPO_STATE_DIR/.disposable-test")" == "$TEMPO_INSTANCE_ID" ]] || die "Marqueur et chemin de l'instance jetable invalides."
     compose_file=docker-compose.disposable.yml
   fi
-  docker compose \
-    --project-directory "$TEMPO_STATE_DIR" \
-    --env-file "${TEMPO_STATE_DIR}/compose.env" \
-    -f "${TEMPO_COMPOSE_DIR}/${compose_file}" \
-    "$@"
+  local -a base=(--project-directory "$TEMPO_STATE_DIR" --env-file "${TEMPO_STATE_DIR}/compose.env" -f "${TEMPO_COMPOSE_DIR}/${compose_file}")
+  if [[ -f "$(offline_images_marker)" ]]; then
+    # L'environnement du processus prime sur « --env-file » : c'est ici, et ici
+    # seulement, que les références épinglées deviennent les étiquettes locales
+    # d'une instance installée hors ligne (voir runtime_image_ref).
+    local pg_image caddy_image
+    pg_image="$(runtime_image_ref "$TEMPO_PG_IMAGE")"
+    caddy_image="$(runtime_image_ref "$TEMPO_CADDY_IMAGE")"
+    TEMPO_PG_IMAGE="$pg_image" TEMPO_CADDY_IMAGE="$caddy_image" docker compose "${base[@]}" "$@"
+    return
+  fi
+  docker compose "${base[@]}" "$@"
 }
 
 # Exécute une commande d'exploitation dans un conteneur applicatif avec une URL
@@ -360,6 +423,29 @@ write_once() { # write_once CHEMIN CONTENU [MODE]
   chmod "$mode" "$target"
   ok "Créé : ${target}"
 }
+
+# Code de première installation : 16 symboles d'un alphabet sans caractères
+# ambigus, par groupes de quatre. L'alphabet et la normalisation sont un CONTRAT
+# partagé avec l'application (src/lib/setup-code.ts) : elle compare l'empreinte
+# SHA-256 du code normalisé, calculée ici par setup_code_hash.
+generate_setup_code() {
+  local alphabet='ABCDEFGHJKMNPQRSTUVWXYZ23456789' raw
+  raw="$(head -c 2048 /dev/urandom | LC_ALL=C tr -dc "$alphabet")"
+  (( ${#raw} >= 16 )) || die "Génération du code de première installation impossible."
+  printf '%s-%s-%s-%s' "${raw:0:4}" "${raw:4:4}" "${raw:8:4}" "${raw:12:4}"
+}
+
+setup_code_hash() { # setup_code_hash CODE -> SHA-256 hexadécimal du code normalisé
+  local normalized
+  normalized="$(printf '%s' "$1" | LC_ALL=C tr -dc 'A-Za-z0-9' | LC_ALL=C tr 'a-z' 'A-Z')"
+  [[ "$normalized" =~ ^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{16}$ ]] || die "Code de première installation mal formé."
+  printf '%s' "$normalized" | sha256sum | awk '{print $1}'
+}
+
+first_run_code_file() { printf '%s/secrets/first-run-code.txt' "$TEMPO_STATE_DIR"; }
+# État de l'assistant relevé à la dernière installation ou relance :
+# « pending » tant que le premier compte n'est pas créé, « completed » ensuite.
+first_run_state_file() { printf '%s/first-run-state' "$TEMPO_STATE_DIR"; }
 
 # Lit une valeur de secret DÉJÀ enregistrée. Une valeur absente ou corrompue est
 # une erreur : elle ne déclenche jamais une régénération silencieuse, qui

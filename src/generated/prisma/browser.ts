@@ -387,3 +387,8 @@ export type IdentitySubject = Prisma.IdentitySubjectModel
  *
  */
 export type EnvironmentResetRequest = Prisma.EnvironmentResetRequestModel
+/**
+ * Model FirstRunSetup
+ *
+ */
+export type FirstRunSetup = Prisma.FirstRunSetupModel
