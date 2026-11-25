@@ -184,3 +184,29 @@ et place son mot de passe initial dans
   transaction. Deux validations simultanées ne créent qu'un compte.
 - Le compte créé administre l'organisation ; il n'est pas super-administrateur,
   comme le compte que créait l'installateur.
+
+## Ce qui a été éprouvé, et ce qui ne l'a pas été
+
+Essais du 25 novembre 2026, sur des machines virtuelles KVM **amd64** neuves
+(images cloud officielles), reliées à un réseau **sans route ni DNS vers
+Internet**, sans Docker ni Node au départ. Le fichier a été fabriqué sur une
+autre VM, connectée.
+
+| Système | Docker installé par | Parcours |
+|---|---|---|
+| Ubuntu Server 24.04 | paquets du fichier | menu, assistant du navigateur, reprise, mise à jour hors ligne, redémarrage |
+| Ubuntu Server 26.04 | paquets du fichier | menu, assistant du navigateur, redémarrage, sauvegarde |
+| Debian 13 | paquets du fichier | ligne de commande sans question, assistant du navigateur |
+| Ubuntu Server 22.04 | binaires statiques (version absente du fichier) | menu, redémarrage |
+
+Sur chacune : contrôle de santé complet de l'installateur (les trois
+environnements, HTTPS vérifié contre l'autorité locale, routes internes
+fermées, identité PROD ↔ DEV). L'assistant de première installation a été joué
+dans un vrai navigateur depuis un poste du réseau : refus d'un mauvais code,
+création de l'organisation et du compte, connexion, fermeture de l'assistant,
+puis connexion à l'environnement DEV avec le même compte.
+
+Non éprouvé : un fichier **arm64** ; Debian 12 (ses paquets sont dans le
+fichier, aucune VM ne l'a installé) ; un Docker déjà présent sur le serveur
+avant l'installation ; une machine physique ; les distributions hors Debian et
+Ubuntu, que l'installateur refuse.

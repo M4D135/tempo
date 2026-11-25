@@ -20,6 +20,14 @@ sur pièces jointes (pas de pièces jointes en v1).
 - Un mot de passe provisoire place le compte en `mustChangePassword` : seul le flux
   de changement de mot de passe reste accessible tant qu’il n’a pas été remplacé.
 - Rate limiting en mémoire sur le login et la demande de compte publique.
+- **Première installation** (`/premiere-installation`) : seule création de
+  compte sans session. Elle n'existe que si l'installateur a posé sa porte en
+  base (ligne `FirstRunSetup`) **et** que la base ne contient ni organisation ni
+  compte ; sans cette ligne, la page est introuvable. Elle exige le code
+  d'installation remis par l'installateur, dont seule l'empreinte SHA-256 est
+  stockée, comparée à temps constant, sous limitation de débit. Organisation,
+  administrateur et fermeture de la porte sont écrits dans une même transaction
+  sérialisable. Le compte créé n'est pas super-administrateur.
 
 ## Autorisation
 

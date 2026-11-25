@@ -685,6 +685,13 @@ fi
 # Première installation dans le navigateur : le code est montré ICI, une fois,
 # à la personne qui installe — c'est elle qui doit le saisir. Il n'est rappelé que
 # tant que l'assistant n'a pas abouti, et n'est jamais écrit dans le journal.
+# Les commandes rendues désignent les outils INSTALLÉS avec l'instance dès
+# qu'ils existent : le pack d'où tourne cet installateur peut être un dossier
+# temporaire, supprimé à la sortie du lanceur en un fichier.
+INSTALLED_TOOLS="${TEMPO_PACK_DIR}"
+if [[ -d "${TEMPO_STATE_DIR}/current-package/deploy/linux/bin" ]]; then
+  INSTALLED_TOOLS="${TEMPO_STATE_DIR}/current-package/deploy/linux"
+fi
 FIRST_RUN_LINES=""
 CREDENTIALS_LINE="Identifiants     ${SECRETS_DIR}/initial-credentials.txt (0600, à changer à la première connexion)"
 if [[ "$TEMPO_ADMIN_SETUP" == first-run ]]; then
@@ -714,9 +721,9 @@ ${FIRST_RUN_LINES}
   Confiance client importez ${TEMPO_STATE_DIR}/caddy/tempo-lan-root-ca.crt sur les postes du LAN
   ${CREDENTIALS_LINE}
   État d'instance  ${TEMPO_STATE_DIR}/instance.json
-  Sauvegardes      deploy/linux/bin/tempo-backup.sh --state-dir ${TEMPO_STATE_DIR}
+  Sauvegardes      ${INSTALLED_TOOLS}/bin/tempo-backup.sh --state-dir ${TEMPO_STATE_DIR}
   Journaux         docker compose --project-directory ${TEMPO_STATE_DIR} --env-file ${TEMPO_STATE_DIR}/compose.env \\
-                     -f ${TEMPO_COMPOSE_DIR}/docker-compose.yml logs -f
+                     -f ${INSTALLED_TOOLS}/compose/docker-compose.yml logs -f
 
 Aucune tâche périodique n'est active, aucune réinitialisation n'est armée.
 EOF
