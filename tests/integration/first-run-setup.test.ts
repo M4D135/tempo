@@ -10,7 +10,8 @@ import { canCreateDatabase, NO_CREATEDB } from '../helpers/disposable-database';
 
 const base = process.env.DATABASE_URL;
 const name = `tempo_firstrun_${Date.now()}_test`;
-const CODE = 'ABCD-EFGH-JKMN-PQRS';
+const CODE = 'ABCD-EFGH';
+// Seize symboles : le format des installations antérieures, toujours accepté.
 const OTHER_CODE = 'TUVW-XYZ2-3456-789A';
 
 const input = (overrides: Record<string, string> = {}) => ({
@@ -87,7 +88,9 @@ describe.skipIf(!base)('première installation', () => {
     expect(await service.armFirstRunSetup({ codeHash: hashSetupCode(CODE), organizationSlug: 'tempo' })).toBe('rearmed');
     expect(await service.verifyFirstRunCode(OTHER_CODE)).toBe(false);
     expect(await service.verifyFirstRunCode(CODE)).toBe(true);
-    expect(await service.verifyFirstRunCode('abcd efgh jkmn pqrs')).toBe(true);
+    expect(await service.verifyFirstRunCode('abcd efgh')).toBe(true);
+    // Un code plus long qui commence de la même façon n'est pas ce code.
+    expect(await service.verifyFirstRunCode('abcd efgh jkmn pqrs')).toBe(false);
     // Seule l'empreinte est en base, jamais le code.
     const stored = await db.firstRunSetup.findUniqueOrThrow({ where: { id: 'instance' } });
     expect(stored.codeHash).toBe(hashSetupCode(CODE));

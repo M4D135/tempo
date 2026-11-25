@@ -103,7 +103,11 @@ bootstrap_one dev     "dev-admin@${ORGANIZATION}.lan"        "$ADMIN_FIRST" "$AD
 bootstrap_one staging "staging-admin@${ORGANIZATION}.lan"    "$ADMIN_FIRST" "$ADMIN_LAST"
 
 if [[ "$TEMPO_ADMIN_SETUP" == first-run ]]; then
-  ok "DEV et STAGING initialisés ; PROD attend son premier compte dans l'assistant de Tempo (identifiant d'organisation « ${ORGANIZATION} », partagé PROD/DEV)"
+  if [[ "$(cat "$(first_run_state_file)" 2>/dev/null || true)" == completed ]]; then
+    ok "DEV et STAGING initialisés ; PROD a déjà son premier compte (identifiant d'organisation « ${ORGANIZATION} », partagé PROD/DEV)"
+  else
+    ok "DEV et STAGING initialisés ; PROD attend son premier compte dans l'assistant de Tempo (identifiant d'organisation « ${ORGANIZATION} », partagé PROD/DEV)"
+  fi
 else
   ok "Trois organisations initialisées (organisation unique « ${ORGANIZATION} », slug partagé PROD/DEV, compte admin local DEV géré par le service)"
 fi

@@ -45,9 +45,10 @@ auto_validate_host() {
 }
 
 # ── Place et mémoire ──────────────────────────────────────────────────────────
-# Mesuré sur une installation neuve : Docker, les images et les bases occupent
-# environ 4 Go, et Tempo au repos 1,3 Go de mémoire. En dessous, l'installation
-# échouerait en cours de route : elle est refusée avant d'avoir rien changé.
+# Mesuré sur une installation neuve (Ubuntu 26.04) : une fois le fichier extrait,
+# Docker, les images et les bases occupent encore 2,6 Go, et Tempo au repos
+# 1,2 Go de mémoire. En dessous, l'installation échouerait en cours de route :
+# elle est refusée avant d'avoir rien changé.
 auto_free_mb() { # auto_free_mb CHEMIN -> Mo libres là où ce chemin sera écrit
   local probe="$1"
   while [[ ! -d "$probe" && "$probe" != / ]]; do probe="$(dirname "$probe")"; done
@@ -62,8 +63,8 @@ auto_memory_mb() { # auto_memory_mb [FICHIER] -> Mo de mémoire vive du serveur
 auto_check_resources() { # auto_check_resources MO_LIBRES MO_DE_MÉMOIRE
   local free="$1" memory="$2"
   if [[ "$free" =~ ^[0-9]+$ ]]; then
-    (( free >= 4096 )) \
-      || die "Place insuffisante sur ce serveur : ${free} Mo libres, il en faut au moins 4 Go (10 Go conseillés, pour les sauvegardes). Agrandissez le disque, puis relancez."
+    (( free >= 3072 )) \
+      || die "Place insuffisante sur ce serveur : ${free} Mo libres, il en faut encore au moins 3 Go (10 Go conseillés, pour les sauvegardes). Agrandissez le disque, puis relancez."
     (( free >= 10240 )) \
       || warn "Moins de 10 Go libres (${free} Mo) : Tempo s'installe, mais les sauvegardes manqueront vite de place."
   fi

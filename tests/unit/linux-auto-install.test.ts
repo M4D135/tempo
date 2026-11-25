@@ -159,18 +159,18 @@ describe('installation sans question : place et mémoire', () => {
   const none = () => fakeCommands({});
 
   it('refuse un disque ou une mémoire qui feraient échouer l’installation en route', () => {
-    const disk = call(none(), 'auto_check_resources', '3900', '4000');
+    const disk = call(none(), 'auto_check_resources', '2900', '4000');
     expect(disk.status).not.toBe(0);
-    expect(disk.stderr).toContain('Place insuffisante sur ce serveur : 3900 Mo libres');
+    expect(disk.stderr).toContain('Place insuffisante sur ce serveur : 2900 Mo libres');
     const memory = call(none(), 'auto_check_resources', '40000', '1400');
     expect(memory.status).not.toBe(0);
     expect(memory.stderr).toContain('Mémoire insuffisante sur ce serveur : 1400 Mo');
   });
 
   it('signale sans bloquer un serveur à l’étroit, et se tait sur un serveur à l’aise', () => {
-    const tight = call(none(), 'auto_check_resources', '6000', '1990');
+    const tight = call(none(), 'auto_check_resources', '3100', '1990');
     expect(tight.status, tight.stderr).toBe(0);
-    expect(tight.stderr).toContain('Moins de 10 Go libres (6000 Mo)');
+    expect(tight.stderr).toContain('Moins de 10 Go libres (3100 Mo)');
     expect(tight.stderr).toContain('Moins de 3 Go de mémoire (1990 Mo)');
     // Une machine « 3 Go » annonce un peu moins : elle n'est pas signalée. 4 Go non plus.
     for (const memory of ['2950', '3915']) {

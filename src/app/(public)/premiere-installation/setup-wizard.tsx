@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, useTransition, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useId, useState, useTransition, type FormEvent, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRight, Building2, Check, KeyRound, ShieldCheck, UserRound } from 'lucide-react';
 import { Alert, Button, Card, cn } from '@/components/ui';
 import { formatSetupCode, isWellFormedSetupCode, SETUP_CODE_LEGACY_LENGTH, SETUP_CODE_LENGTH } from '@/lib/setup-code';
@@ -119,26 +119,33 @@ export function SetupWizard({ zones }: { zones: Zone[] }) {
 
   // Arrivée par le lien de l'installateur : le code qu'il porte est retiré de la
   // barre d'adresse et de l'historique, puis vérifié comme une saisie. Refusé,
-  // il reste affiché dans le champ pour être corrigé.
-  const linkHandled = useRef(false);
+  // il reste affiché dans le champ pour être corrigé. Le lien peut aussi être
+  // collé dans un onglet DÉJÀ ouvert sur cette page : le navigateur ne la
+  // recharge pas, il signale seulement que la partie après le « # » a changé.
   useEffect(() => {
-    if (linkHandled.current) return;
-    linkHandled.current = true;
-    const match = CODE_IN_LINK.exec(window.location.hash);
-    if (!match) return;
-    window.history.replaceState(null, '', window.location.pathname + window.location.search);
-    const fromLink = formatSetupCode(match[1]!);
-    startTransition(async () => {
-      setCode(fromLink);
-      if (!isWellFormedSetupCode(fromLink)) {
-        setError(CODE_SHAPE_ERROR);
-        return;
-      }
-      const result = await verifySetupCodeAction(fromLink);
-      if (result.ok) setStep('organization');
-      else setError(result.error ?? 'Code refusé.');
-    });
-  }, []);
+    function readLink() {
+      const match = CODE_IN_LINK.exec(window.location.hash);
+      if (!match) return;
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      // Code déjà accepté : le lien n'a plus rien à apporter.
+      if (step !== 'code') return;
+      const fromLink = formatSetupCode(match[1]!);
+      startTransition(async () => {
+        setCode(fromLink);
+        if (!isWellFormedSetupCode(fromLink)) {
+          setError(CODE_SHAPE_ERROR);
+          return;
+        }
+        setError(null);
+        const result = await verifySetupCodeAction(fromLink);
+        if (result.ok) setStep('organization');
+        else setError(result.error ?? 'Code refusé.');
+      });
+    }
+    readLink();
+    window.addEventListener('hashchange', readLink);
+    return () => window.removeEventListener('hashchange', readLink);
+  }, [step]);
 
   function submitCode(event: FormEvent) {
     event.preventDefault();
