@@ -167,7 +167,8 @@ describe.skipIf(process.platform !== 'linux')('lanceur hors ligne : un fichier, 
     const result = run(built.file, [], { TMPDIR: scratch });
     expect(result.status).toBe(7);
     expect(result.stdout).toContain('Pour reprendre, relancez ce même fichier');
-    expect(result.stdout).toContain(`sudo bash ${built.file}`);
+    // « sudo bash … », ou « bash … » sur un serveur sans sudo, où l'exploitant est root.
+    expect(result.stdout).toMatch(new RegExp(`^  (sudo )?bash ${built.file}$`, 'm'));
     expect(leftovers(scratch)).toEqual([]);
   });
 
@@ -209,6 +210,19 @@ describe.skipIf(process.platform !== 'linux')('lanceur hors ligne : un fichier, 
     expect(result.status).not.toBe(0);
     expect(result.stderr).toContain('sudo absent');
     expect(result.stderr).toContain(`su -c 'bash ${built.file}'`);
+    expect(existsSync(built.log)).toBe(false);
+  });
+
+  it('lancé par un motif qui attrape deux fichiers, nomme le plus récent au lieu d’installer', () => {
+    const built = build();
+    // Ce que le shell fabrique de « bash tempo-installer-hors-ligne-*.sh » avec deux fichiers.
+    const older = path.join(built.work, 'tempo-installer-hors-ligne-linux-20261125T162240Z-bbd1ced-amd64.sh');
+    const newer = path.join(built.work, 'tempo-installer-hors-ligne-linux-20261125T173247Z-58f50da-amd64.sh');
+    const result = run(built.file, [older, newer]);
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('Plusieurs fichiers d’installation sont présents ici');
+    expect(result.stderr).toMatch(new RegExp(`Lancez seulement le plus récent : (sudo )?bash ${newer}$`, 'm'));
+    expect(result.stderr).not.toContain(`bash ${older}`);
     expect(existsSync(built.log)).toBe(false);
   });
 

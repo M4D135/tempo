@@ -115,7 +115,9 @@ auto_update() { # auto_update VERSION_INSTALLÉE VERSION_DU_FICHIER
   info "Mise à jour de Tempo : ${from} → ${to}, précédée d'une sauvegarde et d'une restauration de contrôle"
   bash "$updater" --state-dir "$AUTO_STATE_DIR" --package "$AUTO_PACK_ROOT" --offline-dir "$TEMPO_OFFLINE_DIR"
   printf '\nTempo est à jour (%s).\n\n  Adresse   %s\n' "$to" "$(auto_origin)"
-  printf '  Gérer ce serveur (santé, sauvegarde, certificat) : sudo %s/current-package/install-tempo.sh --menu\n' "$AUTO_STATE_DIR"
+  local as_root="sudo "
+  command -v sudo >/dev/null 2>&1 || as_root=""
+  printf '  Gérer ce serveur (santé, sauvegarde, certificat) : %s%s/current-package/install-tempo.sh --menu\n' "$as_root" "$AUTO_STATE_DIR"
 }
 
 # ── Instance déjà présente : reprise, ou mise à jour ─────────────────────────

@@ -32,6 +32,9 @@ CHILD=''
 ORIGINAL_FILE=''
 
 fail() { printf 'Tempo : %s\n' "$*" >&2; exit 1; }
+# Sur un Debian sans sudo, l'exploitant est root : les commandes s'écrivent nues.
+AS_ROOT='sudo '
+command -v sudo >/dev/null 2>&1 || AS_ROOT=''
 cleanup() {
   if [[ -n "$WORK" ]]; then
     rm -rf -- "$WORK"
@@ -56,7 +59,7 @@ stop_owned_group() {
 }
 relaunch_guidance() {
   printf '\nPour reprendre, relancez ce même fichier :\n'
-  printf '  sudo bash %q\n' "$ORIGINAL_FILE"
+  printf '  %sbash %q\n' "$AS_ROOT" "$ORIGINAL_FILE"
   printf 'Rien de ce qui est déjà installé n’est réinitialisé. Menu complet : ajoutez --menu.\n'
 }
 interrupted() {
@@ -72,6 +75,19 @@ trap cleanup EXIT
 trap 'interrupted 130' INT
 trap 'interrupted 143' TERM
 trap 'interrupted 129' HUP
+
+# « sudo bash tempo-installer-hors-ligne-*.sh » avec DEUX fichiers dans le
+# dossier lance le plus ancien et lui passe l'autre en argument. Rien n'est
+# deviné : le fichier le dit, et nomme celui qu'il faut lancer.
+NEWEST_SIBLING=''
+for argument in "$@"; do
+  case "$argument" in
+    *tempo-installer-hors-ligne-*.sh) NEWEST_SIBLING="$argument" ;;
+  esac
+done
+if [[ -n "$NEWEST_SIBLING" ]]; then
+  fail "Plusieurs fichiers d’installation sont présents ici. Lancez seulement le plus récent : ${AS_ROOT}bash $NEWEST_SIBLING"
+fi
 
 bundle_info() {
   printf 'Tempo — %s (hors ligne, %s)\nSource : %s\nCharge embarquée SHA256 : %s\n' \

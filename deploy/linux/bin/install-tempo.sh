@@ -693,6 +693,9 @@ if [[ -d "${TEMPO_STATE_DIR}/current-package/deploy/linux/bin" ]]; then
   INSTALLED_TOOLS="${TEMPO_STATE_DIR}/current-package/deploy/linux"
 fi
 ORIGIN="$(tempo_public_origin)"
+# Sur un Debian sans sudo, l'exploitant est root : les commandes s'écrivent nues.
+AS_ROOT="sudo "
+command -v sudo >/dev/null 2>&1 || AS_ROOT=""
 CREDENTIALS_LINE="Identifiants     ${SECRETS_DIR}/initial-credentials.txt (0600, à changer à la première connexion)"
 # Ce qu'il reste à faire, et rien d'autre : c'est la DERNIÈRE chose affichée,
 # pour qu'elle reste sous les yeux une fois l'installation terminée.
@@ -708,7 +711,7 @@ if [[ "$TEMPO_ADMIN_SETUP" == first-run ]]; then
 
   Ou ouvrez ${ORIGIN} et saisissez le code d'installation : ${FIRST_RUN_CODE}
   Le navigateur signale d'abord un certificat inconnu : c'est celui de ce
-  serveur, acceptez-le. Relire le code : sudo cat $(first_run_code_file)"
+  serveur, acceptez-le. Relire le code : ${AS_ROOT}cat $(first_run_code_file)"
     unset FIRST_RUN_CODE
   else
     NEXT_STEP="  Votre compte existe déjà : connectez-vous sur ${ORIGIN}"
@@ -720,9 +723,9 @@ fi
 # Le menu se lance depuis le pack INSTALLÉ : il s'ouvre aussitôt, sans relire le
 # gros fichier d'installation, qui peut donc être supprimé du serveur.
 if [[ -x "${TEMPO_STATE_DIR}/current-package/install-tempo.sh" || -z "${TEMPO_LAUNCHER_FILE:-}" ]]; then
-  MANAGE_LINE="  Gérer ce serveur (santé, sauvegarde, certificat) : sudo ${TEMPO_STATE_DIR}/current-package/install-tempo.sh --menu"
+  MANAGE_LINE="  Gérer ce serveur (santé, sauvegarde, certificat) : ${AS_ROOT}${TEMPO_STATE_DIR}/current-package/install-tempo.sh --menu"
 else
-  MANAGE_LINE="  Gérer ce serveur (santé, sauvegarde, certificat) : sudo bash $(printf '%q' "$TEMPO_LAUNCHER_FILE") --menu"
+  MANAGE_LINE="  Gérer ce serveur (santé, sauvegarde, certificat) : ${AS_ROOT}bash $(printf '%q' "$TEMPO_LAUNCHER_FILE") --menu"
 fi
 FINAL_NOTE=""
 [[ -z "${TEMPO_FINAL_NOTE:-}" ]] || FINAL_NOTE="
