@@ -20,6 +20,12 @@ set -Eeuo pipefail
 # checkpoint hooks before validation. This launcher has one fixed tar policy.
 unset TAR_OPTIONS GZIP BZIP BZIP2 XZ_OPT XZ_DEFAULTS
 export CDPATH=''
+# La langue du serveur ne doit rien changer à l'installation : tout se joue sous
+# C.UTF-8, que Debian et Ubuntu fournissent toujours (détail dans lib/common.sh).
+if [[ "$(LC_ALL=C.UTF-8 locale charmap 2>/dev/null || true)" == "UTF-8" ]]; then
+  export LC_ALL=C.UTF-8
+  unset LANGUAGE
+fi
 BUNDLE_VERSION='@TEMPO_BUNDLE_VERSION@'
 SOURCE_COMMIT='@TEMPO_SOURCE_COMMIT@'
 BUNDLE_ARCHITECTURE='@TEMPO_ARCHITECTURE@'

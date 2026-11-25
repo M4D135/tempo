@@ -105,7 +105,7 @@ auto_update() { # auto_update VERSION_INSTALLÉE VERSION_DU_FICHIER
     || die "Ce fichier (${to}) est plus ancien que la version installée (${from}) : rien n'est modifié."
   status="$(auto_state status)"
   [[ "$status" == "pret" ]] \
-    || die "L'instance installée (${from}) n'est pas prête (état « ${status} ») : terminez d'abord son installation en relançant SON fichier d'installation, puis relancez celui-ci pour la mettre à jour."
+    || die "L'instance installée (${from}) n'est pas prête (état « ${status} ») : terminez d'abord son installation en relançant SON fichier d'installation, puis relancez celui-ci pour la mettre à jour. Si cette installation n'a jamais abouti et ne contient aucune donnée, vous pouvez aussi repartir de zéro : supprimez ${AUTO_STATE_DIR}, puis relancez ce fichier."
   installed="$(readlink -f "${AUTO_STATE_DIR}/current-package" 2>/dev/null || true)"
   updater="${installed}/deploy/linux/bin/tempo-update.sh"
   [[ -n "$installed" && -f "$updater" ]] \

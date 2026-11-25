@@ -10,6 +10,19 @@
 
 set -Eeuo pipefail
 
+# ── Locale ───────────────────────────────────────────────────────────────────
+# Les outils du pack sont écrits et éprouvés sous C.UTF-8 : plages « [A-Z] »
+# limitées à l'ASCII, tri par octets, point décimal, messages des commandes en
+# anglais. La langue du serveur n'entre donc pas ici. Sur un système installé en
+# français (fr_FR.UTF-8), grep fait entrer « É » dans [A-Z] : le contrôle des
+# gabarits prenait un commentaire pour un jeton non résolu, et l'installation
+# s'arrêtait. Debian et Ubuntu fournissent toujours C.UTF-8 ; ailleurs (poste de
+# développement), l'environnement est laissé tel quel.
+if [[ "$(LC_ALL=C.UTF-8 locale charmap 2>/dev/null || true)" == "UTF-8" ]]; then
+  export LC_ALL=C.UTF-8
+  unset LANGUAGE
+fi
+
 TEMPO_PACK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TEMPO_COMPOSE_DIR="${TEMPO_PACK_DIR}/compose"
 TEMPO_STATE_DIR="${TEMPO_STATE_DIR:-}"
