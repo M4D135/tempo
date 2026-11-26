@@ -114,6 +114,16 @@ function checkPort(p) {
 // Ponts de conteneurs et de virtualisation : aucun poste du réseau n'y arrive.
 const EXCLUDED_PREFIXES = ['lo', 'docker', 'br-', 'veth', 'virbr', 'vnet', 'vboxnet', 'vmnet', 'cni', 'flannel', 'lxc', 'podman'];
 
+/**
+ * @typedef {{ address: string, family: string | number, internal: boolean }} InterfaceAddress
+ * @typedef {Record<string, InterfaceAddress[] | undefined>} InterfaceMap
+ */
+
+/**
+ * Adresses IPv4 de ce PC par lesquelles un poste du réseau peut l'atteindre.
+ * @param {InterfaceMap | (() => InterfaceMap)} [interfaces]
+ * @returns {string[]}
+ */
 function hostAddresses(interfaces) {
   const ifaces = typeof interfaces === 'function' ? interfaces() : (interfaces ?? os.networkInterfaces());
   const set = new Set();
@@ -161,6 +171,11 @@ function parseProbeResponse(text) {
 }
 
 // ---------- Relais ----------
+/**
+ * @param {{ cible: string, ecoute: string, portHttps: number, portHttp: number, cibleHttps: number,
+ *   cibleHttp: number, sondeSecondes: number, log?: (message: string) => void,
+ *   interfaces?: () => InterfaceMap }} options
+ */
 function createRelay(options) {
   const log = typeof options.log === 'function' ? options.log : (m) => process.stderr.write(m + '\n');
   const interfaces = options.interfaces;

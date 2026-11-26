@@ -10,6 +10,10 @@ import {
   proxyV1Header,
 } from '../../deploy/linux/relais/tempo-relais.mjs';
 
+// Forme minimale d'une adresse d'interface, telle que le relais la lit.
+type InterfaceAddress = { address: string; family: string; internal: boolean };
+type Interfaces = Record<string, InterfaceAddress[]>;
+
 // ---------- Aides ----------
 
 // Nettoyage global : chaque test enregistre ses fermetures ici.
@@ -268,7 +272,7 @@ describe('proxyV1Header', () => {
 
 describe('hostAddresses', () => {
   it('exclut les interfaces virtuelles (lo, docker0, br-abc, veth1, virbr0, vnet3, vboxnet0)', () => {
-    const ifaces: Record<string, os.NetworkInterfaceInfo[]> = {
+    const ifaces: Interfaces = {
       lo: [{ address: '127.0.0.1', family: 'IPv4', internal: true }],
       docker0: [{ address: '172.17.0.1', family: 'IPv4', internal: false }],
       'br-abc': [{ address: '172.18.0.1', family: 'IPv4', internal: false }],
@@ -282,7 +286,7 @@ describe('hostAddresses', () => {
   });
 
   it('exclut 169.254.x.x', () => {
-    const ifaces: Record<string, os.NetworkInterfaceInfo[]> = {
+    const ifaces: Interfaces = {
       eth0: [
         { address: '169.254.1.2', family: 'IPv4', internal: false },
         { address: '10.0.0.5', family: 'IPv4', internal: false },
@@ -292,7 +296,7 @@ describe('hostAddresses', () => {
   });
 
   it('ignore les IPv6', () => {
-    const ifaces: Record<string, os.NetworkInterfaceInfo[]> = {
+    const ifaces: Interfaces = {
       eth0: [
         { address: '2001:db8::1', family: 'IPv6', internal: false },
         { address: '10.0.0.5', family: 'IPv4', internal: false },
@@ -302,7 +306,7 @@ describe('hostAddresses', () => {
   });
 
   it('retire les doublons', () => {
-    const ifaces: Record<string, os.NetworkInterfaceInfo[]> = {
+    const ifaces: Interfaces = {
       eth0: [{ address: '10.0.0.5', family: 'IPv4', internal: false }],
       eth1: [{ address: '10.0.0.5', family: 'IPv4', internal: false }],
     };
@@ -310,7 +314,7 @@ describe('hostAddresses', () => {
   });
 
   it('trie par octets (10.0.0.9 avant 10.0.0.10)', () => {
-    const ifaces: Record<string, os.NetworkInterfaceInfo[]> = {
+    const ifaces: Interfaces = {
       eth0: [
         { address: '10.0.0.10', family: 'IPv4', internal: false },
         { address: '10.0.0.9', family: 'IPv4', internal: false },
@@ -320,11 +324,11 @@ describe('hostAddresses', () => {
   });
 
   it('plafonne à 16 adresses', () => {
-    const addrs: os.NetworkInterfaceInfo[] = [];
+    const addrs: InterfaceAddress[] = [];
     for (let i = 1; i <= 20; i++) {
       addrs.push({ address: `10.0.0.${i}`, family: 'IPv4', internal: false });
     }
-    const ifaces: Record<string, os.NetworkInterfaceInfo[]> = { eth0: addrs };
+    const ifaces: Interfaces = { eth0: addrs };
     const r = hostAddresses(ifaces);
     expect(r.length).toBe(16);
     expect(r[0]).toBe('10.0.0.1');
