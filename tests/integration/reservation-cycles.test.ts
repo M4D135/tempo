@@ -1,9 +1,9 @@
-import { withTestLedgerCleanup } from '../helpers/test-db-cleanup';
+import { createTemplateTenant, deleteTemplateTenant } from '../helpers/template-tenant';
 // Cycles de vie complets contre une vraie base PostgreSQL (dev locale).
 // Prouve l'invariant du grand livre à travers les cycles de modification :
 // jamais de réservation fantôme, jamais de double consommation.
 
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { db } from '@/server/db';
 import {
   createRequest, decideCancellation, decideRequest, requestCancellation, submitRequest,
@@ -14,6 +14,10 @@ import type { LeaveType, User } from '@/generated/prisma/client';
 
 const RUN = `cycle-${Date.now()}`;
 const hasDb = !!process.env.DATABASE_URL;
+// Horloge figée (Date seule) et organisation du gabarit officiel, dont les fériés
+// couvrent l'année figée et la suivante : les lundis visés (J+30 à J+180) ne
+// dépendent ni du jour d'exécution ni du seed.
+const FROZEN_NOW = new Date('2026-03-02T10:00:00Z');
 
 let orgId = '';
 
@@ -36,28 +40,29 @@ describe.skipIf(!hasDb)('cycles réservation/consommation (DB réelle)', () => {
   let cp: LeaveType;
 
   beforeAll(async () => {
-    const org = await db.organization.findFirstOrThrow();
-    orgId = org.id;
-    cp = await db.leaveType.findFirstOrThrow({ where: { organizationId: org.id, code: 'CP', active: true } });
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(FROZEN_NOW);
+    orgId = await createTemplateTenant(Number(todayISO().slice(0, 4)));
+    cp = await db.leaveType.findFirstOrThrow({ where: { organizationId: orgId, code: 'CP', active: true } });
     const [managerRole, employeeRole] = await Promise.all([
       db.aclRole.findFirstOrThrow({
-        where: { organizationId: org.id, isSystem: true, sortOrder: 100 },
+        where: { organizationId: orgId, isSystem: true, sortOrder: 100 },
         select: { id: true },
       }),
       db.aclRole.findFirstOrThrow({
-        where: { organizationId: org.id, isSystem: true, sortOrder: 200 },
+        where: { organizationId: orgId, isSystem: true, sortOrder: 200 },
         select: { id: true },
       }),
     ]);
     manager = await db.user.create({
       data: {
-        organizationId: org.id, email: `${RUN}-manager@test.local`,
+        organizationId: orgId, email: `${RUN}-manager@test.local`,
         firstName: 'Cycle', lastName: 'Manager', role: 'MANAGER', status: 'ACTIVE',
       },
     });
     employee = await db.user.create({
       data: {
-        organizationId: org.id, email: `${RUN}-employe@test.local`,
+        organizationId: orgId, email: `${RUN}-employe@test.local`,
         firstName: 'Cycle', lastName: 'Employé', status: 'ACTIVE', managerId: manager.id,
       },
     });
@@ -71,17 +76,8 @@ describe.skipIf(!hasDb)('cycles réservation/consommation (DB réelle)', () => {
 
   afterAll(async () => {
     // Nettoyage complet des données du run
-    const users = [employee?.id, manager?.id].filter(Boolean) as string[];
-    if (users.length) {
-      await db.auditEvent.deleteMany({ where: { organizationId: orgId, actorId: { in: users } } });
-      await withTestLedgerCleanup((tx) => tx.leaveBalanceTransaction.deleteMany({ where: { account: { userId: { in: users } } } }));
-      await db.approvalStep.deleteMany({ where: { leaveRequest: { userId: { in: users } } } });
-      await db.leaveRequestEvent.deleteMany({ where: { request: { userId: { in: users } } } });
-      await db.leaveRequest.deleteMany({ where: { userId: { in: users } } });
-      await db.leaveBalanceAccount.deleteMany({ where: { userId: { in: users } } });
-      await db.notification.deleteMany({ where: { userId: { in: users } } });
-      await db.user.deleteMany({ where: { id: { in: users } } });
-    }
+    vi.useRealTimers();
+    if (orgId) await deleteTemplateTenant(orgId);
   });
 
   async function cpSummary(date: string) {
@@ -185,7 +181,7 @@ describe.skipIf(!hasDb)('cycles réservation/consommation (DB réelle)', () => {
     expect(initiallyReserved).toBeGreaterThan(1);
 
     // Un férié tombe au milieu de l'absence, APRÈS la réservation
-    const calendar = await db.holidayCalendar.findFirstOrThrow({ orderBy: { name: 'asc' } });
+    const calendar = await db.holidayCalendar.findFirstOrThrow({ where: { organizationId: orgId }, orderBy: { name: 'asc' } });
     const existingHolidays = new Set((await db.holiday.findMany({
       where: { holidayCalendarId: calendar.id, date: { gte: start, lte: end } },
       select: { date: true },

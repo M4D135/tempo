@@ -1,7 +1,7 @@
-import { withTestLedgerCleanup } from '../helpers/test-db-cleanup';
+import { createTemplateTenant, deleteTemplateTenant } from '../helpers/template-tenant';
 // Constat T2 : raccourcissement d'une absence approuvée, sur une base réelle.
 
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { LeaveType, User } from '@/generated/prisma/client';
 import { db } from '@/server/db';
 import { createRequest, decideRequest, submitRequest } from '@/server/services/leave-requests';
@@ -12,6 +12,10 @@ import { addDays, isoWeekday, todayISO } from '@/lib/dates';
 
 const RUN = `shorten-${Date.now()}`;
 const hasDb = !!process.env.DATABASE_URL;
+// Horloge figée (Date seule) et organisation du gabarit officiel, dont les fériés
+// couvrent l'année figée et la suivante : les lundis visés (J+30 à J+120) ne
+// dépendent ni du jour d'exécution ni du seed.
+const FROZEN_NOW = new Date('2026-03-02T10:00:00Z');
 
 let orgId = '';
 
@@ -36,22 +40,23 @@ describe.skipIf(!hasDb)('raccourcissement d’une absence approuvée', () => {
   let cp: LeaveType;
 
   beforeAll(async () => {
-    const org = await db.organization.findFirstOrThrow();
-    orgId = org.id;
-    cp = await db.leaveType.findFirstOrThrow({ where: { organizationId: org.id, code: 'CP', active: true } });
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(FROZEN_NOW);
+    orgId = await createTemplateTenant(Number(todayISO().slice(0, 4)));
+    cp = await db.leaveType.findFirstOrThrow({ where: { organizationId: orgId, code: 'CP', active: true } });
     const [managerRole, employeeRole] = await Promise.all([
-      db.aclRole.findFirstOrThrow({ where: { organizationId: org.id, isSystem: true, sortOrder: 100 }, select: { id: true } }),
-      db.aclRole.findFirstOrThrow({ where: { organizationId: org.id, isSystem: true, sortOrder: 200 }, select: { id: true } }),
+      db.aclRole.findFirstOrThrow({ where: { organizationId: orgId, isSystem: true, sortOrder: 100 }, select: { id: true } }),
+      db.aclRole.findFirstOrThrow({ where: { organizationId: orgId, isSystem: true, sortOrder: 200 }, select: { id: true } }),
     ]);
     manager = await db.user.create({
       data: {
-        organizationId: org.id, email: `${RUN}-manager@test.local`,
+        organizationId: orgId, email: `${RUN}-manager@test.local`,
         firstName: 'Shorten', lastName: 'Manager', role: 'MANAGER', status: 'ACTIVE',
       },
     });
     employee = await db.user.create({
       data: {
-        organizationId: org.id, email: `${RUN}-employee@test.local`,
+        organizationId: orgId, email: `${RUN}-employee@test.local`,
         firstName: 'Shorten', lastName: 'Employee', status: 'ACTIVE', managerId: manager.id,
       },
     });
@@ -61,8 +66,7 @@ describe.skipIf(!hasDb)('raccourcissement d’une absence approuvée', () => {
         { userId: employee.id, roleId: employeeRole.id },
       ],
     });
-    // Droits sur l'exercice courant et le suivant : les dates choisies peuvent
-    // franchir le 31 décembre selon le jour d'exécution.
+    // Droits sur l'exercice courant et le suivant.
     const year = Number(todayISO().slice(0, 4));
     await withSerializable(async (tx) => {
       for (const y of [year, year + 1]) {
@@ -73,16 +77,8 @@ describe.skipIf(!hasDb)('raccourcissement d’une absence approuvée', () => {
   });
 
   afterAll(async () => {
-    const users = [employee?.id, manager?.id].filter(Boolean) as string[];
-    if (users.length) {
-      await withTestLedgerCleanup((tx) => tx.leaveBalanceTransaction.deleteMany({ where: { account: { userId: { in: users } } } }));
-      await db.approvalStep.deleteMany({ where: { leaveRequest: { userId: { in: users } } } });
-      await db.leaveRequestEvent.deleteMany({ where: { request: { userId: { in: users } } } });
-      await db.leaveRequest.deleteMany({ where: { userId: { in: users } } });
-      await db.leaveBalanceAccount.deleteMany({ where: { userId: { in: users } } });
-      await db.notification.deleteMany({ where: { userId: { in: users } } });
-      await db.user.deleteMany({ where: { id: { in: users } } });
-    }
+    vi.useRealTimers();
+    if (orgId) await deleteTemplateTenant(orgId);
   });
 
   async function cpSummary(date: string) {

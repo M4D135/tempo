@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { LeaveType, Organization, Team, User } from '@/generated/prisma/client';
 import { db } from '@/server/db';
 import { addDays, isoWeekday, todayISO } from '@/lib/dates';
@@ -40,10 +40,15 @@ function twoWorkingDays(offset: number): { start: string; end: string } {
   return { start, end };
 }
 
-const DAY = workingDay(20);
-const NEAR_DAY = workingDay(1);
-const MAX = twoWorkingDays(20);
-const YEAR = Number(DAY.slice(0, 4));
+// Horloge figée (Date seule) pour tout le fichier : de J-4 à J+70, les jours visés
+// restent dans l'exercice de DAY, quel que soit le jour d'exécution. Sans elle, fin
+// novembre, J+50 tombait sur l'exercice suivant, jamais alimenté ici. Le calendrier
+// synthétique suit la date figée (yearsAroundToday).
+const FROZEN_NOW = new Date('2026-03-02T10:00:00Z');
+let DAY = '';
+let NEAR_DAY = '';
+let MAX = { start: '', end: '' };
+let YEAR = 0;
 
 async function requestCountFor(userId: string): Promise<number> {
   return db.leaveRequest.count({ where: { userId } });
@@ -123,6 +128,12 @@ describe.skipIf(!hasDb)('saisie manager/admin, exemptions ACL et soldes Tempo (D
   let inactiveType: LeaveType;
 
   beforeAll(async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(FROZEN_NOW);
+    DAY = workingDay(20);
+    NEAR_DAY = workingDay(1);
+    MAX = twoWorkingDays(20);
+    YEAR = Number(DAY.slice(0, 4));
     [organization, foreignOrganization] = await Promise.all([
       db.organization.create({ data: { name: RUN, slug: RUN } }),
       db.organization.create({ data: { name: `${RUN}-foreign`, slug: `${RUN}-foreign` } }),
@@ -272,6 +283,7 @@ describe.skipIf(!hasDb)('saisie manager/admin, exemptions ACL et soldes Tempo (D
   });
 
   afterAll(async () => {
+    vi.useRealTimers();
     const organizationIds = [organization?.id, foreignOrganization?.id].filter((id): id is string => !!id);
     if (organizationIds.length === 0) return;
     const inOrg = { organizationId: { in: organizationIds } };
