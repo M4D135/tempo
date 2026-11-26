@@ -9,7 +9,25 @@ const MAX_FILE = 5 * 1024 * 1024;
 const MAX_EXPANDED = 30 * 1024 * 1024;
 const invalid = (message: string) => new DomainError('excel_invalid', message, 422);
 
-function checkWorksheetXml(bytes: Buffer, budget: { cells: number; mergedCells: number }): void {
+/** Deux lectures du même classeur, avec les mêmes bornes de sécurité :
+ *  - planning (défaut) : les couleurs désignent des absences, une mise en forme
+ *    conditionnelle ou une couleur de thème rendrait la lecture incertaine, et
+ *    une formule est signalée sans être interprétée ;
+ *  - valeurs seules (`valuesOnly`, liste de personnes) : seul le texte compte.
+ *    Couleurs et mise en forme sont ignorées, et une cellule calculée rend la
+ *    valeur ENREGISTRÉE par Excel — aucune formule n'est jamais exécutée ici. */
+export type WorkbookReadOptions = { valuesOnly?: boolean };
+
+/** Valeur enregistrée d'une cellule calculée, en texte ; vide si elle porte une erreur. */
+function storedFormulaResult(cell: ExcelJS.Cell): string {
+  const result = cell.result as unknown;
+  if (result === null || result === undefined) return '';
+  if (result instanceof Date) return Number.isFinite(result.getTime()) ? fromOrdinal(Math.floor(result.getTime() / 86_400_000)) : '';
+  if (typeof result === 'object') return '';
+  return String(result);
+}
+
+function checkWorksheetXml(bytes: Buffer, budget: { cells: number; mergedCells: number }, options: WorkbookReadOptions): void {
   const parser = new SaxesParser({ xmlns: false });
   const boundedRow = (value: string | undefined) => {
     if (!value || !/^[1-9]\d{0,3}$/.test(value) || Number(value) > 2500) throw invalid('Une feuille dépasse 2 500 lignes ou contient une référence invalide.');
@@ -19,7 +37,7 @@ function checkWorksheetXml(bytes: Buffer, budget: { cells: number; mergedCells: 
     if (!reference) throw invalid('Le classeur contient une référence de cellule invalide.');
     boundedRow(reference[2]);
     const column = [...reference[1]].reduce((result, char) => result * 26 + char.charCodeAt(0) - 64, 0);
-    if (column > 128) throw invalid('Une feuille dépasse 128 colonnes. Réduisez-la à la période utile.');
+    if (column > 128) throw invalid(options.valuesOnly ? 'Une feuille dépasse 128 colonnes. Gardez uniquement les colonnes utiles.' : 'Une feuille dépasse 128 colonnes. Réduisez-la à la période utile.');
     return { column, row: Number(reference[2]) };
   };
   parser.on('doctype', () => { throw invalid('Les déclarations XML externes ne sont pas acceptées.'); });
@@ -43,15 +61,15 @@ function checkWorksheetXml(bytes: Buffer, budget: { cells: number; mergedCells: 
       const from = boundedReference(range[0]), to = boundedReference(range[1] ?? range[0]);
       const area = (Math.abs(to.column - from.column) + 1) * (Math.abs(to.row - from.row) + 1);
       budget.mergedCells += area;
-      if (area > 4096 || budget.mergedCells > 150_000) throw invalid('Le classeur contient des fusions de cellules trop étendues. Réduisez-les avant comparaison.');
+      if (area > 4096 || budget.mergedCells > 150_000) throw invalid(options.valuesOnly ? 'Le classeur contient des fusions de cellules trop étendues. Défusionnez-les, puis réessayez.' : 'Le classeur contient des fusions de cellules trop étendues. Réduisez-les avant comparaison.');
     }
-    if (name === 'conditionalFormatting') throw invalid('Cette feuille utilise des couleurs conditionnelles. Préparez une copie avec des codes d’absence explicites et sans mise en forme conditionnelle.');
+    if (name === 'conditionalFormatting' && !options.valuesOnly) throw invalid('Cette feuille utilise des couleurs conditionnelles. Préparez une copie avec des codes d’absence explicites et sans mise en forme conditionnelle.');
   });
   parser.write(bytes.toString('utf8')).close();
 }
 
 /** Checks the actual expanded ZIP bytes before handing the workbook to ExcelJS. */
-export function checkWorkbookArchive(buffer: Buffer): void {
+export function checkWorkbookArchive(buffer: Buffer, options: WorkbookReadOptions = {}): void {
   if (buffer.length > MAX_FILE) throw invalid('Le classeur dépasse 5 Mo. Gardez uniquement les feuilles utiles.');
   if (buffer.length < 22 || buffer.readUInt32LE(0) !== 0x04034b50) throw invalid('Choisissez un classeur Excel .xlsx non chiffré.');
   let end = -1;
@@ -91,16 +109,17 @@ export function checkWorkbookArchive(buffer: Buffer): void {
     total += actual;
     // Validate XML content even when ZIP name metadata or path normalization
     // changes which archive member ExcelJS considers a worksheet.
-    if (/\.xml$/i.test(canonicalName) || /^\s*</u.test(uncompressed.subarray(0, 128).toString('utf8'))) checkWorksheetXml(uncompressed, cellBudget);
+    if (/\.xml$/i.test(canonicalName) || /^\s*</u.test(uncompressed.subarray(0, 128).toString('utf8'))) checkWorksheetXml(uncompressed, cellBudget, options);
     offset += 46 + nameLength + extraLength + commentLength;
   }
   if (offset !== end) throw invalid('Archive Excel invalide.');
 }
 
-export async function readExcelWorkbook(file: File): Promise<ExcelSheet[]> {
+export async function readExcelWorkbook(file: File, options: WorkbookReadOptions = {}): Promise<ExcelSheet[]> {
+  const valuesOnly = options.valuesOnly === true;
   if (!file.name.toLowerCase().endsWith('.xlsx') || !file.size || file.size > MAX_FILE) throw invalid('Choisissez un fichier .xlsx de 5 Mo maximum.');
   const buffer = Buffer.from(await file.arrayBuffer());
-  checkWorkbookArchive(buffer);
+  checkWorkbookArchive(buffer, options);
   const workbook = new ExcelJS.Workbook();
   // Merges are display information. Expanding a hostile A1:XFD1048576 merge
   // would allocate millions of cells before the post-load size checks.
@@ -109,21 +128,25 @@ export async function readExcelWorkbook(file: File): Promise<ExcelSheet[]> {
   if (workbook.worksheets.length > 12) throw invalid('Gardez au maximum 12 feuilles dans le classeur.');
   let cellCount = 0;
   return workbook.worksheets.filter((sheet) => sheet.state === 'visible').map((sheet) => {
-    if ((sheet as ExcelJS.Worksheet & { conditionalFormattings?: unknown[] }).conditionalFormattings?.length) throw invalid('Cette feuille utilise des couleurs conditionnelles. Préparez une copie avec des codes d’absence explicites et sans mise en forme conditionnelle.');
+    if (!valuesOnly && (sheet as ExcelJS.Worksheet & { conditionalFormattings?: unknown[] }).conditionalFormattings?.length) throw invalid('Cette feuille utilise des couleurs conditionnelles. Préparez une copie avec des codes d’absence explicites et sans mise en forme conditionnelle.');
     const rowCount = sheet.rowCount, columnCount = sheet.columnCount;
-    if (rowCount > 2500 || columnCount > 128) throw invalid('Une feuille dépasse 2 500 lignes ou 128 colonnes. Réduisez-la à la période utile.');
-    if (cellCount + rowCount * columnCount > 150_000) throw invalid('Le classeur dépasse 150 000 cellules. Gardez uniquement le planning utile.');
+    if (rowCount > 2500 || columnCount > 128) throw invalid(valuesOnly ? 'Une feuille dépasse 2 500 lignes ou 128 colonnes. Gardez uniquement la liste utile.' : 'Une feuille dépasse 2 500 lignes ou 128 colonnes. Réduisez-la à la période utile.');
+    if (cellCount + rowCount * columnCount > 150_000) throw invalid(valuesOnly ? 'Le classeur dépasse 150 000 cellules. Gardez uniquement la liste utile.' : 'Le classeur dépasse 150 000 cellules. Gardez uniquement le planning utile.');
     const rows: ExcelCell[][] = [];
     sheet.eachRow({ includeEmpty: true }, (row) => {
       const cells: ExcelCell[] = [];
       for (let col = 1; col <= columnCount; col++) {
-        if (++cellCount > 150_000) throw invalid('Le classeur dépasse 150 000 cellules. Gardez uniquement le planning utile.');
+        if (++cellCount > 150_000) throw invalid(valuesOnly ? 'Le classeur dépasse 150 000 cellules. Gardez uniquement la liste utile.' : 'Le classeur dépasse 150 000 cellules. Gardez uniquement le planning utile.');
         const cell = row.getCell(col);
         const formula = cell.type === ExcelJS.ValueType.Formula;
         const value = cell.value;
         const date = value instanceof Date && Number.isFinite(value.getTime()) ? fromOrdinal(Math.floor(value.getTime() / 86_400_000)) : undefined;
-        const text = formula ? '[Formule]' : date ?? cell.text;
-        if (text.length > 2048) throw invalid('Une cellule dépasse 2 048 caractères. Gardez seulement les données utiles au planning.');
+        const text = formula ? (valuesOnly ? storedFormulaResult(cell) : '[Formule]') : date ?? cell.text;
+        if (text.length > 2048) throw invalid(valuesOnly ? 'Une cellule dépasse 2 048 caractères. Gardez seulement les données utiles.' : 'Une cellule dépasse 2 048 caractères. Gardez seulement les données utiles au planning.');
+        if (valuesOnly) {
+          cells.push({ text });
+          continue;
+        }
         const fill = cell.fill;
         const argb = fill?.type === 'pattern' && fill.pattern === 'solid' ? fill.fgColor?.argb : undefined;
         if (fill?.type === 'pattern' && fill.pattern === 'solid' && fill.fgColor && !argb) throw invalid('Cette feuille utilise des couleurs de thème non reconnues. Utilisez des codes d’absence explicites avec des fonds de couleur standard.');

@@ -89,17 +89,23 @@ export function UserImportWizard() {
           <div className="space-y-1">
             <h2 className="text-base font-semibold">Importer des utilisateurs</h2>
             <p className="text-sm text-muted">
-              Fichier CSV avec les colonnes <strong>email</strong>, <strong>prénom</strong>, <strong>nom</strong>
+              Classeur Excel dont une feuille porte les colonnes <strong>email</strong>, <strong>prénom</strong>, <strong>nom</strong>
               (et éventuellement <strong>équipe</strong>, <strong>manager</strong>, <strong>rôle</strong>).
               Un mot de passe provisoire est généré pour chaque compte créé.
+            </p>
+            <p className="text-sm text-muted">
+              Les titres des colonnes peuvent se trouver sous quelques lignes de titre ; les autres feuilles sont ignorées.{' '}
+              <a href="/admin/import-utilisateurs/modele" download className="font-medium text-primary-ink underline underline-offset-2">
+                Télécharger le modèle Excel
+              </a>
             </p>
           </div>
           <form action={submitPreview} className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
             <label className="block space-y-1.5">
-              <span className="text-sm font-medium">Fichier CSV</span>
+              <span className="text-sm font-medium">Classeur Excel (.xlsx)</span>
               <input
                 type="file"
-                accept=".csv,.txt"
+                accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                 required
                 onChange={(e) => {
                   fileRef.current = e.target.files?.[0] ?? null;

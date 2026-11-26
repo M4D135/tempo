@@ -7,10 +7,15 @@ import { withSerializable } from '@/server/services/transactions';
 import {
   applyUserImport,
   parseUserImportRows,
+  parseUserImportTable,
   previewUserImport,
+  userImportRowsFromSheets,
+  type ParsedUserImport,
   type UserImportApplyResult,
   type UserImportPreview,
 } from '@/server/services/user-import';
+import { readExcelWorkbook } from '@/server/services/excel-workbook';
+import { DomainError } from '@/server/services/errors';
 
 const MAX_FILE_BYTES = 2 * 1024 * 1024; // 2 Mo
 
@@ -19,18 +24,36 @@ export type UserImportActionResult =
   | { ok: true; kind: 'apply'; result: UserImportApplyResult }
   | { ok: false; error: string };
 
-async function readUpload(formData: FormData): Promise<{ filename: string; text: string; fileHash: string } | { error: string }> {
+/**
+ * Lit le fichier envoyé et rend son analyse à blanc. Le format attendu est un
+ * classeur Excel (.xlsx) : il est contrôlé puis lu en valeurs seules par le
+ * lecteur borné du produit — aucune formule n'est exécutée. Un CSV reste accepté.
+ */
+async function readUpload(formData: FormData): Promise<{ filename: string; fileHash: string; parsed: ParsedUserImport } | { error: string }> {
   const file = formData.get('file');
   if (!(file instanceof File)) return { error: 'Aucun fichier fourni.' };
   if (file.size > MAX_FILE_BYTES) return { error: 'Fichier trop volumineux (2 Mo maximum).' };
-  const filename = file.name || 'import.csv';
+  const filename = file.name || 'import.xlsx';
   const lower = filename.toLowerCase();
-  if (!lower.endsWith('.csv') && !lower.endsWith('.txt')) {
-    return { error: 'Format non pris en charge : fournissez un fichier .csv.' };
-  }
   const buffer = Buffer.from(await file.arrayBuffer());
   const fileHash = createHash('sha256').update(buffer).digest('hex');
-  return { filename, text: buffer.toString('utf8'), fileHash };
+  if (lower.endsWith('.xlsx')) {
+    try {
+      const sheets = await readExcelWorkbook(file, { valuesOnly: true });
+      if (sheets.length === 0) return { error: 'Le classeur ne contient aucune feuille visible.' };
+      return { filename, fileHash, parsed: parseUserImportTable(userImportRowsFromSheets(sheets)) };
+    } catch (error) {
+      if (error instanceof DomainError) return { error: error.message };
+      throw error;
+    }
+  }
+  if (lower.endsWith('.csv') || lower.endsWith('.txt')) {
+    return { filename, fileHash, parsed: parseUserImportRows(buffer.toString('utf8')) };
+  }
+  if (lower.endsWith('.xls') || lower.endsWith('.xlsm') || lower.endsWith('.ods')) {
+    return { error: 'Format non pris en charge. Dans votre tableur, enregistrez la liste au format « Classeur Excel (.xlsx) », puis réessayez.' };
+  }
+  return { error: 'Format non pris en charge : choisissez un classeur Excel (.xlsx).' };
 }
 
 /** Analyse à blanc : rien n'est écrit, retourne l'aperçu (lignes, problèmes, compte à créer). */
@@ -38,8 +61,7 @@ export async function previewUserImportAction(formData: FormData): Promise<UserI
   const actor = await requireAllPermissions(['user.manage', 'role.manage']);
   const uploaded = await readUpload(formData);
   if ('error' in uploaded) return { ok: false, error: uploaded.error };
-  const parsed = parseUserImportRows(uploaded.text);
-  const preview = await previewUserImport(parsed, uploaded.filename, uploaded.fileHash, actor);
+  const preview = await previewUserImport(uploaded.parsed, uploaded.filename, uploaded.fileHash, actor);
   return { ok: true, kind: 'preview', preview };
 }
 
@@ -50,7 +72,7 @@ export async function applyUserImportAction(formData: FormData): Promise<UserImp
   const actor = await requireAllPermissions(['user.manage', 'role.manage']);
   const uploaded = await readUpload(formData);
   if ('error' in uploaded) return { ok: false, error: uploaded.error };
-  const parsed = parseUserImportRows(uploaded.text);
+  const parsed = uploaded.parsed;
   if (parsed.candidates.length === 0) {
     return { ok: false, error: 'Aucun compte valide à créer dans ce fichier.' };
   }

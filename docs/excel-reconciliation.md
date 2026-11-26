@@ -2,7 +2,7 @@
 
 ## Outils ponctuels dans l’administration
 
-**Administration → Données** regroupe l’**Import utilisateurs (CSV)** et la
+**Administration → Données** regroupe l’**Import utilisateurs (Excel)** et la
 vérification d’un ancien planning Excel. L’import existant crée des comptes à
 partir d’une liste CSV, avec aperçu avant application ; il ne reprend pas les
 congés ou les soldes d’un classeur. Il nécessite les permissions `user.manage`

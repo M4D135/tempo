@@ -39,7 +39,7 @@ test('Excel : écarts vérifiables, inconnus signalés et congés inchangés @re
     await page.waitForURL('**/accueil');
     await expect(page.locator('nav a[href*="rapprochement-excel"]')).toHaveCount(0);
     await page.goto('/admin');
-    await expect(page.getByRole('link', { name: 'Import utilisateurs (CSV)', exact: false })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Import utilisateurs (Excel)', exact: false })).toBeVisible();
     await page.getByRole('link', { name: 'Vérifier un ancien planning Excel', exact: false }).click();
     await expect(page).toHaveURL(/\/admin\/rapprochement-excel$/);
     await expect(page.getByRole('heading', { name: 'Vérifier un ancien planning Excel' })).toBeVisible();

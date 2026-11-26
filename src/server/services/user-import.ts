@@ -1,12 +1,15 @@
-// Import d'utilisateurs par CSV : analyse à blanc (pur, testable) puis
-// application transactionnelle bornée à l'organisation de l'acteur.
+// Import d'utilisateurs depuis un classeur Excel (.xlsx) : analyse à blanc
+// (pur, testable) puis application transactionnelle bornée à l'organisation de
+// l'acteur. Un fichier CSV reste accepté, par le même chemin.
 //
 // Surface dédiée à l'import d'utilisateurs (P1-2) — distincte de l'ancienne
 // surface Excel 4 types (retirée, verrouillée par import-surface-retired.test).
 //
 // Séparation stricte :
-//   - parseUserImportRows : PUR, aucune I/O. Validation de format (email, nom,
-//     doublons dans le fichier). Testable seul.
+//   - parseUserImportTable : PUR, aucune I/O. Reçoit des lignes déjà lues (d'un
+//     classeur ou d'un CSV) et valide le format (email, nom, doublons dans le
+//     fichier). Testable seul. La lecture bornée du classeur vit dans
+//     excel-workbook.ts ; parseUserImportRows reste l'entrée du CSV.
 //   - applyUserImport : I/O (Prisma). Résout équipes/managers/existants, crée
 //     en transaction, retourne les mots de passe provisoires.
 //
@@ -26,6 +29,7 @@ import { DomainError } from './errors';
 import { HOST_MUTATION_MESSAGE, identityCanMutate } from './identity-admin';
 import { identityMode } from '@/server/identity/config';
 import { createSubject } from '@/server/identity/store';
+import type { ExcelSheet } from '@/server/domain/excel-reconciliation';
 
 type Tx = Prisma.TransactionClient;
 
@@ -33,8 +37,14 @@ export const USER_IMPORT_MAX_ROWS = 5_000;
 
 export type ImportRole = 'EMPLOYEE' | 'MANAGER' | 'ADMIN' | 'AUDITOR';
 
+/** Une ligne lue, avec son numéro dans le fichier d'origine (1 = première ligne). */
+export interface ImportRow {
+  number: number;
+  cells: string[];
+}
+
 export interface UserImportIssue {
-  row: number; // numéro de ligne fichier (1 = en-tête, 2 = première donnée)
+  row: number; // numéro de ligne dans le fichier ou la feuille (0 = le fichier entier)
   severity: 'error' | 'warning';
   code: string;
   message: string;
@@ -128,70 +138,110 @@ function roleFromRaw(raw: string): ImportRole {
   return 'EMPLOYEE';
 }
 
+const REQUIRED_COLUMNS_MESSAGE = 'Colonnes requises : email, prénom, nom.';
+/** La ligne de titres est cherchée dans les premières lignes : une feuille
+ *  commence souvent par un titre ou une date d'export. */
+const HEADER_SEARCH_ROWS = 20;
+
+interface UserImportColumns {
+  email: number; first: number; last: number; team: number; manager: number; role: number;
+}
+
+function userImportColumns(headers: string[]): UserImportColumns | null {
+  const email = findColumn(headers, ['email', 'mail', 'courriel', 'adresseemail', 'adressemail', 'adressedemessagerie', 'adressemessagerie']);
+  const first = findColumn(headers, ['prenom', 'firstname', 'first']);
+  const last = findColumn(headers, ['nom', 'lastname', 'name', 'nomdefamille']);
+  if (email === -1 || first === -1 || last === -1) return null;
+  return {
+    email, first, last,
+    team: findColumn(headers, ['equipe', 'team', 'service']),
+    manager: findColumn(headers, ['manager', 'responsable', 'manageremail', 'emailmanager', 'emailduresponsable']),
+    role: findColumn(headers, ['role', 'profil']),
+  };
+}
+
+const hasContent = (row: ImportRow) => row.cells.some((cell) => cell.trim() !== '');
+
+/** Index, parmi les lignes non vides, de la ligne de titres ; -1 si aucune. */
+function findHeaderRow(rows: ImportRow[]): number {
+  return rows.slice(0, HEADER_SEARCH_ROWS).findIndex((row) => userImportColumns(row.cells) !== null);
+}
+
 /**
- * Analyse à blanc du CSV d'utilisateurs (PUR).
+ * Analyse à blanc d'une liste d'utilisateurs déjà lue (PUR).
  *
  * Colonnes requises : email, prénom, nom. Optionnelles : équipe, manager, rôle.
- * Détecte : fichier vide, trop de lignes, colonnes manquantes, emails invalides,
- * doublons dans le fichier, noms manquants. Ne connaît pas les données existantes
- * (équipes, utilisateurs) — c'est applyUserImport / l'aperçu qui les résolvent.
+ * La ligne de titres est la première, parmi les vingt premières lignes non
+ * vides, qui porte les trois colonnes requises. Détecte : fichier vide, trop de
+ * lignes, colonnes manquantes, emails invalides, doublons dans le fichier, noms
+ * manquants. Ne connaît pas les données existantes (équipes, utilisateurs) —
+ * c'est applyUserImport / l'aperçu qui les résolvent.
  */
-export function parseUserImportRows(text: string): ParsedUserImport {
+export function parseUserImportTable(input: ImportRow[]): ParsedUserImport {
   const report: ParsedUserImport = { totalRows: 0, issues: [], candidates: [] };
-  const rows = parseCsv(text);
+  const rows = input.filter(hasContent);
   if (rows.length === 0) {
     report.issues.push({ row: 0, severity: 'error', code: 'empty', message: 'Fichier vide ou illisible.' });
     return report;
   }
-  const headers = rows[0];
-  const body = rows.slice(1);
+  const headerIndex = findHeaderRow(rows);
+  if (headerIndex === -1) {
+    report.totalRows = Math.max(0, rows.length - 1);
+    report.issues.push({ row: rows[0].number, severity: 'error', code: 'missing_column', message: REQUIRED_COLUMNS_MESSAGE });
+    return report;
+  }
+  const columns = userImportColumns(rows[headerIndex].cells) as UserImportColumns;
+  const body = rows.slice(headerIndex + 1);
   report.totalRows = body.length;
   if (body.length > USER_IMPORT_MAX_ROWS) {
     report.issues.push({ row: 0, severity: 'error', code: 'too_big', message: `Trop de lignes (maximum ${USER_IMPORT_MAX_ROWS}).` });
     return report;
   }
 
-  const cEmail = findColumn(headers, ['email', 'mail', 'courriel', 'adresseemail']);
-  const cFirst = findColumn(headers, ['prenom', 'firstname', 'first']);
-  const cLast = findColumn(headers, ['nom', 'lastname', 'name', 'nomdefamille']);
-  const cTeam = findColumn(headers, ['equipe', 'team', 'service']);
-  const cManager = findColumn(headers, ['manager', 'responsable', 'manageremail']);
-  const cRole = findColumn(headers, ['role', 'profil']);
-
-  if (cEmail === -1 || cFirst === -1 || cLast === -1) {
-    report.issues.push({ row: 1, severity: 'error', code: 'missing_column', message: 'Colonnes requises : email, prénom, nom.' });
-    return report;
-  }
-
   const seen = new Set<string>();
-  body.forEach((cells, i) => {
-    const row = i + 2;
-    const email = (cells[cEmail] ?? '').trim().toLowerCase();
-    const firstName = (cells[cFirst] ?? '').trim();
-    const lastName = (cells[cLast] ?? '').trim();
-    if (!email && !firstName && !lastName) return; // ligne vide
+  for (const { number: row, cells } of body) {
+    const email = (cells[columns.email] ?? '').trim().toLowerCase();
+    const firstName = (cells[columns.first] ?? '').trim();
+    const lastName = (cells[columns.last] ?? '').trim();
+    if (!email && !firstName && !lastName) continue; // ligne sans personne
     if (!EMAIL_RE.test(email)) {
       report.issues.push({ row, severity: 'error', code: 'invalid_email', message: `Email invalide : « ${email || '(vide)'} ».` });
-      return;
+      continue;
     }
     if (seen.has(email)) {
       report.issues.push({ row, severity: 'error', code: 'duplicate', message: `Doublon dans le fichier : ${email}.` });
-      return;
+      continue;
     }
     seen.add(email);
     if (!firstName || !lastName) {
       report.issues.push({ row, severity: 'error', code: 'missing_name', message: 'Prénom et nom requis.' });
-      return;
+      continue;
     }
     report.candidates.push({
       row, email, firstName, lastName,
-      teamName: cTeam !== -1 ? (cells[cTeam] ?? '').trim() || null : null,
-      managerEmail: cManager !== -1 ? (cells[cManager] ?? '').trim().toLowerCase() || null : null,
-      role: cRole !== -1 ? roleFromRaw(cells[cRole] ?? '') : 'EMPLOYEE',
+      teamName: columns.team !== -1 ? (cells[columns.team] ?? '').trim() || null : null,
+      managerEmail: columns.manager !== -1 ? (cells[columns.manager] ?? '').trim().toLowerCase() || null : null,
+      role: columns.role !== -1 ? roleFromRaw(cells[columns.role] ?? '') : 'EMPLOYEE',
     });
-  });
+  }
 
   return report;
+}
+
+/** Analyse à blanc d'un CSV d'utilisateurs (PUR) : mêmes règles, lignes numérotées dans l'ordre lu. */
+export function parseUserImportRows(text: string): ParsedUserImport {
+  return parseUserImportTable(parseCsv(text).map((cells, index) => ({ number: index + 1, cells })));
+}
+
+/**
+ * Lignes d'utilisateurs d'un classeur déjà lu (PUR) : celles de la première
+ * feuille qui porte les colonnes requises, numérotées comme dans Excel. Si
+ * aucune feuille ne les porte, la première est rendue telle quelle, pour que
+ * l'analyse dise ce qui manque.
+ */
+export function userImportRowsFromSheets(sheets: ExcelSheet[]): ImportRow[] {
+  const candidates = sheets.map((sheet) => sheet.rows.map((cells, index) => ({ number: index + 1, cells: cells.map((cell) => cell.text) })));
+  return candidates.find((rows) => findHeaderRow(rows.filter(hasContent)) !== -1) ?? candidates[0] ?? [];
 }
 
 // ── Aperçu (I/O lecture seule) ──────────────────────────────────────────────

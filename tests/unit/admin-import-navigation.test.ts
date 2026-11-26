@@ -9,9 +9,9 @@ import LegacyExcelComparisonPage from '@/app/(app)/rapprochement-excel/page';
 const links = (permissions: Permission[]) => visibleAdminSurfaces(new Set(permissions));
 
 describe('outils de reprise dans l’administration', () => {
-  it('range le vrai import CSV dans Données avec sa double permission', () => {
+  it('range le vrai import de comptes dans Données avec sa double permission', () => {
     const surface = links(['user.manage', 'role.manage']).find((item) => item.href === '/admin/import-utilisateurs');
-    expect(surface).toMatchObject({ group: 'Données', label: 'Import utilisateurs (CSV)' });
+    expect(surface).toMatchObject({ group: 'Données', label: 'Import utilisateurs (Excel)' });
     expect(links(['user.manage']).some((item) => item.href === '/admin/import-utilisateurs')).toBe(false);
     expect(links(['role.manage']).some((item) => item.href === '/admin/import-utilisateurs')).toBe(false);
   });
