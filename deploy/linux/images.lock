@@ -34,5 +34,5 @@ ref=caddy:2-alpine@sha256:eb4d35b7452d1ab6171fbdbe8d9275b2301dad6dad92115d91e19f
 # pnpm-workspace.yaml (overrides + politique de build), aucun d'eux n'est modifié
 # par ce pack :
 #   packageManager pnpm@11.10.0 (corepack) · engines.node >=22
-#   next 16.4.1 · react/react-dom 19.2.8 · @prisma/client + prisma ^7.9.1 · pg ^8.22.0
+#   next 16.4.6 · react/react-dom 19.2.8 · @prisma/client + prisma ^7.9.1 · pg ^8.22.0
 # L'installation finale n'accède à AUCUN dépôt privé.
