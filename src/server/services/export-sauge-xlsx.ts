@@ -4,8 +4,8 @@
 // l'en-tête. Les demi-journées de congé sont colorées avec la couleur
 // personnelle de l'utilisateur. Les week-ends reçoivent un fond gris clair.
 //
-// Ce format sert à l'archivage et à l'échange. Tempo n'expose aucun flux de
-// réimport de ce classeur dans l'application.
+// Ce format sert à l'archivage et à l'échange. L'import du planning
+// (Administration, reprise initiale) sait relire ce classeur.
 
 import ExcelJS from 'exceljs';
 import { civilDateStartInTimeZone, diffDays, isoWeekday } from '@/lib/dates';

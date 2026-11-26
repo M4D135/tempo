@@ -48,12 +48,29 @@ describe('lecture XLSX bornée sans exécution', () => {
     expect(workbookPreview(sheets)[0]).toMatchObject({ name: 'Planning', rowCount: 2, columnCount: 3, colors: ['AA0011'] });
   });
 
-  it('refuse une couleur de thème plutôt que d’inventer une couleur d’absence', async () => {
+  it('lit les couleurs du thème du classeur, teinte comprise, et la palette indexée standard', async () => {
     const workbook = new ExcelJS.Workbook();
     const sheet = workbook.addWorksheet('Planning');
-    sheet.getCell('A1').value = 'Thème';
+    sheet.addRow(['Thème', 'Gris de week-end', 'Indexée']);
     sheet.getCell('A1').fill = { type: 'pattern', pattern: 'solid', fgColor: { theme: 4 } };
-    await expect(readExcelWorkbook(await fileFor(workbook))).rejects.toThrow('couleurs de thème');
+    // « Blanc, arrière-plan 1, plus sombre 15 % » : le gris des week-ends du planning SAUGE d'origine.
+    sheet.getCell('B1').fill = { type: 'pattern', pattern: 'solid', fgColor: { theme: 0, tint: -0.1499984740745262 } as Partial<ExcelJS.Color> };
+    sheet.getCell('C1').fill = { type: 'pattern', pattern: 'solid', fgColor: { indexed: 10 } as Partial<ExcelJS.Color> };
+    const [read] = await readExcelWorkbook(await fileFor(workbook));
+    // ExcelJS écrit le thème Office 2007 : accent 1 = 4F81BD.
+    expect(read.rows[0].map((cell) => cell.color)).toEqual(['4F81BD', 'D9D9D9', 'FF0000']);
+  });
+
+  it('lit les fonds enregistrés et le signale quand les couleurs conditionnelles sont ignorées à la demande', async () => {
+    const workbook = new ExcelJS.Workbook();
+    const sheet = workbook.addWorksheet('Planning');
+    sheet.addRow(['Alice', 'ABS', '']);
+    sheet.getCell('C1').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF00B050' } };
+    sheet.addConditionalFormatting({ ref: 'B1', rules: [{ type: 'expression', priority: 1, formulae: ['B1="ABS"'],
+      style: { fill: { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFAA0011' } } } }] });
+    const [read] = await readExcelWorkbook(await fileFor(workbook), { conditionalFormatting: 'ignore' });
+    expect(read.conditionalFormattingIgnored).toBe(true);
+    expect(read.rows[0]).toEqual([{ text: 'Alice' }, { text: 'ABS' }, { text: '', color: '00B050' }]);
   });
 
   it('refuse une vraie règle de mise en forme conditionnelle du classeur', async () => {

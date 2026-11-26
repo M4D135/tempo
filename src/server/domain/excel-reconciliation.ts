@@ -1,7 +1,8 @@
 import { addDays, diffDays, eachDay, isValidISODate, isoWeekday } from '@/lib/dates';
 
 export type ExcelCell = { text: string; date?: string; color?: string; formula?: boolean };
-export type ExcelSheet = { name: string; rows: ExcelCell[][] };
+/** `conditionalFormattingIgnored` : la feuille avait des couleurs conditionnelles, lues comme absentes (seuls les fonds enregistrés comptent). */
+export type ExcelSheet = { name: string; rows: ExcelCell[][]; conditionalFormattingIgnored?: boolean };
 export type ExcelMapping = {
   sheet: number; format: 'list' | 'grid' | 'sauge'; headerRow: number;
   personColumn: number; startColumn: number; endColumn: number;

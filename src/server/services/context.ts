@@ -112,29 +112,56 @@ export async function getHolidaysFor(
     }
     calendarId = calendar.id;
   } else {
-    const calendars = await client.holidayCalendar.findMany({
-      where: { organizationId: user.organizationId },
-      orderBy: { name: 'asc' },
-      take: 2,
-      select: { id: true },
-    });
-    if (calendars.length === 0) {
-      throw new DomainError(
-        'holiday_calendar_missing',
-        'Aucun calendrier de jours fériés n’est configuré. Contactez l’administration avant de calculer cette absence.',
-        409,
-      );
-    }
-    if (calendars.length > 1) {
-      throw new DomainError(
-        'holiday_calendar_ambiguous',
-        'Plusieurs calendriers de jours fériés existent : rattachez l’utilisateur à un site pour choisir le bon.',
-        409,
-      );
-    }
-    calendarId = calendars[0].id;
+    calendarId = await organizationHolidayCalendarId(client, user.organizationId);
   }
+  return holidaysOfCalendar(client, calendarId, range, options);
+}
 
+/** Calendrier d'une personne sans site : le calendrier unique de l'organisation, sinon une erreur qui dit quoi faire. */
+async function organizationHolidayCalendarId(client: Tx | typeof db, organizationId: string): Promise<string> {
+  const calendars = await client.holidayCalendar.findMany({
+    where: { organizationId },
+    orderBy: { name: 'asc' },
+    take: 2,
+    select: { id: true },
+  });
+  if (calendars.length === 0) {
+    throw new DomainError(
+      'holiday_calendar_missing',
+      'Aucun calendrier de jours fériés n’est configuré. Contactez l’administration avant de calculer cette absence.',
+      409,
+    );
+  }
+  if (calendars.length > 1) {
+    throw new DomainError(
+      'holiday_calendar_ambiguous',
+      'Plusieurs calendriers de jours fériés existent : rattachez l’utilisateur à un site pour choisir le bon.',
+      409,
+    );
+  }
+  return calendars[0].id;
+}
+
+/**
+ * Jours fériés d'une personne qui n'a pas encore de compte (import) : la même
+ * règle qu'un compte sans site, bornée à l'organisation donnée.
+ */
+export async function getOrganizationHolidays(
+  organizationId: string,
+  range: { start: string; end: string },
+  tx?: Tx,
+  options: { requireYears?: boolean } = {},
+): Promise<Set<string>> {
+  const client = tx ?? db;
+  return holidaysOfCalendar(client, await organizationHolidayCalendarId(client, organizationId), range, options);
+}
+
+async function holidaysOfCalendar(
+  client: Tx | typeof db,
+  calendarId: string,
+  range: { start: string; end: string },
+  options: { requireYears?: boolean },
+): Promise<Set<string>> {
   const holidays = await client.holiday.findMany({
     where: {
       holidayCalendarId: calendarId,

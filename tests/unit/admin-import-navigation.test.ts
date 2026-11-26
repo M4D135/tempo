@@ -16,6 +16,14 @@ describe('outils de reprise dans l’administration', () => {
     expect(links(['role.manage']).some((item) => item.href === '/admin/import-utilisateurs')).toBe(false);
   });
 
+  it('range l’import du planning dans Données, seulement avec les trois droits qu’il exerce', () => {
+    const all: Permission[] = ['user.manage', 'role.manage', 'request.approve.any'];
+    expect(links(all).find((item) => item.href === '/admin/import-planning')).toMatchObject({ group: 'Données', label: 'Import du planning (Excel)' });
+    for (const missing of all) {
+      expect(links(all.filter((permission) => permission !== missing)).some((item) => item.href === '/admin/import-planning')).toBe(false);
+    }
+  });
+
   it.each(['calendar.view.team', 'calendar.view.all'] as const)('propose une vérification administrative avec export.all + %s', (calendar) => {
     expect(links(['export.all', calendar]).find((item) => item.href === '/admin/rapprochement-excel')).toMatchObject({
       group: 'Données', label: 'Vérifier un ancien planning Excel', desc: 'Comparaison ponctuelle, sans import de congés ni de soldes',

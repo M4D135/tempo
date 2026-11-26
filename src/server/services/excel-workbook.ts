@@ -1,6 +1,7 @@
 import ExcelJS from 'exceljs';
 import { inflateRawSync } from 'node:zlib';
 import type { ExcelCell, ExcelSheet } from '@/server/domain/excel-reconciliation';
+import { parseThemePalette, resolveExcelColor, type ExcelColorReference } from '@/server/domain/excel-colors';
 import { DomainError } from './errors';
 import { fromOrdinal } from '@/lib/dates';
 import { SaxesParser } from 'saxes';
@@ -10,13 +11,20 @@ const MAX_EXPANDED = 30 * 1024 * 1024;
 const invalid = (message: string) => new DomainError('excel_invalid', message, 422);
 
 /** Deux lectures du même classeur, avec les mêmes bornes de sécurité :
- *  - planning (défaut) : les couleurs désignent des absences, une mise en forme
- *    conditionnelle ou une couleur de thème rendrait la lecture incertaine, et
- *    une formule est signalée sans être interprétée ;
+ *  - planning (défaut) : les couleurs désignent des absences. Une couleur est
+ *    lue telle qu'Excel l'affiche (ARGB, thème du classeur avec sa teinte, ou
+ *    palette indexée standard) ; une couleur qui ne se résout pas sans deviner
+ *    fait refuser le classeur. Une mise en forme conditionnelle est refusée,
+ *    sauf `conditionalFormatting: 'ignore'` : seuls les fonds enregistrés
+ *    comptent alors, et la feuille le signale. Une formule est signalée sans
+ *    être interprétée ;
  *  - valeurs seules (`valuesOnly`, liste de personnes) : seul le texte compte.
  *    Couleurs et mise en forme sont ignorées, et une cellule calculée rend la
  *    valeur ENREGISTRÉE par Excel — aucune formule n'est jamais exécutée ici. */
-export type WorkbookReadOptions = { valuesOnly?: boolean };
+export type WorkbookReadOptions = { valuesOnly?: boolean; conditionalFormatting?: 'refuse' | 'ignore' };
+
+/** Ce que le contrôle de l'archive a appris du classeur. */
+export type WorkbookArchiveFacts = { customIndexedPalette: boolean };
 
 /** Valeur enregistrée d'une cellule calculée, en texte ; vide si elle porte une erreur. */
 function storedFormulaResult(cell: ExcelJS.Cell): string {
@@ -27,7 +35,7 @@ function storedFormulaResult(cell: ExcelJS.Cell): string {
   return String(result);
 }
 
-function checkWorksheetXml(bytes: Buffer, budget: { cells: number; mergedCells: number }, options: WorkbookReadOptions): void {
+function checkWorksheetXml(bytes: Buffer, budget: { cells: number; mergedCells: number; customIndexedPalette: boolean }, options: WorkbookReadOptions): void {
   const parser = new SaxesParser({ xmlns: false });
   const boundedRow = (value: string | undefined) => {
     if (!value || !/^[1-9]\d{0,3}$/.test(value) || Number(value) > 2500) throw invalid('Une feuille dépasse 2 500 lignes ou contient une référence invalide.');
@@ -63,13 +71,16 @@ function checkWorksheetXml(bytes: Buffer, budget: { cells: number; mergedCells: 
       budget.mergedCells += area;
       if (area > 4096 || budget.mergedCells > 150_000) throw invalid(options.valuesOnly ? 'Le classeur contient des fusions de cellules trop étendues. Défusionnez-les, puis réessayez.' : 'Le classeur contient des fusions de cellules trop étendues. Réduisez-les avant comparaison.');
     }
-    if (name === 'conditionalFormatting' && !options.valuesOnly) throw invalid('Cette feuille utilise des couleurs conditionnelles. Préparez une copie avec des codes d’absence explicites et sans mise en forme conditionnelle.');
+    if (name === 'conditionalFormatting' && !options.valuesOnly && options.conditionalFormatting !== 'ignore') throw invalid('Cette feuille utilise des couleurs conditionnelles. Préparez une copie avec des codes d’absence explicites et sans mise en forme conditionnelle.');
+    // Palette indexée redéfinie par le classeur : ses index ne désignent plus
+    // les couleurs standard, ils ne seront donc pas résolus.
+    if (name === 'indexedColors') budget.customIndexedPalette = true;
   });
   parser.write(bytes.toString('utf8')).close();
 }
 
 /** Checks the actual expanded ZIP bytes before handing the workbook to ExcelJS. */
-export function checkWorkbookArchive(buffer: Buffer, options: WorkbookReadOptions = {}): void {
+export function checkWorkbookArchive(buffer: Buffer, options: WorkbookReadOptions = {}): WorkbookArchiveFacts {
   if (buffer.length > MAX_FILE) throw invalid('Le classeur dépasse 5 Mo. Gardez uniquement les feuilles utiles.');
   if (buffer.length < 22 || buffer.readUInt32LE(0) !== 0x04034b50) throw invalid('Choisissez un classeur Excel .xlsx non chiffré.');
   let end = -1;
@@ -82,7 +93,7 @@ export function checkWorkbookArchive(buffer: Buffer, options: WorkbookReadOption
   let offset = buffer.readUInt32LE(end + 16);
   if (!count || count > 1500 || offset + directorySize !== end) throw invalid('Le classeur contient trop d’éléments ou une archive invalide.');
   let total = 0;
-  const cellBudget = { cells: 0, mergedCells: 0 };
+  const cellBudget = { cells: 0, mergedCells: 0, customIndexedPalette: false };
   for (let entry = 0; entry < count; entry++) {
     if (offset + 46 > end || buffer.readUInt32LE(offset) !== 0x02014b50) throw invalid('Archive Excel invalide.');
     const flags = buffer.readUInt16LE(offset + 8), method = buffer.readUInt16LE(offset + 10);
@@ -113,22 +124,31 @@ export function checkWorkbookArchive(buffer: Buffer, options: WorkbookReadOption
     offset += 46 + nameLength + extraLength + commentLength;
   }
   if (offset !== end) throw invalid('Archive Excel invalide.');
+  return { customIndexedPalette: cellBudget.customIndexedPalette };
 }
 
 export async function readExcelWorkbook(file: File, options: WorkbookReadOptions = {}): Promise<ExcelSheet[]> {
   const valuesOnly = options.valuesOnly === true;
   if (!file.name.toLowerCase().endsWith('.xlsx') || !file.size || file.size > MAX_FILE) throw invalid('Choisissez un fichier .xlsx de 5 Mo maximum.');
   const buffer = Buffer.from(await file.arrayBuffer());
-  checkWorkbookArchive(buffer, options);
+  const facts = checkWorkbookArchive(buffer, options);
   const workbook = new ExcelJS.Workbook();
   // Merges are display information. Expanding a hostile A1:XFD1048576 merge
   // would allocate millions of cells before the post-load size checks.
   try { await workbook.xlsx.load(buffer as unknown as Parameters<typeof workbook.xlsx.load>[0], { ignoreNodes: ['mergeCells'] }); }
   catch { throw invalid('Impossible de lire ce classeur. Enregistrez une copie au format .xlsx.'); }
   if (workbook.worksheets.length > 12) throw invalid('Gardez au maximum 12 feuilles dans le classeur.');
+  // ExcelJS garde le XML du thème lu (xl/theme/theme1.xml) sans l'exposer
+  // dans ses types : il sert à afficher les couleurs « de thème » comme Excel.
+  const themeXml = (workbook as unknown as { _themes?: Record<string, unknown> })._themes?.theme1;
+  const colorContext = {
+    theme: !valuesOnly && typeof themeXml === 'string' ? parseThemePalette(themeXml) : null,
+    customIndexedPalette: facts.customIndexedPalette,
+  };
   let cellCount = 0;
   return workbook.worksheets.filter((sheet) => sheet.state === 'visible').map((sheet) => {
-    if (!valuesOnly && (sheet as ExcelJS.Worksheet & { conditionalFormattings?: unknown[] }).conditionalFormattings?.length) throw invalid('Cette feuille utilise des couleurs conditionnelles. Préparez une copie avec des codes d’absence explicites et sans mise en forme conditionnelle.');
+    const conditional = !!(sheet as ExcelJS.Worksheet & { conditionalFormattings?: unknown[] }).conditionalFormattings?.length;
+    if (!valuesOnly && conditional && options.conditionalFormatting !== 'ignore') throw invalid('Cette feuille utilise des couleurs conditionnelles. Préparez une copie avec des codes d’absence explicites et sans mise en forme conditionnelle.');
     const rowCount = sheet.rowCount, columnCount = sheet.columnCount;
     if (rowCount > 2500 || columnCount > 128) throw invalid(valuesOnly ? 'Une feuille dépasse 2 500 lignes ou 128 colonnes. Gardez uniquement la liste utile.' : 'Une feuille dépasse 2 500 lignes ou 128 colonnes. Réduisez-la à la période utile.');
     if (cellCount + rowCount * columnCount > 150_000) throw invalid(valuesOnly ? 'Le classeur dépasse 150 000 cellules. Gardez uniquement la liste utile.' : 'Le classeur dépasse 150 000 cellules. Gardez uniquement le planning utile.');
@@ -148,14 +168,14 @@ export async function readExcelWorkbook(file: File, options: WorkbookReadOptions
           continue;
         }
         const fill = cell.fill;
-        const argb = fill?.type === 'pattern' && fill.pattern === 'solid' ? fill.fgColor?.argb : undefined;
-        if (fill?.type === 'pattern' && fill.pattern === 'solid' && fill.fgColor && !argb) throw invalid('Cette feuille utilise des couleurs de thème non reconnues. Utilisez des codes d’absence explicites avec des fonds de couleur standard.');
-        const color = argb && /^[0-9a-f]{6,8}$/i.test(argb) ? argb.slice(-6).toUpperCase() : undefined;
+        const solid = fill?.type === 'pattern' && fill.pattern === 'solid' ? fill.fgColor : undefined;
+        const color = solid ? resolveExcelColor(solid as ExcelColorReference, colorContext) : null;
+        if (solid && !color) throw invalid('Cette feuille utilise des couleurs de fond que Tempo ne sait pas lire sans les deviner (thème ou palette personnalisés). Enregistrez une copie avec des fonds de couleur standard ou des codes d’absence explicites.');
         cells.push({ text, ...(date ? { date } : {}), ...(formula ? { formula: true } : {}), ...(color ? { color } : {}) });
       }
       rows.push(cells);
     });
-    return { name: sheet.name, rows };
+    return { name: sheet.name, rows, ...(!valuesOnly && conditional ? { conditionalFormattingIgnored: true } : {}) };
   });
 }
 

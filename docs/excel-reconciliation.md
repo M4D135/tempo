@@ -2,12 +2,13 @@
 
 ## Outils ponctuels dans l’administration
 
-**Administration → Données** regroupe l’**Import utilisateurs (Excel)** et la
-vérification d’un ancien planning Excel. L’import crée des comptes à partir
-d’une liste de personnes dans un classeur Excel (.xlsx), avec aperçu avant
-application ; il ne reprend pas les congés ou les soldes d’un classeur. Il
-nécessite les permissions `user.manage` et `role.manage`. Les comptes déjà
-présents sont ignorés.
+**Administration → Données** regroupe l’**Import utilisateurs (Excel)**,
+l’**Import du planning (Excel)** et la vérification d’un ancien planning Excel.
+L’import d’utilisateurs crée des comptes à partir d’une liste de personnes dans
+un classeur Excel (.xlsx), avec aperçu avant application ; il ne reprend ni les
+absences ni les soldes. Il nécessite les permissions `user.manage` et
+`role.manage`. Les comptes déjà présents sont ignorés. L’import du planning
+(section suivante) reprend les personnes et les absences d’un planning.
 
 ### Classeur attendu par l’import
 
@@ -31,6 +32,45 @@ présents sont ignorés.
 Le **modèle Excel** téléchargeable depuis l’écran porte les titres attendus et
 une feuille d’aide. Chaque compte créé reçoit un mot de passe provisoire,
 affiché une seule fois, qu’il doit remplacer à sa première connexion.
+
+## Import du planning (Excel) — reprise initiale
+
+L’écran **Import du planning (Excel)** (`/admin/import-planning`) reprend, une
+fois, les personnes et les absences d’un planning tenu sous Excel ; ensuite, les
+absences se posent et se valident dans Tempo. Il nécessite `user.manage`,
+`role.manage` et `request.approve.any`, revérifiés au moment d’enregistrer.
+
+- **Format** : blocs mensuels (format SAUGE, y compris le classeur exporté par
+  Tempo). Pour chaque mois, une ligne d’en-tête porte le mois en colonne A (date
+  Excel ou texte « Janvier 2026 ») et les jours 1, 2… en B, D…, chacun sur deux
+  colonnes (matin, après-midi) ; puis une ligne par personne, son nom en colonne A.
+  Une année absente des en-têtes est lue dans le nom de la feuille, sinon demandée.
+- **Absences** : une cellule vide d’une couleur cochée comme « absent » (type
+  choisi, Congés payés par défaut), ou un code associé à un type d’absence. Tout
+  autre texte (M, F…) est une affectation : présent. Les couleurs surtout posées
+  le week-end ne sont pas proposées d’office. Les couleurs conditionnelles sont
+  ignorées et signalées : seules comptent les couleurs posées à la main.
+- **Personnes** : rapprochées des comptes actifs de l’organisation par adresse,
+  nom complet, prénom seul s’il est unique, ou nom affiché. Un nom ambigu est
+  écarté avec une remarque, jamais deviné. Les personnes inconnues reçoivent, au
+  choix, un compte Employé « prénom@tempo.local » (unique dans tout Tempo) avec
+  un mot de passe provisoire affiché une seule fois, et l’équipe choisie.
+- **Regroupement** : les demi-journées absentes travaillées deviennent des
+  absences continues qui enjambent les jours non travaillés laissés vides
+  (week-end, férié, temps partiel) ; une affectation écrite un jour non travaillé,
+  une demi-journée présente, inconnue, incertaine (formule, lignes contradictoires)
+  ou déjà occupée dans Tempo coupe l’absence. La durée suit le rythme et les fériés
+  de chaque personne (ceux de l’année doivent être générés).
+- **Enregistrement** : absences validées, sans décompte de solde (le planning ne
+  dit ni le motif ni le solde : ajuster les soldes ensuite si besoin), sans
+  notification, avec un événement « repris du planning » sur chaque demande, un
+  lot d’import et un événement d’audit qui ne compte que des nombres. Tout se fait
+  dans une transaction sérialisable, refusée si Tempo ou le classeur ont changé
+  depuis l’aperçu (empreinte).
+- **Relancer** ne crée pas de doublon : une demi-journée déjà occupée dans Tempo
+  n’est jamais recréée, et une absence de Tempo absente du planning n’est jamais
+  modifiée (elle est seulement comptée dans l’aperçu).
+- Bornes : 5 Mo, 12 feuilles, 367 jours, 500 personnes, 10 000 absences.
 
 La page **Vérifier un ancien planning Excel** sert à un contrôle ponctuel avant
 d’archiver l’ancienne feuille. Elle nécessite `export.all` et un droit de
@@ -78,8 +118,10 @@ une transaction PostgreSQL `REPEATABLE READ`. Le résultat représente cet insta
 Changer un réglage retire le résultat précédent. Le CSV téléchargeable contient
 uniquement les écarts affichés et protège les cellules contre les formules.
 
-Les formats `.xls`, macros, liens externes, classeurs chiffrés, couleurs de thème et
-mises en forme conditionnelles sont refusés avec une explication. Les limites
+Les formats `.xls`, macros, liens externes, classeurs chiffrés, palettes de couleurs
+personnalisées et mises en forme conditionnelles sont refusés avec une explication ;
+les couleurs du thème du classeur (teintes comprises) et la palette standard d’Excel
+sont lues. Les limites
 d’archive, de décompression réelle, de feuilles, lignes, colonnes et cellules sont
 contrôlées avant comparaison ; un dépassement ne produit jamais un résultat partiel.
 Une période est limitée à 367 jours, le périmètre à 500 personnes et 10 000 absences.

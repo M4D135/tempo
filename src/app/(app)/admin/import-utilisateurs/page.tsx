@@ -18,7 +18,7 @@ export default async function AdminUserImportPage() {
         backHref="/admin"
         backLabel="Administration"
       />
-      <p className="text-sm text-muted">Cet import crée des comptes utilisateurs à partir d’une liste de personnes au format Excel (.xlsx) ; un fichier .csv est aussi accepté. Il ne reprend pas les congés ni les soldes d’un planning Excel.</p>
+      <p className="text-sm text-muted">Cet import crée des comptes utilisateurs à partir d’une liste de personnes au format Excel (.xlsx) ; un fichier .csv est aussi accepté. Pour reprendre les absences d’un planning Excel, utilisez l’import du planning ; aucun import ne reprend les soldes.</p>
       <UserImportWizard />
     </div>
   );
