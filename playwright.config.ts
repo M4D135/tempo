@@ -59,6 +59,9 @@ function serverEntry(projectName: E2eProjectName): WebServerEntry {
       E2E_INVOCATION_ID,
       E2E_BASE_URL: target.baseUrl,
       TEMPO_ENV: 'dev',
+      // La vitrine fait partie des parcours essayés ; hors essais, la racine
+      // conduit à la connexion (src/lib/public-landing.ts).
+      TEMPO_PUBLIC_LANDING: '1',
       TEMPO_DEV_SEED_FORCE: '1',
       DEV_SEED_PASSWORD: E2E_PASSWORD,
       SMTP_HOST: '', SMTP_USER: '', SMTP_PASS: '', MAIL_FROM: '',

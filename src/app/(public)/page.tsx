@@ -14,6 +14,8 @@ import { ThemeToggle } from '@/components/theme-toggle';
 import { LegalTextLinks } from '@/components/legal-text';
 import { getPublicLegalTextLinks } from '@/server/services/legal-texts';
 import { isFirstRunPending } from '@/server/services/first-run-setup';
+import { getSessionUser } from '@/server/auth';
+import { homeDestination, isPublicLandingEnabled } from '@/lib/public-landing';
 import planningLight from '../../../public/screenshots/team-planning-light.jpg';
 import planningDark from '../../../public/screenshots/team-planning-dark.jpg';
 import attendanceLight from '../../../public/screenshots/attendance-light.jpg';
@@ -84,8 +86,18 @@ async function publishedLegalTextLinks() {
 }
 
 export default async function LandingPage() {
-  // Premier lancement d'une instance vierge : l'assistant passe avant la vitrine.
-  if (await isFirstRunPending()) redirect('/premiere-installation');
+  // La racine conduit droit à la connexion (ou à l'accueil d'une personne déjà
+  // connectée) ; sur une instance vierge, à l'assistant de première
+  // installation. La vitrine ci-dessous n'est servie que si l'exploitant la
+  // demande (TEMPO_PUBLIC_LANDING=1) — la session n'est donc lue que sans elle.
+  const firstRunPending = await isFirstRunPending();
+  const landingEnabled = isPublicLandingEnabled();
+  const destination = homeDestination({
+    firstRunPending,
+    landingEnabled,
+    signedIn: !firstRunPending && !landingEnabled && (await getSessionUser()) !== null,
+  });
+  if (destination) redirect(destination);
   const legalLinks = await publishedLegalTextLinks();
   return <div className="min-h-screen bg-bg text-fg">
     <a href="#contenu" className="skip-link">Aller au contenu</a>
