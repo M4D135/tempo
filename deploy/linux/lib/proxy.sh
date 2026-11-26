@@ -215,8 +215,17 @@ proxy_discover_relay() { # proxy_discover_relay [force]
   fi
   # Pas de relais (ou plus de relais) : un relais déjà connu sur cette même
   # passerelle reste de confiance, ses adresses restent dans le certificat.
+  # Un autre service web qui répond sur la passerelle n'est réinterrogé qu'un
+  # quart d'heure plus tard. Si rien n'y écoute, la question est reposée au
+  # passage suivant du suivi : un relais tout juste posé sert dans la minute.
   if [[ "$known" != "$gateway" ]]; then
-    printf 'essai=%s\n' "$now" >"${file}.new"
+    if [[ -n "$response" ]]; then
+      printf 'essai=%s\n' "$now" >"${file}.new"
+    elif [[ -s "$file" ]]; then
+      : >"${file}.new"
+    else
+      return 0
+    fi
     chmod 0644 "${file}.new"
     mv -f -- "${file}.new" "$file"
   fi
@@ -608,13 +617,16 @@ proxy_apply() { # proxy_apply full|auto
   fi
   rm -rf -- "$work"
 
-  if (( new_leaf )); then PROXY_APPLY_CHANGES+="certificat du serveur émis (${reason}) ; "; fi
+  if (( new_leaf )); then
+    if [[ "$reason" == 'aucun certificat' ]]; then PROXY_APPLY_CHANGES+="certificat du serveur émis ; "
+    else PROXY_APPLY_CHANGES+="certificat du serveur réémis (${reason}) ; "; fi
+  fi
   if (( new_caddyfile )); then
     if [[ "$format" == 1 ]]; then PROXY_APPLY_CHANGES+="proxy converti : il répond désormais par toute adresse ; "
     else PROXY_APPLY_CHANGES+="configuration du proxy mise à jour ; "; fi
   fi
   if [[ -n "$legacy_copy" ]]; then PROXY_APPLY_CHANGES+="ancien fichier retouché à la main conservé dans ${legacy_copy} ; "; fi
-  PROXY_APPLY_CHANGES="${PROXY_APPLY_CHANGES%; }"
+  PROXY_APPLY_CHANGES="${PROXY_APPLY_CHANGES% ; }"
   return 0
 }
 

@@ -84,7 +84,7 @@
     <a class="button" href="/tempo-ca.crt" download="tempo-ca.crt">Télécharger le certificat</a>
     <p class="hint">Fichier <code>tempo-ca.crt</code>. C’est un certificat public : il ne contient aucun secret.</p>
     <h2>Vérifier avant d’installer</h2>
-    <p class="hint">Comparez l’empreinte SHA-256 du fichier avec celle-ci, affichée aussi par l’installation sur le serveur.</p>
+    <p class="hint">Comparez l’empreinte SHA-256 du fichier avec celle-ci. Sur le serveur, le menu de gestion l’affiche aussi (« Certificat à installer sur les postes »).</p>
     <span class="print">__CA_FINGERPRINT__</span>
   </div>
 

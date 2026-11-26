@@ -7,9 +7,17 @@ import {
   previewUserImportAction,
   type UserImportActionResult,
 } from './import-actions';
-import type { UserImportApplyResult, UserImportPreview } from '@/server/services/user-import';
+import type { ImportRole, UserImportApplyResult, UserImportPreview } from '@/server/services/user-import';
 
 type Step = 'upload' | 'preview' | 'done';
+
+/** Noms des rôles système, tels que l'administration les affiche. */
+const ROLE_NAMES: Record<ImportRole, string> = {
+  EMPLOYEE: 'Employé',
+  MANAGER: 'Manager',
+  ADMIN: 'Administration',
+  AUDITOR: 'Auditeur',
+};
 
 function emptyState(): UserImportActionResult {
   return { ok: false, error: '' };
@@ -188,7 +196,7 @@ export function UserImportWizard() {
                     <td className="px-3 py-1.5">{c.email}</td>
                     <td className="px-3 py-1.5">{c.firstName} {c.lastName}</td>
                     <td className="px-3 py-1.5">{c.teamName ?? '—'}</td>
-                    <td className="px-3 py-1.5">{c.role}</td>
+                    <td className="px-3 py-1.5">{ROLE_NAMES[c.role]}</td>
                   </tr>
                 ))}
               </tbody>

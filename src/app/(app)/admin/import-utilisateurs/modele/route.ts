@@ -12,7 +12,7 @@ const COLUMNS = [
   { header: 'Nom', width: 24, help: 'Obligatoire.' },
   { header: 'Équipe', width: 24, help: 'Facultatif. Nom exact d’une équipe déjà créée dans Tempo ; une équipe inconnue laisse la personne sans équipe.' },
   { header: 'Manager', width: 36, help: 'Facultatif. Email du responsable, présent dans ce fichier ou déjà dans Tempo.' },
-  { header: 'Rôle', width: 18, help: 'Facultatif. Employé (par défaut), Manager, Administrateur ou Auditeur.' },
+  { header: 'Rôle', width: 18, help: 'Facultatif. Employé (par défaut), Manager, Administration ou Auditeur.' },
 ] as const;
 
 export const GET = handleApi(async () => {
