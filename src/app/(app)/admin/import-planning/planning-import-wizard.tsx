@@ -321,7 +321,8 @@ export function PlanningImportWizard() {
                 <label className="flex items-start gap-2 text-sm">
                   <input className="mt-1" type="checkbox" checked={settings.createMissing} onChange={(event) => change({ createMissing: event.target.checked })} />
                   <span>
-                    Créer leur compte (rôle Employé, identifiant « prénom@tempo.local », mot de passe provisoire à changer à la première connexion).
+                    Créer leur compte (rôle Employé, identifiant tiré du nom écrit dans le planning, comme « camille.martin@tempo.local »,
+                    mot de passe provisoire à changer à la première connexion).
                     Sinon, ces personnes sont écartées.
                   </span>
                 </label>

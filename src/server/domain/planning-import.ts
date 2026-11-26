@@ -471,9 +471,10 @@ export function readPlanningGrid(sheet: ExcelSheet, options?: { year?: number | 
 // --- localLoginFor ---
 
 /**
- * Identifiant de connexion local d'une personne sans compte : « prénom@tempo.local »
- * (sans accents, une suite de caractères hors [a-z0-9] devient un point), puis
- * « prénom.2@tempo.local »… le premier libre.
+ * Identifiant de connexion local d'une personne sans compte, tiré du nom écrit
+ * dans le planning : « Camille » → « camille@tempo.local », « Zoé Essai » →
+ * « zoe.essai@tempo.local » (sans accents, une suite de caractères hors [a-z0-9]
+ * devient un point), puis « zoe.essai.2@tempo.local »… le premier libre.
  */
 export function localLoginFor(name: string, taken: ReadonlySet<string>): string {
   const base = stripAccents(name)

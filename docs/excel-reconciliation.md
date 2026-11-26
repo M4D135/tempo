@@ -53,8 +53,10 @@ absences se posent et se valident dans Tempo. Il nécessite `user.manage`,
 - **Personnes** : rapprochées des comptes actifs de l’organisation par adresse,
   nom complet, prénom seul s’il est unique, ou nom affiché. Un nom ambigu est
   écarté avec une remarque, jamais deviné. Les personnes inconnues reçoivent, au
-  choix, un compte Employé « prénom@tempo.local » (unique dans tout Tempo) avec
-  un mot de passe provisoire affiché une seule fois, et l’équipe choisie.
+  choix, un compte Employé dont l’identifiant est tiré du nom écrit dans le
+  planning (« Camille » → « camille@tempo.local », « Zoé Essai » →
+  « zoe.essai@tempo.local », suffixe .2, .3… s’il est déjà pris dans tout Tempo)
+  avec un mot de passe provisoire affiché une seule fois, et l’équipe choisie.
 - **Regroupement** : les demi-journées absentes travaillées deviennent des
   absences continues qui enjambent les jours non travaillés laissés vides
   (week-end, férié, temps partiel) ; une affectation écrite un jour non travaillé,
