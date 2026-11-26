@@ -108,9 +108,19 @@ menu_access() {
   host="$(menu_state_value lanHost)" || return 0
   port="$(menu_state_value httpsPort)" || return 0
   printf '\n  %sACCÈS À TEMPO%s\n' "$MENU_BOLD" "$MENU_RESET"
-  printf '  Adresse : https://%s' "$host"
-  [[ "$port" == 443 ]] || printf ':%s' "$port"
-  printf '/login\n'
+  # Les adresses par lesquelles Tempo répond aujourd'hui, le certificat et le
+  # suivi sont dits par l'outil installé ; sans lui (pack plus ancien), l'adresse
+  # de l'installation est rappelée.
+  local addresses_tool="${MENU_STATE_DIR}/current-package/deploy/linux/bin/tempo-adresses.sh"
+  if [[ -f "$addresses_tool" ]] && bash "$addresses_tool" --state-dir "$MENU_STATE_DIR" </dev/null 2>/dev/null | sed 's/^/  /'; then
+    printf '\n'
+  else
+    printf '  Adresse : https://%s' "$host"
+    [[ "$port" == 443 ]] || printf ':%s' "$port"
+    printf '/login\n'
+    printf '  Certificat public pour les postes du LAN :\n    '
+    menu_text "${MENU_STATE_DIR}/caddy/tempo-lan-root-ca.crt"; printf '\n'
+  fi
   if [[ "$(menu_state_value adminSetup)" == first-run ]]; then
     # Le premier compte naît dans le navigateur. Le code d'installation n'est pas
     # affiché ici : le menu indique seulement où le relire, en privé.
@@ -128,8 +138,6 @@ menu_access() {
     printf '  Identifiants initiaux, à consulter uniquement dans votre terminal privé :\n    '
   fi
   menu_text "${MENU_STATE_DIR}/secrets/initial-credentials.txt"; printf '\n'
-  printf '  Certificat public pour les postes du LAN :\n    '
-  menu_text "${MENU_STATE_DIR}/caddy/tempo-lan-root-ca.crt"; printf '\n'
   printf '  PROD et DEV : sélecteur de connexion. STAGING conserve sa protection.\n'
   printf '  Aucun mot de passe ni jeton n’est affiché par ce menu.\n'
 }
@@ -142,8 +150,8 @@ menu_export_ca() {
   local script
   menu_require_instance || return 0
   script="$(menu_tool tempo-export-ca.sh)" || return 0
-  menu_notice 'Le certificat PUBLIC sera exporté dans le répertoire caddy de l’instance.'
-  printf '  La clé privée reste dans le volume du proxy.\n'
+  menu_notice 'Le certificat PUBLIC de ce serveur sera contrôlé, avec la page où les postes le téléchargent.'
+  printf '  Aucune clé privée n’est affichée ni déplacée.\n'
   if menu_confirm; then menu_run_noninteractive "$script" --state-dir "$MENU_STATE_DIR"; else menu_notice 'Export annulé.'; fi
 }
 menu_backup() {
@@ -166,13 +174,14 @@ menu_choose_state() {
 menu_help() {
   printf '\n  %sBIEN DÉMARRER%s\n' "$MENU_BOLD" "$MENU_RESET"
   printf '%s\n' \
-    '  1. Préparez une VM Debian/Ubuntu avec une adresse LAN stable et sudo.' \
+    '  1. Préparez un serveur ou une VM Debian/Ubuntu, avec sudo.' \
     '  2. Choisissez « Installer » : l’assistant vérifie les paramètres,' \
     '     puis demande OUI avant l’installation des dépendances et de Tempo.' \
     '  3. Ouvrez l’adresse affichée dans un navigateur : au premier lancement,' \
     '     Tempo demande le code d’installation puis crée votre organisation' \
     '     et votre compte administrateur.' \
-    '  4. Faites confiance au certificat public sur chaque poste client.' \
+    '  4. Sur chaque poste, installez une fois le certificat du serveur :' \
+    '     la page http://ADRESSE/certificat le donne, avec la marche à suivre.' \
     '  5. Une relance conserve configuration, comptes, sessions et données.' \
     '' \
     '  Ce menu n’effectue aucune remise à zéro ni mise à jour implicite.' \
@@ -193,7 +202,7 @@ menu_draw() {
   printf '  %s1%s  Installer / reprendre l’installation\n' "$MENU_CYAN" "$MENU_RESET"
   printf '  %s2%s  Vérifier la santé de Tempo\n' "$MENU_CYAN" "$MENU_RESET"
   printf '  %s3%s  Afficher les accès et les chemins utiles\n' "$MENU_CYAN" "$MENU_RESET"
-  printf '  %s4%s  Exporter le certificat public du LAN\n' "$MENU_CYAN" "$MENU_RESET"
+  printf '  %s4%s  Certificat à installer sur les postes\n' "$MENU_CYAN" "$MENU_RESET"
   printf '  %s5%s  Créer une sauvegarde privée\n' "$MENU_CYAN" "$MENU_RESET"
   printf '  %s6%s  Aide et étapes d’installation\n' "$MENU_CYAN" "$MENU_RESET"
   printf '  %s7%s  Choisir le répertoire d’une instance\n' "$MENU_CYAN" "$MENU_RESET"

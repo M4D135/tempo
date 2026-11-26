@@ -111,7 +111,10 @@ if [[ "${1:-}" == '--help' || "${1:-}" == '-h' || "${1:-}" == '--launcher-help' 
   printf '      installe Tempo sans rien demander ; sur un serveur où Tempo est déjà\n'
   printf '      installé, reprend l’installation ou la met à jour.\n\n'
   printf '  --menu                    menu complet : santé, accès, sauvegarde, certificat\n'
-  printf '  --lan-host ADRESSE        adresse servie aux postes, si la détection ne convient pas\n'
+  printf '  --lan-host ADRESSE        adresse ou nom à ajouter à ceux par lesquels Tempo répond\n'
+  printf '  --relais ADRESSE          sur le PC qui héberge la machine virtuelle de Tempo :\n'
+  printf '                            rend Tempo joignable par l’adresse de ce PC\n'
+  printf '  --relais-retirer          retire ce relais\n'
   printf '  --https-port N --http-port N   ports publiés (443 et 80 par défaut)\n'
   printf '  --verify-bundle           vérifier le fichier sans installer\n'
   printf '  --bundle-info             version et empreinte\n'
@@ -236,6 +239,7 @@ MODE=auto
 for argument in "$@"; do
   case "$argument" in
     --auto|--lan-host|--https-port|--http-port|--state-dir) ;;
+    --relais|--relais-retirer) MODE=relay; break ;;
     --*) MODE=given ;;
   esac
 done
@@ -256,7 +260,10 @@ wait "$CHILD" || STATUS=$?
 stop_owned_group
 # Une installation sans question qui a réussi a déjà dit tout ce qu'il faut : le
 # lien à ouvrir doit rester la dernière chose à l'écran.
-if [[ "$STATUS" != 0 || "$MODE" != auto ]]; then
+if [[ "$MODE" == relay ]]; then
+  # Le relais a dit lui-même ce qu'il a fait et comment le retirer.
+  :
+elif [[ "$STATUS" != 0 || "$MODE" != auto ]]; then
   relaunch_guidance
 fi
 exit "$STATUS"

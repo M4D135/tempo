@@ -12,6 +12,14 @@ WIZARD="${ROOT}/deploy/linux/bin/tempo-install-wizard.sh"
 MENU="${ROOT}/deploy/linux/bin/tempo-menu.sh"
 AUTO="${ROOT}/deploy/linux/bin/tempo-auto.sh"
 
+# --relais / --relais-retirer : sur le PC qui héberge la machine virtuelle de
+# Tempo, pose ou retire le relais qui la rend joignable depuis le réseau.
+for arg in "$@"; do
+  if [[ "$arg" == "--relais" || "$arg" == "--relais-retirer" ]]; then
+    exec bash "${ROOT}/deploy/linux/bin/tempo-relais.sh" --pack-root "$ROOT" "$@"
+  fi
+done
+
 for arg in "$@"; do
   if [[ "$arg" == "--auto" ]]; then
     exec bash "$AUTO" --pack-root "$ROOT" "$@"

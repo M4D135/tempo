@@ -457,7 +457,17 @@ preserve_managed_file() {
     install -m "$mode" "$source" "$target"
   fi
 }
-preserve_managed_file "${TEMPO_COMPOSE_DIR}/caddy/Caddyfile" "${TEMPO_STATE_DIR}/caddy/Caddyfile" 0644
+# Le fichier du proxy n'est plus une copie figée : il est rendu par lib/proxy.sh
+# (toute adresse) et tenu à jour avec le certificat, à l'étape du proxy. Ici, une
+# instance neuve reçoit seulement son premier rendu — le conteneur du proxy le
+# monte, il doit exister avant lui. Un fichier d'ancien format reste en place
+# jusqu'à sa conversion : l'autorité qui le servait est d'abord reprise.
+# shellcheck source=../lib/proxy.sh
+source "${HERE}/../lib/proxy.sh"
+if [[ "$(proxy_format)" == 0 ]]; then
+  proxy_render_caddyfile "$(proxy_caddyfile)"
+  chmod 0644 "$(proxy_caddyfile)"
+fi
 preserve_managed_file "${TEMPO_COMPOSE_DIR}/initdb/01-roles-databases.sh" "${TEMPO_STATE_DIR}/initdb/01-roles-databases.sh" 0755
 preserve_managed_file "${TEMPO_COMPOSE_DIR}/initdb-test/01-roles-databases.sh" "${TEMPO_STATE_DIR}/initdb-test/01-roles-databases.sh" 0755
 
@@ -659,6 +669,12 @@ info "Initialisation des organisations (prod, dev, staging)"
 
 # ── 12. Proxy local ──────────────────────────────────────────────────────────
 info "Publication du proxy local sur ${TEMPO_LAN_BIND}:${TEMPO_HTTPS_PORT}"
+# Le conteneur est créé sans être démarré : son volume reçoit le certificat du
+# serveur — émis pour toutes les adresses de cette machine — avant que le proxy
+# ne lise sa configuration.
+compose up --no-start --no-deps proxy >/dev/null
+proxy_apply full
+[[ -z "$PROXY_APPLY_CHANGES" ]] || ok "$PROXY_APPLY_CHANGES"
 compose up -d proxy
 for _ in $(seq 1 30); do
   compose ps -q proxy >/dev/null 2>&1 && [[ -n "$(compose ps -q proxy)" ]] && break
@@ -681,6 +697,19 @@ if [[ -f "${PACK_ROOT}/MANIFEST.json" ]]; then
   node "${HERE}/tempo-release.mjs" retain "$PACK_ROOT" "$TEMPO_STATE_DIR" >/dev/null
   node "${HERE}/tempo-release.mjs" select "$TEMPO_STATE_DIR" "$TEMPO_SOURCE_SHA" >/dev/null
 fi
+# Suivi des adresses : un petit service réémet le certificat quand une adresse
+# du serveur change. Il tourne depuis le pack installé, donc après sa sélection.
+WATCH_NOTE=""
+if proxy_watch_supported; then
+  if proxy_install_watch; then
+    ok "Suivi automatique des adresses actif ($(proxy_watch_unit))"
+  else
+    warn "Le service de suivi des adresses n'a pas démarré (journalctl -u $(proxy_watch_unit))."
+    WATCH_NOTE=1
+  fi
+elif [[ "$TEMPO_PROFILE" == standard ]]; then
+  WATCH_NOTE=1
+fi
 
 # Première installation dans le navigateur : le code est montré ICI, une fois,
 # à la personne qui installe — c'est elle qui doit le saisir. Il n'est rappelé que
@@ -692,10 +721,45 @@ INSTALLED_TOOLS="${TEMPO_PACK_DIR}"
 if [[ -d "${TEMPO_STATE_DIR}/current-package/deploy/linux/bin" ]]; then
   INSTALLED_TOOLS="${TEMPO_STATE_DIR}/current-package/deploy/linux"
 fi
-ORIGIN="$(tempo_public_origin)"
 # Sur un Debian sans sudo, l'exploitant est root : les commandes s'écrivent nues.
 AS_ROOT="sudo "
 command -v sudo >/dev/null 2>&1 || AS_ROOT=""
+# L'adresse donnée aux personnes est celle par laquelle un poste atteint Tempo
+# AUJOURD'HUI : celle du PC hôte quand un relais existe, sinon celle du serveur.
+BEST_HOST="$(proxy_best_host)"
+ORIGIN="$(proxy_origin_of "$BEST_HOST")"
+CERTIFICATE_PAGE="$(proxy_http_of "$BEST_HOST")/certificat"
+OTHER_ORIGINS=""
+while IFS= read -r other_host; do
+  [[ -n "$other_host" && "$other_host" != "$BEST_HOST" ]] || continue
+  OTHER_ORIGINS+="${OTHER_ORIGINS:+, }$(proxy_origin_of "$other_host")"
+done < <(proxy_reachable_hosts)
+ADDRESS_NOTE=""
+if [[ -n "$OTHER_ORIGINS" ]]; then
+  ADDRESS_NOTE="
+  Tempo répond aussi par : ${OTHER_ORIGINS}
+"
+fi
+if [[ -n "$WATCH_NOTE" ]]; then
+  ADDRESS_NOTE+="
+  Après un changement d'adresse de ce serveur, relancez :
+      ${AS_ROOT}${INSTALLED_TOOLS}/bin/tempo-adresses.sh --state-dir ${TEMPO_STATE_DIR} --appliquer
+"
+fi
+# Machine virtuelle derrière son hôte, sans relais : aucun poste du réseau ne
+# l'atteint. Le dire ici vaut mieux qu'un lien qui n'ouvre rien.
+VIRTUAL_GATEWAY="$(proxy_virtual_gateway probe)"
+if [[ "$TEMPO_PROFILE" == standard && -n "$VIRTUAL_GATEWAY" && -z "$(proxy_relay_addresses)" ]]; then
+  RELAY_FILE="tempo-installer-hors-ligne-….sh"
+  [[ -z "${TEMPO_LAUNCHER_FILE:-}" ]] || RELAY_FILE="$(basename "$TEMPO_LAUNCHER_FILE")"
+  ADDRESS_NOTE+="
+  Ce serveur est une machine virtuelle derrière son hôte : l'adresse ${BEST_HOST}
+  n'ouvre Tempo que depuis ce PC. Pour que les postes du réseau y accèdent,
+  lancez aussi ce même fichier sur le PC hôte :
+      sudo bash ${RELAY_FILE} --relais ${BEST_HOST}
+  Ils passeront alors par l'adresse de ce PC ; le lien ci-dessus vaut avec elle.
+"
+fi
 CREDENTIALS_LINE="Identifiants     ${SECRETS_DIR}/initial-credentials.txt (0600, à changer à la première connexion)"
 # Ce qu'il reste à faire, et rien d'autre : c'est la DERNIÈRE chose affichée,
 # pour qu'elle reste sous les yeux une fois l'installation terminée.
@@ -711,7 +775,9 @@ if [[ "$TEMPO_ADMIN_SETUP" == first-run ]]; then
 
   Ou ouvrez ${ORIGIN} et saisissez le code d'installation : ${FIRST_RUN_CODE}
   Le navigateur signale d'abord un certificat inconnu : c'est celui de ce
-  serveur, acceptez-le. Relire le code : ${AS_ROOT}cat $(first_run_code_file)"
+  serveur, acceptez-le. Pour ne plus voir cet avertissement, installez-le une
+  fois sur chaque poste : ${CERTIFICATE_PAGE}
+  Relire le code : ${AS_ROOT}cat $(first_run_code_file)"
     unset FIRST_RUN_CODE
   else
     NEXT_STEP="  Votre compte existe déjà : connectez-vous sur ${ORIGIN}"
@@ -738,7 +804,7 @@ if [[ "${TEMPO_QUIET:-0}" == "1" ]]; then
 Tempo est installé sur ce serveur.
 
 ${NEXT_STEP}
-${FINAL_NOTE}
+${ADDRESS_NOTE}${FINAL_NOTE}
 ${MANAGE_LINE}
 EOF
 else
@@ -748,7 +814,7 @@ Tempo est installé.
 
   Adresse LAN      ${ORIGIN}
   Environnements   prod (défaut), dev et staging via le sélecteur de la page de connexion
-  Confiance client importez ${TEMPO_STATE_DIR}/caddy/tempo-lan-root-ca.crt sur les postes du LAN
+  Confiance client ${CERTIFICATE_PAGE} (page d'aide et certificat à installer sur les postes)
   ${CREDENTIALS_LINE}
   État d'instance  ${TEMPO_STATE_DIR}/instance.json
   Sauvegardes      ${INSTALLED_TOOLS}/bin/tempo-backup.sh --state-dir ${TEMPO_STATE_DIR}
@@ -758,5 +824,6 @@ Tempo est installé.
 Aucune tâche périodique n'est active, aucune réinitialisation n'est armée.
 
 ${NEXT_STEP}
+${ADDRESS_NOTE}
 EOF
 fi

@@ -153,11 +153,21 @@ for env in prod dev staging; do
   [[ "$(docker inspect --format '{{.Image}}' "$(container_of "$(instance_service "$env")")")" == "$NEW_ID" ]] || die "Un processus sert une autre image."
 done
 compose up -d --no-deps proxy >/dev/null
+# Fichier du proxy, certificat et page d'aide repris du NOUVEAU pack, par ses
+# propres outils (les fonctions chargées ici sont celles de l'ancien). L'outil
+# sait qu'il est appelé depuis cette opération, qui tient le verrou.
+if [[ -f "${TEMPO_PACK_DIR}/bin/tempo-adresses.sh" ]]; then
+  bash "${TEMPO_PACK_DIR}/bin/tempo-adresses.sh" --state-dir "$TEMPO_STATE_DIR" --appliquer --dans-operation
+fi
 "${TEMPO_PACK_DIR}/bin/tempo-health.sh" --state-dir "$TEMPO_STATE_DIR"
 node "$RELEASE_TOOL" select "$TEMPO_STATE_DIR" "$NEW_SHA"
 state_set status pret
 node "$RELEASE_TOOL" journal "$JOURNAL" passed
 SUCCESS=1
+# Le service de suivi des adresses repart sur les outils du pack sélectionné.
+if [[ -f "${TEMPO_PACK_DIR}/bin/tempo-adresses.sh" ]]; then
+  bash "${TEMPO_PACK_DIR}/bin/tempo-adresses.sh" --state-dir "$TEMPO_STATE_DIR" --suivi auto || true
+fi
 ok "Mise à jour vérifiée. Reçu : ${JOURNAL}"
 if [[ "$(node "$RELEASE_TOOL" json-get "$JOURNAL" schemaChanged)" == false ]]; then
   info "Retour de code disponible : tempo-rollback.sh --state-dir <instance> --receipt ${JOURNAL}"

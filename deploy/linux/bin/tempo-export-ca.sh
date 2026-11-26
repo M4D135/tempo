@@ -20,9 +20,39 @@ done
 [[ -n "$TEMPO_STATE_DIR" ]] || die "--state-dir requis."
 state_load
 state_export
+# shellcheck source=../lib/proxy.sh
+source "${HERE}/../lib/proxy.sh"
 
 OUT_DIR="${TEMPO_STATE_DIR}/caddy"
 install -d -m 0755 "$OUT_DIR"
+
+# Format « toute adresse » : l'autorité est celle de l'instance (lib/proxy.sh).
+# Son certificat public est déjà là, et les postes le téléchargent eux-mêmes
+# depuis la page d'aide du serveur : il n'y a plus de fichier à leur porter.
+if [[ "$(proxy_format)" == 2 ]]; then
+  CA_PUBLIC="$(proxy_ca_cert)"
+  [[ -s "$CA_PUBLIC" ]] || die "certificat de l'autorité absent : ${HERE}/tempo-adresses.sh --state-dir ${TEMPO_STATE_DIR} --appliquer"
+  openssl x509 -in "$CA_PUBLIC" -noout -subject >/dev/null 2>&1 \
+    || die "le certificat de l'autorité n'est pas un certificat X.509 lisible."
+  if find "$OUT_DIR" -maxdepth 1 -type f -name '*.key' | grep -q .; then
+    die "une clé privée se trouve dans ${OUT_DIR} : ce dossier ne doit porter que des certificats publics."
+  fi
+  ok "Certificat public de l'autorité : ${CA_PUBLIC}"
+  [[ "${TEMPO_QUIET:-0}" != "1" ]] || exit 0
+  cat <<EOF
+
+Pour faire confiance à ce serveur depuis un poste du réseau, ouvrez sur ce poste :
+  $(proxy_http_of "$(proxy_best_host)")/certificat
+La page donne le certificat à télécharger et la marche à suivre par système.
+
+Empreinte SHA-256 à comparer avant d'installer :
+  $(proxy_ca_fingerprint)
+
+Il s'agit du certificat PUBLIC de l'autorité locale. Sa clé reste dans
+${TEMPO_STATE_DIR}/secrets (0600) et n'entre dans aucun conteneur.
+EOF
+  exit 0
+fi
 CONTAINER="$(compose ps -q proxy)"
 [[ -n "$CONTAINER" ]] || die "Conteneur proxy introuvable : impossible d'exporter la CA."
 

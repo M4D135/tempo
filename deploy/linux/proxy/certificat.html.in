@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Certificat de ce serveur · Tempo</title>
+<style>
+  :root {
+    --bg: #f4f5f9; --raised: #ffffff; --sunken: #eef0f6; --fg: #16181d; --muted: #5c6270;
+    --line: #dfe2ea; --primary: #5457d6; --primary-fg: #ffffff; --primary-soft: #eeeffc;
+    --ink: #3b3da0; --success: #157a4a;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0e0f14; --raised: #171922; --sunken: #0a0b0f; --fg: #eceef4; --muted: #a3a9b8;
+      --line: #2a2d3a; --primary: #8385f0; --primary-fg: #0e0f14; --primary-soft: #24263f;
+      --ink: #c5c6fa; --success: #4cc98a;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg);
+    font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  main { max-width: 44rem; margin: 0 auto; padding: 2.5rem 1rem 3rem; }
+  .brand { display: flex; align-items: center; gap: .6rem; font-weight: 700; letter-spacing: -.01em; }
+  .mark {
+    width: 2rem; height: 2rem; border-radius: 9px; background: var(--primary); color: var(--primary-fg);
+    display: grid; place-items: center; font-weight: 800;
+  }
+  h1 { font-size: 1.75rem; line-height: 1.2; letter-spacing: -.03em; margin: 1.75rem 0 .5rem; text-wrap: balance; }
+  h2 { font-size: 1.05rem; margin: 2rem 0 .75rem; letter-spacing: -.01em; }
+  p { margin: .5rem 0; }
+  .lead { color: var(--muted); max-width: 38rem; }
+  .card {
+    background: var(--raised); border: 1px solid var(--line); border-radius: 18px;
+    padding: 1.25rem; margin-top: 1.5rem;
+  }
+  .button {
+    display: inline-flex; align-items: center; justify-content: center; min-height: 3rem;
+    padding: 0 1.4rem; border-radius: 999px; background: var(--primary); color: var(--primary-fg);
+    font-weight: 600; text-decoration: none;
+  }
+  .button:focus-visible, summary:focus-visible, a:focus-visible { outline: 3px solid var(--primary); outline-offset: 3px; }
+  .hint { color: var(--muted); font-size: .9rem; }
+  .print {
+    display: block; margin-top: .4rem; padding: .7rem .8rem; border-radius: 11px; background: var(--sunken);
+    font: .82rem/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere;
+  }
+  details { border-top: 1px solid var(--line); }
+  details:first-of-type { border-top: 0; }
+  summary {
+    cursor: pointer; padding: .9rem 0; font-weight: 600; list-style: none;
+    display: flex; justify-content: space-between; align-items: center; gap: 1rem;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::after { content: "+"; color: var(--muted); font-weight: 400; font-size: 1.3rem; line-height: 1; }
+  details[open] summary::after { content: "–"; }
+  ol { margin: 0 0 1rem; padding-left: 1.3rem; }
+  li { margin: .35rem 0; }
+  code {
+    font: .88em ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: var(--sunken);
+    padding: .1em .35em; border-radius: 6px; overflow-wrap: anywhere;
+  }
+  .addresses { list-style: none; padding: 0; margin: .5rem 0 0; display: flex; flex-wrap: wrap; gap: .4rem; }
+  .addresses li {
+    margin: 0; padding: .25rem .65rem; border-radius: 999px; background: var(--primary-soft); color: var(--ink);
+    font: .85rem ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  footer { margin-top: 2rem; color: var(--muted); font-size: .9rem; }
+  a { color: var(--ink); }
+</style>
+</head>
+<body>
+<main>
+  <div class="brand"><span class="mark" aria-hidden="true">T</span>Tempo</div>
+
+  <h1>Faire confiance à ce serveur</h1>
+  <p class="lead">Ce serveur Tempo chiffre ses échanges avec un certificat qu’il a émis lui-même. Tant que votre appareil ne le connaît pas, le navigateur affiche un avertissement. Installez son certificat une seule fois : l’avertissement disparaît.</p>
+
+  <div class="card">
+    <a class="button" href="/tempo-ca.crt" download="tempo-ca.crt">Télécharger le certificat</a>
+    <p class="hint">Fichier <code>tempo-ca.crt</code>. C’est un certificat public : il ne contient aucun secret.</p>
+    <h2>Vérifier avant d’installer</h2>
+    <p class="hint">Comparez l’empreinte SHA-256 du fichier avec celle-ci, affichée aussi par l’installation sur le serveur.</p>
+    <span class="print">__CA_FINGERPRINT__</span>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-top:0">Installer le certificat</h2>
+
+    <details>
+      <summary>Windows</summary>
+      <ol>
+        <li>Ouvrez le fichier téléchargé, puis choisissez <strong>Installer un certificat</strong>.</li>
+        <li>Choisissez <strong>Ordinateur local</strong>, puis <strong>Placer tous les certificats dans le magasin suivant</strong>.</li>
+        <li>Sélectionnez <strong>Autorités de certification racines de confiance</strong>, puis terminez.</li>
+        <li>Fermez complètement le navigateur, puis rouvrez Tempo.</li>
+      </ol>
+    </details>
+
+    <details>
+      <summary>Mac</summary>
+      <ol>
+        <li>Ouvrez le fichier téléchargé : il s’ajoute au <strong>Trousseaux d’accès</strong>.</li>
+        <li>Dans le trousseau, ouvrez le certificat <strong>__CA_NAME__</strong>.</li>
+        <li>Dépliez <strong>Se fier</strong>, puis choisissez <strong>Toujours approuver</strong>.</li>
+        <li>Fermez la fenêtre, confirmez avec votre mot de passe, puis rechargez Tempo.</li>
+      </ol>
+    </details>
+
+    <details>
+      <summary>iPhone et iPad</summary>
+      <ol>
+        <li>Téléchargez le certificat avec <strong>Safari</strong>, puis touchez <strong>Autoriser</strong>.</li>
+        <li>Ouvrez <strong>Réglages › Général › VPN et gestion de l’appareil</strong>, puis installez le profil.</li>
+        <li>Ouvrez <strong>Réglages › Général › Informations › Réglages des certificats</strong>.</li>
+        <li>Activez la confiance pour <strong>__CA_NAME__</strong>, puis rechargez Tempo.</li>
+      </ol>
+    </details>
+
+    <details>
+      <summary>Android</summary>
+      <ol>
+        <li>Téléchargez le certificat.</li>
+        <li>Ouvrez <strong>Paramètres › Sécurité › Chiffrement et identifiants › Installer un certificat</strong>.</li>
+        <li>Choisissez <strong>Certificat CA</strong>, puis le fichier téléchargé.</li>
+        <li>Fermez le navigateur, puis rouvrez Tempo.</li>
+      </ol>
+    </details>
+
+    <details>
+      <summary>Linux (Debian, Ubuntu)</summary>
+      <ol>
+        <li>Copiez le fichier : <code>sudo cp tempo-ca.crt /usr/local/share/ca-certificates/tempo-ca.crt</code></li>
+        <li>Mettez le magasin à jour : <code>sudo update-ca-certificates</code></li>
+        <li>Chrome et Chromium ont leur propre magasin : importez aussi le fichier dans <strong>Paramètres › Confidentialité et sécurité › Sécurité › Gérer les certificats › Autorités</strong>.</li>
+      </ol>
+    </details>
+
+    <details>
+      <summary>Firefox (tous systèmes)</summary>
+      <ol>
+        <li>Ouvrez <strong>Paramètres › Vie privée et sécurité › Certificats › Afficher les certificats</strong>.</li>
+        <li>Dans l’onglet <strong>Autorités</strong>, choisissez <strong>Importer</strong>, puis le fichier téléchargé.</li>
+        <li>Cochez <strong>Confirmer cette AC pour identifier des sites web</strong>, puis validez.</li>
+      </ol>
+    </details>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-top:0">Adresses de ce serveur</h2>
+    <p class="hint">Le certificat du serveur couvre ces adresses. Il est valable jusqu’au __LEAF_VALID_UNTIL__ et se renouvelle tout seul.</p>
+    <ul class="addresses">
+__ADDRESSES_HTML__
+    </ul>
+  </div>
+
+  <footer>
+    <p>Autorité : __CA_NAME__, valable jusqu’au __CA_VALID_UNTIL__. <a href="/">Ouvrir Tempo</a></p>
+  </footer>
+</main>
+</body>
+</html>

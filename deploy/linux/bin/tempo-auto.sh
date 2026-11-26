@@ -4,16 +4,18 @@
 # C'est ce que fait le fichier d'installation hors ligne lancé sans option :
 # « sudo bash installer-tempo.sh », et rien d'autre.
 #
-#   aucune instance       installation neuve : l'adresse du serveur est détectée,
-#                         les ports sont 443 et 80, et le premier compte se crée
-#                         dans Tempo, au premier lancement ;
+#   aucune instance       installation neuve : Tempo répond par toute adresse du
+#                         serveur, les ports sont 443 et 80, et le premier compte
+#                         se crée dans Tempo, au premier lancement ;
 #   même version          reprise : rien n'est réinitialisé ni régénéré ;
 #   fichier plus récent   mise à jour, précédée de sa sauvegarde et de sa
 #                         restauration de contrôle.
 #
 # Rien n'est demandé, mais tout reste réglable pour qui en a besoin :
 #   --state-dir DIR     répertoire d'état (défaut /var/lib/tempo-linux)
-#   --lan-host HÔTE     adresse ou nom servi aux postes (défaut : adresse détectée)
+#   --lan-host HÔTE     adresse ou nom donné aux postes (défaut : adresse détectée) ;
+#                       sur un serveur déjà installé, l'ajoute à ceux que le
+#                       certificat couvre (adresse du PC hôte, nom DNS)
 #   --https-port N      port HTTPS publié (défaut 443)
 #   --http-port N       port HTTP de redirection (défaut 80)
 #   --help              affiche cette aide
@@ -59,13 +61,6 @@ auto_state() { # auto_state CHAMP -> valeur de l'état d'instance
   node "${HERE}/tempo-state.mjs" get "${AUTO_STATE_DIR}/instance.json" "$1"
 }
 
-auto_origin() {
-  local host port
-  host="$(auto_state lanHost)"
-  port="$(auto_state httpsPort)"
-  if [[ "$port" == "443" ]]; then printf 'https://%s' "$host"; else printf 'https://%s:%s' "$host" "$port"; fi
-}
-
 # ── Installation neuve ────────────────────────────────────────────────────────
 auto_install() {
   local host="$AUTO_LAN_HOST"
@@ -82,8 +77,9 @@ auto_install() {
   auto_check_resources "$(auto_free_mb /var/lib/docker || true)" "$(auto_memory_mb || true)"
   if [[ -z "$AUTO_LAN_HOST" ]] && auto_address_is_dynamic "$host"; then
     export TEMPO_FINAL_NOTE="  À savoir : l'adresse ${host} a été attribuée automatiquement à ce serveur (DHCP).
-  Réservez-la dans votre routeur, ou fixez-la sur le serveur : Tempo garde
-  l'adresse de son installation."
+  Si elle change, Tempo répond aussitôt par la nouvelle et son certificat suit ;
+  il reste à la donner aux personnes. Pour qu'elle ne change pas, réservez-la
+  dans votre routeur ou fixez-la sur le serveur."
   fi
   info "Installation de Tempo sur ce serveur, à l'adresse ${host} — aucune question ne sera posée"
   exec bash "${HERE}/install-tempo.sh" --non-interactive \
@@ -114,10 +110,22 @@ auto_update() { # auto_update VERSION_INSTALLÉE VERSION_DU_FICHIER
     || die "L'instance installée (${from}) ne sait pas se mettre à jour depuis un fichier hors ligne. Suivez la procédure de mise à jour du guide d'exploitation."
   info "Mise à jour de Tempo : ${from} → ${to}, précédée d'une sauvegarde et d'une restauration de contrôle"
   bash "$updater" --state-dir "$AUTO_STATE_DIR" --package "$AUTO_PACK_ROOT" --offline-dir "$TEMPO_OFFLINE_DIR"
-  printf '\nTempo est à jour (%s).\n\n  Adresse   %s\n' "$to" "$(auto_origin)"
+  printf '\nTempo est à jour (%s).\n' "$to"
+  # Les outils d'une version antérieure ne connaissent pas le proxy « toute
+  # adresse » : la conversion — ou la simple remise à niveau du certificat et du
+  # suivi — se fait ici, une fois l'instance à jour et saine.
+  auto_addresses
   local as_root="sudo "
   command -v sudo >/dev/null 2>&1 || as_root=""
-  printf '  Gérer ce serveur (santé, sauvegarde, certificat) : %s%s/current-package/install-tempo.sh --menu\n' "$as_root" "$AUTO_STATE_DIR"
+  printf '\n  Gérer ce serveur (santé, sauvegarde, certificat) : %s%s/current-package/install-tempo.sh --menu\n' "$as_root" "$AUTO_STATE_DIR"
+}
+
+# Proxy, certificat et suivi d'aplomb ; avec --lan-host, l'adresse ou le nom
+# donné rejoint ceux que le certificat couvre.
+auto_addresses() {
+  local -a declare_args=()
+  [[ -z "$AUTO_LAN_HOST" ]] || declare_args=(--ajouter "$AUTO_LAN_HOST")
+  bash "${HERE}/tempo-adresses.sh" --state-dir "$AUTO_STATE_DIR" --appliquer ${declare_args[@]+"${declare_args[@]}"}
 }
 
 # ── Instance déjà présente : reprise, ou mise à jour ─────────────────────────
@@ -130,11 +138,17 @@ auto_existing() {
       || die "Pack illisible ou altéré : contrôle d'intégrité refusé."
   fi
   if [[ -n "$AUTO_LAN_HOST" ]]; then
-    warn "Tempo est déjà installé : son adresse est figée avec l'instance, --lan-host est ignoré."
+    auto_validate_host "$AUTO_LAN_HOST"
   fi
   if [[ -z "$pack_version" || "$installed_version" == "$pack_version" ]]; then
     info "Tempo ${installed_version} est déjà installé sur ce serveur : reprise, rien n'est réinitialisé"
-    exec bash "${HERE}/install-tempo.sh" --non-interactive --pack-root "$AUTO_PACK_ROOT" --state-dir "$AUTO_STATE_DIR"
+    if [[ -z "$AUTO_LAN_HOST" ]]; then
+      exec bash "${HERE}/install-tempo.sh" --non-interactive --pack-root "$AUTO_PACK_ROOT" --state-dir "$AUTO_STATE_DIR"
+    fi
+    # Reprise, puis ajout de l'adresse donnée : l'instance doit être prête avant.
+    bash "${HERE}/install-tempo.sh" --non-interactive --pack-root "$AUTO_PACK_ROOT" --state-dir "$AUTO_STATE_DIR"
+    auto_addresses
+    return 0
   fi
   auto_update "$installed_version" "$pack_version"
 }

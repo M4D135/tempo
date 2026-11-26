@@ -1,0 +1,214 @@
+# Tempo — proxy local, toute adresse.
+# tempo-proxy-format: 2
+#
+# Ce fichier est RENDU dans <état>/caddy/Caddyfile par lib/proxy.sh, à partir
+# de deploy/linux/proxy/Caddyfile.in. Ne le modifiez pas à la main : il est
+# réécrit à chaque installation, reprise ou changement d'adresse.
+#
+# Le proxy ne porte plus aucune adresse : il répond par TOUTE adresse et tout
+# nom qui mène à ce serveur (autre carte réseau, bail DHCP changé, adresse du
+# PC qui héberge la machine virtuelle, nom DNS). Seul le certificat connaît les
+# adresses ; il est tenu à jour par tempo-adresses.sh.
+#
+# Invariants conservés :
+#   - /api/internal* n'est JAMAIS publié (l'autorité d'identité reste interne) ;
+#   - le sélecteur d'environnement ne pose qu'un cookie HttpOnly de routage, et
+#     seulement pour une demande venue de la page même (même origine) ;
+#   - STAGING reste protégé par une authentification Caddy ;
+#   - l'ancienne route /demo ne retombe jamais sur la production.
+
+{
+	admin off
+	skip_install_trust
+	auto_https disable_redirects
+	# Un client qui vise une adresse IP n'envoie pas de nom (SNI), et derrière
+	# Docker le proxy ne voit pas l'adresse visée : il présente donc toujours le
+	# même certificat, qui couvre toutes les adresses du serveur. Ce nom interne
+	# le désigne ; il figure dans le certificat et ne sert à rien d'autre.
+	default_sni tempo-serveur
+	fallback_sni tempo-serveur
+__TEMPO_SERVERS_BLOCK__}
+
+(security_headers) {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "same-origin"
+		Permissions-Policy "geolocation=(), microphone=(), camera=(), payment=()"
+		-Server
+	}
+}
+
+# Certificat PUBLIC de l'autorité locale et sa page d'aide : deux fichiers
+# statiques déposés par tempo-adresses.sh dans le volume du proxy. Aucune clé
+# n'est jamais placée dans ce dossier.
+(tempo_certificat) {
+	@tempoCa path /tempo-ca.crt
+	handle @tempoCa {
+		root * /data/tempo/www
+		header Content-Type "application/x-x509-ca-cert"
+		header Content-Disposition "attachment; filename=\"tempo-ca.crt\""
+		header Cache-Control "no-store"
+		header X-Content-Type-Options "nosniff"
+		file_server
+	}
+	@tempoCertificat path /certificat /certificat/
+	handle @tempoCertificat {
+		root * /data/tempo/www
+		rewrite * /certificat.html
+		header Cache-Control "no-store"
+		header X-Content-Type-Options "nosniff"
+		header X-Frame-Options "DENY"
+		header Referrer-Policy "no-referrer"
+		header Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+		file_server
+	}
+}
+
+:443 {
+	# Directive de SITE (et non un manipulateur HTTP) : c'est la seule position
+	# que le parseur accepte pour « tls ».
+	tls /data/tempo/tls/site.crt /data/tempo/tls/site.key
+	import security_headers
+	encode zstd gzip
+
+	log {
+		output file /var/log/caddy/tempo-access.log {
+			mode 0600
+			roll_size 10MiB
+			roll_keep 5
+			roll_keep_for 336h
+		}
+		format filter {
+			wrap json
+			fields {
+				request delete
+				resp_headers delete
+				user_id delete
+			}
+		}
+	}
+
+	# Ancienne route retirée : ne jamais la laisser retomber vers la production.
+	handle /demo* {
+		header Set-Cookie "tempo_demo_session=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax"
+		respond 404
+	}
+
+	# Routes internes de l'autorité d'identité : jamais publiées, placées AVANT
+	# la distribution par environnement, sinon le cookie de routage permettrait
+	# d'atteindre /api/internal/identity/* sur le processus visé.
+	@internal {
+		path /api/internal /api/internal/*
+	}
+	handle @internal {
+		respond 404
+	}
+
+	import tempo_certificat
+
+	# Le sélecteur ne change jamais DATABASE_URL : il pose seulement le cookie de
+	# routage HttpOnly, puis le navigateur recharge la page de connexion.
+	# L'Origine attendue est celle de la demande elle-même (schéma https, hôte et
+	# port tels que le navigateur les a visés) : une page d'un autre site ne peut
+	# pas déclencher le changement, quelle que soit l'adresse du serveur.
+	@switchDev {
+		method POST
+		path /__tempo/environment/dev
+		header Origin https://{http.request.hostport}
+	}
+	handle @switchDev {
+		header Cache-Control "no-store"
+		header Set-Cookie "tempo_runtime=dev; Path=/; Max-Age=28800; HttpOnly; Secure; SameSite=Strict"
+		redir * /login 303
+	}
+
+	@switchStaging {
+		method POST
+		path /__tempo/environment/staging
+		header Origin https://{http.request.hostport}
+	}
+	handle @switchStaging {
+		header Cache-Control "no-store"
+		header Set-Cookie "tempo_runtime=staging; Path=/; Max-Age=28800; HttpOnly; Secure; SameSite=Strict"
+		redir * /login 303
+	}
+
+	@switchProd {
+		method POST
+		path /__tempo/environment/prod
+		header Origin https://{http.request.hostport}
+	}
+	handle @switchProd {
+		header Cache-Control "no-store"
+		header Set-Cookie "tempo_runtime=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Strict"
+		redir * /login 303
+	}
+
+	# Valeur absente ou invalide = production. Le cookie est analysé comme un
+	# couple complet afin qu'un nom de cookie ressemblant ne puisse pas router.
+	@tempoDev header_regexp tempoRuntime Cookie "(^|;[ ]*)tempo_runtime=dev(;|$)"
+	handle @tempoDev {
+		header X-Robots-Tag "noindex, nofollow, noarchive"
+		# Identité commune PROD/DEV : la connexion de DEV passe par les
+		# identifiants de l'environnement principal, sans authentification Caddy.
+		# Ce retrait n'est PAS inconditionnel : install-tempo.sh refuse de publier
+		# ce site tant que deploy/linux/bin/tempo-identity-check.sh ne retourne
+		# pas zéro (preuve d'authentification réelle auprès de l'autorité et état
+		# du magasin DEV). La protection d'accès de STAGING reste en place
+		# (décision D2).
+		reverse_proxy {$TEMPO_DEV_UPSTREAM:tempo-dev:3000} {
+			lb_try_duration 15s
+			lb_try_interval 250ms
+		}
+	}
+
+	@tempoStaging header_regexp tempoRuntime Cookie "(^|;[ ]*)tempo_runtime=staging(;|$)"
+	handle @tempoStaging {
+		header X-Robots-Tag "noindex, nofollow, noarchive"
+		# Décision D2 conservée : staging fermé. Sans fichier d'exploitant,
+		# l'empreinte par défaut est celle d'un mot de passe aléatoire jeté :
+		# personne n'entre.
+		basic_auth {
+			{$TEMPO_NONPROD_USER:ferme} {$TEMPO_NONPROD_HASH:$2a$14$Q.avrHwqZZzSxqqV6S2sruLVW0r5S9PMG8gWWfF8dU94TWVnD1hPy}
+		}
+		reverse_proxy {$TEMPO_STAGING_UPSTREAM:tempo-staging:3000} {
+			lb_try_duration 15s
+			lb_try_interval 250ms
+		}
+	}
+
+	handle {
+		# Pendant le redémarrage de PROD, Caddy réessaie l'amont jusqu'à 15 s au
+		# lieu de répondre 502 immédiatement.
+		reverse_proxy {$TEMPO_PROD_UPSTREAM:tempo-prod:3000} {
+			lb_try_duration 15s
+			lb_try_interval 250ms
+		}
+	}
+}
+
+# HTTP : le certificat de l'autorité se télécharge ici aussi (un poste qui ne
+# lui fait pas encore confiance n'a pas d'avertissement en HTTP), le relais d'un
+# PC hôte s'y présente, et tout le reste est renvoyé en HTTPS vers l'hôte visé
+# par le navigateur, quel qu'il soit.
+:80 {
+	import tempo_certificat
+
+	# Poignée de main du relais (bin/tempo-relais.sh sur le PC qui héberge la
+	# machine virtuelle) : la réponse lui montre sous quelle adresse le proxy l'a
+	# vu, donc si son en-tête PROXY a été accepté.
+	@tempoRelais {
+		method GET
+		path /__tempo/relais
+	}
+	handle @tempoRelais {
+		header Cache-Control "no-store"
+		respond "tempo-relais {remote_host}" 200
+	}
+
+	handle {
+		redir https://{host}__TEMPO_HTTPS_SUFFIX__{uri} 308
+	}
+}
