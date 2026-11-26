@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { db } from '@/server/db';
 import { syncFrenchHolidayCalendar } from '@/server/services/holiday-catalog';
+import { createTemplateTenant, deleteTemplateTenant } from '../helpers/template-tenant';
 
 const RUN = `holiday-catalog-${Date.now()}`;
 const hasDb = !!process.env.DATABASE_URL;
@@ -11,12 +12,13 @@ describe.skipIf(!hasDb)('synchronisation des jours fériés (DB réelle)', () =>
   let calendarId = '';
 
   beforeAll(async () => {
-    const organization = await db.organization.findFirstOrThrow();
+    // Organisation jetable du gabarit officiel, dont l'administrateur témoin agit : sans
+    // seed, « la première organisation » de la base peut n'avoir aucun utilisateur.
+    organizationId = await createTemplateTenant(2026);
     const actor = await db.user.findFirstOrThrow({
-      where: { organizationId: organization.id },
+      where: { organizationId },
       orderBy: { createdAt: 'asc' },
     });
-    organizationId = organization.id;
     actorId = actor.id;
     const calendar = await db.holidayCalendar.create({
       data: {
@@ -30,11 +32,13 @@ describe.skipIf(!hasDb)('synchronisation des jours fériés (DB réelle)', () =>
   });
 
   afterAll(async () => {
-    if (!calendarId) return;
-    await db.auditEvent.deleteMany({
-      where: { subjectType: 'holiday_calendar', subjectId: calendarId },
-    });
-    await db.holidayCalendar.deleteMany({ where: { id: calendarId } });
+    if (calendarId) {
+      await db.auditEvent.deleteMany({
+        where: { subjectType: 'holiday_calendar', subjectId: calendarId },
+      });
+      await db.holidayCalendar.deleteMany({ where: { id: calendarId } });
+    }
+    if (organizationId) await deleteTemplateTenant(organizationId);
   });
 
   it('compte exactement les créations puis l’idempotence', async () => {

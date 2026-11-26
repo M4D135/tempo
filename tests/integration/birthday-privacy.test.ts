@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { db } from '@/server/db';
 import { listCalendarBirthdays } from '@/server/services/birthdays';
+import { createTemplateTenant, deleteTemplateTenant } from '../helpers/template-tenant';
 
 const RUN = `birthday-${Date.now()}`;
 const hasDb = !!process.env.DATABASE_URL;
@@ -10,8 +11,8 @@ describe.skipIf(!hasDb)('confidentialité des anniversaires (DB réelle)', () =>
   const createdIds: string[] = [];
 
   beforeAll(async () => {
-    const organization = await db.organization.findFirstOrThrow();
-    organizationId = organization.id;
+    // Organisation jetable du gabarit officiel : sans seed, la base peut n'en contenir aucune.
+    organizationId = await createTemplateTenant(2030);
     const created = await Promise.all([
       db.user.create({
         data: {
@@ -38,7 +39,7 @@ describe.skipIf(!hasDb)('confidentialité des anniversaires (DB réelle)', () =>
   });
 
   afterAll(async () => {
-    if (createdIds.length) await db.user.deleteMany({ where: { id: { in: createdIds } } });
+    if (organizationId) await deleteTemplateTenant(organizationId); // utilisateurs créés compris
   });
 
   it('exclut tout opt-out et ne projette jamais la date de naissance complète', async () => {
