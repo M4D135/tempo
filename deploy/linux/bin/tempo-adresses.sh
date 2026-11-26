@@ -118,9 +118,16 @@ addr_show() {
     printf '\nSuivi automatique : inactif. Après un changement d’adresse : %s%s --appliquer\n' "$as_root" "${BASH_SOURCE[0]}"
   fi
   if [[ -z "$relays" && -n "$(proxy_virtual_gateway)" ]]; then
-    printf '\nCe serveur est une machine virtuelle derrière son hôte (%s) : les postes du\n' "$(proxy_virtual_gateway)"
-    printf 'réseau passent par l’adresse de cet hôte, une fois le relais installé dessus\n'
-    printf '(option --relais du fichier d’installation, à lancer sur l’hôte).\n'
+    local version arch
+    version="$(state_get release.version 2>/dev/null || true)"
+    case "$(uname -m)" in x86_64) arch=amd64 ;; aarch64|arm64) arch=arm64 ;; *) arch="$(uname -m)" ;; esac
+    printf '\nCe serveur est une machine virtuelle derrière son hôte (%s) : seul ce PC\n' "$(proxy_virtual_gateway)"
+    printf 'l’atteint. Pour que les postes du réseau y accèdent, lancez sur ce PC le\n'
+    printf 'fichier d’installation de Tempo (cette version ou une plus récente) :\n'
+    printf '    sudo bash tempo-installer-hors-ligne-%s-%s.sh --relais %s\n' "${version:-<version>}" "$arch" "$(proxy_best_host)"
+    printf 'Les postes passeront par l’adresse du PC ; le certificat suivra dans la minute.\n'
+    printf 'PC sous Windows ou macOS : passez plutôt la machine virtuelle en pont (bridge)\n'
+    printf 'dans son hyperviseur ; Tempo suivra sa nouvelle adresse.\n'
   fi
 }
 

@@ -2,8 +2,8 @@
 
 Décision produit du 6 septembre 2026 : Excel sert à la reprise initiale, puis
 est abandonné. Les outils d’import et de vérification ponctuelle restent dans
-Administration → Données. L’import existant crée des utilisateurs depuis un
-CSV ; la vérification XLSX ne crée pas de congés ni de soldes.
+Administration → Données. L’import crée des utilisateurs depuis un classeur
+Excel (.xlsx) ; la vérification XLSX ne crée pas de congés ni de soldes.
 
 ## Accueil
 

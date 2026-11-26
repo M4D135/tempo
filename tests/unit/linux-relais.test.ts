@@ -11,7 +11,7 @@ import {
 } from '../../deploy/linux/relais/tempo-relais.mjs';
 
 // Forme minimale d'une adresse d'interface, telle que le relais la lit.
-type InterfaceAddress = { address: string; family: string; internal: boolean };
+type InterfaceAddress = { address: string; family: string; internal: boolean; netmask?: string };
 type Interfaces = Record<string, InterfaceAddress[]>;
 
 // ---------- Aides ----------
@@ -334,6 +334,38 @@ describe('hostAddresses', () => {
     expect(r[0]).toBe('10.0.0.1');
     expect(r[15]).toBe('10.0.0.16');
   });
+
+  // PC dont la seconde carte, au nom ordinaire, est la passerelle du réseau
+  // privé de la machine virtuelle (cas du banc : enp7s0 = 10.77.50.1/24).
+  const pcAvecReseauPrive: Interfaces = {
+    enp1s0: [{ address: '192.168.250.66', family: 'IPv4', internal: false, netmask: '255.255.255.0' }],
+    enp7s0: [{ address: '10.77.50.1', family: 'IPv4', internal: false, netmask: '255.255.255.0' }],
+  };
+
+  it('avec la cible, écarte la carte qui donne sur son réseau, quel que soit son nom', () => {
+    expect(hostAddresses(pcAvecReseauPrive, '10.77.50.150')).toEqual(['192.168.250.66']);
+  });
+
+  it('sans cible, garde toutes les cartes', () => {
+    expect(hostAddresses(pcAvecReseauPrive)).toEqual(['10.77.50.1', '192.168.250.66']);
+  });
+
+  it('garde la carte de la cible si elle est la seule', () => {
+    const ifaces: Interfaces = { enp7s0: pcAvecReseauPrive.enp7s0 };
+    expect(hostAddresses(ifaces, '10.77.50.150')).toEqual(['10.77.50.1']);
+  });
+
+  it('sans masque connu, n’écarte rien', () => {
+    const ifaces: Interfaces = {
+      enp1s0: [{ address: '192.168.250.66', family: 'IPv4', internal: false }],
+      enp7s0: [{ address: '10.77.50.1', family: 'IPv4', internal: false }],
+    };
+    expect(hostAddresses(ifaces, '10.77.50.150')).toEqual(['10.77.50.1', '192.168.250.66']);
+  });
+
+  it('une cible d’un autre réseau n’écarte rien', () => {
+    expect(hostAddresses(pcAvecReseauPrive, '172.16.4.20')).toEqual(['10.77.50.1', '192.168.250.66']);
+  });
 });
 
 describe('parseProbeResponse', () => {
@@ -402,6 +434,8 @@ describe('connexion venant de la cible (port HTTP)', () => {
       interfaces: () => ({
         eth0: [{ address: '55.54.149.32', family: 'IPv4', internal: false }],
         virbr0: [{ address: '192.168.122.1', family: 'IPv4', internal: false }],
+        // Carte sur le réseau de la cible (127.0.0.1) : écartée de la réponse.
+        eth1: [{ address: '127.0.0.9', family: 'IPv4', internal: false, netmask: '255.0.0.0' }],
       }),
     });
     cleanups.push(() => relay.stop());

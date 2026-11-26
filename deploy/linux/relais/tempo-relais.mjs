@@ -115,18 +115,36 @@ function checkPort(p) {
 const EXCLUDED_PREFIXES = ['lo', 'docker', 'br-', 'veth', 'virbr', 'vnet', 'vboxnet', 'vmnet', 'cni', 'flannel', 'lxc', 'podman'];
 
 /**
- * @typedef {{ address: string, family: string | number, internal: boolean }} InterfaceAddress
+ * @typedef {{ address: string, family: string | number, internal: boolean, netmask?: string }} InterfaceAddress
  * @typedef {Record<string, InterfaceAddress[] | undefined>} InterfaceMap
  */
 
+function ipv4Number(ip) {
+  return ip.split('.').reduce((value, octet) => value * 256 + Number(octet), 0);
+}
+
+/** L'adresse et la cible sont-elles sur le même réseau, d'après le masque de la carte ? */
+function sameSubnet(address, netmask, target) {
+  const mask = netmask ? normalizeIPv4(netmask) : null;
+  if (!mask || !target) return false;
+  const m = ipv4Number(mask);
+  return ((ipv4Number(address) & m) >>> 0) === ((ipv4Number(target) & m) >>> 0);
+}
+
 /**
  * Adresses IPv4 de ce PC par lesquelles un poste du réseau peut l'atteindre.
+ * Avec la cible (adresse de la machine virtuelle), la carte qui donne sur son
+ * réseau privé est écartée aussi, quel que soit son nom : aucun poste n'y
+ * arrive. Si elle était la seule, elle est gardée plutôt que de ne rien rendre.
  * @param {InterfaceMap | (() => InterfaceMap)} [interfaces]
+ * @param {string | null} [target]
  * @returns {string[]}
  */
-function hostAddresses(interfaces) {
+function hostAddresses(interfaces, target) {
   const ifaces = typeof interfaces === 'function' ? interfaces() : (interfaces ?? os.networkInterfaces());
+  const toward = target ? normalizeIPv4(target) : null;
   const set = new Set();
+  const facingTarget = new Set();
   for (const name of Object.keys(ifaces)) {
     const lower = name.toLowerCase();
     if (EXCLUDED_PREFIXES.some((p) => lower.startsWith(p))) continue;
@@ -137,10 +155,10 @@ function hostAddresses(interfaces) {
       const ip = normalizeIPv4(info.address);
       if (!ip) continue;
       if (ip.startsWith('169.254.')) continue;
-      set.add(ip);
+      (toward && sameSubnet(ip, info.netmask, toward) ? facingTarget : set).add(ip);
     }
   }
-  const arr = [...set];
+  const arr = set.size > 0 ? [...set] : [...facingTarget];
   arr.sort((a, b) => cmpIPv4(a, b));
   return arr.slice(0, 16);
 }
@@ -275,7 +293,7 @@ function createRelay(options) {
     const firstLine = text.split('\r\n', 1)[0];
     const ok = firstLine === 'GET /__tempo/relais-hote HTTP/1.0' || firstLine === 'GET /__tempo/relais-hote HTTP/1.1';
     if (ok) {
-      const body = JSON.stringify({ relais: 'tempo', version: 1, adresses: hostAddresses(interfaces) });
+      const body = JSON.stringify({ relais: 'tempo', version: 1, adresses: hostAddresses(interfaces, cible) });
       const head =
         'HTTP/1.1 200 OK\r\n' +
         'Content-Type: application/json\r\n' +

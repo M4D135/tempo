@@ -688,6 +688,8 @@ Type=simple
 ExecStart=/bin/bash ${TEMPO_STATE_DIR}/current-package/deploy/linux/bin/tempo-adresses.sh --state-dir ${TEMPO_STATE_DIR} --surveiller
 Restart=always
 RestartSec=15
+# Arrêt demandé par systemd (mise à jour, extinction) : sortie normale.
+SuccessExitStatus=143
 Nice=10
 
 [Install]

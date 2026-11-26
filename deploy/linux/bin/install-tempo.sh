@@ -758,6 +758,8 @@ if [[ "$TEMPO_PROFILE" == standard && -n "$VIRTUAL_GATEWAY" && -z "$(proxy_relay
   lancez aussi ce même fichier sur le PC hôte :
       sudo bash ${RELAY_FILE} --relais ${BEST_HOST}
   Ils passeront alors par l'adresse de ce PC ; le lien ci-dessus vaut avec elle.
+  PC sous Windows ou macOS : passez plutôt la machine virtuelle en pont (bridge)
+  dans son hyperviseur ; Tempo suivra sa nouvelle adresse.
 "
 fi
 CREDENTIALS_LINE="Identifiants     ${SECRETS_DIR}/initial-credentials.txt (0600, à changer à la première connexion)"

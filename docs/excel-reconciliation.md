@@ -3,10 +3,34 @@
 ## Outils ponctuels dans l’administration
 
 **Administration → Données** regroupe l’**Import utilisateurs (Excel)** et la
-vérification d’un ancien planning Excel. L’import existant crée des comptes à
-partir d’une liste CSV, avec aperçu avant application ; il ne reprend pas les
-congés ou les soldes d’un classeur. Il nécessite les permissions `user.manage`
-et `role.manage`. Les comptes déjà présents sont ignorés.
+vérification d’un ancien planning Excel. L’import crée des comptes à partir
+d’une liste de personnes dans un classeur Excel (.xlsx), avec aperçu avant
+application ; il ne reprend pas les congés ou les soldes d’un classeur. Il
+nécessite les permissions `user.manage` et `role.manage`. Les comptes déjà
+présents sont ignorés.
+
+### Classeur attendu par l’import
+
+- Une feuille porte les colonnes **email**, **prénom**, **nom**, et au besoin
+  **équipe**, **manager** (email du responsable) et **rôle** (Employé,
+  Manager, Administration ou Auditeur). Les titres usuels sont reconnus
+  (« Adresse e-mail », « Nom de famille », « Service », « Responsable »,
+  « Profil »…), dans n’importe quel ordre.
+- La ligne des titres peut se trouver sous quelques lignes de titre ou de date
+  d’export (vingt premières lignes). La première feuille visible qui porte ces
+  titres est lue ; les autres feuilles et les feuilles masquées sont ignorées.
+- Seules les valeurs comptent : couleurs et mise en forme sont ignorées, une
+  adresse en lien hypertexte donne son texte, une cellule calculée donne la
+  valeur enregistrée par Excel. Aucune formule n’est exécutée.
+- Les problèmes sont signalés avec le numéro de ligne d’Excel ; tant qu’il en
+  reste un, rien n’est créé.
+- Bornes : 2 Mo, 12 feuilles, 2 500 lignes et 128 colonnes par feuille.
+  Un `.xls`, `.xlsm` ou `.ods` est refusé avec la marche à suivre (enregistrer
+  en « Classeur Excel (.xlsx) ») ; un CSV reste accepté.
+
+Le **modèle Excel** téléchargeable depuis l’écran porte les titres attendus et
+une feuille d’aide. Chaque compte créé reçoit un mot de passe provisoire,
+affiché une seule fois, qu’il doit remplacer à sa première connexion.
 
 La page **Vérifier un ancien planning Excel** sert à un contrôle ponctuel avant
 d’archiver l’ancienne feuille. Elle nécessite `export.all` et un droit de

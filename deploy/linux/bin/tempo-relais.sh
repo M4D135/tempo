@@ -231,7 +231,7 @@ WantedBy=multi-user.target"
   while read -r address; do
     [[ -n "$address" ]] || continue
     printf '      https://%s%s\n' "$address" "$suffix"
-  done < <("$node" --input-type=module -e 'import { hostAddresses } from "'"${RELAY_HOME}"'/relais/tempo-relais.mjs"; console.log(hostAddresses().join("\n"));' 2>/dev/null || true)
+  done < <("$node" --input-type=module -e 'import { hostAddresses } from "'"${RELAY_HOME}"'/relais/tempo-relais.mjs"; console.log(hostAddresses(undefined, process.argv[1]).join("\n"));' "$TARGET" 2>/dev/null || true)
   printf '  Si ce PC change de réseau, la même règle vaut avec sa nouvelle adresse.\n\n'
   if (( target_ok )); then
     printf '  Le serveur Tempo (%s) apprend ces adresses tout seul et les inscrit dans\n' "$TARGET"
