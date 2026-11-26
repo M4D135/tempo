@@ -6,12 +6,13 @@ import { SerializedPrismaPg } from '@/server/prisma-pg';
 import { hashPassword, verifyPassword } from '@/server/auth-password';
 import { createDisposableStore, installAuthorityTransport, useSharedClient, type DisposableStore } from '../helpers/identity-sandbox';
 import { inspectEnvironmentReset, prepareEnvironmentReset, cancelEnvironmentReset, getEnvironmentResetStatus,
-  validateEnvironmentResetExecution, executeEnvironmentReset, completeEnvironmentReset } from '@/server/services/environment-reset';
+  validateEnvironmentResetExecution, executeEnvironmentReset, completeEnvironmentReset, RESET_CLASSIFIED_TABLES } from '@/server/services/environment-reset';
 import { initializeTenantConfiguration, initializeTenantAdminRoles } from '@/server/services/initialize-tenant';
 import { postTransaction } from '@/server/services/balances';
 import { withSerializable } from '@/server/services/transactions';
 import { resetSecondConfirmation, type VerifiedResetBackup, type ResetActor, type ResetExecutionInput } from '@/server/domain/environment-reset';
 import * as resetDomain from '@/server/domain/environment-reset';
+import { FIRST_RUN_SETUP_ID } from '@/server/domain/first-run-setup';
 import { simulateRequest } from '@/server/services/leave-requests';
 import { getSessionUser, loginWithPassword } from '@/server/auth';
 import { createSubject, setPasswordSubject } from '@/server/identity/store';
@@ -108,6 +109,13 @@ async function reconnectAdmin(login: string) {
 }
 
 describe('reset atomique opérateur sur base privée et vrai rôle runtime non-SU', () => {
+  it('classe chaque table d’une base tout juste migrée : une table nouvelle et non classée est nommée ici', async () => {
+    // La fixture sort de `prisma migrate deploy` : son schéma est celui d'une installation neuve.
+    const tables = (await store.client.$queryRaw<Array<{ name: string }>>`SELECT tablename AS name FROM pg_tables WHERE schemaname='public' ORDER BY tablename`).map((row) => row.name);
+    expect({ nonClassees: tables.filter((name) => !RESET_CLASSIFIED_TABLES.includes(name)), absentes: RESET_CLASSIFIED_TABLES.filter((name) => !tables.includes(name)) })
+      .toEqual({ nonClassees: [], absentes: [] });
+    expect(tables).toEqual(RESET_CLASSIFIED_TABLES); // même ordre que l'inventaire
+  });
   it('exige un TEMPO_ENV explicite pour la préparation de reset', async () => {
     for (const value of [undefined, '', '   ', 'unknown']) {
       if (value === undefined) delete process.env.TEMPO_ENV; else process.env.TEMPO_ENV = value;
@@ -137,12 +145,15 @@ describe('reset atomique opérateur sur base privée et vrai rôle runtime non-S
     await app.rechargeRun.create({ data: { programId: program.id, organizationId: actor.organizationId, occurrenceDate: '2026-01-01', programVersion: 1, quantity: 1, status: 'COMPLETED' } });
     await app.session.createMany({ data: [actor.id,other.id].map((userId) => ({ id: randomBytes(32).toString('hex'), userId, expiresAt: new Date(Date.now()+3600_000) })) });
     expect(await app.session.count()).toBe(2);
+    // Porte de première installation refermée, comme dans une copie de PROD : purgée avec le reste.
+    await app.firstRunSetup.create({ data: { id: FIRST_RUN_SETUP_ID, codeHash: 'e'.repeat(64), organizationSlug: 'copie-prod', completedAt: new Date() } });
     const request = await prepare(), exec = await execution(request);
     expect((await executeEnvironmentReset(exec, store.client)).status).toBe('database_reset_uploads_pending');
     expect(await store.client.user.count()).toBe(1);
     expect(await store.client.leaveBalanceTransaction.count()).toBe(0);
     expect(await store.client.session.count()).toBe(0);
     expect(await store.client.rechargeProgram.count()).toBe(0); expect(await store.client.rechargeRun.count()).toBe(0);
+    expect(await store.client.firstRunSetup.count()).toBe(0);
     const kept = await store.client.user.findUniqueOrThrow({ where: { id: actor.id } });
     expect(kept.siteId).not.toBeNull(); expect(kept.workScheduleId).not.toBeNull(); expect(kept.isSuperAdmin).toBe(true);
     expect(await store.client.holiday.count()).toBeGreaterThanOrEqual(20);
