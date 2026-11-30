@@ -800,10 +800,19 @@ FINAL_NOTE=""
 ${TEMPO_FINAL_NOTE}
 "
 
+# Le pack sélectionné fournit les calendriers et les services de production.
+# Libérer notre verrou après les dernières écritures pour une échéance immédiate.
+TASK_NOTE=""
+if [[ "$TEMPO_PROFILE" == standard && -f "${PACK_ROOT}/MANIFEST.json" ]]; then
+  cleanup_install
+  "${INSTALLED_TOOLS}/bin/tempo-taches.sh" --state-dir "$TEMPO_STATE_DIR" --retablir
+  TASK_NOTE="Tâches planifiées de production installées et vérifiées."
+fi
 if [[ "${TEMPO_QUIET:-0}" == "1" ]]; then
   cat <<EOF
 
 Tempo est installé sur ce serveur.
+${TASK_NOTE}
 
 ${NEXT_STEP}
 ${ADDRESS_NOTE}${FINAL_NOTE}
@@ -823,7 +832,7 @@ Tempo est installé.
   Journaux         docker compose --project-directory ${TEMPO_STATE_DIR} --env-file ${TEMPO_STATE_DIR}/compose.env \\
                      -f ${INSTALLED_TOOLS}/compose/docker-compose.yml logs -f
 
-Aucune tâche périodique n'est active, aucune réinitialisation n'est armée.
+${TASK_NOTE}
 
 ${NEXT_STEP}
 ${ADDRESS_NOTE}

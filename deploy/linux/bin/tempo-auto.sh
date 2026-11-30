@@ -110,6 +110,11 @@ auto_update() { # auto_update VERSION_INSTALLÉE VERSION_DU_FICHIER
     || die "L'instance installée (${from}) ne sait pas se mettre à jour depuis un fichier hors ligne. Suivez la procédure de mise à jour du guide d'exploitation."
   info "Mise à jour de Tempo : ${from} → ${to}, précédée d'une sauvegarde et d'une restauration de contrôle"
   bash "$updater" --state-dir "$AUTO_STATE_DIR" --package "$AUTO_PACK_ROOT" --offline-dir "$TEMPO_OFFLINE_DIR"
+  # Un ancien outil de mise à jour ne gère pas les minuteurs. Le nouveau pack
+  # prend alors le relais, une fois la mise à jour terminée et le verrou libéré.
+  if [[ ! -f "${installed}/deploy/linux/bin/tempo-taches.sh" && "$(auto_state profile)" == standard ]]; then
+    bash "${HERE}/tempo-taches.sh" --state-dir "$AUTO_STATE_DIR" --retablir
+  fi
   printf '\nTempo est à jour (%s).\n' "$to"
   # Les outils d'une version antérieure ne connaissent pas le proxy « toute
   # adresse » : la conversion — ou la simple remise à niveau du certificat et du

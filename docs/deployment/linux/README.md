@@ -3,7 +3,7 @@
 Le pack installe une instance vierge, indépendante du VPS, sur Debian ou Ubuntu.
 PostgreSQL, les trois processus Tempo et le proxy HTTPS local tournent dans
 Docker Compose. Aucun jeu de données métier ni secret du VPS n'est inclus.
-Les tâches périodiques et la remise à zéro restent désactivées.
+L’installation standard active les douze tâches planifiées de production.
 
 Le pack ne crée aucune VM, image qcow2, configuration QEMU/KVM, bridge de
 virtualisation, entrée DNS ou tunnel. Docker Compose crée son réseau interne

@@ -962,5 +962,8 @@ wizard_final_screen() {
   printf '  Docker au boot     sudo systemctl enable --now docker.service\n'
   printf '                     (active le service Docker existant, sans toucher aux autres services)\n'
   printf '  Relance            %s\n' "$(wizard_relaunch_command)"
-  printf "\nAucune tâche périodique Tempo n'est activée, aucune réinitialisation n'est armée.\n"
+  if [[ -x "$current_tools/tempo-taches.sh" && "${WIZ_PROFILE:-standard}" == standard ]]; then
+    printf '\nTâches planifiées de production installées. État : sudo %s --state-dir %s --etat\n' \
+      "$(wizard_shell_quote "$current_tools/tempo-taches.sh")" "$state_dir_quote"
+  fi
 }

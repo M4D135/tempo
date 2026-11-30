@@ -37,7 +37,7 @@ interface Built { file: string; log: string; work: string; header: number; }
 // Assemblage identique à scripts/build-linux-offline-bundle.sh : quatre
 // marqueurs de taille libre, puis deux tailles complétées de zéros à la longueur
 // exacte de leur marqueur, pour que l'en-tête garde sa taille.
-function build(options: { architecture?: string; exitCode?: number; members?: (payload: string) => string[] } = {}): Built {
+function build(options: { architecture?: string; exitCode?: number; taskTool?: string; members?: (payload: string) => string[] } = {}): Built {
   const work = tempDir('tempo-offline-launcher-');
   const payload = path.join(work, 'payload');
   const log = path.join(work, 'appel.log');
@@ -60,6 +60,7 @@ function build(options: { architecture?: string; exitCode?: number; members?: (p
   const body = readFileSync(tar);
 
   let header = readFileSync(TEMPLATE, 'utf8')
+    .replace('@TEMPO_TASK_TOOL@', () => options.taskTool ?? readFileSync(path.join(path.dirname(TEMPLATE), '../bin/tempo-taches.sh'), 'utf8').trimEnd())
     .replace('@TEMPO_BUNDLE_VERSION@', VERSION)
     .replace('@TEMPO_SOURCE_COMMIT@', SOURCE)
     .replace('@TEMPO_ARCHITECTURE@', options.architecture ?? HOST_ARCH)
@@ -332,8 +333,12 @@ describe('gabarit du lanceur hors ligne', () => {
     expect(template.endsWith('exit "$STATUS"\n__TEMPO_PAYLOAD_BELOW__\n')).toBe(true);
   });
 
-  it('ne contient aucune commande de téléchargement', () => {
-    expect(template).not.toMatch(/\b(curl|wget|apt-get|docker pull)\b/);
+  it('limite APT au dépôt du support et exclut les téléchargements réseau', () => {
+    expect(template).not.toMatch(/\b(curl|wget|docker pull)\b|https?:\/\//);
+    expect(template).toContain('deb [trusted=yes] file:%s ./');
+    expect(template).toContain('Dir::Etc::sourcelist=$WORK/apt/sources.list');
+    expect(template).toContain('Dir::Etc::sourceparts=/dev/null');
+    expect(template.replaceAll('apt-get "${apt_options[@]}"', '')).not.toContain('apt-get');
   });
 
   it('demande les droits d’administration après les refus immédiats et avant la longue vérification', () => {
@@ -347,9 +352,20 @@ describe('gabarit du lanceur hors ligne', () => {
     expect(hash).toBeGreaterThan(elevation);
   });
 
+  it('ouvre l’aide aux tâches du fichier sans installation, même hors Linux', () => {
+    const file = path.join(tempDir('tempo-taches-'), 'installer.sh');
+    const tool = readFileSync(path.join(path.dirname(TEMPLATE), '../bin/tempo-taches.sh'), 'utf8');
+    writeFileSync(file, template.replace('@TEMPO_TASK_TOOL@', () => tool.trimEnd()));
+    const result = spawnSync('bash', [file, '--taches', '--help'], { encoding: 'utf8' });
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toContain('--retablir');
+    expect(result.stdout).toContain('--tout-activer');
+    expect(result.stdout).toContain('recharge');
+  });
+
   it('installe sans question par défaut et ne garde un autre mode que sur option explicite', () => {
     expect(template).toContain('MODE=auto');
-    expect(template).toContain('if [[ "$MODE" == auto ]]; then set -- --auto "$@"; fi');
+    expect(template).toMatch(/if \[\[ "\$MODE" == auto \]\]; then[^]*?set -- --auto "\$@"/);
     expect(template).toContain('--auto|--lan-host|--https-port|--http-port|--state-dir) ;;');
     expect(template).toContain('export TEMPO_LAUNCHER_FILE="$ORIGINAL_FILE"');
   });

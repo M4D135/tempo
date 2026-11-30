@@ -69,8 +69,7 @@ printf 'ou Ubuntu, dans Docker Compose, sans rien partager avec un serveur hébe
 printf "Il ne crée ni VM, ni DNS, ni pont réseau. Après votre confirmation, le\n"
 printf "véritable installateur installe et démarre les paquets nécessaires, Docker\n"
 printf "compris, et l'installation d'apt peut l'activer au démarrage de l'hôte.\n"
-printf "L'assistant n'active aucun autre service de son propre chef ; la commande\n"
-printf "qui active Docker au démarrage ne touche pas aux autres services.\n"
+printf "Le profil standard programme aussi les douze tâches de production.\n"
 printf "Les mots de passe et jetons sont générés par l'installateur, jamais demandés ici.\n"
 
 # Le mode (installation neuve ou relance) est décidé par le contenu réel du

@@ -51,6 +51,9 @@ commande à lancer sur ce PC (voir « Serveur dans une machine virtuelle »).
 L'installateur contrôle la place, la mémoire et les ports avant de rien
 changer, et s'arrête avec un message clair si l'un d'eux manque.
 
+Si Docker est déjà installé et qu’OpenSSL manque, le lanceur installe OpenSSL
+depuis le dépôt de paquets de la distribution embarqué dans le fichier.
+
 Sur un Debian sans `sudo`, lancez le fichier en root :
 `su -c 'bash tempo-installer-hors-ligne-*.sh'`.
 
@@ -103,6 +106,32 @@ Code d'installation perdu avant d'avoir créé le compte :
 ```bash
 sudo cat /var/lib/tempo-linux/secrets/first-run-code.txt
 ```
+
+## Tâches planifiées de production
+
+L’installation standard programme et vérifie automatiquement les douze minuteurs
+systemd de la VM. Les dix traitements métier, la sauvegarde locale et son test de
+restauration prennent leur première échéance selon le calendrier livré. Aucune
+commande supplémentaire n’est nécessaire après l’installation.
+
+Pour lire les états, utilisez la console de la VM. Une tâche programmée affiche
+`oui`, `enabled` et `active`.
+
+```bash
+sudo bash ./tempo-installer-hors-ligne-*.sh --taches --etat
+```
+
+Une relance rétablit les tâches enregistrées et respecte les suspensions
+volontaires. Une ancienne instance sans sélection reçoit automatiquement les
+douze tâches à la mise à jour. Pour réactiver les douze après des suspensions,
+utilisez `--taches --tout-activer`. Le menu `--taches` permet d’ajuster une tâche.
+
+L’envoi des courriels utilise le SMTP configuré. La sauvegarde locale suspend
+brièvement les services. Le contrôle de restauration utilise une copie isolée.
+
+Dans la version applicative 0b7b34f, le pilotage Web de `/admin/taches` utilise
+le gestionnaire du VPS. Sur la VM, la référence est le tableau de la commande
+`--etat` et le journal de l’unité `.service` correspondante.
 
 ## Adresses du serveur
 

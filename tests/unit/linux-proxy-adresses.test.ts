@@ -722,7 +722,7 @@ describe('proxy_reachable_hosts et proxy_best_host', () => {
 
   it('retombe sur TEMPO_LAN_HOST quand rien d\'autre n\'est disponible', () => {
     const st = state();
-    const bin = buildBin(fakeCommands({}));
+    const bin = buildBin(fakeIp({ addresses: [] }));
     const bestResult = call({
       bin,
       state: st,

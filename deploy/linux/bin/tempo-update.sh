@@ -36,6 +36,11 @@ TEMPO_STATE_DIR="$(cd "$TEMPO_STATE_DIR" && pwd)"
 LOCK="${TEMPO_STATE_DIR}/.release-operation.lock"
 mkdir "$LOCK" 2>/dev/null || die "Une opération d'installation ou de release est déjà verrouillée."
 printf '%s\n' "$$" >"$LOCK/pid"
+release_update_lock() {
+  [[ "$(cat "$LOCK/pid" 2>/dev/null || true)" == "$$" ]] || return 0
+  rm -f "$LOCK/pid"
+  rmdir "$LOCK"
+}
 JOURNAL=""; MUTATING=0; SUCCESS=0
 finish() {
   local status=$?
@@ -46,8 +51,7 @@ finish() {
     [[ -z "$JOURNAL" ]] || node "$RELEASE_TOOL" journal "$JOURNAL" failed >/dev/null 2>&1 || true
     warn "Mise à jour interrompue ; applications arrêtées. Consultez le reçu et restaurez le point de retour avant reprise."
   fi
-  rm -f "$LOCK/pid"
-  rmdir "$LOCK" 2>/dev/null || true
+  release_update_lock || true
   exit "$status"
 }
 trap finish EXIT
@@ -167,6 +171,10 @@ SUCCESS=1
 # Le service de suivi des adresses repart sur les outils du pack sélectionné.
 if [[ -f "${TEMPO_PACK_DIR}/bin/tempo-adresses.sh" ]]; then
   bash "${TEMPO_PACK_DIR}/bin/tempo-adresses.sh" --state-dir "$TEMPO_STATE_DIR" --suivi auto || true
+fi
+if [[ "$TEMPO_PROFILE" == standard && -f "${TEMPO_PACK_DIR}/bin/tempo-taches.sh" ]]; then
+  release_update_lock
+  bash "${TEMPO_PACK_DIR}/bin/tempo-taches.sh" --state-dir "$TEMPO_STATE_DIR" --retablir
 fi
 ok "Mise à jour vérifiée. Reçu : ${JOURNAL}"
 if [[ "$(node "$RELEASE_TOOL" json-get "$JOURNAL" schemaChanged)" == false ]]; then

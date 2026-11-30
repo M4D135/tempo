@@ -472,6 +472,13 @@ PAYLOAD_SHA256 = payload_sha.hexdigest()
 template_path = os.path.join(PACK, "deploy", "linux", "launcher", "tempo-offline-installer.sh.in")
 with open(template_path, "r", encoding="utf-8") as f:
     header = f.read()
+tool_marker = "@TEMPO_TASK_TOOL@"
+if header.count(tool_marker) > 1:
+    sys.exit("Marqueur de l’outil de tâches dupliqué")
+# Les packs antérieurs portent un lanceur sans cette option.
+if tool_marker in header:
+    with open(os.path.join(PACK, "deploy/linux/bin/tempo-taches.sh"), encoding="utf-8") as tool:
+        header = header.replace(tool_marker, tool.read().rstrip("\n"))
 
 # Vérifier que chaque marqueur est présent exactement une fois
 markers = [

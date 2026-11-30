@@ -82,6 +82,21 @@ trap 'interrupted 130' INT
 trap 'interrupted 143' TERM
 trap 'interrupted 129' HUP
 
+# Mode de maintenance autonome, utilisable aussi sur une instance déjà en service.
+if [[ "${1:-}" == --taches ]]; then
+  shift
+  if [[ ${EUID} != 0 && "${1:-}" != --help && "${1:-}" != -h ]]; then
+    command -v sudo >/dev/null || fail "Relancez --taches en root sur la VM."
+    exec sudo -- bash "$0" --taches "$@"
+  fi
+  WORK="$(mktemp -d)"
+  cat >"$WORK/tempo-taches.sh" <<'__TEMPO_TASK_TOOL_END__'
+@TEMPO_TASK_TOOL@
+__TEMPO_TASK_TOOL_END__
+  bash "$WORK/tempo-taches.sh" "$@"
+  exit
+fi
+
 # « sudo bash tempo-installer-hors-ligne-*.sh » avec DEUX fichiers dans le
 # dossier lance le plus ancien et lui passe l'autre en argument. Rien n'est
 # deviné : le fichier le dit, et nomme celui qu'il faut lancer.
@@ -108,10 +123,11 @@ fi
 if [[ "${1:-}" == '--help' || "${1:-}" == '-h' || "${1:-}" == '--launcher-help' ]]; then
   printf 'Tempo — un seul fichier pour installer et gérer votre instance, sans Internet.\n\n'
   printf '  sudo bash %s\n' "${0##*/}"
-  printf '      installe Tempo sans rien demander ; sur un serveur où Tempo est déjà\n'
+  printf '      installe Tempo et ses douze tâches ; sur un serveur où Tempo est déjà\n'
   printf '      installé, reprend l’installation ou la met à jour.\n\n'
   printf '  --menu                    menu complet : santé, accès, sauvegarde, certificat\n'
   printf '  --lan-host ADRESSE        adresse ou nom à ajouter à ceux par lesquels Tempo répond\n'
+  printf '  --taches [--etat|--menu|--retablir]   gérer les tâches planifiées de PROD\n'
   printf '  --relais ADRESSE          sur le PC qui héberge la machine virtuelle de Tempo :\n'
   printf '                            rend Tempo joignable par l’adresse de ce PC\n'
   printf '  --relais-retirer          retire ce relais\n'
@@ -243,7 +259,32 @@ for argument in "$@"; do
     --*) MODE=given ;;
   esac
 done
-if [[ "$MODE" == auto ]]; then set -- --auto "$@"; fi
+if [[ "$MODE" == auto ]]; then
+  set -- --auto "$@"
+fi
+# Les anciens packs omettent OpenSSL si Docker est déjà disponible. Le dépôt
+# vérifié contient le paquet de chaque distribution prise en charge. Restreindre
+# APT à ce seul dépôt et laisser en place le moteur Docker de l'exploitant.
+if [[ "$MODE" != relay ]] && ! command -v openssl >/dev/null; then
+  . /etc/os-release
+  repository="$WORK/offline/docker/apt/${ID:-inconnu}-${VERSION_ID:-0}"
+  [[ -f "$repository/Packages" ]] || fail "OpenSSL absent et dépôt local introuvable pour ${PRETTY_NAME:-cette distribution}."
+  mkdir -p "$WORK/apt/lists/partial" "$WORK/apt/archives/partial"
+  uri="${repository//%/%25}"
+  printf 'deb [trusted=yes] file:%s ./\n' "${uri// /%20}" >"$WORK/apt/sources.list"
+  apt_options=(
+    -o "Dir::Etc::sourcelist=$WORK/apt/sources.list" -o Dir::Etc::sourceparts=/dev/null
+    -o "Dir::State::lists=$WORK/apt/lists" -o "Dir::Cache::archives=$WORK/apt/archives"
+    -o Dir::Cache::pkgcache= -o Dir::Cache::srcpkgcache= -o APT::Sandbox::User=root
+    -o Acquire::Languages=none
+  )
+  printf 'Installation d’OpenSSL depuis le support hors ligne.\n'
+  apt-get "${apt_options[@]}" update -qq &&
+    env DEBIAN_FRONTEND=noninteractive NEEDRESTART_SUSPEND=1 apt-get "${apt_options[@]}" \
+      install -y --no-remove --no-install-recommends --reinstall openssl ||
+    fail 'Installation du paquet OpenSSL embarqué impossible.'
+  command -v openssl >/dev/null || fail 'OpenSSL reste indisponible après son installation.'
+fi
 # Le paquet hors ligne voyage À CÔTÉ du pack : l'installateur le reçoit par
 # l'environnement et n'ira chercher ni registre ni dépôt distant.
 export TEMPO_OFFLINE_DIR="$WORK/offline"
