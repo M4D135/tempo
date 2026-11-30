@@ -232,7 +232,7 @@ describe.skipIf(process.platform !== 'linux')('lanceur hors ligne : un fichier, 
     for (const option of ['--help', '-h', '--launcher-help']) {
       const help = run(built.file, [option]);
       expect(help.status, help.stderr).toBe(0);
-      expect(help.stdout, option).toContain('installe Tempo sans rien demander');
+      expect(help.stdout, option).toContain('installe Tempo et ses douze tâches');
       expect(help.stdout, option).not.toContain('Vérification du fichier');
     }
     expect(existsSync(built.log)).toBe(false);
