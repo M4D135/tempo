@@ -5,6 +5,35 @@ rien : Tempo, sa base de données, le proxy HTTPS et Docker sont dedans. Il
 s'installe sur un **Ubuntu Server ou un Debian** tout juste installé, relié au
 seul réseau local.
 
+## Deux supports pour l’équipe infrastructure
+
+Les deux formats contiennent le même installateur hors ligne, les douze tâches
+planifiées, une fiche d’une page (`LIRE.pdf`) et le guide illustré
+(`support/Guide-technique.pdf`). Une seule des deux procédures suffit.
+
+**Archive.** Copiez `Tempo.tar.gz` dans le dossier personnel du compte qui
+installera Tempo sur la VM, puis lancez depuis sa console :
+
+```bash
+tar -xzf ~/Tempo.tar.gz -C ~ && sudo bash ~/Tempo-kit/installer
+```
+
+**DVD virtuel.** Connectez `Tempo-VM.iso` au lecteur CD/DVD de la VM déjà
+démarrée sur son disque Linux. Depuis sa console, lancez :
+
+```bash
+sudo mount --mkdir -rL TEMPO /mnt/tempo && sudo bash /mnt/tempo/installer
+```
+
+Si le DVD est déjà monté dans `/mnt/tempo`, relancez `sudo bash /mnt/tempo/installer`.
+Quand la console affiche **TEMPO EST PRÊT**, passez sur un poste du réseau.
+Suivez la page du certificat, puis ouvrez le lien privé de première
+installation pour créer l’organisation et son administrateur.
+
+Pour produire les deux supports sur Linux, passez à
+`scripts/build-linux-install-media.sh` l’installateur avec son .sha256 adjacent,
+la fiche PDF, le guide PDF et le chemin d’un nouveau dossier de livraison.
+
 ## Installer
 
 1. Copiez le fichier `tempo-installer-hors-ligne-<version>-amd64.sh` sur le

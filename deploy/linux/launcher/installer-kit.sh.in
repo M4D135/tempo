@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Point d’entrée du kit de déploiement pour une VM Linux existante.
+set -Eeuo pipefail
+
+fail() { printf '\n%s\n' "$*" >&2; exit 1; }
+[[ $# == 0 ]] || fail "Le kit s’utilise sans option. La fiche LIRE.pdf décrit les étapes."
+media="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+if (( EUID != 0 )); then
+  command -v sudo >/dev/null || fail "Ouvrez la console en administrateur (root), puis relancez bash $media/installer."
+  exec sudo -- bash "$media/installer"
+fi
+
+kit="$media/support/@TEMPO_INSTALLER@"
+[[ -r "$kit" && -r "$kit.sha256" ]] || fail "Kit incomplet. Reprenez le support Tempo d’origine."
+printf 'Vérification du kit Tempo…\n'
+(cd -- "$media/support" && sha256sum --check --status -- "${kit##*/}.sha256") ||
+  fail "La copie du kit est incomplète ou endommagée. Reprenez le fichier fourni par votre équipe."
+printf 'Installation en cours. Laissez la console ouverte.\n'
+bash "$kit" || { rc=$?; printf '\nInstallation interrompue. Corrigez le message ci-dessus, puis relancez bash %q/installer.\n' "$media" >&2; exit "$rc"; }
+
+# Afficher les coordonnées réelles du site avec les mêmes règles que le pack.
+# Seules les informations publiques du certificat sont consultées ici.
+TEMPO_STATE_DIR=/var/lib/tempo-linux
+lib="$TEMPO_STATE_DIR/current-package/deploy/linux/lib"
+source "$lib/common.sh"
+state_load
+state_export
+source "$lib/proxy.sh"
+host="$(proxy_best_host)"
+empreinte="$(proxy_ca_fingerprint)"
+[[ -n "$host" && -n "$empreinte" ]] || fail 'Tempo est installé. Pour retrouver les informations de connexion, consultez le guide technique du kit.'
+
+printf '\nTEMPO EST PRÊT\n\n'
+printf '1. Sur votre poste, ouvrez %s/certificat\n' "$(proxy_http_of "$host")"
+printf '   Empreinte SHA-256 à comparer avec le certificat public téléchargé :\n   %s\n\n' "$empreinte"
+if [[ -f "$(first_run_state_file)" && "$(cat "$(first_run_state_file)")" == pending ]]; then
+  printf '2. Créez le premier compte avec le lien privé de première installation. Si vous devez retrouver le code, consultez la page 7 du guide technique.\n'
+fi
+printf 'Adresse à transmettre aux utilisateurs : %s\n' "$(proxy_origin_of "$host")"
