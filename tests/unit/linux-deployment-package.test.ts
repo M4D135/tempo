@@ -1573,3 +1573,27 @@ describe('discrimination IPv4 / nom d’hôte de l’installateur', () => {
     }
   });
 });
+
+describe('programmation des tâches pendant une installation standard', () => {
+  it('appelle l’outil sur le bon état et propage un échec avant l’écran de réussite', () => {
+    const dir = tempDir('tempo-install-taches-');
+    try {
+      const bin = path.join(dir, 'bin');
+      mkdirSync(bin);
+      writeFileSync(path.join(dir, 'MANIFEST.json'), '{}');
+      writeFileSync(path.join(bin, 'tempo-taches.sh'), '#!/bin/bash\nprintf "%s\\n" "$@"\nexit "${JOB_RC:-0}"\n', { mode: 0o755 });
+      const installer = readFileSync(path.join(PACK, 'bin', 'install-tempo.sh'), 'utf8');
+      const start = installer.indexOf('TASK_NOTE=""');
+      const end = installer.indexOf('if [[ "${TEMPO_QUIET:-0}"', start);
+      expect(start).toBeGreaterThan(installer.indexOf('state_set status pret'));
+      expect(end).toBeGreaterThan(start);
+      const script = 'set -eu\ncleanup_install() { :; }\n' + installer.slice(start, end);
+      const env = { TEMPO_PROFILE: 'standard', TEMPO_STATE_DIR: '/instance test', PACK_ROOT: dir, INSTALLED_TOOLS: dir };
+      expect(run('bash', ['-c', script], { env }).stdout.trim().split('\n')).toEqual(['--state-dir', '/instance test', '--retablir']);
+      expect(run('bash', ['-c', script], { env: { ...env, JOB_RC: '23' } }).status).toBe(23);
+      expect(run('bash', ['-c', script], { env: { ...env, TEMPO_PROFILE: 'disposable-test' } }).stdout).toBe('');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
