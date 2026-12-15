@@ -1,0 +1,32 @@
+# Tempo par services
+
+Cet outillage réutilise les images du kit Linux hors ligne amd64. Il sépare le web, les migrations, le premier démarrage et les traitements. La plateforme fournit le frontal HTTPS, la persistance, le coffre et les sauvegardes. Une image PostgreSQL autonome est aussi incluse pour Compose.
+
+Le [mode opératoire](LISEZ-MOI.md) et la [fiche de recette](RECETTE.md) accompagnent la livraison. Le profil de production suffit. Les sites de test utilisent des identités locales et des ressources indépendantes. Ne pas pointer ces modèles vers une installation existante à identités partagées.
+
+## Déployer sur Proxmox VE
+
+[Télécharger le pack et son empreinte](https://github.com/M4D135/tempo/releases/tag/services-20261215) · [Guide PDF, page 10](../../docs/deployment/services/Tempo-guide-administration.pdf) · [Résultats de la recette sous Linux](../../docs/deployment/services/RECETTE-LINUX.md).
+
+L’équipe infrastructure peut installer le projet sur sa VM Linux amd64 mutualisée avec Docker Compose, ou fournir un espace Kubernetes. L’équipe applicative utilise l’URL du site sans accès à la VM. Si la plateforme fournit uniquement des conteneurs LXC, préciser d’abord le moteur disponible et les règles de montage et de sauvegarde. Aucun modèle de conteneur LXC ou de VM Proxmox n’est fourni.
+
+## Fabriquer une livraison
+
+Le poste de fabrication utilise Python 3.10 ou plus récent et PyYAML. Préparer l’installateur hors ligne de la version, sa somme SHA-256 indépendante et le guide PDF correspondant. Depuis la racine du dépôt, définir INSTALLATEUR, EMPREINTE, GUIDE et DESTINATION sur le poste de fabrication. Choisir un répertoire de travail neuf et vide.
+
+```sh
+python3 deploy/services/fabriquer.py "$INSTALLATEUR" "$EMPREINTE" "$DESTINATION/Tempo-services" --guide "$GUIDE"
+python3 deploy/services/test_pack.py "$DESTINATION/Tempo-services"
+```
+
+Le fabricant lit l’archive sans exécuter le lanceur. Il vérifie l’installateur, son contenu et les images, puis traduit le calendrier de la version embarquée. Il n’importe aucune variable du poste dans le pack. L’option --guide produit aussi l’archive et sa somme de contrôle à côté du répertoire.
+
+Valider les manifestes émis avec Docker Compose et kubeconform. Compléter la recette sur une plateforme isolée avant la mise en service. Les exemples de registre et de nom DNS sont à adapter. Un contrôle de schéma ne valide pas le registre, les droits du cluster, la classe de stockage, le routage ou les certificats.
+
+## Mettre à jour le PDF
+
+Le [générateur du guide](../../docs/deployment/services/generer_guide.py) utilise Python et ReportLab. Il cherche les fichiers TTF Arial, Arial Bold, Courier New, Courier New Bold et Trebuchet MS Bold dans le répertoire des polices supplémentaires de macOS. L’option `--polices` accepte un autre dossier contenant les mêmes fichiers. Depuis la racine du dépôt, régénérer le PDF, contrôler les marges et relire le rendu de chaque page avant de fabriquer l’archive.
+
+```sh
+python3 docs/deployment/services/generer_guide.py
+```

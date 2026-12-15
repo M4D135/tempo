@@ -8,6 +8,8 @@ Dépôt : [tempo](https://github.com/M4D135/tempo).
 
 **Installer sur une VM Linux :** [un fichier, un menu, trois étapes](docs/deployment/linux/INSTALLATION.md).
 
+**Déployer par services** avec [Kubernetes ou Docker Compose](deploy/services/README.md), sur une plateforme qui fournit le frontal HTTPS et le stockage. [Guide PDF](docs/deployment/services/Tempo-guide-administration.pdf) · [Recette Linux](docs/deployment/services/RECETTE-LINUX.md) · [Livraison des services](https://github.com/M4D135/tempo/releases/tag/services-20261215). Sur Proxmox VE, commencer par la page 10 du guide.
+
 **Le temps de l’équipe, lisible en un coup d’œil.**
 
 Tempo est une plateforme française de gestion des congés et des présences :
