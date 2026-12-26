@@ -11,18 +11,28 @@ use serde_json::{Value, json};
 use std::{sync::Arc, time::Instant};
 use url::Url;
 use uuid::Uuid;
+mod accounts;
 mod acl;
+mod actions;
+mod adjudicate;
 mod api;
+mod approval;
 mod auth;
+mod calculation;
+mod capacity;
 mod catalog;
 mod config;
 mod detail;
 mod drafts;
+mod impact;
 mod inbox;
 mod limit;
 mod notify;
 mod pages;
+mod revoke;
 mod store;
+mod submission;
+mod validations;
 use auth::User;
 pub use config::{Authority, Config, check_database};
 
@@ -167,6 +177,12 @@ pub fn router(config: Config) -> Router {
         .route("/api/v1/me/counters", get(api::counters))
         .route("/api/v1/leave-requests", get(api::requests).post(drafts::create_json))
         .route("/api/v1/leave-requests/{id}", get(detail::api))
+        .route("/api/v1/leave-requests/{id}/actions", post(actions::api))
+        .route("/demandes/{id}/soumettre", post(actions::submit_form))
+        .route("/validations", get(validations::list))
+        .route("/validations/{id}", get(detail::page))
+        .route("/demandes/{id}/action", post(actions::form))
+        .route("/demandes/{id}/annuler", post(actions::cancel_form))
         .route("/demandes/{id}", get(detail::page))
         .route("/demandes/{id}/modifier", get(drafts::changes::edit).post(drafts::changes::update))
         .route("/demandes/{id}/rouvrir", post(drafts::changes::reopen))

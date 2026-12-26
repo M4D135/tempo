@@ -509,3 +509,394 @@ async fn edit_and_reopen_own_request() {
  .bind(&a).bind(&backup).fetch_one(&db).await.unwrap();
     assert_eq!(audit, (1, 1, 1, 3));
 }
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn cancel_once_and_settle_across_closed_years() {
+    let c = config(&test_url(), "300");
+    let db = c.pool.clone();
+    let app = router(c);
+    let (a, b, org, foreign, pw, approver, account) = (id(), id(), id(), id(), id(), id(), id());
+    fixture(&db, &a, &org, &pw).await;
+    fixture(&db, &b, &foreign, &pw).await;
+    let cookie = post(&app, "/login", "", format!("email={a}&password={pw}")).await.cookie();
+    sqlx::query(
+        r#"INSERT INTO "User"(id,"organizationId",email,"firstName","lastName","passwordHash","updatedAt")
+ SELECT $1,"organizationId",$1,'Marie','Test',"passwordHash",now() FROM "User" WHERE id=$2"#,
+    )
+    .bind(&approver)
+    .bind(&a)
+    .execute(&db)
+    .await
+    .unwrap();
+    let endpoint = format!("/api/v1/leave-requests/{a}/actions");
+    let cancel = || post(&app, &endpoint, &cookie, r#"{"action":"cancel"}"#.into());
+    assert_eq!(
+        post(&app, &format!("/api/v1/leave-requests/{b}/actions"), &cookie, r#"{"action":"cancel"}"#.into())
+            .await
+            .status,
+        404
+    );
+    sqlx::query(r#"UPDATE "LeaveRequest" SET status='PENDING',"chargedQuantity"=3,"startDate"='2003-02-11',"endDate"='2003-02-13' WHERE id=$1"#).bind(&a).execute(&db).await.unwrap();
+    sqlx::query(r#"INSERT INTO "ApprovalStep"(id,"leaveRequestId",sequence,"approverUserId","requestVersion") VALUES($1,$1,1,$2,1)"#).bind(&a).bind(&approver).execute(&db).await.unwrap();
+    sqlx::query(r#"INSERT INTO "LeaveBalanceAccount"(id,"userId","leaveTypeId","periodStart","periodEnd",locked,frozen) VALUES($1,$2,$3,'2003-01-01','2003-12-31',true,true)"#).bind(&account).bind(&a).bind(&org).execute(&db).await.unwrap();
+    sqlx::query(r#"INSERT INTO "LeaveBalanceTransaction"(id,"accountId","requestId",type,quantity,"effectiveDate") VALUES($1,$2,$3,'RESERVATION',-3,'2003-02-11')"#).bind(id()).bind(&account).bind(&a).execute(&db).await.unwrap();
+    sqlx::query(r#"INSERT INTO "CloseoutRun"(id,"organizationId",year,status,result) VALUES($1,$1,2003,'COMPLETED',$2),($3,$1,2004,'PENDING',$4)"#)
+ .bind(&org).bind(serde_json::json!({"caps":{(org.clone()):2}})).bind(id()).bind(serde_json::json!({"caps":{(org.clone()):0.5}})).execute(&db).await.unwrap();
+    // La clôture en cours doit provoquer le rollback de toutes les étapes.
+    let refused = cancel().await;
+    assert_eq!(refused.json()["code"], "period_closing");
+    let before:(i32,String,String,i64)=sqlx::query_as(r#"SELECT r.version,r.status::text,s.status::text,(SELECT count(*) FROM "LeaveBalanceTransaction" WHERE "accountId"=$2) FROM "LeaveRequest" r JOIN "ApprovalStep" s ON s."leaveRequestId"=r.id WHERE r.id=$1"#).bind(&a).bind(&account).fetch_one(&db).await.unwrap();
+    assert_eq!(before, (1, "PENDING".into(), "PENDING".into(), 1));
+    sqlx::query(r#"UPDATE "CloseoutRun" SET status='COMPLETED' WHERE "organizationId"=$1 AND year=2004"#)
+        .bind(&org)
+        .execute(&db)
+        .await
+        .unwrap();
+    let (x, y) = tokio::join!(cancel(), cancel());
+    let mut codes = [x.status, y.status];
+    codes.sort();
+    assert_eq!(codes, [200, 409]);
+    let outcome = if x.status == 200 { x.json() } else { y.json() };
+    assert_eq!(outcome, serde_json::json!({"id":a,"version":2,"status":"CANCELLED"}));
+    assert_eq!(cancel().await.json()["code"], "invalid_transition");
+    let entries:Vec<(String,String,f64)>=sqlx::query_as(r#"SELECT a."periodStart",t.type::text,t.quantity::float8 FROM "LeaveBalanceAccount" a JOIN "LeaveBalanceTransaction" t ON a.id=t."accountId"
+ WHERE a."userId"=$1 AND a."periodStart"<'2006-01-01' ORDER BY 1,2"#).bind(&a).fetch_all(&db).await.unwrap();
+    let expected = [
+        ("2003", "CARRYOVER_OUT", -2.),
+        ("2003", "EXPIRATION", -1.),
+        ("2003", "RESERVATION", -3.),
+        ("2003", "RESERVATION_RELEASE", 3.),
+        ("2004", "CARRYOVER", 2.),
+        ("2004", "CARRYOVER_OUT", -0.5),
+        ("2004", "EXPIRATION", -1.5),
+        ("2005", "CARRYOVER", 0.5),
+    ];
+    assert_eq!(entries, expected.map(|(year, kind, q)| (format!("{year}-01-01"), kind.into(), q)));
+    let results: (String, i64, i64, i64) = sqlx::query_as(
+        r#"SELECT status::text,
+ (SELECT count(*) FROM "LeaveRequestEvent" WHERE "requestId"=$1 AND type='cancelled'),
+ (SELECT count(*) FROM "AuditEvent" WHERE "subjectId"=$1 AND action='leave_request.cancel'),
+ (SELECT count(*) FROM "Notification" WHERE "userId"=$2 AND type='request_cancelled')
+ FROM "ApprovalStep" WHERE id=$1"#,
+    )
+    .bind(&a)
+    .bind(&approver)
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!(results, ("OBSOLETE".into(), 1, 1, 1));
+}
+
+struct LeaveCase {
+    db: PgPool,
+    app: Router,
+    org: String,
+    owner: String,
+    manager: String,
+    account: String,
+    cookie: String,
+    manager_cookie: String,
+}
+impl LeaveCase {
+    async fn new() -> Self {
+        let c = config(&test_url(), "300");
+        let db = c.pool.clone();
+        let app = router(c);
+        let (owner, org, pw, manager, account) = (id(), id(), id(), id(), id());
+        fixture(&db, &owner, &org, &pw).await;
+        sqlx::query(
+            r#"INSERT INTO "User"(id,"organizationId",email,"firstName","lastName","passwordHash",role,"updatedAt")
+      SELECT $1,"organizationId",$1,'Marie','Test',"passwordHash",'MANAGER',now() FROM "User" WHERE id=$2"#,
+        )
+        .bind(&manager)
+        .bind(&owner)
+        .execute(&db)
+        .await
+        .unwrap();
+        sqlx::query(r#"INSERT INTO "Team"(id,"organizationId",name,"managerId") VALUES($1,$1,'Exploitation',$2)"#)
+            .bind(&org)
+            .bind(&manager)
+            .execute(&db)
+            .await
+            .unwrap();
+        sqlx::query(r#"UPDATE "User" SET "primaryTeamId"=$1,"managerId"=$2 WHERE id=$3"#)
+            .bind(&org)
+            .bind(&manager)
+            .bind(&owner)
+            .execute(&db)
+            .await
+            .unwrap();
+        sqlx::query(r#"INSERT INTO "HolidayCalendar"(id,"organizationId",name) VALUES($1,$1,'Métropole')"#)
+            .bind(&org)
+            .execute(&db)
+            .await
+            .unwrap();
+        sqlx::query(
+            r#"INSERT INTO "Holiday"(id,"holidayCalendarId",date,name) VALUES($1,$1,'2031-01-01','Jour de test')"#,
+        )
+        .bind(&org)
+        .execute(&db)
+        .await
+        .unwrap();
+        sqlx::query(
+            r#"INSERT INTO "LeavePolicy"(id,"leaveTypeId",name,"maximumConsecutiveDays") VALUES($1,$1,'Règle test',5)"#,
+        )
+        .bind(&org)
+        .execute(&db)
+        .await
+        .unwrap();
+        sqlx::query(r#"INSERT INTO "LeaveBalanceAccount"(id,"userId","leaveTypeId","periodStart","periodEnd") VALUES($1,$2,$3,'2031-01-01','2031-12-31')"#)
+     .bind(&account).bind(&owner).bind(&org).execute(&db).await.unwrap();
+        let cookie = post(&app, "/login", "", format!("email={owner}&password={pw}")).await.cookie();
+        let manager_cookie = post(&app, "/login", "", format!("email={manager}&password={pw}")).await.cookie();
+        Self { db, app, owner, org, manager, account, cookie, manager_cookie }
+    }
+    async fn fund(&self) {
+        sqlx::query(r#"INSERT INTO "LeaveBalanceTransaction"(id,"accountId",type,quantity,"effectiveDate") VALUES($1,$1,'ALLOCATION',4,'2031-01-01')"#).bind(&self.account).execute(&self.db).await.unwrap();
+    }
+    async fn act(&self, manager: bool, action: &str, version: i32) -> Reply {
+        post(
+            &self.app,
+            &format!("/api/v1/leave-requests/{}/actions", self.owner),
+            if manager { &self.manager_cookie } else { &self.cookie },
+            serde_json::json!({"action":action,"version":version,"comment":"Contrôle"}).to_string(),
+        )
+        .await
+    }
+    async fn balance(&self) -> (f64, f64, f64) {
+        sqlx::query_as(r#"SELECT coalesce(sum(quantity),0)::float8,coalesce(sum(quantity) FILTER(WHERE type IN ('RESERVATION','RESERVATION_RELEASE')),0)::float8,
+    coalesce(sum(quantity) FILTER(WHERE type IN ('CONSUMPTION','RESTITUTION')),0)::float8 FROM "LeaveBalanceTransaction" WHERE "accountId"=$1"#)
+       .bind(&self.account).fetch_one(&self.db).await.unwrap()
+    }
+}
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn submit_checks_coverage_and_reserves_once() {
+    let t = LeaveCase::new().await;
+    assert_eq!(t.act(true, "submit", 1).await.status, 403);
+    assert_eq!(t.act(false, "submit", 1).await.json()["code"], "exercise_not_funded");
+    t.fund().await;
+    sqlx::query(r#"UPDATE "Team" SET "minimumAvailable"=1,"coverageMode"='BLOCK' WHERE id=$1"#)
+        .bind(&t.org)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    assert_eq!(t.act(false, "submit", 1).await.json()["code"], "coverage_blocked");
+    assert_eq!(t.balance().await, (4., 0., 0.));
+    sqlx::query(r#"UPDATE "Team" SET "minimumAvailable"=0 WHERE id=$1"#).bind(&t.org).execute(&t.db).await.unwrap();
+    sqlx::query(r#"INSERT INTO "Skill"(id,"organizationId",name,mode) VALUES($1,$1,'Permanence','BLOCK')"#)
+        .bind(&t.org)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    sqlx::query(r#"INSERT INTO "UserSkill"("userId","skillId") VALUES($1,$2)"#)
+        .bind(&t.owner)
+        .bind(&t.org)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    assert_eq!(t.act(false, "submit", 1).await.json()["code"], "coverage_blocked");
+    sqlx::query(r#"UPDATE "Skill" SET mode='WARN' WHERE id=$1"#).bind(&t.org).execute(&t.db).await.unwrap();
+    let (x, y) = tokio::join!(t.act(false, "submit", 1), t.act(false, "submit", 1));
+    let mut codes = [x.status, y.status];
+    codes.sort();
+    assert_eq!(codes, [200, 409]);
+    let outcome = if x.status == 200 { x.json() } else { y.json() };
+    assert_eq!(outcome, serde_json::json!({"id":t.owner,"version":2,"status":"PENDING"}));
+    assert_eq!(t.balance().await, (3., -1., 0.));
+    let summary:(i64,i64,i64,i64)=sqlx::query_as(r#"SELECT
+ (SELECT count(*) FROM "ApprovalStep" WHERE "leaveRequestId"=$1 AND status='PENDING' AND "approverUserId"=$2),
+ (SELECT count(*) FROM "LeaveRequestEvent" WHERE "requestId"=$1 AND type='submitted'),
+ (SELECT count(*) FROM "EmailOutbox" WHERE "requestId"=$1 AND "requestVersion"=2 AND "userId"=$2 AND "eventType"='approval_requested'),
+ (SELECT count(*) FROM "Notification" WHERE "userId"=$2 AND type='approval_requested')"#).bind(&t.owner).bind(&t.manager).fetch_one(&t.db).await.unwrap();
+    assert_eq!(summary, (1, 1, 1, 1));
+    assert_eq!(t.act(false, "cancel", 2).await.status, 200);
+    assert_eq!(t.balance().await, (4., 0., 0.));
+}
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn trusted_direct_leave() {
+    let t = LeaveCase::new().await;
+    t.fund().await;
+    sqlx::query(r#"UPDATE "User" SET "autoApprove"=true WHERE id=$1"#).bind(&t.owner).execute(&t.db).await.unwrap();
+    let res = post(&t.app, &format!("/demandes/{}/soumettre", t.owner), &t.cookie, "version=1".into()).await;
+    assert_eq!(res.status, 303);
+    assert_eq!(t.balance().await, (3., 0., -1.));
+    let count:i64=sqlx::query_scalar(r#"SELECT count(*) FROM "Notification" WHERE "userId"=$1 AND type='auto_approved_alert' AND body NOT LIKE '%confidentielle%'"#)
+    .bind(&t.manager).fetch_one(&t.db).await.unwrap();
+    assert_eq!(count, 1);
+    let res = t.act(false, "cancel", 2).await;
+    assert_eq!(res.json()["code"], "invalid_transition");
+    assert_eq!(t.act(false, "request-cancellation", 2).await.json()["status"], "CANCELLED");
+    assert_eq!(t.balance().await, (4., 0., 0.));
+}
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn decision_and_cancellation_are_atomic() {
+    let t = LeaveCase::new().await;
+    t.fund().await;
+    assert_eq!(t.act(false, "submit", 1).await.status, 200);
+    let path = format!("/api/v1/leave-requests/{}/actions", t.owner);
+    let call = |s: &str| post(&t.app, &path, &t.manager_cookie, s.to_string());
+    assert_eq!(call(r#"{"action":"approve"}"#).await.json()["code"], "version_required");
+    assert_eq!(call(r#"{"action":"reject","version":2,"comment":" "}"#).await.json()["code"], "comment_required");
+    assert_eq!(t.act(false, "approve", 2).await.status, 403);
+    assert_eq!(t.act(true, "approve", 1).await.json()["code"], "stale_version");
+    sqlx::query(r#"UPDATE "Team" SET "minimumAvailable"=1,"coverageMode"='BLOCK' WHERE id=$1"#)
+        .bind(&t.org)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    assert_eq!(t.act(true, "approve", 2).await.json()["code"], "coverage_blocked_at_approval");
+    assert_eq!(t.balance().await, (3., -1., 0.));
+    sqlx::query(r#"UPDATE "Team" SET "coverageMode"='WARN' WHERE id=$1"#).bind(&t.org).execute(&t.db).await.unwrap();
+    let (a, b) = tokio::join!(t.act(true, "approve", 2), t.act(true, "approve", 2));
+    let mut codes = [a.status, b.status];
+    codes.sort();
+    assert_eq!(codes, [200, 409]);
+    assert_eq!(t.balance().await, (3., 0., -1.));
+    assert_eq!(t.act(false, "request-cancellation", 3).await.json()["status"], "CANCELLATION_PENDING");
+    assert_eq!(t.act(false, "approve-cancellation", 4).await.status, 403);
+    assert_eq!(t.act(true, "reject-cancellation", 4).await.json()["status"], "APPROVED");
+    assert_eq!(t.balance().await, (3., 0., -1.));
+    assert_eq!(t.act(false, "request-cancellation", 5).await.status, 200);
+    sqlx::query(r#"UPDATE "LeaveType" SET "requiresBalance"=false WHERE id=$1"#)
+        .bind(&t.org)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    assert_eq!(t.act(true, "approve-cancellation", 6).await.json()["status"], "CANCELLED");
+    assert_eq!(t.act(true, "approve-cancellation", 6).await.status, 409);
+    assert_eq!(t.balance().await, (4., 0., 0.));
+}
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn request_changes_resubmit_reject() {
+    let t = LeaveCase::new().await;
+    t.fund().await;
+    assert_eq!(t.act(false, "submit", 1).await.status, 200);
+    assert_eq!(t.act(true, "request-changes", 2).await.json()["status"], "CHANGES_REQUESTED");
+    assert_eq!(t.balance().await, (4., 0., 0.));
+    assert_eq!(t.act(false, "submit", 3).await.status, 200);
+    assert_eq!(t.balance().await, (3., -1., 0.));
+    assert_eq!(t.act(true, "reject", 4).await.json()["status"], "REJECTED");
+    assert_eq!(t.balance().await, (4., 0., 0.));
+    let count: i64 =
+        sqlx::query_scalar(r#"SELECT count(*) FROM "ApprovalStep" WHERE "leaveRequestId"=$1 AND status='PENDING'"#)
+            .bind(&t.owner)
+            .fetch_one(&t.db)
+            .await
+            .unwrap();
+    assert_eq!(count, 0);
+}
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn approval_updates_charged_quantity_with_calendar() {
+    let t = LeaveCase::new().await;
+    t.fund().await;
+    sqlx::query(r#"UPDATE "LeaveRequest" SET "endDate"='2031-02-12' WHERE id=$1"#)
+        .bind(&t.owner)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    assert_eq!(t.act(false, "submit", 1).await.status, 200);
+    assert_eq!(t.balance().await, (2., -2., 0.));
+    sqlx::query(r#"INSERT INTO "Holiday"(id,"holidayCalendarId",date,name) VALUES($1,$2,'2031-02-12','Férié ajouté')"#)
+        .bind(id())
+        .bind(&t.org)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    assert_eq!(t.act(true, "approve", 2).await.json()["status"], "APPROVED");
+    let charged: f64 = sqlx::query_scalar(r#"SELECT "chargedQuantity"::float8 FROM "LeaveRequest" WHERE id=$1"#)
+        .bind(&t.owner)
+        .fetch_one(&t.db)
+        .await
+        .unwrap();
+    assert_eq!(charged, 1.);
+    assert_eq!(t.balance().await, (3., 0., -1.));
+}
+impl LeaveCase {
+    async fn other_manager(&self) -> (String, String) {
+        let (who, pw) = (id(), id());
+        sqlx::query(
+            r#"INSERT INTO "User"(id,"organizationId",email,"firstName","lastName","passwordHash",role,"updatedAt")
+ VALUES ($1,$2,$1,'Responsable','Test',$3,'MANAGER',now())"#,
+        )
+        .bind(&who)
+        .bind(&self.org)
+        .bind(bcrypt::hash(&pw, 4).unwrap())
+        .execute(&self.db)
+        .await
+        .unwrap();
+        let cookie = post(&self.app, "/login", "", format!("email={who}&password={pw}")).await.cookie();
+        (who, cookie)
+    }
+}
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn successive_steps_and_browser_forms() {
+    let t = LeaveCase::new().await;
+    t.fund().await;
+    let (manager2, cookie) = t.other_manager().await;
+    sqlx::query(r#"UPDATE "User" SET "managerId"=$1 WHERE id=$2"#)
+        .bind(&manager2)
+        .bind(&t.manager)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    sqlx::query(r#"UPDATE "LeavePolicy" SET "extraApprovalThresholdDays"=0 WHERE id=$1"#)
+        .bind(&t.org)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    assert_eq!(t.act(false, "submit", 1).await.status, 200);
+    let href = format!("/validations/{}", t.owner);
+    let approval_path = format!("/demandes/{}/action", t.owner);
+    let list = get(&t.app, "/validations?kind=leave", &t.manager_cookie).await;
+    assert_eq!(list.status, 200);
+    assert!(list.body.contains(&href));
+    assert!(!list.body.contains("<script>test"));
+    assert!(!list.body.contains("confidentielle"));
+    assert!(!get(&t.app, "/validations", &cookie).await.body.contains(&href));
+    assert!(!get(&t.app, "/validations", &t.cookie).await.body.contains(&href));
+    assert!(get(&t.app, &href, &t.manager_cookie).await.body.contains(&approval_path));
+    assert_eq!(post(&t.app, &approval_path, &cookie, "action=approve&version=2".into()).await.status, 403);
+    assert_eq!(post(&t.app, &approval_path, &t.manager_cookie, "action=approve&version=2".into()).await.status, 303);
+    assert_eq!(t.balance().await, (3., -1., 0.));
+    assert_eq!(t.act(true, "approve", 2).await.json()["code"], "stale_version");
+    assert!(!get(&t.app, "/validations", &t.manager_cookie).await.body.contains(&href));
+    assert!(get(&t.app, "/validations", &cookie).await.body.contains(&href));
+    assert_eq!(post(&t.app, &approval_path, &cookie, "action=approve&version=3".into()).await.status, 303);
+    assert_eq!(t.balance().await, (3., 0., -1.));
+    assert!(!get(&t.app, "/validations", &cookie).await.body.contains(&href));
+}
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn delegation_keeps_delegator_authorized() {
+    let t = LeaveCase::new().await;
+    t.fund().await;
+    let (delegate, cookie) = t.other_manager().await;
+    sqlx::query(r#"INSERT INTO "Delegation"(id,"delegatorId","delegateId","startsAt","endsAt") VALUES($1,$2,$3,now()-interval '2 days',now()+interval '2 days')"#)
+ .bind(id()).bind(&t.manager).bind(&delegate).execute(&t.db).await.unwrap();
+    assert_eq!(t.act(false, "submit", 1).await.status, 200);
+    for who in [&t.manager_cookie, &cookie] {
+        let list = get(&t.app, "/validations", who).await;
+        assert!(list.body.contains(&format!("/validations/{}", t.owner)));
+        assert!(list.body.contains("Par délégation"));
+    }
+    assert_eq!(t.act(true, "approve", 2).await.json()["status"], "APPROVED");
+    let acted: (String, String) =
+        sqlx::query_as(r#"SELECT "approverUserId","actedById" FROM "ApprovalStep" WHERE "leaveRequestId"=$1"#)
+            .bind(&t.owner)
+            .fetch_one(&t.db)
+            .await
+            .unwrap();
+    assert_eq!(acted, (delegate, t.manager));
+}

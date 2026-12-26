@@ -32,6 +32,10 @@ struct Step {
     sequence: i32,
     status: String,
     approver: Person,
+    #[serde(skip)]
+    assigned: bool,
+    #[serde(skip)]
+    version: i32,
     delegated: bool,
     comment: Option<String>,
     acted_at: Option<String>,
@@ -142,13 +146,13 @@ async fn read(c: &Config, u: &User, id: &str, channel: PrivateReasonChannel) -> 
         return Err(Problem::rule(StatusCode::FORBIDDEN, "forbidden", "Vous n’avez pas accès à cette demande."));
     }
     let mut approval_steps = Vec::new();
-    for step in sqlx::query(r#"SELECT a.sequence,a.status::text,p.id,p."firstName",p."lastName",a."delegatedFromUserId" IS NOT NULL AS delegated,a.comment,a."actedAt"
+    for step in sqlx::query(r#"SELECT a.sequence,a."requestVersion",a."delegatedFromUserId",a.status::text,p.id,p."firstName",p."lastName",a."delegatedFromUserId" IS NOT NULL AS delegated,a.comment,a."actedAt"
         FROM "ApprovalStep" a JOIN "LeaveRequest" r ON r.id=a."leaveRequestId"
         JOIN "User" p ON p.id=a."approverUserId" AND p."organizationId"=r."organizationId"
         WHERE r.id=$1 AND r."organizationId"=$2 ORDER BY a.sequence,a.id"#).bind(id).bind(&u.org).fetch_all(&mut *tx).await?{
         approval_steps.push(Step{sequence:step.try_get("sequence")?,status:step.try_get("status")?,
             approver:Person{id:step.try_get("id")?,first_name:step.try_get("firstName")?,last_name:step.try_get("lastName")?},
-            delegated:step.try_get("delegated")?,comment:step.try_get("comment")?,acted_at:step.try_get::<Option<NaiveDateTime>,_>("actedAt")?.map(instant)});
+            assigned:step.try_get::<Option<&str>,_>("delegatedFromUserId")?==Some(&u.id),version:step.try_get("requestVersion")?,delegated:step.try_get("delegated")?,comment:step.try_get("comment")?,acted_at:step.try_get::<Option<NaiveDateTime>,_>("actedAt")?.map(instant)});
     }
     let mut events = Vec::new();
     let mut history = Vec::new();
@@ -213,9 +217,18 @@ pub(super) async fn page(
         Err(r) => return Ok(r.into_response()),
     };
     let d = read(&app.config, &u, &id, PrivateReasonChannel::Page).await?;
-    let can_edit = d.user.id == u.id
+    let perms = acl::permissions(&app.config, &u).await?;
+    let may_change = d.user.id == u.id && perms.contains("request.edit.self");
+    let before_start = chrono::Utc::now().with_timezone(&u.zone).date_naive().to_string() < d.start_date;
+    let can_decide = d.user.id != u.id
+        && d.approval_steps.iter().find(|s| s.version == d.version && s.status == "PENDING").is_some_and(|s| {
+            perms.contains("request.approve.any")
+                || perms.contains("request.approve.team")
+                    && (s.approver.id == u.id || d.status == "PENDING" && s.assigned)
+        });
+    let can_cancel = may_change && matches!(d.status.as_str(), "DRAFT" | "PENDING" | "CHANGES_REQUESTED");
+    let can_edit = may_change
         && matches!(d.status.as_str(), "DRAFT" | "CHANGES_REQUESTED")
-        && acl::permissions(&app.config, &u).await?.contains("request.edit.self")
         && store::personal_features(&mut *app.config.pool.acquire().await?, &u, false)
             .await?
             .enabled
@@ -234,7 +247,35 @@ pub(super) async fn page(
                 @if let Some(reason)=d.private_reason {p{"Motif privé"} p{(reason)}}
                 @if let Some(person)=d.backup_user {p{"Relais assuré par "(person.first_name)}}
             }
+            @if may_change && before_start && d.status=="APPROVED"{
+                form method="post" action=(format!("/demandes/{id}/action")){
+                    input type="hidden" name="version" value=(d.version);
+                    button name="action" value="request-cancellation"{"Demander l’annulation"}
+                }
+            }
+            @if can_decide && matches!(d.status.as_str(),"PENDING"|"CANCELLATION_PENDING"){
+                section{h2{"Votre décision"}
+                    form method="post" action=(format!("/demandes/{id}/action")){
+                        input type="hidden" name="version" value=(d.version);
+                        label{"Commentaire, obligatoire pour refuser ou demander une modification" textarea rows="3" maxlength="2000" name="comment"{}}
+                        @if d.status=="PENDING"{
+                            button name="action" value="approve"{"Pré-valider"}
+                            button.secondary name="action" value="request-changes"{"Demander une modification"}
+                            button.secondary name="action" value="reject"{"Refuser"}
+                        }@else{
+                            @if before_start {button name="action" value="approve-cancellation"{"Accepter l’annulation"}}
+                            button.secondary name="action" value="reject-cancellation"{"Refuser l’annulation"}
+                        }
+                    }
+                }
+            }
+            @if can_cancel{form method="post" action=(format!("/demandes/{id}/annuler")){
+                input type="hidden" name="version" value=(d.version);button type="submit"{"Annuler cette demande"}
+            }}
             @if can_edit{
+                form method="post" action=(format!("/demandes/{id}/soumettre")){
+                   input type="hidden" name="version" value=(d.version);button type="submit"{"Soumettre la demande"}
+                }
                 a href=(format!("/demandes/{id}/modifier")){"Modifier la demande"}
                 @if d.status=="CHANGES_REQUESTED"{form method="post" action=(format!("/demandes/{id}/rouvrir")){
                   input type="hidden" name="version" value=(d.version);button type="submit"{"Repasser en brouillon"}

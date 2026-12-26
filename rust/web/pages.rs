@@ -31,6 +31,7 @@ pub(super) fn layout(title: &str, content: Markup, signed_in: bool) -> Response 
                     @if signed_in {
                         a href="/accueil" {"Accueil"}
                         a href="/mes-conges" {"Mes congés"}
+                        a href="/validations" {"Pré-validations"}
                         a href="/messagerie" {"Messagerie"}
                         a href="/notifications" {"Notifications"}
                         a href="/profil" {"Mon profil"}
@@ -159,7 +160,7 @@ pub(super) async fn home(
         html! {
             @if dashboard{
                 h1{"Bonjour "(u.display.as_ref().unwrap_or(&u.first))}
-                p.meta{(counters.pending_approvals)" à valider · "(counters.unread_notifications)" notifications non lues · "(counters.unread_messages)" messages non lus"}
+                p.meta{a href="/validations"{(counters.pending_approvals)" à valider"}" · "(counters.unread_notifications)" notifications non lues · "(counters.unread_messages)" messages non lus"}
             }@else{h1{(title)}}
             h2{"Mes soldes"}
             div.cards{

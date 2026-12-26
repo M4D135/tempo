@@ -179,7 +179,7 @@ pub fn ranges_overlap(a_start: &str, a_end: &str, b_start: &str, b_end: &str) ->
 }
 
 const WEEKDAYS_FR_SHORT: [&str; 7] = ["lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."];
-const MONTHS_FR_SHORT: [&str; 12] =
+pub(crate) const MONTHS_FR_SHORT: [&str; 12] =
     ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
 
 pub fn format_day_month_fr(iso: &str) -> String {

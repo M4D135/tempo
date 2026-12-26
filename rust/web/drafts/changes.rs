@@ -62,7 +62,7 @@ async fn load(tx: &mut PgConnection, u: &User, id: &str) -> Result<Snapshot> {
     })
 }
 
-pub(super) async fn invalidate(tx: &mut PgConnection, u: &User, id: &str) -> Result<()> {
+pub(in crate::web) async fn invalidate(tx: &mut PgConnection, u: &User, id: &str) -> Result<()> {
     let Some((handover,backup,version))=sqlx::query_as::<_,(String,String,i32)>(r#"UPDATE "LeaveHandover" h SET status='INVALIDATED',version=h.version+1,"updatedAt"=now() AT TIME ZONE 'UTC'
  FROM "LeaveRequest" r WHERE r.id=$1 AND r."organizationId"=$2 AND h."requestId"=r.id AND h."organizationId"=r."organizationId"
  AND h.status<>'INVALIDATED' RETURNING h.id,h."backupUserId",h.version"#).bind(id).bind(&u.org).fetch_optional(&mut *tx).await? else{return Ok(())};

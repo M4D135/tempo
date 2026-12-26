@@ -121,8 +121,8 @@ pub fn extra_approval_refusal(threshold_days: i64, subject_name: &str) -> String
     )
 }
 
-pub fn consecutive_limit_message(maximum: i64, requested: f64, block: f64) -> String {
-    let base = format!("La durée dépasse le maximum autorisé de {} consécutifs.", format_days_fr(maximum as f64));
+pub fn consecutive_limit_message(maximum: f64, requested: f64, block: f64) -> String {
+    let base = format!("La durée dépasse le maximum autorisé de {} consécutifs.", format_days_fr(maximum));
     if block > requested {
         format!(
             "{base} Avec les absences accolées déjà posées, le bloc atteint {} : réduisez cette demande ou laissez un jour travaillé entre les deux.",
@@ -194,7 +194,7 @@ pub fn assess_recording_policy(facts: &RecordingPolicyFacts) -> RecordingPolicyA
     {
         blockers.push(RecordingBlocker {
             code: RecordingBlockerCode::TooLong,
-            message: consecutive_limit_message(maximum, facts.charged_days, facts.block_days),
+            message: consecutive_limit_message(maximum as f64, facts.charged_days, facts.block_days),
         });
     }
     let extra_approval = extra_approval_outcome(&ExtraApprovalInput {
@@ -502,10 +502,10 @@ mod tests {
 
     #[test]
     fn consecutive_limit_messages() {
-        assert!(consecutive_limit_message(5, 4.5, 5.5).contains("5,5 jours"));
-        assert!(consecutive_limit_message(5, 6.0, 6.0).contains("maximum autorisé"));
-        assert!(!consecutive_limit_message(5, 6.0, 6.0).contains("absences accolées"));
-        assert!(consecutive_limit_message(5, 4.0, 6.0).contains("absences accolées déjà posées"));
+        assert!(consecutive_limit_message(5.0, 4.5, 5.5).contains("5,5 jours"));
+        assert!(consecutive_limit_message(5.0, 6.0, 6.0).contains("maximum autorisé"));
+        assert!(!consecutive_limit_message(5.0, 6.0, 6.0).contains("absences accolées"));
+        assert!(consecutive_limit_message(5.0, 4.0, 6.0).contains("absences accolées déjà posées"));
     }
 
     #[test]

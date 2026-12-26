@@ -16,16 +16,16 @@ pub(super) struct Role {
 }
 pub(super) async fn roles(conf: &Config, u: &User) -> Result<Vec<Role>> {
     let mut conn = conf.pool.acquire().await?;
-    assigned(&mut conn, u).await
+    assigned(&mut conn, &u.org, &u.id).await
 }
-async fn assigned(conn: &mut sqlx::PgConnection, u: &User) -> Result<Vec<Role>> {
+async fn assigned(conn: &mut sqlx::PgConnection, org: &str, id: &str) -> Result<Vec<Role>> {
     let rows = sqlx::query_as::<_, (String, String, bool, String, i32, Value)>(
         r#"SELECT r.id,r.name,r."isSystem",r.kind::text,r.level,r.permissions
         FROM "UserAclRole" a JOIN "AclRole" r ON r.id=a."roleId" JOIN "User" u ON u.id=a."userId"
         WHERE u.id=$1 AND u."organizationId"=$2 AND r."organizationId"=$2 ORDER BY a."createdAt",a.id"#,
     )
-    .bind(&u.id)
-    .bind(&u.org)
+    .bind(id)
+    .bind(org)
     .fetch_all(&mut *conn)
     .await?;
     Ok(rows
@@ -78,13 +78,37 @@ pub(super) async fn permissions(conf: &Config, u: &User) -> Result<HashSet<&'sta
     effective(&mut conn, u).await
 }
 pub(super) async fn effective(conn: &mut sqlx::PgConnection, u: &User) -> Result<HashSet<&'static str>> {
-    let Some((role,founder))=sqlx::query_as::<_,(String,bool)>(r#"SELECT role::text,"isSuperAdmin" FROM "User" WHERE id=$1 AND "organizationId"=$2 AND status='ACTIVE' AND "deletedAt" IS NULL AND NOT "mustChangePassword""#)
-        .bind(&u.id).bind(&u.org).fetch_optional(&mut *conn).await?
-        else{return Err(Problem::denied("Compte inactif."))};
-    let roles = assigned(conn, u).await?;
-    let legacy=if roles.is_empty() && sqlx::query_scalar::<_,bool>(r#"SELECT NOT EXISTS(SELECT FROM "AclRole" WHERE "organizationId"=$1) AND NOT EXISTS(SELECT FROM "UserAclRole" WHERE "userId"=$2)"#).bind(&u.org).bind(&u.id).fetch_one(&mut *conn).await? {Some(role.as_str())} else {None};
-    let ov=sqlx::query_as::<_,(String,String)>(r#"SELECT p.permission,p.effect::text FROM "UserPermissionOverride" p JOIN "User" u ON u.id=p."userId" WHERE u.id=$1 AND u."organizationId"=$2"#).bind(&u.id).bind(&u.org).fetch_all(&mut *conn).await?;
-    Ok(resolve(&roles, legacy, &ov, founder))
+    active_permissions(conn, &u.org, &u.id, true).await?.ok_or_else(|| Problem::denied("Compte inactif."))
+}
+
+pub(super) async fn active_permissions(
+    conn: &mut sqlx::PgConnection,
+    org: &str,
+    id: &str,
+    actor: bool,
+) -> Result<Option<HashSet<&'static str>>> {
+    let Some((role,founder))=sqlx::query_as::<_,(String,bool)>(r#"SELECT role::text,"isSuperAdmin" FROM "User" WHERE id=$1 AND "organizationId"=$2 AND status='ACTIVE' AND "deletedAt" IS NULL AND (NOT $3 OR NOT "mustChangePassword")"#)
+        .bind(id).bind(org).bind(actor).fetch_optional(&mut *conn).await?
+        else{return Ok(None)};
+    let roles = assigned(conn, org, id).await?;
+    let legacy=if roles.is_empty() && sqlx::query_scalar::<_,bool>(r#"SELECT NOT EXISTS(SELECT FROM "AclRole" WHERE "organizationId"=$1) AND NOT EXISTS(SELECT FROM "UserAclRole" WHERE "userId"=$2)"#).bind(org).bind(id).fetch_one(&mut *conn).await? {Some(role.as_str())} else {None};
+    let ov=sqlx::query_as::<_,(String,String)>(r#"SELECT p.permission,p.effect::text FROM "UserPermissionOverride" p JOIN "User" u ON u.id=p."userId" WHERE u.id=$1 AND u."organizationId"=$2"#).bind(id).bind(org).fetch_all(&mut *conn).await?;
+    Ok(Some(resolve(&roles, legacy, &ov, founder)))
+}
+
+pub(super) async fn holders(tx: &mut sqlx::PgConnection, org: &str, key: &str) -> Result<Vec<String>> {
+    let ids=sqlx::query_scalar::<_,String>(r#"SELECT u.id FROM "User" u WHERE u."organizationId"=$1 AND u.status='ACTIVE' AND u."deletedAt" IS NULL AND (
+      u."isSuperAdmin" OR EXISTS(SELECT FROM "UserAclRole" a JOIN "AclRole" r ON r.id=a."roleId" AND r."organizationId"=$1 WHERE a."userId"=u.id AND r.permissions @> jsonb_build_array($2::text))
+      OR EXISTS(SELECT FROM "UserPermissionOverride" o WHERE o."userId"=u.id AND o.permission=$2 AND o.effect='ALLOW')
+      OR NOT EXISTS(SELECT FROM "AclRole" r WHERE r."organizationId"=$1))
+      ORDER BY u."createdAt",u.id"#).bind(org).bind(key).fetch_all(&mut *tx).await?;
+    let mut result = Vec::new();
+    for id in ids {
+        if active_permissions(tx, org, &id, false).await?.is_some_and(|p| p.contains(key)) {
+            result.push(id)
+        }
+    }
+    Ok(result)
 }
 #[cfg(test)]
 mod tests {

@@ -82,7 +82,7 @@ pub fn summarize(entries: &[Entry]) -> Summary {
     s
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Copy, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Policy {
     pub balance_required: bool,

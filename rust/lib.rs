@@ -32,6 +32,8 @@ pub mod attendance_review;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod attendance_time;
 #[cfg(not(target_arch = "wasm32"))]
+pub mod calendar;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod daily;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod decisions;
@@ -76,11 +78,15 @@ pub mod rotation;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod rules;
 #[cfg(not(target_arch = "wasm32"))]
+pub mod school;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod shift_time;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod simulation;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod swaps;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod visual;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod web;
 #[cfg(not(target_arch = "wasm32"))]

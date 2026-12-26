@@ -91,6 +91,17 @@ réouverture depuis la page contrôlent la version du brouillon. Une modificatio
 de la passation invalide la confirmation et avertit le relais dans la même
 transaction. Les textes hérités lors d’un départ restent protégés.
 
+Le point d’entrée `POST /api/v1/leave-requests/{id}/actions` gère les huit
+actions de soumission, de décision et d’annulation. Leurs transactions
+sérialisables réunissent les étapes de validation, les écritures de solde,
+les événements, les notifications et les références d’envoi de courriels.
+La pré-validation recalcule la durée, la couverture et le solde. Les tests
+vérifient le double clic, la délégation, la pré-validation à deux niveaux,
+les modifications de calendrier et les restitutions sur exercices clos.
+Les écrans `/validations` et `/validations/{id}` permettent le traitement
+des demandes de congés et des annulations. La gestion des ajustements et
+des raccourcissements est encore à raccorder.
+
 Le serveur gère la connexion locale, la révocation de session, le renouvellement du
 mot de passe provisoire, les notifications et la messagerie. Les contrôles
 d’accès relisent le compte, les rôles et les surcharges de son organisation.
@@ -103,7 +114,7 @@ natifs. Les tests couvrent aussi les échanges, les remplacements, les
 rotations, la charge relative, les événements récurrents et les changements
 d’heure. Les règles de repos, de risque, de recharge, de relance et de suivi
 des minuteurs disposent également de tests. Les scénarios comparés au moteur
-historique couvrent 420 cas de temps de travail et 350 cas de repos.
+historique couvrent 420 cas de temps de travail et 350 cas de repos. Les fenêtres du calendrier ont été comparées sur 720 scénarios. Le catalogue scolaire a été vérifié sur 64 combinaisons de zone et de date.
 Les parcours historiques qui les consomment restent à raccorder et à comparer.
 
 ## Suite du portage
