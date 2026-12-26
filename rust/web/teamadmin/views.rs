@@ -1,0 +1,192 @@
+use super::*;
+use axum::extract::Query;
+use maud::{Markup, html};
+#[derive(Deserialize, Default)]
+#[serde(default)]
+pub(in crate::web) struct Options {
+    modifier: String,
+    q: String,
+    statut: String,
+}
+pub(super) fn coverage(team: Option<&Team>) -> Markup {
+    let percent = team.is_some_and(|t| t.coverage_threshold_type == "PERCENT");
+    html! {
+            fieldset{
+                legend{"Couverture minimale"}
+                label{"Type de seuil" select name="coverageThresholdType"{
+                    option value="ABSOLUTE" selected[!percent]{"Effectif"}
+                    option value="PERCENT" selected[percent]{"Pourcentage"}
+                }}
+                label{"Personnes disponibles" input type="number" min="0" max="500" name="minimumAvailable" required value=(team.map_or(0,|t|t.minimum_available));}
+                label{"Pourcentage de disponibilité" input type="number" min="0" max="100" name="minimumAvailablePercent" required value=(team.map_or(0,|t|t.minimum_available_percent));}
+                label{"Contrôle" select name="coverageMode"{@for (code,title) in [("OFF","Désactivé"),("WARN","Avertissement"),("BLOCK","Blocage")]{
+                    option value=(code) selected[team.map_or("WARN",|t|t.coverage_mode.as_str())==code]{(title)}
+                }}}
+            }
+    }
+}
+pub(super) fn badge(team: &Team) -> Markup {
+    html! {@if team.avatar_kind=="IMAGE"{img src=(format!("/team-avatars/{}",team.id)) alt="" width="42" height="42";}
+    @else if let Some(emoji)=&team.avatar_value{span aria-hidden="true"{(emoji)" "}}}
+}
+fn form(team: Option<&Team>, people: &[(String, String, bool)]) -> Markup {
+    let editor = |role: &str| team.and_then(|t| t.editors.iter().find(|e| e.role == role).map(|e| e.user_id.as_str()));
+    let person = |field: &str, title: &str, current: Option<&str>| {
+        html! {
+            label{(title) select name=(field){
+                option value=""{"Non attribué"}
+                @for (id,name,eligible) in people{
+                    @if field!="managerId"||*eligible{option value=(id) selected[current==Some(id)]{(name)}}
+                }
+            }}
+        }
+    };
+
+    html! {
+        form method="post" action=(BASE){
+            @if let Some(t)=team{input type="hidden" name="teamId" value=(&t.id);}
+            label{"Nom" input name="name" maxlength="80" required value=(team.map_or("",|t|&t.name));}
+            label{"Description" textarea name="description" maxlength="400"{(team.and_then(|t|t.description.as_deref()).unwrap_or_default())}}
+            label{"Couleur" input name="color" type="color" value=(team.map_or("#5B5BD6",|t|&t.color));}
+            label{input name="active" type="checkbox" checked[team.is_none_or(|t|t.active)];" Équipe active"}
+            (person("managerId","Responsable",team.and_then(|t|t.manager_id.as_deref())))
+            (person("continuityOwnerId","Référent de continuité",editor("OWNER")))
+            (person("continuityDeputyId","Suppléant de continuité",editor("DEPUTY")))
+            (coverage(team))
+            button{@if team.is_some(){"Enregistrer les modifications"}@else{"Créer l’équipe"}}
+        }
+    }
+}
+pub(in crate::web) async fn index(
+    State(app): State<App>,
+    Extension(u): Extension<Option<User>>,
+    Query(q): Query<Options>,
+) -> Result<Response> {
+    let u = match pages::signed(u) {
+        Ok(u) => u,
+        Err(r) => return Ok(r.into_response()),
+    };
+    let mut tx = app.config.pool.begin().await?;
+    sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY").execute(&mut *tx).await?;
+    require(&mut tx, &u).await?;
+    let teams = load(&mut tx, &u, None).await?;
+    let people = candidates(&mut tx, &u.org).await?;
+    tx.commit().await?;
+    let edit = if q.modifier.is_empty() {
+        None
+    } else {
+        Some(teams.iter().find(|t| t.id == q.modifier).ok_or_else(planstore::missing)?)
+    };
+    Ok(pages::layout(
+        "Équipes",
+        html! {
+            a href="/admin"{"Administration"}h1{"Équipes"}
+            section{details open[teams.is_empty()||edit.is_some()]{
+                summary{@if let Some(t)=edit{"Modifier "(&t.name)}@else{"Nouvelle équipe"}}
+                (form(edit,&people))
+                @if edit.is_some(){p{a href=(BASE){"Annuler"}}}
+            }}
+            @for t in &teams{
+                @let path=format!("{BASE}/{}",t.id);
+                section{
+                    h2{(badge(t))(&t.name) @if !t.active{" · inactive"}}
+                    @if let Some(description)=&t.description{p{(description)}}
+                    p{(t.count)" membres actifs aujourd’hui · "(t.manager.as_deref().unwrap_or("Sans responsable"))}
+                    @for e in &t.editors{
+                        p{@if e.role=="OWNER"{"Référent"}@else{"Suppléant"}" · "(people.iter().find(|p|p.0==e.user_id).map_or("Compte inactif",|p|p.1.as_str()))}
+                    }
+                    nav{
+                        a href=(format!("{BASE}?modifier={}",t.id)){"Modifier"}
+                        a href=(&path){"Gérer les membres"}
+                        a href=(format!("{path}/avatar")){"Avatar"}
+                        @if t.active{a href=(format!("{path}/configuration")){"Configurer"}a href=(format!("{path}/organisation")){"Horaires"}}
+                    }
+                }
+            }
+        },
+        true,
+    ))
+}
+pub(in crate::web) async fn members(
+    State(app): State<App>,
+    Extension(u): Extension<Option<User>>,
+    Path(id): Path<String>,
+    Query(q): Query<Options>,
+) -> Result<Response> {
+    let u = match pages::signed(u) {
+        Ok(u) => u,
+        Err(r) => return Ok(r.into_response()),
+    };
+    let mut tx = app.config.pool.begin().await?;
+    sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY").execute(&mut *tx).await?;
+    require(&mut tx, &u).await?;
+    let t = load(&mut tx, &u, Some(&id)).await?.pop().ok_or_else(planstore::missing)?;
+    let search = q.q.trim().chars().take(120).collect::<String>();
+    let day = chrono::Utc::now().with_timezone(&u.zone).date_naive();
+    let rows=sqlx::query(r#"SELECT p.id,p.email,p.status::text AS status,coalesce(p."displayName",concat_ws(' ',p."firstName",p."lastName")) AS name,
+       g.name AS current_team,CASE WHEN g.id=$2 THEN 'PRIMARY' WHEN m.id IS NOT NULL THEN 'SECONDARY' ELSE 'NONE' END AS kind,
+       m."startDate"::date AS a,m."endDate"::date AS b FROM "User" p LEFT JOIN "Team" g ON g.id=p."primaryTeamId" AND g."organizationId"=p."organizationId"
+       LEFT JOIN "TeamMembership" m ON m."teamId"=$2 AND m."userId"=p.id WHERE p."organizationId"=$1
+        AND ($3='' OR position(lower($3) IN lower(concat_ws(' ',p."firstName",p."lastName",p."displayName",p.email,g.name)))>0)
+       ORDER BY p.status,p."firstName",p."lastName",p.id"#).bind(&u.org).bind(&id).bind(&search).fetch_all(&mut *tx).await?;
+    tx.commit().await?;
+    let path = format!("{BASE}/{id}");
+    Ok(pages::layout(
+        "Membres de l’équipe",
+        html! {
+            a href=(BASE){"Équipes"}h1{(badge(&t))(&t.name)}
+            p{(t.count)" membres actifs aujourd’hui"}
+            form method="get" action=(&path){
+                label{"Nom, adresse ou équipe" input name="q" value=(&search);}
+                label{"Rattachement" select name="statut"{@for (value,label) in [("","Tous"),("ACTIVE","Dans l’équipe aujourd’hui"),("PRIMARY","Principal"),("SECONDARY","Secondaire"),("NONE","Hors de l’équipe")]{
+                    option value=(value) selected[value==q.statut]{(label)}
+                }}}
+                button{"Rechercher"}
+            }
+            @for row in rows{
+                @let kind=row.try_get::<&str,_>("kind")?;
+                @let a=row.try_get::<Option<NaiveDate>,_>("a")?;
+                @let b=row.try_get::<Option<NaiveDate>,_>("b")?;
+                @let active=row.try_get::<&str,_>("status")?=="ACTIVE";
+                @let current=active&&(kind=="PRIMARY"||kind=="SECONDARY"&&a.is_none_or(|d|d<=day)&&b.is_none_or(|d|d>=day));
+                @if q.statut.is_empty()||q.statut==kind||q.statut=="ACTIVE"&&current{
+                    section{details{
+                        summary{(row.try_get::<&str,_>("name")?)" · "(match kind{"PRIMARY"=>"Principal","SECONDARY"=>"Secondaire",_=>"Sans rattachement"}) @if !active{" · compte inactif"}}
+                        p{(row.try_get::<&str,_>("email")?)" · "(row.try_get::<Option<&str>,_>("current_team")?.unwrap_or("Sans équipe principale"))}
+                        form method="post" action=(&path){
+                            input type="hidden" name="userId" value=(row.try_get::<&str,_>("id")?);
+                            label{"Rattachement" select name="kind"{@for (v,label) in [("NONE","Aucun"),("PRIMARY","Principal"),("SECONDARY","Secondaire")]{option value=(v) selected[kind==v]{(label)}}}}
+                            label{"Début du rattachement secondaire" input type="date" name="startDate" value=(a.map(|d|d.to_string()).unwrap_or_default());}
+                            label{"Fin incluse" input type="date" name="endDate" value=(b.map(|d|d.to_string()).unwrap_or_default());}
+                            button{"Enregistrer"}
+                        }
+                    }}
+                }
+            }
+        },
+        true,
+    ))
+}
+pub(in crate::web) async fn avatar(
+    State(app): State<App>,
+    Extension(u): Extension<Option<User>>,
+    Path(id): Path<String>,
+) -> Result<Response> {
+    let u = match pages::signed(u) {
+        Ok(u) => u,
+        Err(r) => return Ok(r.into_response()),
+    };
+    let mut tx = app.config.pool.begin().await?;
+    let scope = pictures::Scope::load(&mut tx, &u).await?;
+    let row = scope.teams(&mut tx, &u, Some(&id)).await?.pop().ok_or_else(planstore::missing)?;
+    tx.commit().await?;
+    Ok(pages::layout(
+        "Avatar de l’équipe",
+        html! {
+            @if scope.all{a href=(BASE){"Équipes"}}@else{a href="/profil"{"Mon profil"}}
+            h1{"Avatar de l’équipe · "(row.try_get::<&str,_>("name")?)}
+            (profile::avatar(&row,true)?)
+        },
+        true,
+    ))
+}

@@ -4,7 +4,7 @@ use maud::{Markup, html};
 use serde::Deserialize;
 use sqlx::{Row, postgres::PgRow};
 
-fn avatar(row: &PgRow, team: bool) -> Result<Markup> {
+pub(super) fn avatar(row: &PgRow, team: bool) -> Result<Markup> {
     let id: String = row.try_get("id")?;
     let image = row.try_get::<String, _>("kind")? == "IMAGE";
     let name: String = row.try_get("name")?;

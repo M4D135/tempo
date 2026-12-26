@@ -46,7 +46,8 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
             h1{"Administration"}
             @if p.contains("skill.manage"){p{a href="/admin/competences"{"Compétences"}}}
             @if p.contains("period.manage"){p{a href="/admin/periodes"{"Périodes sensibles"}}}
-            @if p.contains("team.manage"){p{a href="/admin/sites"{"Sites et agences"}}}
+            @if p.contains("coverage.rule.manage.assigned"){p{a href="/admin/continuite"{"Continuité d’activité"}}}
+            @if p.contains("team.manage"){p{a href="/admin/equipes"{"Équipes"}}p{a href="/admin/sites"{"Sites et agences"}}}
             @if p.contains("account.manage"){p{a href="/admin/comptes"{"Demandes de compte"}}}
             @if p.contains("user.manage"){p{a href="/admin/textes-publics"{"Textes publics"}}p{a href="/admin/sso"{"Connexion SSO"}}p{a href="/admin/notifications"{"Livraison des notifications"}}}
             @if p.contains("user.manage")||p.contains("team.manage")||p.contains("coverage.rule.manage.assigned"){p{a href="/admin/fonctionnalites"{"Fonctionnalités"}}}

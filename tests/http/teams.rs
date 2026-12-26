@@ -633,3 +633,88 @@ async fn setup_steps_share_their_forms_and_evaluate_the_selected_date() {
     let r = get(&t.app, &format!("{base}?step=review&date={first}"), &t.manager_cookie).await;
     assert!(r.body.contains("Planning publié à cette date"));
 }
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn team_admin_membership_and_editor_scope() {
+    let t = LeaveCase::new().await;
+    let other = LeaveCase::new().await;
+    let (manager, cookie) = t.other_manager().await;
+    let base = "/admin/equipes";
+    assert_eq!(get(&t.app, base, &t.manager_cookie).await.status, 403);
+    t.promote().await;
+    let list = get(&t.app, base, &t.manager_cookie).await;
+    assert_eq!(list.status, 200);
+    assert!(list.body.contains("Exploitation") && !list.body.contains(&other.manager));
+    let form = format!(
+        "name=Renfort&active=on&color=%235B5BD6&minimumAvailable=2&minimumAvailablePercent=30&coverageThresholdType=PERCENT&coverageMode=WARN&managerId={manager}&continuityOwnerId={}",
+        t.owner
+    );
+    let save = |s: &str| post(&t.app, base, &t.manager_cookie, s.to_owned());
+    assert_eq!(save(&form.replace(&manager, &other.manager)).await.status, 422);
+    assert_eq!(save(&format!("{form}&continuityDeputyId={}", t.owner)).await.status, 422);
+    assert_eq!(save(&form).await.status, 303);
+    let team:String=sqlx::query_scalar(r#"SELECT t.id FROM "Team" t JOIN "DailyMessageConfig" c ON c."teamId"=t.id AND c."organizationId"=t."organizationId" WHERE t."organizationId"=$1 AND t.name='Renfort' AND t."avatarValue" IS NOT NULL"#).bind(&t.org).fetch_one(&t.db).await.unwrap();
+    let path = format!("{base}/{team}");
+    let avatar = format!("{path}/avatar");
+    assert_eq!(get(&t.app, &avatar, &cookie).await.status, 200);
+    assert_eq!(get(&t.app, &avatar, &t.cookie).await.status, 404);
+    assert_eq!(save(&format!("{form}&teamId={team}")).await.status, 303);
+    let edit = get(&t.app, &format!("{base}?modifier={team}"), &t.manager_cookie).await;
+    assert!(edit.status == 200 && edit.body.contains("Modifier Renfort"));
+    let assign =
+        |person: &str, kind: &str| post(&t.app, &path, &t.manager_cookie, format!("userId={person}&kind={kind}"));
+    assert_eq!(assign(&other.owner, "PRIMARY").await.status, 404);
+    assert_eq!(assign(&t.owner, "SECONDARY&startDate=2031-02-05&endDate=2031-02-03").await.status, 422);
+    assert_eq!(assign(&t.owner, "SECONDARY&startDate=2031-02-03&endDate=2031-02-05").await.status, 303);
+    let view = get(&t.app, &format!("{path}?statut=SECONDARY"), &t.manager_cookie).await;
+    assert_eq!(view.status, 200);
+    assert!(view.body.contains("2031-02-03") && !view.body.contains(&other.owner));
+    let read = || {
+        sqlx::query_as::<_,(Option<String>,i64)>(r#"SELECT "primaryTeamId",(SELECT count(*) FROM "TeamMembership" WHERE "teamId"=$1 AND "userId"=$2) FROM "User" WHERE id=$2"#).bind(&team).bind(&t.owner).fetch_one(&t.db)
+    };
+    assert_eq!(read().await.unwrap(), (Some(t.org.clone()), 1));
+    assert_eq!(assign(&t.owner, "PRIMARY").await.status, 303);
+    assert_eq!(read().await.unwrap(), (Some(team.clone()), 0));
+    assert_eq!(assign(&t.owner, "SECONDARY").await.status, 303);
+    assert_eq!(read().await.unwrap(), (None, 1));
+    assert_eq!(assign(&t.owner, "NONE").await.status, 303);
+    assert_eq!(read().await.unwrap(), (None, 0));
+    let audit:Value=sqlx::query_scalar(r#"SELECT data FROM "AuditEvent" WHERE action='team.membership.update' AND "subjectId"=$1 AND data->'before'->>'kind'='PRIMARY'"#).bind(&t.owner).fetch_one(&t.db).await.unwrap();
+    assert_eq!(audit["after"]["kind"], "SECONDARY");
+}
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn continuity_requires_both_permission_and_an_active_assignment() {
+    let t = LeaveCase::new().await;
+    let (editor, cookie) = t.other_manager().await;
+    let path = "/admin/continuite";
+    let save = |cookie| {
+        post(
+            &t.app,
+            path,
+            cookie,
+            format!(
+                "teamId={}&coverageThresholdType=ABSOLUTE&minimumAvailable=3&minimumAvailablePercent=30&coverageMode=BLOCK",
+                t.org
+            ),
+        )
+    };
+    assert_eq!(save(&t.cookie).await.status, 403);
+    assert_eq!(save(&cookie).await.status, 403);
+    assert_eq!(save(&t.manager_cookie).await.status, 303);
+    sqlx::query(r#"INSERT INTO "TeamRuleEditor"(id,"teamId","userId",role) VALUES($1,$2,$1,'DEPUTY')"#)
+        .bind(&editor)
+        .bind(&t.org)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    let panel = get(&t.app, path, &cookie).await;
+    assert!(
+        panel.status == 200 && panel.body.contains("Suppléant de continuité") && panel.body.contains("Exploitation")
+    );
+    assert_eq!(save(&cookie).await.status, 303);
+    sqlx::query(r#"UPDATE "Team" SET active=false WHERE id=$1"#).bind(&t.org).execute(&t.db).await.unwrap();
+    assert_eq!(save(&cookie).await.status, 403);
+}
