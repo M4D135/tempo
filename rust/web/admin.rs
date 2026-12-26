@@ -44,6 +44,7 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
         "Administration",
         html! {
             h1{"Administration"}
+            @if p.contains("user.manage"){p{a href="/admin/notifications"{"Livraison des notifications"}}}
             p{a href="/admin/documentation"{"Documentation"}}
             @if let Ok(Some(ref health))=banner{
               p{a href="/admin/taches"{"Tâches planifiées"}}

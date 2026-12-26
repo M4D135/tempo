@@ -20,7 +20,7 @@ mod financial;
 mod reminders;
 mod retention;
 mod tasks;
-pub use tasks::{monthly_job, reminders_job, retention_job};
+pub use tasks::{email_job, monthly_job, reminders_job, retention_job};
 mod acl;
 mod actions;
 mod adjudicate;
@@ -48,6 +48,8 @@ mod impact;
 mod inbox;
 mod limit;
 mod mail_decision;
+mod outbox;
+pub use outbox::{Mail, deliver_for};
 mod notify;
 mod onboarding;
 mod punches;
@@ -235,6 +237,7 @@ pub fn router(config: Config) -> Router {
         .route("/api/docs", get(help::index))
         .route("/api/docs/{slug}", get(help::api))
         .route("/screenshots/{file}", get(help::screenshot))
+        .route("/admin/notifications", get(outbox::page))
         .route("/admin/documentation", get(help::page))
         .route("/api/v1/prefs", post(prefs::save))
         .route("/api/v1/me", get(api::me))

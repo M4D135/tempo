@@ -1928,3 +1928,76 @@ async fn mail_link_requires_confirm_and_validates_once() {
     let denied = post(&app, path, "", body()).await;
     assert!(denied.headers[header::LOCATION].to_str().unwrap().contains("trop-de-tentatives"));
 }
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable"]
+async fn mail_queue_rechecks_recipients_and_keeps_stable_delivery_id() {
+    use std::sync::Mutex;
+    use tempo::web::{Mail, deliver_for};
+    let c = config(&test_url(), "300");
+    let t = LeaveCase::new().await;
+    t.fund().await;
+    assert_eq!(t.act(false, "submit", 1).await.status, 200);
+    let id=sqlx::query_scalar::<_,String>(r#"SELECT id FROM "EmailOutbox" WHERE "organizationId"=$1 AND "userId"=$2 AND "eventType"='approval_requested'"#)
+        .bind(&t.org).bind(&t.manager).fetch_one(&t.db).await.unwrap();
+    let reset = || {
+        sqlx::query(r#"UPDATE "EmailOutbox" SET status='PENDING',"availableAt"=now()-interval '1 second',"completedAt"=null WHERE id=$1"#).bind(&id).execute(&t.db)
+    };
+    reset().await.unwrap();
+    let deliveries = Mutex::new(Vec::new());
+    let transport = |m: Mail| {
+        let mut v = deliveries.lock().unwrap();
+        assert_eq!(m.to, t.manager);
+        assert!(m.text.contains("/validations/"));
+        assert!(!m.text.contains("confidentielle"));
+        assert_eq!(m.text.matches("/decisions/one-click?token=").count(), 2);
+        v.push(m.message_id);
+        std::future::ready(v.len() > 1)
+    };
+    let report = deliver_for(&c, &t.org, transport).await.unwrap();
+    assert_eq!(report["retried"], 1);
+    let skip = deliver_for(&c, &t.org, transport).await.unwrap();
+    assert_eq!(skip["sent"], 0);
+    reset().await.unwrap();
+    let (a, b) = tokio::join!(deliver_for(&c, &t.org, transport), deliver_for(&c, &t.org, transport));
+    assert_eq!(a.unwrap()["sent"].as_i64().unwrap() + b.unwrap()["sent"].as_i64().unwrap(), 1);
+    {
+        let v = deliveries.lock().unwrap();
+        assert_eq!(v.len(), 2);
+        assert!(v[0] == v[1]);
+    }
+    reset().await.unwrap();
+    sqlx::query(r#"UPDATE "User" SET "notifyApprovals"=false WHERE id=$1"#)
+        .bind(&t.manager)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    assert_eq!(deliver_for(&c, &t.org, transport).await.unwrap()["skipped"], 1);
+    reset().await.unwrap();
+    sqlx::query(r#"UPDATE "User" SET "notifyApprovals"=true WHERE id=$1"#)
+        .bind(&t.manager)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    sqlx::query(r#"UPDATE "EmailOutbox" SET "requestVersion"=0 WHERE id=$1"#).bind(&id).execute(&t.db).await.unwrap();
+    assert_eq!(deliver_for(&c, &t.org, transport).await.unwrap()["skipped"], 1);
+    assert_eq!(deliveries.lock().unwrap().len(), 2);
+    let path = "/admin/notifications";
+    assert_eq!(get(&t.app, path, &t.cookie).await.status, 403);
+    t.promote().await;
+    let admin = get(&t.app, path, &t.manager_cookie).await;
+    assert_eq!(admin.status, 200);
+    assert!(
+        admin.body.contains("destinataire non éligible")
+            && !admin.body.contains(&t.manager)
+            && !admin.body.contains(&t.owner)
+    );
+    sqlx::query(r#"UPDATE "EmailOutbox" SET status='PROCESSING',"lockedUntil"=now()+interval '1 minute',"expiresAt"=now()-interval '1 day' WHERE id=$1"#).bind(&id).execute(&t.db).await.unwrap();
+    assert_eq!(deliver_for(&c, &t.org, transport).await.unwrap()["expired"], 0);
+    sqlx::query(r#"UPDATE "EmailOutbox" SET "lockedUntil"=now()-interval '1 minute' WHERE id=$1"#)
+        .bind(&id)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    assert_eq!(deliver_for(&c, &t.org, transport).await.unwrap()["expired"], 1);
+}

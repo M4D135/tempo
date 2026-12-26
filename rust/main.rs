@@ -18,6 +18,17 @@ async fn main() -> Result<(), &'static str> {
             println!("{} alertes créées.", r.created);
             return Ok(());
         }
+        Some("email-outbox") => {
+            if env::args().nth(2).is_some() {
+                return Err("Option inconnue pour email-outbox.");
+            }
+            let n = tempo::web::email_job(&conf).await?;
+            println!(
+                "{} remis, {} ignorés, {} à réessayer, {} expirés.",
+                n["sent"], n["skipped"], n["retried"], n["expired"]
+            );
+            return Ok(());
+        }
         Some("reminders") => {
             if env::args().nth(2).is_some() {
                 return Err("Option inconnue pour reminders.");
@@ -68,7 +79,7 @@ async fn main() -> Result<(), &'static str> {
         None | Some("serve") => (),
         _ => {
             return Err(
-                "Commande attendue, serve, migrate, notify-job-failure, reminders, retention, accrual ou arm-setup.",
+                "Commande attendue, serve, migrate, notify-job-failure, email-outbox, reminders, retention, accrual ou arm-setup.",
             );
         }
     }

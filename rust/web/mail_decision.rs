@@ -151,6 +151,14 @@ pub(super) async fn decide(State(app): State<App>, Form(q): Form<Input>) -> Redi
         .unwrap_or_else(|_| outcome("lien-expire", Some(&p.request_id)))
 }
 
+pub(super) fn issue(c: &Config, id: &str, user: &str, version: i32, approve: bool, now: i64) -> Result<String> {
+    let mut mac = c.action_key.clone().ok_or_else(Problem::unavailable)?;
+    let payload = json!({"requestId":id,"approverId":user,"version":version,"action":if approve{"approve"}else{"reject"},"env":c.environment,"exp":now+72*3600000});
+    let body = B64.encode(serde_json::to_vec(&payload).map_err(|_| Problem::internal())?);
+    mac.update(body.as_bytes());
+    Ok(format!("{body}.{}", B64.encode(mac.finalize().into_bytes())))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -198,6 +198,24 @@ Linux et macOS. Les droits de modification d’une équipe sont relus dans
 la transaction. Deux délégations simultanées du même utilisateur ne peuvent
 pas se chevaucher. La date de fin est incluse dans le fuseau du délégant.
 
+La vue `/equipe-maintenant` croise les sessions, les corrections et les
+services publiés. Le serveur lit le dernier pointage par personne, même si
+la journée est ancienne. La vue se rafraîchit chaque minute.
+
+Le traitement `tempo email-outbox` est une commande explicite. Seul ce
+traitement peut émettre les courriels mis en attente. Il exige TLS ou
+STARTTLS et utilise des réservations de cinq minutes. Il relit les droits,
+les préférences et la version des demandes. Un incident après acceptation
+SMTP peut provoquer un doublon avec le même Message-ID. La page
+`/admin/notifications` ne montre que des compteurs et des codes traduits.
+Les tests utilisent une livraison simulée en mémoire, sans réseau SMTP.
+
+La pré-validation par lien exige la confirmation par POST. Les liens ne
+sont valides que dans leur environnement d’origine. La clé de signature
+doit avoir au moins 32 octets en staging et en production. En développement,
+à défaut de configuration, elle est aléatoire et reste en mémoire pour
+la durée du processus.
+
 ## Suite du portage
 
 1. Terminer les règles partagées avec le navigateur, les périodes comptables,

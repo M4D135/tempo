@@ -80,3 +80,7 @@ pub async fn reminders_job(c: &Config, now: chrono::DateTime<Utc>) -> Outcome<Va
     })
     .await
 }
+
+pub async fn email_job(c: &Config) -> Outcome<Value> {
+    track(&c.pool, JobName::EmailOutbox, outbox::run(c)).await
+}
