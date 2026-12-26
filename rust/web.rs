@@ -65,6 +65,7 @@ mod print;
 mod provision;
 mod qualifications;
 mod requests;
+mod responsibility;
 mod rights_pages;
 mod sites;
 mod visualdata;
@@ -365,6 +366,7 @@ pub fn router(config: Config) -> Router {
         .route("/admin/sites", get(sites::page).post(sites::save))
         .route("/admin/periodes", get(periodadmin::page).post(periodadmin::save))
         .route("/admin/competences", get(qualifications::page).post(qualifications::save))
+        .route("/mes-equipes", get(responsibility::page).post(responsibility::save))
         .route("/login", get(pages::login).post(auth::login))
         .route("/logout", post(auth::logout))
         .route("/", get(pages::root))

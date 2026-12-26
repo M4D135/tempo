@@ -3217,3 +3217,6 @@ mod oidc;
 
 #[path = "http/public.rs"]
 mod public;
+
+#[path = "http/teams.rs"]
+mod teams;

@@ -215,6 +215,7 @@ pub(super) async fn home(
             @if dashboard{
                 @if permissions.contains("request.record.team"){p{a href="/equipe/absences"{"Enregistrer une absence pour l’équipe"}}}
                 @if let Some(link)=shortcut{p{a href=(link){"Pointer"}}}
+                @if permissions.contains("team.assign.self"){p{a href="/mes-equipes"{"Mes équipes"}}}
                 p{a href="/agences"{"Sites et agences"}}
                 p{a href="/pointage"{"Historique des pointages"}}
                 @if admin::allowed(&permissions){p{a href="/admin"{"Administration"}}}
