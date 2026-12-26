@@ -71,14 +71,14 @@ fn extract(mut f: File, dir: &Path, offset: u64, n: u64) -> Result<Value> {
     Media::verify(&dir.join("offline"), &pack.manifest)?;
     Ok(pack.manifest)
 }
-struct Temp(PathBuf);
+pub(super) struct Temp(pub(super) PathBuf);
 impl Drop for Temp {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
     }
 }
 impl Temp {
-    fn new(root: &Path) -> Result<Self> {
+    pub(super) fn new(root: &Path) -> Result<Self> {
         let dir = root.join(format!("tempo-support-{}", Uuid::new_v4().simple()));
         fs::DirBuilder::new().mode(0o700).create(&dir).map_err(|_| WRITE)?;
         Ok(Self(dir))
@@ -100,7 +100,7 @@ fn unpack(f: File, dest: Option<&Path>, size: (u64, u64)) -> Result<Value> {
         extract(f, &tmp.0, size.0, size.1)
     }
 }
-fn produce(pack: &release::Package, offline: &Path, dir: &Path) -> Result<String> {
+pub(super) fn produce(pack: &release::Package, offline: &Path, dir: &Path) -> Result<String> {
     pack_files(pack)?;
     Media::verify(offline, &pack.manifest)?;
     let name = format!(
@@ -164,6 +164,11 @@ pub(crate) fn start(path: &Path, args: &[String]) -> Result<bool> {
     Ok(true)
 }
 pub(crate) fn run(args: &[String]) -> Result<String> {
+    if let [op, pack, out, rest @ ..] = args
+        && op == "build"
+    {
+        return build::run(Path::new(pack), Path::new(out), rest);
+    }
     match args {
         [op, file, rest @ ..] if op == "inspect" => {
             if !start(Path::new(file), rest)? {

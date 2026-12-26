@@ -236,7 +236,7 @@ fn validated(data: &[u8]) -> Result<(Files, Value)> {
     }
     Ok((files, v))
 }
-fn load(path: &Path) -> Result<Vec<u8>> {
+pub(super) fn load(path: &Path) -> Result<Vec<u8>> {
     let name = path.file_name().and_then(|s| s.to_str()).filter(|s| safe(s)).ok_or(BAD)?;
     let data = read(path, false, LIMIT)?;
     let check = read(&path.with_file_name(format!("{name}.sha256")), false, 1024)?;
@@ -245,7 +245,7 @@ fn load(path: &Path) -> Result<Vec<u8>> {
     }
     Ok(data)
 }
-fn unpack(data: &[u8], dir: &Path) -> Result<Value> {
+pub(super) fn unpack(data: &[u8], dir: &Path) -> Result<Value> {
     let (files, v) = validated(data)?;
     fs::DirBuilder::new().mode(0o700).create(dir).map_err(|_| WRITE)?;
     let copy = || {

@@ -197,5 +197,6 @@ mod tests {
     }
 }
 mod archive;
+mod build;
 pub(crate) use archive::payload;
 pub(crate) use archive::{run, start};
