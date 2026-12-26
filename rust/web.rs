@@ -32,6 +32,7 @@ mod approval;
 mod auth;
 mod calculation;
 mod calendarfeeds;
+mod calendarpage;
 mod capacity;
 mod catalog;
 mod clock_batch;
@@ -50,6 +51,7 @@ mod entitlements;
 mod eventpage;
 mod eventstore;
 mod expected;
+mod grid;
 mod handovers;
 mod help;
 mod holidayadmin;
@@ -310,6 +312,9 @@ pub fn router(config: Config) -> Router {
         .route("/equipe/absences/{id}/annuler", post(teamrecord::revoke))
         .route("/admin", get(admin::page))
         .route("/admin/evenements", get(eventpage::config).post(eventpage::configure))
+        .route("/calendrier", get(calendarpage::page).post(calendarpage::save))
+        .route("/calendrier/selection", get(calendarpage::selection))
+        .route("/calendrier/abonnement", post(calendarpage::subscription))
         .route("/calendrier/evenements", get(eventpage::page).post(eventpage::change))
         .route("/admin/ordre-departs", get(departure::list).post(departure::open))
         .route("/admin/ordre-departs/{id}", get(departure::detail).post(departure::edit))

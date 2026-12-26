@@ -171,12 +171,35 @@ pub(super) async fn can_create(c: &Config, u: &User) -> Result<bool> {
         && store::personal_features(&mut conn, u, false).await?.enabled.get("leave_requests") == Some(&true))
 }
 
-pub(super) async fn form(State(app): State<App>, Extension(u): Extension<Option<User>>) -> Result<Response> {
+#[derive(Deserialize, Default)]
+#[serde(default, rename_all = "camelCase")]
+pub(super) struct Initial {
+    start: String,
+    end: String,
+    start_part: Part,
+    end_part: Part,
+}
+
+pub(super) async fn form(
+    State(app): State<App>,
+    Extension(u): Extension<Option<User>>,
+    axum::extract::Query(q): axum::extract::Query<Initial>,
+) -> Result<Response> {
     let u = match pages::signed(u) {
         Ok(u) => u,
         Err(r) => return Ok(r.into_response()),
     };
-    editor(&app.config, &u, &Draft::default(), None, None).await
+    let mut d = Draft::default();
+    if let (Ok(start_date), Ok(end_date)) = (date(&q.start), date(&q.end)) {
+        let period = Period { start_date, end_date, start_part: q.start_part, end_part: q.end_part };
+        if period.validate().is_ok() {
+            d.start_date = q.start;
+            d.end_date = q.end;
+            d.start_part = q.start_part;
+            d.end_part = q.end_part;
+        }
+    }
+    editor(&app.config, &u, &d, None, None).await
 }
 
 async fn editor(

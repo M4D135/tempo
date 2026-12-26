@@ -31,6 +31,7 @@ pub(super) fn layout(title: &str, content: Markup, signed_in: bool) -> Response 
                     @if signed_in {
                         a href="/accueil" {"Accueil"}
                         a href="/mes-conges" {"Mes congés"}
+                        a href="/calendrier" {"Calendrier"}
                         a href="/validations" {"Pré-validations"}
                         a href="/relais"{"Mes relais"}
                         a href="/messagerie" {"Messagerie"}

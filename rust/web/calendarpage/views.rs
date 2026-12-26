@@ -1,0 +1,316 @@
+use super::*;
+use crate::{
+    agenda::{Cell, Count, Member},
+    presence::CalendarPresenceState as Presence,
+};
+use chrono::Datelike;
+use std::collections::HashMap;
+const WEEKDAYS: [&str; 7] = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
+fn weekday(d: NaiveDate) -> &'static str {
+    WEEKDAYS[d.weekday().num_days_from_monday() as usize]
+}
+fn tone(cell: Cell) -> &'static str {
+    match cell.state {
+        Presence::OutsideMembership => "outside",
+        Presence::Present => "present",
+        Presence::Away => "away",
+        Presence::Tentative => "tentative",
+        Presence::NotScheduled if cell.holiday => "holiday",
+        Presence::NotScheduled => "rest",
+    }
+}
+fn annotation(m: &Member, c: Cell) -> String {
+    if let Some(i) = c.absence {
+        let a = &m.absences[i];
+        if c.state == Presence::Tentative {
+            return format!("{} · {}", a.label, pending_leave_label(&a.request.status));
+        }
+        return a.label.clone();
+    }
+    match c.state {
+        Presence::Present => "Présent",
+        Presence::NotScheduled if c.holiday => "Férié",
+        Presence::NotScheduled => "Repos",
+        Presence::OutsideMembership => "Hors équipe",
+        Presence::Away => "Absent",
+        Presence::Tentative => "En attente",
+    }
+    .into()
+}
+fn badge(m: &Member, c: Cell, short: bool) -> Markup {
+    let text = annotation(m, c);
+    html! {span class=(tone(c)) title=(&text){
+    @if short{(match c.state{Presence::Present=>"P",Presence::Away=>"A",Presence::Tentative=>"NV",Presence::OutsideMembership=>"·",Presence::NotScheduled if c.holiday=>"F",_=>"–"})}
+    @else{(text)}
+    }}
+}
+fn member(m: &Member) -> Markup {
+    html! {(&m.person.name)@if m.temporary{span.meta{" · contrat temporaire"}}}
+}
+fn count(c: Count) -> Markup {
+    html! {span class=(if c.short(){"error"}else{""}) title=(format!("{} présents, {} en attente, minimum {}",c.present(),c.pending,c.required)){
+    (c.present())"/"(c.scheduled) @if c.pending>0{" −"(c.pending)" NV"} @if c.short(){" ⚠"}
+    }}
+}
+fn detail(v: &View, i: usize) -> Markup {
+    let d = v.data.days[i];
+    let key = d.to_string();
+    html! {
+    section id="jour"{
+    div.calbar{h2{(weekday(d))" "(pages::date_fr(&key))}a href=(&v.nav.current){"Fermer le détail"}}
+    @for marker in v.labels.get(&d).into_iter().flatten(){
+    article{div{strong{(marker.kind)" · "(&marker.label)} @if let Some(extra)=&marker.text{p{(extra)}}}}
+    }
+    @for (label,c) in ["Matin","Après-midi"].into_iter().zip(v.data.totals[i]){
+    p{strong{(label)" · "}(count(c))" · "(c.projected())" présence(s) après pré-validation"
+    @if c.required>0{" · minimum "(c.required)}}
+    }
+    div.scroll{table.cal{thead{tr{th{"Personne"}th{"Matin"}th{"Après-midi"}}}
+    tbody{@for &j in &v.visible{
+    @let m=&v.data.members[j];
+    @if m.visible_on(d){tr{th scope="row"{(member(m))}@for c in v.data.cells[j][i]{td{(badge(m,c,false))}}}}
+    }}
+    }}
+    div.calbar{
+    @if v.create{a href={"/poser?start="(key)"&end="(key)}{"Poser cette journée"}}
+    @if v.record{a href={"/equipe/absences?date="(key)}{"Enregistrer une absence"}}
+    }
+    }}
+}
+fn select(v: &View) -> Markup {
+    html! {
+    @if v.create&&v.base.selection{
+    section{h2{"Sélectionner mes demi-journées"}
+    form method="get" action="/calendrier/selection"{
+    div.calfilters{
+    @for (key,label) in [("debut","Premier point"),("fin","Dernier point")]{
+    label{(label)select name=(key){@for d in &v.data.days{
+    @for (part,title) in [("M","matin"),("A","après-midi")]{
+    @let selected=v.win.selected_day.as_ref().is_some_and(|s|*s==d.to_string())||v.win.selected_day.is_none()&&*d==v.today;
+    option value={(d)"/"(part)} selected[selected&&((key=="debut")==(part=="M"))]{(weekday(*d))" "(pages::date_fr(&d.to_string()))" · "(title)}
+    }
+    }}}
+    }
+    }
+    button{"Préparer ma demande"}
+    }}
+    }
+    }
+}
+fn positions(v: &View) -> Vec<TeamGroup> {
+    let people = v.visible.iter().map(|&j| v.data.members[j].person.clone()).collect::<Vec<_>>();
+    if v.scope.global() || v.scope.selected.my_teams {
+        group_calendar_members_by_teams(
+            &people,
+            &v.scope.teams,
+            &PeriodBounds { start: v.win.start.clone(), end: v.win.end.clone() },
+        )
+    } else {
+        let name = v
+            .scope
+            .teams
+            .iter()
+            .find(|t| Some(&t.id) == v.scope.selected.team_id.as_ref())
+            .map_or("Mon calendrier", |t| &t.name);
+        vec![TeamGroup {
+            id: v.scope.selected.team_id.clone().unwrap_or_default(),
+            name: name.into(),
+            placements: people
+                .into_iter()
+                .map(|member| TeamPlacement { member, secondary: false, also_in: vec![] })
+                .collect(),
+        }]
+    }
+}
+fn row(v: &View, j: usize, team: &str, i: usize) -> [Cell; 2] {
+    let m = &v.data.members[j];
+    if let Some(p) = m.teams.get(team)
+        && !p.contains(v.data.days[i])
+    {
+        [Cell::outside(); 2]
+    } else {
+        v.data.cells[j][i]
+    }
+}
+fn table(v: &View, links: &[String]) -> Result<Markup> {
+    let wide = is_wide_calendar_choice(&v.base.choice);
+    let compact = v.base.choice.display == CalendarDisplay::Compact;
+    let mut columns = Vec::new();
+    if wide {
+        for week in calendar_week_columns(&v.win.start, &v.win.end).map_err(|_| invalid())? {
+            let a = v.win.days.partition_point(|s| s < &week.start);
+            let b = v.win.days.partition_point(|s| s <= &week.end);
+            if a < b {
+                columns.push((
+                    a,
+                    b,
+                    format!("S{}", week.week),
+                    v.nav.week(&v.base, &v.win.days[a]).map_err(|_| invalid())?,
+                ));
+            }
+        }
+    } else {
+        for (i, &d) in v.data.days.iter().enumerate() {
+            columns.push((i, i + 1, format!("{} {:02}", weekday(d), d.day()), links[i].clone()));
+        }
+    }
+    let index = v.data.members.iter().enumerate().map(|(i, m)| (&m.person.id, i)).collect::<HashMap<_, _>>();
+    Ok(html! {
+    p.meta{"P présent · A absent · NV en attente · F férié · – repos · · hors équipe. "(PENDING_LEAVE_LEGEND)}
+    div.scroll tabindex="0" role="region" aria-label="Planning des équipes"{
+    table class=(if compact{"cal compact"}else{"cal"}) {
+    thead{tr{th scope="col"{"Équipe"}
+    @for (a,b,label,href) in &columns{
+    th scope="col" class=(if v.data.days[*a..*b].contains(&v.today){"today"}else{""}){
+    a href=(href){(label)}
+    @if v.data.days[*a..*b].iter().any(|d|v.labels.contains_key(d)) {span title="Repère du calendrier"{" •"}}
+    }
+    }}
+    @if !wide{
+    @for (k,label) in ["Présents le matin","Présents l’après-midi"].iter().enumerate(){tr{th scope="row"{(label)}@for totals in &v.data.totals{td{(count(totals[k]))}}}}
+    }}
+    @for group in positions(v){
+    tbody{tr{th scope="rowgroup" colspan=(columns.len()+1){(&group.name)" · "(group.placements.len())}}
+    @for place in &group.placements{
+    @let j=index[&place.member.id];
+    @let m=&v.data.members[j];
+    tr{th scope="row"{(member(m))
+    @if place.secondary{span.meta{" · renfort"}}
+    @if !place.also_in.is_empty(){div.meta{"Également dans "(place.also_in.join(", "))}}
+    }
+    @for (a,b,_,_) in &columns{
+    @if wide{
+    @let codes=(*a..*b).flat_map(|i|row(v,j,&group.id,i).map(|c|half_code(c.state))).collect::<Vec<_>>();
+    @let s=summarize_week(&codes);
+    td title=(week_cell_label(&s)) class={"week w"(s.level)}{
+    @if s.worked==0{"–"}@else if s.away>0{(half_days_label(s.away))}@else{"P"}
+    @if s.tentative>0{" NV"}
+    }
+    }@else{
+    @let halves=row(v,j,&group.id,*a);
+    td{
+    div.halves{(badge(m,halves[0],compact))(badge(m,halves[1],compact))}
+    }
+    }
+    }
+    }
+    }}
+    }
+    }
+    }
+    })
+}
+fn absences(v: &View, i: usize) -> Markup {
+    html! {
+    @for &j in &v.visible{
+    @let m=&v.data.members[j];
+    @let [a,b]=v.data.cells[j][i];
+    @if a.absence.is_some()||b.absence.is_some(){
+    div.absence{strong{(member(m))}" "
+    @if a.absence==b.absence{(badge(m,a,false))}
+    @else{
+    @if a.absence.is_some(){"Matin "(badge(m,a,false))}
+    @if b.absence.is_some(){" Après-midi "(badge(m,b,false))}
+    }
+    }
+    }
+    }
+    }
+}
+fn list(v: &View, links: &[String]) -> Markup {
+    html! {
+    section{
+    @for (i,&d) in v.data.days.iter().enumerate(){
+    @if v.labels.contains_key(&d)||v.visible.iter().any(|&j|v.data.cells[j][i].iter().any(|c|c.absence.is_some())){
+    article{div{a href=(&links[i]){(weekday(d))" "(pages::date_fr(&d.to_string()))}
+    @for m in v.labels.get(&d).into_iter().flatten(){p{(m.kind)" · "(&m.label)@if let Some(s)=&m.text{" — "(s)}}}
+    (absences(v,i))
+    }}
+    }
+    }
+    @if v.labels.is_empty()&&v.visible.iter().all(|&j|v.data.members[j].absences.is_empty()){p{"Aucun événement ni absence sur la période."}}
+    }
+    }
+}
+fn heat(v: &View, i: usize, person: Option<usize>) -> (u8, String) {
+    let (scheduled, absent, nv) = if let Some(row) = person {
+        let t = summarize_week(&v.data.cells[row][i].map(|c| half_code(c.state)));
+        return (t.level, week_cell_label(&t));
+    } else {
+        let [a, b] = v.data.totals[i];
+        (a.scheduled + b.scheduled, a.away + b.away, a.pending + b.pending)
+    };
+    let n = if scheduled == 0 { 0 } else { (3 * absent).div_ceil(scheduled) as u8 };
+    (n, format!("{} d’absence, {} en attente", half_days_label(absent), half_days_label(nv)))
+}
+fn months(v: &View, links: &[String]) -> Result<Markup> {
+    let layouts = period_heatmap_layout(&v.win.start, &v.win.end).map_err(|_| invalid())?;
+    let map = v.base.choice.display == CalendarDisplay::Chaleur;
+    let people = if map && v.by_member { v.visible.iter().copied().map(Some).collect::<Vec<_>>() } else { vec![None] };
+    Ok(html! {
+    @if map{p.meta{"La couleur indique la part des demi-journées d’absence confirmées. Choisissez un jour pour en voir le détail."}}
+    @for person in people{
+    @if let Some(j)=person{h2{(member(&v.data.members[j]))}}
+    div class=(if map&&v.dense{"months dense"}else if map{"months"}else{"fullmonth"}){
+    @for layout in &layouts{
+    section{
+    h3{(month_name(&layout.month))" "(&layout.month[..4])}
+    div.month{
+    @for name in WEEKDAYS{strong{(name)}}
+    @for week in &layout.weeks{
+    @for key in week{
+    @if let Ok(i)=v.win.days.binary_search(key){
+    @let d=v.data.days[i];
+    @let (level,text)=heat(v,i,person);
+    @let [a,b]=v.data.totals[i];
+    div class={"day w"(level)@if d==v.today{" today"}@if a.short()||b.short(){" shortage"}}{
+    a href=(&links[i]) title={(pages::date_fr(key))" · "(text)}{(d.day())
+    @if map&&v.labels.contains_key(&d){" •"}
+    @if map&&(a.short()||b.short()){" ⚠"}
+    }
+    @if !map{
+    div.meta{(count(a))" · "(count(b))}
+    @for m in v.labels.get(&d).into_iter().flatten(){div.marker{(m.kind)" · "(&m.label)}}
+    (absences(v,i))
+    }
+    }
+    }@else{span{}}
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    })
+}
+pub(super) fn body(v: &View) -> Result<Markup> {
+    let links = v
+        .win
+        .days
+        .iter()
+        .map(|d| v.nav.day(&v.base, &v.win, d).map(|p| format!("{p}#jour")).map_err(|_| invalid()))
+        .collect::<Result<Vec<_>>>()?;
+    let content = match v.base.choice.display {
+        CalendarDisplay::Planning | CalendarDisplay::Compact => table(v, &links)?,
+        CalendarDisplay::Calendrier | CalendarDisplay::Chaleur => months(v, &links)?,
+        CalendarDisplay::Liste => list(v, &links),
+    };
+    Ok(html! {
+    (select(v))
+    @if let Some(selected)=&v.win.selected_day&&let Ok(i)=v.win.days.binary_search(selected){(detail(v,i))}
+    @if v.visible.is_empty(){p{"Aucune personne ne correspond à cette sélection."}}
+    @if v.data.totals.iter().flatten().any(|c|c.short()){p.error{"⚠ Le nombre de personnes présentes passerait sous le minimum de l’équipe pour au moins une demi-journée."}}
+    (content)
+    @if !v.labels.is_empty()&&v.base.choice.display!=CalendarDisplay::Liste{
+    details{summary{"Événements et repères de la période"}
+    @for (d,markers) in &v.labels{
+    @if let Ok(i)=v.data.days.binary_search(d){
+    article{a href=(&links[i]){(pages::date_fr(&d.to_string()))}
+    div{@for m in markers{p{(m.kind)" · "(&m.label) @if let Some(text)=&m.text{" — "(text)}}}}
+    }
+    }}
+    }
+    }
+    })
+}

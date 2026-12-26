@@ -549,7 +549,12 @@ pub(super) async fn cancel(
     Ok(actions::Outcome { id: id.to_string(), status: next, version: new_version })
 }
 
-pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<User>>) -> Result<Response> {
+pub(super) async fn page(
+    State(app): State<App>,
+    Extension(u): Extension<Option<User>>,
+    axum::extract::Query(q): axum::extract::Query<std::collections::BTreeMap<String, String>>,
+) -> Result<Response> {
+    let date = q.get("date").filter(|d| crate::people::is_valid_iso_date(d)).map_or("", String::as_str);
     let u = match pages::signed(u) {
         Ok(u) => u,
         Err(r) => return Ok(r.into_response()),
@@ -597,8 +602,8 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
                             option value=""{"Choisir"}
                             @for (id,label,debit) in types{option value=(id){(label)(if debit{" · Avec décompte"}else{" · Sans décompte"})}}
                         }}
-                        label{"Du" input type="date" name="startDate" required;}
-                        label{"Au" input type="date" name="endDate" required;}
+                        label{"Du" input type="date" name="startDate" required value=(date);}
+                        label{"Au" input type="date" name="endDate" required value=(date);}
                         label{"Pour un seul jour" select name="dayPart"{
                             option value="FULL"{"Toute la journée"} option value="MORNING"{"Matin"} option value="AFTERNOON"{"Après-midi"}
                         }}

@@ -2911,3 +2911,122 @@ async fn subscription_team_never_expands_after_promotion() {
     assert_eq!(get(&t.app, &feed, "").await.status, 404);
     assert_eq!(post(&t.app, SUBS, &t.cookie, String::new()).await.status, 403);
 }
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn calendar_displays_markers_and_privacy() {
+    let t = LeaveCase::new().await;
+    t.fund().await;
+    assert_eq!(t.act(false, "submit", 1).await.status, 200);
+    t.calendar_setup().await;
+    let (_, viewer) = t.other_manager().await;
+    assert_eq!(get(&t.app, "/calendrier", "").await.headers[header::LOCATION], "/login");
+    sqlx::query(
+        r#"UPDATE "User" SET "birthDate"='1988-02-11',"birthdayVisible"=true,"temporaryContract"=true WHERE id=$1"#,
+    )
+    .bind(&t.owner)
+    .execute(&t.db)
+    .await
+    .unwrap();
+    sqlx::query(r#"UPDATE "LeaveType" SET "privacyLevel"='SENSITIVE' WHERE id=$1"#)
+        .bind(&t.org)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    sqlx::query(r#"UPDATE "Team" SET "minimumAvailable"=1,"coverageMode"='WARN' WHERE id=$1"#)
+        .bind(&t.org)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    sqlx::query(r#"INSERT INTO "SensitivePeriod"(id,"organizationId",title,"startDate","endDate") VALUES($1,$1,'Inventaire','2031-02-10','2031-02-12')"#).bind(&t.org).execute(&t.db).await.unwrap();
+    let base = format!("/calendrier?mois=2031-02&jour=2031-02-11&equipe={}", t.org);
+    for (display, period) in [
+        ("planning", "mois"),
+        ("compact", "semaine"),
+        ("liste", "trimestre"),
+        ("calendrier", "semestre"),
+        ("chaleur", "annee"),
+        ("planning", "annee"),
+    ] {
+        let path = format!("{base}&affichage={display}&periode={period}&mode=membres&filtre_nv=1");
+        let r = get(&t.app, &path, &viewer).await;
+        assert_eq!(r.status, 200, "{display}");
+        for text in
+            ["Atelier", "Plan interne", "Inventaire", "Anniversaire", "Absent", "contrat temporaire", "sous le minimum"]
+        {
+            assert!(r.body.contains(text), "{display} · {text}");
+        }
+        for text in ["Congés payés", "1988", "<script>", "raison confidentielle"] {
+            assert!(!r.body.contains(text), "{display} · {text}");
+        }
+    }
+    let own = get(&t.app, &base, &t.cookie).await;
+    assert!(own.body.contains("Congés payés") && !own.body.contains("contrat temporaire"));
+    let admin = get(&t.app, &base, &t.manager_cookie).await;
+    assert!(admin.body.contains("Congés payés") && !admin.body.contains("raison confidentielle"));
+    sqlx::query(r#"UPDATE "User" SET "birthdayVisible"=false WHERE id=$1"#)
+        .bind(&t.owner)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    let filtered = get(&t.app, &format!("{base}&recherche=absent"), &viewer).await;
+    assert!(filtered.body.contains("0 personne(s) affichée(s) sur 1"));
+    assert!(filtered.body.contains("sous le minimum"));
+    assert!(!get(&t.app, &base, &viewer).await.body.contains("Anniversaire"));
+}
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn calendar_teams_assignment_bounds_and_preference() {
+    let t = LeaveCase::new().await;
+    t.deny_calendar("calendar.view.all").await;
+    let (p, _) = t.other_manager().await;
+    let other = id();
+    sqlx::query(r#"INSERT INTO "Team"(id,"organizationId",name) VALUES($1,$2,'Astreinte')"#)
+        .bind(&other)
+        .bind(&t.org)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    let url = format!("/calendrier?mois=2031-02&equipe={other}&affichage=liste");
+    let denied = get(&t.app, &url, &t.cookie).await;
+    assert_eq!(denied.status, 303);
+    assert!(!denied.headers[header::LOCATION].to_str().unwrap().contains(&other));
+    sqlx::query(r#"INSERT INTO "TeamMembership"(id,"teamId","userId","startDate","endDate") VALUES($1,$3,$1,'2031-02-01','2031-02-28'),($2,$3,$2,'2031-02-11','2031-02-11')"#).bind(&t.owner).bind(&p).bind(&other).execute(&t.db).await.unwrap();
+    sqlx::query(r#"INSERT INTO "LeaveRequest"(id,"organizationId","userId","leaveTypeId","startDate","endDate","chargedQuantity","updatedAt",status) VALUES($1,$2,$1,$2,'2031-02-10','2031-02-12',3,now(),'APPROVED')"#).bind(&p).bind(&t.org).execute(&t.db).await.unwrap();
+    let r = get(&t.app, &url, &t.cookie).await;
+    assert_eq!(r.status, 200);
+    assert_eq!(r.body.matches("Responsable Test").count(), 1);
+    assert!(r.body.contains("11/02/2031"));
+    let save =
+        post(&t.app, "/calendrier", &t.cookie, "mois=2031-02&affichage=compact&periode=mois&equipe=mes-equipes".into())
+            .await;
+    assert_eq!(save.status, 303);
+    assert!(save.headers[header::LOCATION].to_str().unwrap().contains("equipe=mes-equipes"));
+    let r = get(&t.app, "/calendrier?mois=2031-02&equipe=mes-equipes", &t.cookie).await;
+    assert!(
+        r.body.contains("2 personne(s) affichée(s) sur 2")
+            && r.body.contains("Astreinte")
+            && r.body.contains("Exploitation")
+    );
+    assert_eq!(get(&t.app, &url.replace("2031-02", "2031-03"), &t.cookie).await.status, 303);
+    t.deny_calendar("calendar.view.team").await;
+    assert_eq!(get(&t.app, &url, &t.cookie).await.headers[header::LOCATION], "/accueil");
+}
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn calendar_selection_and_night_planning() {
+    let t = LeaveCase::new().await;
+    let select = get(&t.app, "/calendrier/selection?debut=2031-02-12%2FM&fin=2031-02-11%2FA", &t.cookie).await;
+    assert_eq!(select.status, 303);
+    let target = select.headers[header::LOCATION].to_str().unwrap();
+    assert_eq!(target, "/poser?start=2031-02-11&end=2031-02-12&startPart=AFTERNOON&endPart=MORNING");
+    let page = get(&t.app, target, &t.cookie).await;
+    assert!(page.body.contains("value=\"2031-02-11\"") && page.body.contains("value=\"AFTERNOON\" selected"));
+    sqlx::query(r#"INSERT INTO "TeamPlanningDraft"(id,"organizationId","teamId","startDate","endDate","configVersion","settingsSnapshot",status,"createdById","publishedById","publishedAt","updatedAt")
+     VALUES($1,$1,$1,'2031-02-11','2031-02-12',1,'{}','PUBLISHED',$2,$2,now(),now())"#).bind(&t.org).bind(&t.manager).execute(&t.db).await.unwrap();
+    sqlx::query(r#"INSERT INTO "TeamShift"(id,"organizationId","teamId","draftId","userId",date,"slotCode","positionCode","startMinute","endMinute","endDayOffset","breakMinutes","startsAt","endsAt",active,"updatedAt")
+     VALUES($1,$1,$1,$1,$2,'2031-02-11','N','B',1260,300,1,0,'2031-02-11 20:00:00','2031-02-12 04:00:00',true,now())"#).bind(&t.org).bind(&t.owner).execute(&t.db).await.unwrap();
+    let r = get(&t.app, "/calendrier?mois=2031-02&jour=2031-02-12&affichage=liste", &t.cookie).await;
+    assert_eq!(r.status, 200);
+    assert!(r.body.contains("1 présents") && r.body.contains("0 présents") && r.body.contains("Repos"));
+}

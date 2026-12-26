@@ -1,0 +1,341 @@
+//! Calendrier sans script client. La sélection de deux demi-journées ne crée
+//! aucun brouillon avant la confirmation du formulaire de congé.
+use super::{
+    grid::{self, Grid, Marker, Scope, day, invalid},
+    *,
+};
+use crate::{
+    agenda::{self, Span},
+    calendar::*,
+    presence::PresenceHalf as Half,
+};
+use axum::{
+    Form,
+    extract::{Query, RawQuery},
+    response::Redirect,
+};
+use chrono::{NaiveDate, Utc};
+use maud::{Markup, html};
+use std::collections::{BTreeMap, HashSet};
+mod views;
+
+type Fields = BTreeMap<String, String>;
+fn pref(h: &HeaderMap, key: &str) -> Option<String> {
+    let name = format!("tempo:pref:{key}");
+    h.get_all(header::COOKIE).iter().filter_map(|s| s.to_str().ok()).flat_map(|s| s.split(';')).find_map(|s| {
+        let (k, v) = s.trim().split_once('=')?;
+        if k != name || v.len() > 1800 {
+            return None;
+        }
+        percent_encoding::percent_decode_str(v).decode_utf8().ok().map(|s| s.into_owned())
+    })
+}
+fn cookie(r: &mut Response, c: &Config, k: &str, v: &str) -> Result<()> {
+    let value = format!(
+        "tempo:pref:{k}={}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax{}",
+        clocking::url_encode(v),
+        if c.secure { "; Secure" } else { "" }
+    );
+    r.headers_mut().append(header::SET_COOKIE, value.parse().map_err(|_| Problem::internal())?);
+    Ok(())
+}
+fn fields(q: Option<String>) -> (Fields, bool) {
+    let mut f = Fields::new();
+    let mut repeats = HashSet::new();
+    for (k, v) in url::form_urlencoded::parse(q.as_deref().unwrap_or_default().as_bytes()) {
+        if f.insert(k.to_string(), v.into_owned()).is_some() {
+            repeats.insert(k.into_owned());
+        }
+    }
+    for k in &repeats {
+        f.remove(k);
+    }
+    (f, repeats.contains("equipe"))
+}
+struct View {
+    win: CalendarPeriodWindow,
+    base: CalendarHrefState,
+    nav: CalendarNavigationHrefs,
+    today: NaiveDate,
+    scope: Scope,
+    data: Grid,
+    visible: Vec<usize>,
+    labels: BTreeMap<NaiveDate, Vec<Marker>>,
+    by_member: bool,
+    dense: bool,
+    create: bool,
+    record: bool,
+}
+fn window(
+    q: &Fields,
+    h: &HeaderMap,
+    today: NaiveDate,
+    account: Option<String>,
+) -> Result<(CalendarChoice, CalendarPeriodWindow)> {
+    let choice = resolve_calendar_choice(&ResolveCalendarChoiceInput {
+        requested_display: q.get("affichage").cloned(),
+        requested_period: q.get("periode").cloned(),
+        requested_view: q.get("vue").cloned(),
+        account_preference: account,
+        saved_preference: pref(h, "cal:vue"),
+    });
+    let legacy = q
+        .get("annee")
+        .filter(|_| choice.period == CalendarPeriod::Annee || q.get("vue").is_some_and(|s| s == "annee"))
+        .map(|v| format!("{v}-01"));
+    let month = q
+        .get("mois")
+        .filter(|v| is_navigable_calendar_month(Some(v)))
+        .cloned()
+        .or(legacy.filter(|v| is_navigable_calendar_month(Some(v))))
+        .unwrap_or_else(|| today.format("%Y-%m").to_string());
+    let win = calendar_period_window(&CalendarPeriodWindowInput {
+        period: choice.period,
+        month,
+        today: today.to_string(),
+        requested_day: q.get("jour").cloned(),
+        requested_anchor: q.get("ancre").cloned(),
+    })
+    .map_err(|_| invalid())?;
+    Ok((choice, win))
+}
+pub(super) async fn page(
+    State(app): State<App>,
+    Extension(u): Extension<Option<User>>,
+    h: HeaderMap,
+    RawQuery(q): RawQuery,
+) -> Result<Response> {
+    let u = match pages::signed(u) {
+        Ok(u) => u,
+        Err(r) => return Ok(r.into_response()),
+    };
+    let (q, duplicate) = fields(q);
+    let today = Utc::now().with_timezone(&u.zone).date_naive();
+    let mut tx = app.config.pool.begin().await?;
+    sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ").execute(&mut *tx).await?;
+    let permissions = acl::effective(&mut tx, &u).await?;
+    if !permissions.contains("calendar.view.team") && !permissions.contains("calendar.view.all") {
+        return Ok(Redirect::to("/accueil").into_response());
+    }
+    let (account, team) = sqlx::query_as::<_, (Option<String>, Option<String>)>(
+        r#"SELECT "calendarView","calendarTeamId" FROM "User" WHERE id=$1 AND "organizationId"=$2"#,
+    )
+    .bind(&u.id)
+    .bind(&u.org)
+    .fetch_one(&mut *tx)
+    .await?;
+    let (choice, win) = window(&q, &h, today, account)?;
+    let w = Span { start: day(&win.start)?, end: day(&win.end)? };
+    let saved = if q.contains_key("equipe") { None } else { pref(&h, "cal:equipe") };
+    let scope = grid::scope(&mut tx, &u, w, q.get("equipe").cloned(), saved, team.clone()).await?;
+    let base = CalendarHrefState {
+        month: win.month.clone(),
+        anchor: win.anchor_day.clone(),
+        day: win.selected_day.clone(),
+        team: scope.key(),
+        search: q.get("recherche").map(|v| v.chars().take(120).collect::<String>().trim().to_owned()),
+        pending_only: q.get("filtre_nv").is_some_and(|s| s == "1"),
+        selection: q.get("selection").is_some_and(|s| s == "1") && supports_half_day_selection(&choice),
+        choice,
+    };
+    if scope.selected.invalid_account_preference {
+        sqlx::query(r#"UPDATE "User" SET "calendarTeamId"=$3,"updatedAt"=now() WHERE id=$1 AND "organizationId"=$2 AND "calendarTeamId"=$4"#)
+ .bind(&u.id).bind(&u.org).bind(&scope.selected.team_id).bind(team).execute(&mut *tx).await?;
+    }
+    if duplicate || scope.selected.rejected_requested_team {
+        tx.commit().await?;
+        return Ok(Redirect::to(&calendar_href(&base)).into_response());
+    }
+    let feature = store::personal_features(&mut tx, &u, false).await?;
+    let enabled = |k: &str| feature.enabled.get(k) == Some(&true);
+    let data = grid::load(&mut tx, &u, &scope, w, &permissions, enabled("birthdays")).await?;
+    let visible = data.filter(base.search.as_deref().unwrap_or_default(), base.pending_only);
+    let labels = grid::markers(&mut tx, &u, &scope, w, &data, enabled("school_holidays"), &visible).await?;
+    let subscription = calendarfeeds::active(&mut tx, &u).await?;
+    tx.commit().await?;
+    let nav = calendar_navigation_hrefs(&win, &base).map_err(|_| invalid())?;
+    let by_member = q.get("mode").cloned().or_else(|| pref(&h, "cal:annee:mode")).as_deref() == Some("membres");
+    let dense = q.get("densite").cloned().or_else(|| pref(&h, "cal:annee:densite")).as_deref() == Some("compacte");
+    let create = permissions.contains("request.create.self") && enabled("leave_requests");
+    let record = permissions.contains("request.record.team");
+    let manage =
+        permissions.contains("calendar.event.manage.all") || permissions.contains("calendar.event.manage.team");
+    let v = View { win, base, nav, scope, data, visible, today, labels, by_member, dense, create, record };
+    let body = views::body(&v)?;
+    Ok(pages::layout(
+        "Calendrier",
+        html! {
+        h1{"Calendrier"}
+        div.calbar{
+        @if create{a href="/poser"{"Poser un congé"}}
+        @if record{a href="/equipe/absences"{"Saisir une absence"}}
+        @if manage{a href={"/calendrier/evenements?from="(w.start)"&to="(w.end)}{"Événements d’équipe"}}
+        @if enabled("exports"){a href="/api/v1/exports/calendrier" download{"Télécharger le calendrier ICS"}}
+        }
+        (controls(&v))
+        (body)
+        @if enabled("calendar_subscriptions")||subscription.is_some(){
+        section{h2{"Agenda externe"}
+        p{"Les agendas externes reçoivent les absences approuvées et les titres des événements autorisés. Les descriptions et les anniversaires restent internes."}
+        form method="post" action="/calendrier/abonnement"{
+        @if let Some(s)=subscription{p{"Abonnement créé le "(s["createdAt"].as_str().unwrap_or_default())}
+        button name="action" value="stop"{"Révoquer le lien"}
+        @if enabled("calendar_subscriptions"){details{summary{"Remplacer le lien"}p{"Les agendas utilisant le lien actuel devront être reconfigurés."}button name="action" value="issue"{"Confirmer le remplacement"}}}
+        }@else{button name="action" value="issue"{"Créer un lien privé"}}
+        }}
+        }
+        },
+        true,
+    ))
+}
+fn controls(v: &View) -> Markup {
+    let b = &v.base;
+    let c = &b.choice;
+    let labels = calendar_period_nav_labels(c.period);
+    html! {
+    section{
+    div.calbar{
+    a href=(&v.nav.previous){"← "(labels.previous)}
+    a href=(&v.nav.today){"Aujourd’hui"}
+    a href=(&v.nav.next){(labels.next)" →"}
+    }
+    h2{(calendar_period_label(&v.win))}
+    form method="get" action="/calendrier"{
+    div.calfilters{
+    label{"Équipe" select name="equipe" disabled[v.scope.teams.is_empty()&&!v.scope.global()]{
+    @if v.scope.access==CalendarPageAccess::All{option value="toutes" selected[v.scope.global()]{"Toutes les équipes"}}
+    @if v.scope.access==CalendarPageAccess::Team&&v.scope.teams.len()>=2{option value=(CALENDAR_MY_TEAMS) selected[v.scope.selected.my_teams]{"Mes équipes"}}
+    @if v.scope.teams.is_empty()&&!v.scope.global(){option{"Moi uniquement"}}
+    @for team in &v.scope.teams{option value=(&team.id) selected[b.team.as_ref()==Some(&team.id)]{(&team.name)}}
+    }}
+    label{"Mois" input name="mois" type="month" value=(&b.month) min=(CALENDAR_MONTH_BOUNDS_MIN) max=(CALENDAR_MONTH_BOUNDS_MAX);}
+    @if let Some(anchor)=&b.anchor {input type="hidden" name="ancre" value=(anchor);}
+    label{"Période" select name="periode"{@for p in [CalendarPeriod::Semaine,CalendarPeriod::Mois,CalendarPeriod::Trimestre,CalendarPeriod::Semestre,CalendarPeriod::Annee]{
+    option value=(period_to_str(p)) selected[p==c.period]{(period_option_label(p))}
+    }}}
+    label{"Affichage" select name="affichage"{@for d in [CalendarDisplay::Planning,CalendarDisplay::Compact,CalendarDisplay::Calendrier,CalendarDisplay::Liste,CalendarDisplay::Chaleur]{
+    option value=(display_to_str(d)) selected[d==c.display]{(calendar_display_label(d))}
+    }}}
+    label{"Personne" input name="recherche" type="search" maxlength="120" value=(b.search.as_deref().unwrap_or_default());}
+    @if c.display==CalendarDisplay::Chaleur{
+    label{"Détail" select name="mode"{option value="equipe" selected[!v.by_member]{"Équipe"}option value="membres" selected[v.by_member]{"Par personne"}}}
+    label{"Densité" select name="densite"{option value="confort" selected[!v.dense]{"Confort"}option value="compacte" selected[v.dense]{"Compacte"}}}
+    }
+    }
+    div.calbar{
+    label{input type="checkbox" name="filtre_nv" value="1" checked[b.pending_only];" En attente uniquement"}
+    @if v.create&&supports_half_day_selection(c){label{input type="checkbox" name="selection" value="1" checked[b.selection];" Sélection par demi-journée"}}
+    button{"Afficher"}button formaction="/calendrier" formmethod="post"{"Mémoriser cette vue"}
+    }
+    }
+    p.meta{(v.visible.len())" personne(s) affichée(s) sur "(v.data.members.len())". Les effectifs restent ceux du périmètre complet."}
+    }
+    }
+}
+
+pub(super) async fn save(
+    State(app): State<App>,
+    Extension(u): Extension<Option<User>>,
+    h: HeaderMap,
+    Form(f): Form<Fields>,
+) -> Result<Response> {
+    let u = User::require(u)?;
+    let (choice, win) = window(&f, &h, Utc::now().with_timezone(&u.zone).date_naive(), None)?;
+    let w = Span { start: day(&win.start)?, end: day(&win.end)? };
+    let code = encode_calendar_choice(&choice);
+    let team=store::serializable(&app.config.pool,&(u,w,&code,f.get("equipe").cloned()),|tx,(u,w,code,requested)|Box::pin(async move{
+ let scope=grid::scope(tx,u,*w,requested.clone(),None,None).await?;
+ if scope.selected.rejected_requested_team{return Err(Problem::denied("Cette équipe n’est plus disponible."))}
+ sqlx::query(r#"UPDATE "User" SET "calendarView"=$3,"calendarTeamId"=$4,"updatedAt"=now() WHERE id=$1 AND "organizationId"=$2"#).bind(&u.id).bind(&u.org).bind(code).bind(scope.selected.team_id.as_ref()).execute(tx).await?;
+ Ok(scope.key())
+ })).await?;
+    let path = calendar_href(&CalendarHrefState {
+        month: win.month,
+        anchor: win.anchor_day,
+        team: team.clone(),
+        choice,
+        day: None,
+        search: f.get("recherche").cloned(),
+        pending_only: f.contains_key("filtre_nv"),
+        selection: f.contains_key("selection"),
+    });
+    let mut r = Redirect::to(&path).into_response();
+    cookie(&mut r, &app.config, "cal:vue", &code)?;
+    cookie(&mut r, &app.config, "cal:equipe", team.as_deref().unwrap_or(""))?;
+    for (name, k, allowed) in
+        [("mode", "cal:annee:mode", ["membres", "equipe"]), ("densite", "cal:annee:densite", ["compacte", "confort"])]
+    {
+        if let Some(value) = f.get(name)
+            && allowed.contains(&value.as_str())
+        {
+            cookie(&mut r, &app.config, k, value)?;
+        }
+    }
+    Ok(r)
+}
+
+pub(super) async fn selection(
+    State(app): State<App>,
+    Extension(u): Extension<Option<User>>,
+    Query(f): Query<Fields>,
+) -> Result<Response> {
+    let u = User::require(u)?;
+    if !drafts::can_create(&app.config, &u).await? {
+        return Err(Problem::denied("Vous ne pouvez pas créer de demande."));
+    }
+    let point = |key: &str| -> Result<(NaiveDate, Half)> {
+        let (d, half) = f.get(key).and_then(|v| v.split_once('/')).ok_or_else(invalid)?;
+        Ok((
+            day(d)?,
+            match half {
+                "M" => Half::Morning,
+                "A" => Half::Afternoon,
+                _ => return Err(invalid()),
+            },
+        ))
+    };
+    let p = agenda::selection(point("debut")?, point("fin")?);
+    Ok(Redirect::to(&format!(
+        "/poser?start={}&end={}&startPart={}&endPart={}",
+        p.start_date,
+        p.end_date,
+        p.start_part.as_str(),
+        p.end_part.as_str()
+    ))
+    .into_response())
+}
+pub(super) async fn subscription(
+    State(app): State<App>,
+    Extension(u): Extension<Option<User>>,
+    Form(f): Form<Fields>,
+) -> Result<Response> {
+    let u = User::require(u)?;
+    match f.get("action").map(String::as_str) {
+        Some("stop") => {
+            store::serializable(&app.config.pool, &u, |tx, u| Box::pin(calendarfeeds::stop(tx, u))).await?;
+            Ok(Redirect::to("/calendrier").into_response())
+        }
+        Some("issue") => {
+            let value =
+                store::serializable(&app.config.pool, &u, |tx, u| Box::pin(calendarfeeds::issue(tx, u))).await?;
+            let path = format!(
+                "/api/v1/calendrier/abonnement/feed/{}",
+                value["token"].as_str().ok_or_else(Problem::internal)?
+            );
+            let url = app.config.base.join(&path).map_err(|_| Problem::internal())?;
+            let mut r = pages::layout(
+                "Lien privé",
+                html! {
+                h1{"Lien privé du calendrier"}
+                p{"Copiez ce lien dans votre agenda maintenant. Il ne sera plus affiché. Toute personne disposant du lien peut consulter le flux."}
+                label{"Adresse d’abonnement" textarea readonly rows="4"{(url.as_str())}}
+                a href="/calendrier"{"Retour au calendrier"}
+                },
+                true,
+            );
+            r.headers_mut().insert("x-robots-tag", "noindex, nofollow".parse().unwrap());
+            Ok(r)
+        }
+        _ => Err(invalid()),
+    }
+}
