@@ -215,14 +215,14 @@ async fn org_zone(tx: &mut PgConnection, org: &str) -> Result<Option<String>> {
 }
 
 #[derive(Default, Serialize, Clone, Copy)]
-struct Counts {
+pub(super) struct Counts {
     created: u64,
     updated: u64,
     unchanged: u64,
     removed: u64,
 }
 
-async fn sync_school(
+pub(super) async fn sync_school(
     tx: &mut PgConnection,
     org: &str,
     zone: school::SchoolHolidayZone,

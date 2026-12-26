@@ -94,7 +94,7 @@ async fn validate(tx: &mut PgConnection, u: &User, d: &Draft) -> Result<duration
     duration::compute(p, &schedule, &holidays).map_err(|e| Problem::rule(StatusCode::BAD_REQUEST, e.code, e.message))
 }
 
-async fn create(tx: &mut PgConnection, u: &User, d: &Draft) -> Result<String> {
+pub(super) async fn create(tx: &mut PgConnection, u: &User, d: &Draft) -> Result<String> {
     if !acl::effective(tx, u).await?.contains("request.create.self") {
         return Err(Problem::rule(StatusCode::FORBIDDEN, "forbidden", "Vous ne pouvez pas créer de demande."));
     }

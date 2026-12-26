@@ -13,6 +13,7 @@ mod finance;
 mod maintenance;
 mod repair;
 mod school;
+mod seed;
 pub use school::check as check_school;
 
 fn env(k: &str) -> String {
@@ -85,6 +86,7 @@ async fn actor(tx: &mut PgConnection, org: &str, id: &str) -> Result<User> {
 async fn run(c: &Config, name: &str, args: &[String]) -> Result<Value> {
     match name {
         "bootstrap-prod" => bootstrap::run(c, args).await,
+        "seed" if args.is_empty() => seed::run(c).await,
         "anonymize-dev-copy" if args.is_empty() => anonymize::run(c).await,
         "dev-allocate" => maintenance::allocate(c, args).await,
         "import-dictions" if args.is_empty() => maintenance::sayings(c).await,
