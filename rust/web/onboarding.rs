@@ -275,6 +275,14 @@ pub(super) async fn initialize_roles(
     organization_id: &str,
     admin_id: Option<&str>,
 ) -> Result<()> {
+    ensure_roles(tx, organization_id, admin_id, false).await
+}
+pub(super) async fn ensure_roles(
+    tx: &mut sqlx::PgConnection,
+    organization_id: &str,
+    admin_id: Option<&str>,
+    migration: bool,
+) -> Result<()> {
     for (name, description, icon, color, legacy_role, kind, level) in [
         (
             "Administration",
@@ -297,6 +305,20 @@ pub(super) async fn initialize_roles(
         ("Employé", "Pose et suivi de ses propres congés.", "user", "#1f66ad", "EMPLOYEE", "GRADE", 10),
         ("Auditeur", "Lecture seule sur toute l’organisation.", "scroll", "#8a5c00", "AUDITOR", "APP", 0),
     ] {
+        if migration {
+            let n = sqlx::query_scalar::<_, i64>(
+                r#"SELECT count(*) FROM "AclRole" WHERE "organizationId"=$1 AND "isSystem" AND "sortOrder"=$2"#,
+            )
+            .bind(organization_id)
+            .bind(sort_order(legacy_role))
+            .fetch_one(&mut *tx)
+            .await?;
+            match n {
+                0 => (),
+                1 => continue,
+                _ => return Err(Problem::internal()),
+            }
+        }
         let role_id = Uuid::new_v4().simple().to_string();
         let permissions = match legacy_role {
             "ADMIN" => crate::web::catalog::PERMISSIONS.iter().map(|(k, _)| *k).collect::<Vec<_>>(),
@@ -323,6 +345,9 @@ pub(super) async fn initialize_roles(
         .bind(ts)
         .execute(&mut *tx)
         .await?;
+        if migration {
+            continue;
+        }
         if admin_id.is_none() {
             // Les anciens comptes sans attribution ont exactement les droits de leur profil.
             sqlx::query(

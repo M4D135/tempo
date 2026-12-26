@@ -81,3 +81,44 @@ async fn financial_cli() {
             .any(|r| r["organizationId"] == t.org && r["counts"].is_array() && r["smtpConfigured"] == false)
     );
 }
+
+#[tokio::test]
+#[ignore = "PostgreSQL de test local"]
+async fn repair_checks_provenance_and_replay() {
+    let t = LeaveCase::new().await;
+    let other = LeaveCase::new().await;
+    for (request, original) in [(&t.owner, &t.manager), (&other.owner, &t.manager)] {
+        sqlx::query(
+            r#"INSERT INTO "LeaveRequestEvent"(id,"requestId",type,data) VALUES($1,$2,'transferred_on_offboard',$3)"#,
+        )
+        .bind(id())
+        .bind(request)
+        .bind(serde_json::json!({"fromUserId":original,"toUserId":request}))
+        .execute(&t.db)
+        .await
+        .unwrap();
+    }
+    let holder = |who: &str| {
+        sqlx::query_scalar::<_, String>(r#"SELECT "userId" FROM "LeaveRequest" WHERE id=$1"#)
+            .bind(who.to_string())
+            .fetch_one(&t.db)
+    };
+    let name = "repair-transferred-requests";
+    let p = one(&[name]).await;
+    assert!(p["reverted"].as_i64().unwrap() >= 1);
+    assert!(p["skipped"]["origin_other_organization"].as_i64().unwrap() >= 1);
+    assert_eq!(holder(&t.owner).await.unwrap(), t.owner);
+    let result = one(&[name, "--apply"]).await;
+    assert_eq!(result["reverted"], p["reverted"]);
+    assert_eq!(holder(&t.owner).await.unwrap(), t.manager);
+    assert_eq!(holder(&other.owner).await.unwrap(), other.owner);
+    assert_eq!(one(&[name, "--apply"]).await["reverted"], 0);
+    let n = sqlx::query_scalar::<_, i64>(
+        r#"SELECT count(*) FROM "AuditEvent" WHERE "organizationId"=$1 AND action='leave_request.transfer_reverted'"#,
+    )
+    .bind(&t.org)
+    .fetch_one(&t.db)
+    .await
+    .unwrap();
+    assert_eq!(n, 1);
+}

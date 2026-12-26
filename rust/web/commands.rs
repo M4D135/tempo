@@ -4,12 +4,42 @@ use chrono::Utc;
 use sqlx::{PgConnection, Row};
 use std::collections::BTreeMap;
 
+mod access;
+mod bootstrap;
 mod checks;
 mod dev_identity;
 mod finance;
+mod repair;
 mod school;
 pub use school::check as check_school;
 
+fn env(k: &str) -> String {
+    std::env::var(k).unwrap_or_default().trim().to_owned()
+}
+async fn confirm_target(c: &Config, variable: &str) -> Result<()> {
+    let url = env("DATABASE_URL");
+    let environment = env("TEMPO_ENV");
+    if environment.is_empty() || environment != c.environment {
+        return Err(invalid());
+    }
+    let target = crate::tenant::database_target(&url).map_err(|_| invalid())?;
+    if c.environment == "dev" {
+        crate::tenant::assert_destructive_development_database(&url, Some("dev")).map_err(|_| invalid())?;
+    } else if env(variable) != c.environment {
+        return Err(invalid());
+    }
+    let actual =
+        sqlx::query_as::<_, (String, Option<String>)>("SELECT current_database()::text,host(inet_server_addr())")
+            .fetch_one(&c.pool)
+            .await?;
+    if actual.0 != target.database_name
+        || c.environment == "dev" && !matches!(actual.1.as_deref(), Some("127.0.0.1" | "::1"))
+    {
+        return Err(invalid());
+    }
+    eprintln!("Cible {} · {} · {}", c.environment, target.hostname, target.database_name);
+    Ok(())
+}
 fn invalid() -> Problem {
     Problem::rule(StatusCode::BAD_REQUEST, "invalid_options", "Vérifiez les options et la cible de la commande.")
 }
@@ -52,6 +82,11 @@ async fn actor(tx: &mut PgConnection, org: &str, id: &str) -> Result<User> {
 }
 async fn run(c: &Config, name: &str, args: &[String]) -> Result<Value> {
     match name {
+        "bootstrap-prod" => bootstrap::run(c, args).await,
+        "normalize-platform-admin" if args.is_empty() => access::founder(c).await,
+        "migrate-acl" if args.is_empty() => access::migrate(c).await,
+        "sync-managers" if args.is_empty() => access::managers(c).await,
+        "repair-transferred-requests" => repair::run(c, args).await,
         "migrate-identity-dev" => dev_identity::run(c, args).await,
         "accrual-catchup" => finance::catchup(c, args).await,
         "close-year" => finance::close(c, args).await,
@@ -68,6 +103,9 @@ pub async fn command(c: &Config, name: &str, args: &[String]) -> std::result::Re
         Some("invalid_options") => "Commande ou options invalides. Vérifiez la cible et les confirmations.",
         Some("identity_receipt_unwritten") => {
             "La base a été préparée, mais le reçu manque. Relancez la préparation vers un nouveau fichier privé."
+        }
+        Some("bootstrap_uncertain") => {
+            "Vérifiez la base avant toute nouvelle initialisation. Le fichier privé est conservé."
         }
         Some("not_empty") => "Base déjà utilisée. Aucune initialisation autorisée.",
         Some("not_initialized") => "Base non initialisée.",
