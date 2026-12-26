@@ -193,6 +193,12 @@ async fn publish_after_simulation_rechecks_inputs_and_replaces_once() {
     assert_eq!(codes, [303, 409]);
     assert_eq!(active().await.unwrap(), 5);
     assert!(get(&t.app, &view, &t.cookie).await.body.contains("12:00"));
+    let equity = format!("{PLAN}/equite?equipe={}&debut={first}&fin=2031-02-09", t.org);
+    assert_eq!(get(&t.app, &equity, &t.cookie).await.status, 403);
+    let load = get(&t.app, &equity, &t.manager_cookie).await;
+    assert_eq!(load.status, 200);
+    assert!(load.body.contains("32,5 h") && load.body.contains("100,0 %"));
+    assert_eq!(get(&t.app, &equity.replace("2031-02-09", "2032-03-01"), &t.manager_cookie).await.status, 422);
     let first_copy = t.scenario("copy").await;
     let second = t.scenario("copy").await;
     let ok = publish(&t.planning(&first_copy, 1, "action=simulate").await);

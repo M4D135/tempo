@@ -156,7 +156,8 @@ pub(in crate::web) async fn page(
     let (a, b, invalid_range) = q.period(today);
     let revs = db::revisions(&mut tx, &u.org, id).await?;
     let version = db::head(&revs);
-    let enabled = store::team_features(&mut tx, &u.org, id).await?.enabled.get("team_planning") == Some(&true);
+    let features = store::team_features(&mut tx, &u.org, id).await?.enabled;
+    let enabled = features.get("team_planning") == Some(&true);
     let published = impact::shifts(&mut tx, &u.org, None, Some(id), a, b)
         .await?
         .into_iter()
@@ -209,6 +210,7 @@ pub(in crate::web) async fn page(
                 @else{(table(published,&names,&revs,Some(&current),None))}
             }
             @if team.manage{
+                @if features.get("shift_equity")==Some(&true){p{a href=(format!("/planning-equipe/equite?equipe={id}&debut={a}&fin={b}")){"Répartition des créneaux"}}}
                 @if let Some(result)=diagnostics{details{summary{"Couverture du planning publié"}(publish::issues(&result))(publish::coverage(&result))}}
                 p{a href=(format!("/admin/equipes/{id}/organisation")){"Horaires, postes et cycles"}}
                 @if enabled{

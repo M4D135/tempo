@@ -371,6 +371,7 @@ pub fn router(config: Config) -> Router {
         .route("/admin/competences", get(qualifications::page).post(qualifications::save))
         .route("/mes-equipes", get(responsibility::page).post(responsibility::save))
         .route("/admin/equipes/{teamId}/organisation", get(roster::page).post(roster::save))
+        .route("/planning-equipe/equite", get(schedule::equitypage::page))
         .route("/planning-equipe", get(schedule::page).post(schedule::save))
         .route("/login", get(pages::login).post(auth::login))
         .route("/logout", post(auth::logout))

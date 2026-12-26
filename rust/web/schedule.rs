@@ -20,6 +20,7 @@ mod context;
 mod create;
 mod current;
 mod edit;
+pub(super) mod equitypage;
 mod publish;
 mod workspace;
 use context::*;

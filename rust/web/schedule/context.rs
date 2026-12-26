@@ -206,3 +206,27 @@ pub(super) async fn insert_shifts(tx: &mut PgConnection, org: &str, draft: &str,
     }
     Ok(())
 }
+
+impl Stored {
+    pub(super) fn exchange(self) -> crate::swaps::ExchangeShift {
+        let s = self.shift;
+        crate::swaps::ExchangeShift {
+            id: s.id,
+            team_id: s.team_id,
+            user_id: s.user_id,
+            date: s.date,
+            start_minute: s.start_minute,
+            end_minute: s.end_minute,
+            end_day_offset: s.end_day_offset,
+            break_minutes: s.break_minutes,
+            planned_breaks: s.planned_breaks,
+            starts_at: s.starts_at,
+            ends_at: s.ends_at,
+            time_zone: s.time_zone,
+            required_skill_ids: s.required_skill_ids,
+            active: true,
+            published: true,
+            version: i64::from(self.version),
+        }
+    }
+}

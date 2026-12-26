@@ -1,0 +1,167 @@
+use super::*;
+use crate::{
+    equity::*,
+    swaps::{ExchangeShift, SummarizeShiftEquityInput, summarize_shift_equity},
+};
+use axum::extract::Query;
+use chrono::Days;
+use maud::html;
+use std::collections::HashMap;
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+pub(in crate::web) struct Options {
+    equipe: String,
+    debut: String,
+    fin: String,
+}
+struct Data {
+    team: String,
+    start: NaiveDate,
+    end: NaiveDate,
+    names: BTreeMap<String, String>,
+    members: Vec<Member>,
+    shifts: Vec<ExchangeShift>,
+    revisions: Vec<Revision>,
+    assignments: Vec<crate::planning::PlanningCycleAssignment>,
+}
+fn over_limit() -> Problem {
+    invalid("planning_too_large", "Réduisez la période pour lire la répartition des services.")
+}
+impl Data {
+    async fn load(tx: &mut PgConnection, u: &User, id: &str, start: NaiveDate, end: NaiveDate) -> Result<Self> {
+        validate_equity_range(start, end).map_err(domain)?;
+        if store::team_features(tx, &u.org, id).await?.enabled.get("shift_equity") != Some(&true) {
+            return Err(Problem::denied("La répartition des créneaux est désactivée pour cette équipe."));
+        }
+        let shifts = shifts(tx, &u.org, id, start, end, None).await?;
+        if shifts.len() > 5000 {
+            return Err(over_limit());
+        }
+        let mut members = impact::members(tx, &u.org, &[id.to_owned()], None, start, end, None).await?;
+        members.retain(|m| {
+            m.primary_team_id.as_deref() == Some(id)
+                || m.memberships.iter().any(|a| {
+                    a.team_id == id
+                        && a.period.start_date.is_none_or(|d| d <= end)
+                        && a.period.end_date.is_none_or(|d| d >= start)
+                })
+        });
+        if members.len() > 500 {
+            return Err(over_limit());
+        }
+        let ids = members.iter().map(|m| &m.id).chain(shifts.iter().map(|s| &s.shift.user_id)).collect::<Vec<_>>();
+        let names=sqlx::query_as::<_,(String,String)>(r#"SELECT id,coalesce("displayName",concat_ws(' ',"firstName","lastName")) FROM "User" WHERE "organizationId"=$1 AND id=ANY($2)"#)
+           .bind(&u.org).bind(ids).fetch_all(&mut *tx).await?.into_iter().collect();
+        let revisions = db::revisions(tx, &u.org, id).await?;
+        let assignments =
+            db::assignments(tx, &u.org, id, Some(start), Some(end)).await?.into_iter().map(|r| r.data).collect();
+        Ok(Self {
+            team: id.to_owned(),
+            start,
+            end,
+            names,
+            members,
+            shifts: shifts.into_iter().map(Stored::exchange).collect(),
+            revisions,
+            assignments,
+        })
+    }
+    fn rows(self) -> Result<maud::Markup> {
+        let mut start_by_user = HashMap::new();
+        let mut capacity = HashMap::new();
+        let requests_by_user = self.members.iter().map(|m| (m.id.clone(), m.requests.clone())).collect();
+        for m in self.members {
+            let assignments = self.assignments.iter().filter(|a| a.user_id == m.id).cloned().collect::<Vec<_>>();
+            let window = EquityWindowInput {
+                start: self.start,
+                end: self.end,
+                member: EquityWindowMember { id: m.id.clone() },
+                assignments,
+                revisions: self.revisions.clone(),
+            };
+            if let Some(start) = equity_window_start(&window).map_err(domain)? {
+                let id = m.id.clone();
+                let input = PlanningCapacityInput {
+                    team_id: self.team.clone(),
+                    start,
+                    end: self.end,
+                    member: m,
+                    assignments: window.assignments,
+                    revisions: window.revisions,
+                };
+                if let Some(n) = planning_capacity_minutes(&input).map_err(domain)? {
+                    capacity.insert(id.clone(), n);
+                }
+                start_by_user.insert(id, start);
+            }
+        }
+        let mut rows = summarize_shift_equity(&SummarizeShiftEquityInput {
+            assignments: self.shifts,
+            user_ids: self.names.keys().cloned().collect(),
+            start: self.start,
+            end: self.end,
+            start_by_user: Some(start_by_user),
+            requests_by_user: Some(requests_by_user),
+        })
+        .map_err(domain)?;
+        rows.sort_by_cached_key(|r| self.names[&r.user_id].to_lowercase());
+        let decimal = |n: Option<f64>, factor: f64, suffix: &str| {
+            n.map_or_else(|| "—".to_owned(), |v| format!("{:.1}{suffix}", v * factor).replace('.', ","))
+        };
+        Ok(html! {
+            @if rows.is_empty(){p{"Aucun membre ou service publié sur la période."}}
+            @else{div.scroll{table{
+                caption{"Charge prévue par membre de l’équipe"}
+                thead{tr{th{"Personne"}th{"Services"}th{"Heures prévues"}th{"Capacité"}th{"Charge"}th{"Nuits"}th{"Week-ends"}th{"Nuits / 100 h"}th{"Week-ends / 100 h"}}}
+                tbody{@for row in rows{
+                    @let n=normalize_shift_burden(&ShiftBurdenRow{minutes:f64::from(row.minutes),nights:row.nights as i64,weekends:row.weekends as i64},capacity.get(&row.user_id).copied());
+                    tr{th scope="row"{(&self.names[&row.user_id])}td{(row.shifts)}td{(decimal(Some(f64::from(row.minutes)),1./60.," h"))}td{(decimal(n.capacity_minutes,1./60.," h"))}td{(decimal(n.load_ratio,100.," %"))}td{(row.nights)}td{(row.weekends)}td{(decimal(n.nights_per_100_hours,1.,""))}td{(decimal(n.weekends_per_100_hours,1.,""))}}
+                }}
+            }}}
+        })
+    }
+}
+pub(in crate::web) async fn page(
+    State(app): State<App>,
+    Extension(u): Extension<Option<User>>,
+    Query(q): Query<Options>,
+) -> Result<Response> {
+    let u = match pages::signed(u) {
+        Ok(u) => u,
+        Err(r) => return Ok(r.into_response()),
+    };
+    let mut tx = readonly(&app.config.pool).await?;
+    let teams = db::teams(&mut tx, &u, None, true).await?.into_iter().filter(|t| t.manage).collect::<Vec<_>>();
+    let team = if !q.equipe.is_empty() {
+        teams.iter().find(|t| t.id == q.equipe)
+    } else {
+        teams.iter().find(|t| Some(&t.id) == u.team.as_ref()).or_else(|| teams.first())
+    }
+    .ok_or_else(|| Problem::denied("Accès à la répartition des créneaux refusé."))?;
+    let start = if q.debut.is_empty() { Utc::now().with_timezone(&u.zone).date_naive() } else { civil(&q.debut)? };
+    let end =
+        if q.fin.is_empty() { start.checked_add_days(Days::new(27)).ok_or_else(over_limit)? } else { civil(&q.fin)? };
+    let data = Data::load(&mut tx, &u, &team.id, start, end).await?;
+    tx.commit().await?;
+    let rows = tokio::task::spawn_blocking(move || data.rows()).await.map_err(|_| Problem::internal())??;
+    Ok(pages::layout(
+        "Répartition des créneaux",
+        html! {
+            a href=(format!("/planning-equipe?equipe={}",team.id)){"Revenir au planning"}
+            h1{"Répartition des créneaux"}
+            form method="get" action="/planning-equipe/equite"{
+                label{"Équipe" select name="equipe"{@for t in &teams{option value=(&t.id) selected[t.id==team.id]{(&t.name)}}}}
+                label{"Du" input type="date" name="debut" required value=(start);}
+                label{"Au" input type="date" name="fin" required value=(end);}
+                button{"Afficher"}
+            }
+            section{
+                p{"Chaque service publié compte à sa date de début. La période peut couvrir 366 jours. Les heures excluent les pauses et les absences confirmées. Une nuit compte à partir de trois heures de travail de nuit."}
+                (rows)
+                p{"La charge compare les heures prévues à la capacité de la personne sur la même période. Un tiret indique une valeur indisponible."}
+            }
+        },
+        true,
+    ))
+}
