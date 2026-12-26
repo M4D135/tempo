@@ -93,3 +93,9 @@ body>header>nav{max-width:96rem;padding-block:.85rem}
 .totals small{font-size:.77rem;letter-spacing:.06em;font-weight:650;margin-bottom:.35rem}
 .periodgroup{margin:1rem 0;border:1px solid var(--edge);padding:.8rem 1rem;border-radius:.85rem;background:var(--paper)}
 .periodgroup summary{font-weight:620;cursor:pointer}
+.homegrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,23rem),1fr));gap:1rem;margin-block:1rem}
+.homegrid>section{min-width:0;margin:0}.homegrid>section>h2,.calbar h2{margin-top:0}
+#carte-soldes,#carte-presence-equipe,#carte-mes-pauses{grid-column:1/-1}
+.homegrid .amount,.slot{display:grid;gap:.45rem;align-content:start;background:#f6f7fc;padding:1rem;border-radius:.85rem}
+.amount strong{font-size:1.75rem;font-variant-numeric:tabular-nums}
+.amount meter{width:100%}.amount h3{margin:0}.home-actions{border-inline-start:.3rem solid #dd8a23}

@@ -80,6 +80,7 @@ mod grid;
 mod handovers;
 mod help;
 mod holidayadmin;
+mod home;
 mod legal;
 mod mydata;
 mod oidc;
@@ -449,7 +450,7 @@ pub fn router(config: Config) -> Router {
         .route("/pointage/bilan", get(clock_period::page))
         .route("/pointage", get(punches::page).post(punches::save))
         .route("/admin/badgeuses", get(punches::settings).post(punches::save))
-        .route("/accueil", get(pages::home))
+        .route("/accueil", get(home::page).post(home::save))
         .route(
             "/equipe",
             get(|| async { axum::response::Redirect::temporary("/calendrier?affichage=compact&periode=semaine") }),

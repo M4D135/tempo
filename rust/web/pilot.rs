@@ -64,6 +64,154 @@ async fn operations(tx: &mut PgConnection, u: &User, p: &HashSet<&str>) -> Resul
            (SELECT count(*) FROM "AttendanceCorrection" a JOIN teams t ON t.id=a."teamId" WHERE a."organizationId"=$1 AND a.status='PENDING' AND a."userId"<>$2)
           WHERE EXISTS(SELECT FROM teams)"#).bind(&u.org).bind(&u.id).bind(p.contains("team.manage")).fetch_optional(tx).await?)
 }
+struct Loaded {
+    users: Vec<(String, String)>,
+    members: Vec<PilotageMember>,
+    skilled: Vec<PilotageSkillMember>,
+    upcoming: bool,
+}
+async fn load_people(
+    tx: &mut PgConnection,
+    org: &str,
+    ids: &[String],
+    w: Span,
+    critical: &HashMap<String, PilotageSkill>,
+    exclude_changes: bool,
+) -> Result<Loaded> {
+    let people = impact::load_members(tx, org, ids, Some(&[]), w.start, w.end, None).await?;
+    let users=sqlx::query_as::<_,(String,String)>(r#"SELECT id,coalesce("displayName","firstName"||' '||"lastName") FROM "User" WHERE "organizationId"=$1 AND id=ANY($2) ORDER BY "firstName","lastName",id"#)
+            .bind(org).bind(people.iter().map(|m|&m.id).collect::<Vec<_>>()).fetch_all(&mut *tx).await?;
+    let plan = grid::load_planning(tx, org, ids, w).await?;
+    let mut shifts = HashMap::new();
+    for shift in plan.shifts {
+        shifts.entry(shift.user_id.clone()).or_insert_with(Vec::new).push(shift)
+    }
+    let mut members = vec![];
+    let mut skilled = vec![];
+    let mut upcoming = false;
+    for mut m in people {
+        if exclude_changes {
+            m.requests.retain(|r| r.status != "CHANGES_REQUESTED");
+        }
+        upcoming |= !m.requests.is_empty();
+        let memberships = m
+            .memberships
+            .into_iter()
+            .filter(|a| ids.contains(&a.team_id))
+            .map(|a| PilotageMembership { period: a.period, team_id: a.team_id })
+            .collect::<Vec<_>>();
+        let windows = plan
+            .windows
+            .iter()
+            .filter(|a| {
+                Some(&a.team_id) == m.primary_team_id.as_ref() || memberships.iter().any(|s| s.team_id == a.team_id)
+            })
+            .cloned()
+            .collect();
+        let published_planning = Some(index_published_presence(&PublishedPresence {
+            windows,
+            shifts: shifts.remove(&m.id).unwrap_or_default(),
+            shift_index: None,
+        }));
+        let member = PilotageMember {
+            id: m.id,
+            primary_team_id: m.primary_team_id,
+            memberships,
+            schedule: m.schedule,
+            requests: m.requests,
+            holidays: m.holidays.iter().map(ToString::to_string).collect(),
+            published_planning,
+        };
+        let skills = m
+            .skill_ids
+            .iter()
+            .filter_map(|id| {
+                let mut s = critical.get(id)?.clone();
+                s.validity = m.skill_validity.as_ref().and_then(|v| v.get(id)).filter(|v| !v.is_null()).cloned();
+                Some(s)
+            })
+            .collect::<Vec<_>>();
+        if !critical.is_empty() {
+            skilled.push(PilotageSkillMember { member: member.clone(), skills })
+        }
+        members.push(member);
+    }
+    Ok(Loaded { users, members, skilled, upcoming })
+}
+pub(super) async fn today(
+    tx: &mut PgConnection,
+    u: &User,
+    date: chrono::NaiveDate,
+    summary: bool,
+) -> Result<(usize, Markup)> {
+    let (_, ids) = prefs::team_scope(tx, u, date, date).await?;
+    if ids.is_empty() {
+        return Ok((0, html! {}));
+    }
+    let teams = sqlx::query_scalar::<_, Value>(
+        r#"SELECT to_jsonb(t) FROM "Team" t WHERE "organizationId"=$1 AND id=ANY($2) AND active ORDER BY name,id"#,
+    )
+    .bind(&u.org)
+    .bind(&ids)
+    .fetch_all(&mut *tx)
+    .await?
+    .into_iter()
+    .map(serde_json::from_value::<PilotageTeam>)
+    .collect::<std::result::Result<Vec<_>, _>>()
+    .map_err(|_| Problem::internal())?;
+    let data = load_people(tx, &u.org, &ids, Span { start: date, end: date }, &HashMap::new(), false).await?;
+    let members = data.members.iter().map(|m| (&m.id, m)).collect::<HashMap<_, _>>();
+    let d = date.to_string();
+    let mut absent = HashSet::new();
+    let mut tables = Vec::new();
+    for team in &teams {
+        let single = HashSet::from([team.id.clone()]);
+        let mut rows = Vec::new();
+        for (id, name) in &data.users {
+            let Some(m) = members.get(id) else { continue };
+            let half = |h| classify_pilotage_half(m, &single, &d, h);
+            let am = half(PresenceHalf::Morning);
+            if am == CalendarPresenceState::OutsideMembership {
+                continue;
+            }
+            let pm = half(PresenceHalf::Afternoon);
+            if [am, pm].contains(&CalendarPresenceState::Away) {
+                absent.insert(id);
+            }
+            if !summary {
+                rows.push((name, am, pm))
+            }
+        }
+        if summary {
+            continue;
+        }
+        let count = |half| {
+            views::count(&summarize_pilotage_team_half(&SummarizePilotageTeamHalfInput {
+                team,
+                members: &data.members,
+                date: &d,
+                half,
+            }))
+        };
+        tables.push(html! {
+            details{summary{(team.name)" · "(rows.len())" personnes"}
+                div.pilot-scroll{table{thead{tr{th{"Personne"}th{"Matin"}th{"Après-midi"}}}
+                    tbody{
+                        tr{th scope="row"{"Couverture"}(count(PresenceHalf::Morning))(count(PresenceHalf::Afternoon))}
+                        @for (name,am,pm) in rows{tr{th scope="row"{(name)}td{(views::cell(am))}td{(views::cell(pm))}}}
+                    }
+                }}
+            }
+        });
+    }
+    Ok((
+        absent.len(),
+        html! {@if !tables.is_empty(){
+            p{"P · Présence prévue　? · En attente　A · Absence confirmée　– · Repos"}
+            @for t in tables{(t)}
+        }},
+    ))
+}
 impl Board {
     async fn load(tx: &mut PgConnection, u: &User, p: &HashSet<&str>, w: Span, global: bool) -> Result<Self> {
         let org = &u.org;
@@ -76,9 +224,6 @@ impl Board {
             .collect::<std::result::Result<Vec<_>, _>>()
             .map_err(|_| Problem::internal())?;
         let ids = teams.iter().map(|t| t.id.clone()).collect::<Vec<_>>();
-        let people = impact::load_members(tx, org, &ids, Some(&[]), w.start, w.end, None).await?;
-        let users=sqlx::query_as::<_,(String,String)>(r#"SELECT id,coalesce("displayName","firstName"||' '||"lastName") FROM "User" WHERE "organizationId"=$1 AND id=ANY($2) ORDER BY "firstName","lastName",id"#)
-            .bind(org).bind(people.iter().map(|m|&m.id).collect::<Vec<_>>()).fetch_all(&mut *tx).await?;
         let features = store::features_by_team(tx, org, &ids).await?;
         let watch = ids
             .iter()
@@ -92,59 +237,7 @@ impl Board {
                 critical.insert(skill.id.clone(),skill);
             }
         }
-        let plan = grid::load_planning(tx, org, &ids, w).await?;
-        let mut shifts = HashMap::new();
-        for shift in plan.shifts {
-            shifts.entry(shift.user_id.clone()).or_insert_with(Vec::new).push(shift)
-        }
-        let mut members = vec![];
-        let mut skilled = vec![];
-        let mut upcoming = false;
-        for mut m in people {
-            m.requests.retain(|r| r.status != "CHANGES_REQUESTED");
-            upcoming |= !m.requests.is_empty();
-            let memberships = m
-                .memberships
-                .into_iter()
-                .filter(|a| ids.contains(&a.team_id))
-                .map(|a| PilotageMembership { period: a.period, team_id: a.team_id })
-                .collect::<Vec<_>>();
-            let windows = plan
-                .windows
-                .iter()
-                .filter(|a| {
-                    Some(&a.team_id) == m.primary_team_id.as_ref() || memberships.iter().any(|s| s.team_id == a.team_id)
-                })
-                .cloned()
-                .collect();
-            let published_planning = Some(index_published_presence(&PublishedPresence {
-                windows,
-                shifts: shifts.remove(&m.id).unwrap_or_default(),
-                shift_index: None,
-            }));
-            let member = PilotageMember {
-                id: m.id,
-                primary_team_id: m.primary_team_id,
-                memberships,
-                schedule: m.schedule,
-                requests: m.requests,
-                holidays: m.holidays.iter().map(ToString::to_string).collect(),
-                published_planning,
-            };
-            let skills = m
-                .skill_ids
-                .iter()
-                .filter_map(|id| {
-                    let mut s = critical.get(id)?.clone();
-                    s.validity = m.skill_validity.as_ref().and_then(|v| v.get(id)).filter(|v| !v.is_null()).cloned();
-                    Some(s)
-                })
-                .collect::<Vec<_>>();
-            if !critical.is_empty() {
-                skilled.push(PilotageSkillMember { member: member.clone(), skills })
-            }
-            members.push(member);
-        }
+        let Loaded { users, members, skilled, upcoming } = load_people(tx, org, &ids, w, &critical, true).await?;
         let start = &w.start.to_string();
         let end = &w.end.to_string();
         let presence =

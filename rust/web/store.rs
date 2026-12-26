@@ -247,6 +247,13 @@ pub(super) async fn calendar_holidays(
     Ok(result)
 }
 pub(super) async fn schedule(conn: &mut PgConnection, org: &str, user: &str) -> Result<Vec<duration::ScheduleDay>> {
+    Ok(schedule_source(conn, org, user).await?.0)
+}
+pub(super) async fn schedule_source(
+    conn: &mut PgConnection,
+    org: &str,
+    user: &str,
+) -> Result<(Vec<duration::ScheduleDay>, bool)> {
     let rows=sqlx::query(r#"SELECT u."workScheduleId",s.id,d.weekday,d.working,d."morningWorking",d."afternoonWorking"
         FROM "User" u LEFT JOIN "WorkSchedule" s ON s.id=u."workScheduleId" AND s."organizationId"=u."organizationId"
         LEFT JOIN "WorkScheduleDay" d ON d."workScheduleId"=s.id WHERE u.id=$1 AND u."organizationId"=$2 ORDER BY d.weekday"#)
@@ -268,10 +275,11 @@ pub(super) async fn schedule(conn: &mut PgConnection, org: &str, user: &str) -> 
             });
         }
     }
-    if days.is_empty() {
+    let configured = !days.is_empty();
+    if !configured {
         days = duration::default_schedule();
     }
-    Ok(days)
+    Ok((days, configured))
 }
 
 pub(super) async fn organization_features(tx: &mut PgConnection, org: &str) -> Result<features::State> {

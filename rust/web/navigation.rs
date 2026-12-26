@@ -86,7 +86,17 @@ fn shortcuts(raw: &str) -> Vec<(String, String)> {
         .take(3)
         .collect()
 }
+#[derive(Clone)]
+pub(super) struct HomeAccess {
+    pub permissions: HashSet<&'static str>,
+    pub personal: Flags,
+    pub planning: bool,
+    pub attendance: bool,
+}
 struct Access {
+    personal: Flags,
+    planning: bool,
+    attendance: bool,
     permissions: HashSet<&'static str>,
     flags: Flags,
     manager: bool,
@@ -174,7 +184,20 @@ async fn load(c: &Config, u: &User) -> Result<Access> {
         } else {
             managed.iter().any(|id| states.get(*id).is_some_and(|s| s.enabled.get("leave_requests") == Some(&true)))
         };
-    Ok(Access { permissions: p, flags, manager: !managed.is_empty(), record, slug })
+    let mine = |key: &str| {
+        let mut member = teams.iter().filter(|(_, _, mine)| *mine).filter_map(|(id, ..)| states.get(id)).peekable();
+        if member.peek().is_none() { org.enabled[key] } else { member.any(|s| s.enabled[key]) }
+    };
+    Ok(Access {
+        planning: mine("team_planning"),
+        attendance: mine("attendance"),
+        personal: personal.enabled,
+        permissions: p,
+        flags,
+        manager: !managed.is_empty(),
+        record,
+        slug,
+    })
 }
 tokio::task_local! {pub(super) static PANEL:Panel;}
 pub(super) struct Panel {
@@ -184,6 +207,7 @@ pub(super) struct Panel {
     pub footer: Markup,
     pub counters: api::Counters,
     pub actions: Markup,
+    pub home: HomeAccess,
 }
 pub(super) fn current<T>(render: impl FnOnce(&Panel) -> T) -> Option<T> {
     PANEL.try_with(render).ok()
@@ -238,7 +262,9 @@ pub(super) async fn panel(c: &Config, u: &User, h: &HeaderMap, path: &str) -> Re
         form action="/logout" method="post"{button.secondary type="submit"{"Déconnexion"}}
     };
     let footer = legal::footer(&a.slug, &u.settings["legalTexts"]);
-    Ok(Panel { collapsed, sidebar, top, footer, counters, actions })
+    let home =
+        HomeAccess { permissions: a.permissions, personal: a.personal, planning: a.planning, attendance: a.attendance };
+    Ok(Panel { collapsed, sidebar, top, footer, counters, actions, home })
 }
 const EDIT: &str = "/profil/navigation";
 pub(super) async fn editor(Extension(u): Extension<Option<User>>, h: HeaderMap) -> Result<Response> {

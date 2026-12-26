@@ -258,3 +258,45 @@ async fn personal_years_ledger_holiday_and_tabs() {
     assert!(!r.body.contains(&format!("/demandes/{request}")));
     assert!(r.body.contains("Aucune demande dans l’historique"));
 }
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable"]
+async fn dashboard_cards_honor_visibility_without_hiding_actions() {
+    let t = LeaveCase::new().await;
+    sqlx::query(r#"UPDATE "LeaveType" SET "countsAsRest"=true WHERE id=$1"#).bind(&t.org).execute(&t.db).await.unwrap();
+    for offset in [1, 4, 10] {
+        sqlx::query(r#"INSERT INTO "LeaveRequest"(id,"organizationId","userId","leaveTypeId","startDate","endDate","chargedQuantity",status,"updatedAt")
+            VALUES($1,$2,$3,$2,(current_date+$4::int)::text,(current_date+$4::int)::text,1,'APPROVED',now())"#).bind(id()).bind(&t.org).bind(&t.owner).bind(offset).execute(&t.db).await.unwrap();
+    }
+    sqlx::query(r#"UPDATE "LeaveRequest" SET status='CHANGES_REQUESTED' WHERE id=$1"#)
+        .bind(&t.owner)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    let path = "/accueil";
+    let r = get(&t.app, path, &t.cookie).await;
+    assert_eq!(r.status, 200);
+    assert!(r.body.contains("2 demandes regroupées"));
+    assert!(r.body.contains("carte-presence-equipe"));
+    assert!(r.body.contains("carte-mes-pauses"));
+    assert!(r.body.contains("Solde disponible pour le repos"));
+    let f = "action=save&soldes=1&demandes=2&prochaine-absence=3&visible=demandes&visible=prochaine-absence";
+    let r = post(&t.app, path, &t.cookie, f.into()).await;
+    assert_eq!(r.status, 303);
+    let mut cookie = t.cookie.clone();
+    for h in r.headers.get_all(header::SET_COOKIE) {
+        cookie.push_str("; ");
+        cookie.push_str(h.to_str().unwrap().split(';').next().unwrap());
+    }
+    let r = get(&t.app, path, &cookie).await;
+    assert_eq!(r.status, 200);
+    assert!(!r.body.contains("carte-soldes"));
+    assert!(r.body.find("carte-demandes").unwrap() < r.body.find("carte-prochaine-absence").unwrap());
+    let r = get(&t.app, path, &format!("{}; tempo:pref:accueil:masques=demandes,mes-pauses", t.cookie)).await;
+    assert!(!r.body.contains("carte-demandes"));
+    assert!(r.body.contains("Corriger la demande"));
+    assert_eq!(post(&t.app, path, &t.cookie, "action=save&soldes=0".into()).await.status, 422);
+    let r = get(&t.app, path, &t.manager_cookie).await;
+    assert!(!r.body.contains("carte-presence-equipe") && r.body.contains("Ouvrir le pilotage"));
+    assert!(!r.body.contains("2 demandes regroupées"));
+}

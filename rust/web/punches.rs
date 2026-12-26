@@ -217,7 +217,7 @@ fn kind_label(k: &str) -> &str {
         _ => k,
     }
 }
-fn local(at: i64, zone: &str, fmt: &str) -> String {
+pub(super) fn local(at: i64, zone: &str, fmt: &str) -> String {
     DateTime::<Utc>::from_timestamp_millis(at)
         .map(|d| {
             d.with_timezone(&zone.parse::<chrono_tz::Tz>().unwrap_or(chrono_tz::Europe::Paris)).format(fmt).to_string()
@@ -409,17 +409,18 @@ pub(super) async fn page(
     ))
 }
 
-pub(super) async fn shortcut(c: &Config, u: &User) -> Result<Option<String>> {
+pub(super) async fn shortcut(c: &Config, u: &User) -> Result<(Option<String>, Option<CurrentClock>)> {
     let mut tx = c.pool.begin().await?;
     sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY").execute(&mut *tx).await?;
     let now = Some(Utc::now().timestamp_millis());
     let current = get_personal_attendance_current(&mut tx, u, now).await?;
-    let target = if let Some(clock) = current.filter(|c| c.state != crate::attendance::AttendanceState::Outside) {
-        Some(clock.team_id)
-    } else {
-        personal_web_clock_team(&mut tx, u, now).await?.map(|t| text(&t, "teamId").to_owned())
-    };
-    Ok(target.map(|id| format!("/pointage?teamId={}", url_encode(&id))))
+    let target =
+        if let Some(clock) = current.as_ref().filter(|c| c.state != crate::attendance::AttendanceState::Outside) {
+            Some(clock.team_id.clone())
+        } else {
+            personal_web_clock_team(&mut tx, u, now).await?.map(|t| text(&t, "teamId").to_owned())
+        };
+    Ok((target.map(|id| format!("/pointage?teamId={}", url_encode(&id))), current))
 }
 
 fn hm(m: Option<i32>) -> String {

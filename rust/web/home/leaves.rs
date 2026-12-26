@@ -1,0 +1,107 @@
+use super::*;
+use crate::{blocks, duration::Part};
+use sqlx::PgConnection;
+
+pub(super) fn balances(items: &[api::Balance], allow: bool) -> Markup {
+    html! {
+        div.cards{
+        @for a in items.iter().filter(|a|a.required){
+            @let s=&a.summary;
+            @let total=s.consumed+s.reserved+s.available;
+            article.amount{
+                h3{(a.leave_type.label)}
+                strong{(number(s.available))" "(if a.leave_type.unit=="DAYS"{"j"}else{"h"})}
+                small{"Réservés "(number(s.reserved))" · Pris "(number(s.consumed))}
+                @if total>0.0{meter min="0" max=(total) value=((s.consumed+s.reserved).clamp(0.0,total)) aria-label="Pris et réservés"{}}
+                small{"Du "(date_fr(&a.period.start))" au "(date_fr(&a.period.end))}
+            }
+        }
+        @if !items.iter().any(|a|a.required){p{"Aucun solde configuré pour la période en cours."}}
+        }
+        div.calbar{a href="/mes-conges"{"Voir mes congés"}
+            @if allow{a href="/mes-conges/ajustements"{"Corrections de solde"}}
+        }
+    }
+}
+
+pub(super) async fn next(tx: &mut PgConnection, u: &User, today: NaiveDate, create: bool) -> Result<Option<Markup>> {
+    let rows=sqlx::query_as::<_,(String,String,String,f64,String,String,Option<String>)>(r#"SELECT r.id,r."startDate",r."endDate",r."chargedQuantity"::float8,l.label,l.unit::text,
+        coalesce(b."displayName",b."firstName") FROM "LeaveRequest" r JOIN "LeaveType" l ON l.id=r."leaveTypeId" AND l."organizationId"=$1
+        LEFT JOIN "User" b ON b.id=r."backupUserId" AND b."organizationId"=$1
+        WHERE r."organizationId"=$1 AND r."userId"=$2 AND r.status='APPROVED' AND r."endDate">=$3
+        ORDER BY r."startDate",r."endDate",r.id"#).bind(&u.org).bind(&u.id).bind(today.to_string()).fetch_all(tx).await?;
+    let Some((id, _, _, _, label, unit, backup)) = rows.first() else { return Ok(None) };
+    let items = rows
+        .iter()
+        .map(|(id, start, end, q, ..)| {
+            Ok(blocks::Request {
+                id: id.clone(),
+                start_date: planstore::civil(start)?,
+                end_date: planstore::civil(end)?,
+                charged_quantity: *q,
+                start_part: Part::Full,
+                end_part: Part::Full,
+            })
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let block = blocks::merge(items, 4, |_, _| true).into_iter().next().ok_or_else(Problem::internal)?;
+    let days = (block.start_date - today).num_days();
+    Ok(Some(html! {
+        strong{(block.start_date.format("%d/%m/%Y").to_string())" – "(block.end_date.format("%d/%m/%Y").to_string())}
+        p{(label)" · "(number(block.charged_quantity))(if unit=="DAYS"{" j"}else{" h"})
+            @if block.request_ids.len()>1{" · "(block.request_ids.len())" demandes regroupées"}
+        }
+        p{ @match days{0=>"Aujourd’hui",1=>"Demain",2.. =>{"Dans "(days)" jours"},_=>"En cours"}
+            @if let Some(name)=backup{" · Relais assuré par "(name)}
+        }
+        div.calbar{a href={"/demandes/"(id)}{"Détail"} @if create{a href="/poser"{"Ajouter une absence"}}}
+    }))
+}
+
+pub(super) async fn actions(
+    tx: &mut PgConnection,
+    u: &User,
+    today: NaiveDate,
+    edit: bool,
+) -> Result<(Markup, Option<Markup>)> {
+    let items=sqlx::query_as::<_,(String,String,String,String,String,i64,i64)>(r#"WITH pending AS (
+        SELECT r.id,r."startDate",r."endDate",r.status::text,l.label,count(*) OVER() AS total,row_number() OVER(ORDER BY r."startDate",r.id) AS n
+        FROM "LeaveRequest" r JOIN "LeaveType" l ON l.id=r."leaveTypeId" AND l."organizationId"=$1
+        WHERE r."organizationId"=$1 AND r."userId"=$2 AND r.status IN ('PENDING','CHANGES_REQUESTED','CANCELLATION_PENDING','SHORTEN_PENDING')
+        ) SELECT * FROM pending WHERE n<=5 OR status='CHANGES_REQUESTED' ORDER BY n"#)
+        .bind(&u.org).bind(&u.id).fetch_all(&mut *tx).await?;
+    let pending=items.first().map(|first|html!{
+        @for (id,start,end,status,label,..) in items.iter().take(5){
+            article{div{h3{a href={"/demandes/"(id)}{(label)}}(date_fr(start))" – "(date_fr(end))}b{(pages::status(status))}}
+        }
+        a href="/mes-conges"{"Tout voir ("(first.5)")"}
+    });
+    let changes = items.iter().filter(|i| i.3 == "CHANGES_REQUESTED").collect::<Vec<_>>();
+    let relays=sqlx::query_as::<_,(String,String,String,String,i64)>(r#"SELECT h.id,h."startDate",h."endDate",coalesce(p."displayName",p."firstName"||' '||p."lastName"),count(*) OVER()
+        FROM "LeaveHandover" h JOIN "LeaveRequest" r ON r.id=h."requestId" AND r."organizationId"=$1
+        JOIN "User" p ON p.id=r."userId" AND p."organizationId"=$1
+        WHERE h."organizationId"=$1 AND h."backupUserId"=$2 AND p.id<>$2 AND h.status='REQUESTED'
+        AND r.status IN ('PENDING','APPROVED','CANCELLATION_PENDING','SHORTEN_PENDING') AND h."endDate">=$3
+        AND r."backupUserId"=h."backupUserId" AND r."startDate"=h."startDate" AND r."endDate"=h."endDate"
+        AND r."startPart"=h."startPart" AND r."endPart"=h."endPart" AND r."handoverNote" IS NOT DISTINCT FROM h."handoverNote"
+        ORDER BY h."startDate",h."requestedAt",h.id LIMIT 3"#).bind(&u.org).bind(&u.id).bind(today.to_string()).fetch_all(tx).await?;
+    let actions = html! {
+        @if !changes.is_empty() || !relays.is_empty(){
+            section.home-actions{
+                h2{"À traiter"}
+                @if !changes.is_empty(){h3{"Modifications demandées ("(changes.len())")"}
+                    @for (id,start,end,..) in changes{
+                        p{a href={"/demandes/"(id) (if edit{"/modifier"}else{""})}{(if edit{"Corriger"}else{"Consulter"})" la demande du "(date_fr(start))" au "(date_fr(end))}}
+                    }
+                }
+                @if let Some(r)=relays.first(){
+                    h3{a href="/relais"{"Relais à confirmer ("(r.4)")"}}
+                    @for (id,start,end,name,_) in relays{
+                        p{a href={"/relais#"(id)}{(name)" · "(date_fr(&start))" – "(date_fr(&end))}}
+                    }
+                }
+            }
+        }
+    };
+    Ok((actions, pending))
+}

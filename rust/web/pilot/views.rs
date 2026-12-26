@@ -8,7 +8,7 @@ fn half(h: PresenceHalf) -> &'static str {
 fn name<'a>(b: &'a Board, id: &str) -> &'a str {
     b.teams.iter().find(|t| t.id == id).map_or("Équipe", |t| t.name.as_str())
 }
-fn count(s: &PilotageCoverageHalf) -> Markup {
+pub(super) fn count(s: &PilotageCoverageHalf) -> Markup {
     html! {td class=[s.below.then_some("low")]{
         @if s.scheduled==0{"Repos"}@else{
             (s.available)" / "(s.scheduled)
@@ -33,7 +33,7 @@ fn coverage(b: &Board, risks: bool) -> Markup {
         }}
     }}
 }
-fn cell(s: CalendarPresenceState) -> Markup {
+pub(super) fn cell(s: CalendarPresenceState) -> Markup {
     use CalendarPresenceState::*;
     let (class, text, label) = match s {
         Present => ("present", "P", "Présence prévue"),

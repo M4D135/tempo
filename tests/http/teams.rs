@@ -193,6 +193,9 @@ async fn publish_after_simulation_rechecks_inputs_and_replaces_once() {
     assert_eq!(codes, [303, 409]);
     assert_eq!(active().await.unwrap(), 5);
     assert!(get(&t.app, &view, &t.cookie).await.body.contains("12:00"));
+    let home = get(&t.app, "/accueil", &t.cookie).await;
+    assert_eq!(home.status, 200);
+    assert_eq!(home.body.matches("09:00 → 16:00").count(), 4);
     let equity = format!("{PLAN}/equite?equipe={}&debut={first}&fin=2031-02-09", t.org);
     assert_eq!(get(&t.app, &equity, &t.cookie).await.status, 403);
     let load = get(&t.app, &equity, &t.manager_cookie).await;

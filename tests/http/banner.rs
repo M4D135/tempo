@@ -33,7 +33,17 @@ async fn daily_catalog_permissions_selection_copy_and_disabled_teams() {
     let r = home().await;
     assert_eq!(r.status, 200);
     assert_eq!(r.body.matches("Bonjour du catalogue").count(), 1);
-    assert!(!r.body.contains("Support"));
+    // Le droit calendar.view.all expose l’équipe dans les présences uniquement.
+    let panels = r
+        .body
+        .split("aria-label=\"Message du jour\"")
+        .skip(1)
+        .map(|s| s.split_once("</section>").unwrap().0)
+        .collect::<Vec<_>>();
+    assert_eq!(panels.len(), 1);
+    assert!(panels[0].contains("Bonjour du catalogue") && !panels[0].contains("Support"));
+    let presence = r.body.split_once("id=\"carte-presence-equipe\"").unwrap().1.split_once("</section>").unwrap().0;
+    assert!(presence.contains("Support"));
     assert_eq!(save(&format!("action=update&id={message}&text=X&theme=X&tone=X")).await.status, 409);
     assert_eq!(
         post(

@@ -185,62 +185,6 @@ pub(super) fn status(s: &str) -> &str {
         _ => s,
     }
 }
-pub(super) async fn home(State(app): State<App>, Extension(u): Extension<Option<User>>) -> Result<Response> {
-    let u = match signed(u) {
-        Ok(u) => u,
-        Err(r) => return Ok(r.into_response()),
-    };
-
-    let c = &app.config;
-    let (accounts, list, can_create, permissions) = tokio::try_join!(
-        api::account_balances(c, &u),
-        api::own_requests(c, &u, api::Filters { page: None, page_size: Some("5".into()), status: None }),
-        drafts::can_create(c, &u),
-        acl::permissions(c, &u)
-    )?;
-    let (celebration, daily, shortcut) =
-        tokio::try_join!(ambience::dashboard(c, &u), banner::dashboard(c, &u), punches::shortcut(c, &u))?;
-    Ok(layout(
-        "Accueil",
-        html! {
-                h1{"Bonjour "(u.display.as_ref().unwrap_or(&u.first))}
-                (celebration)
-                (daily)
-                @if let Some((pending,unread,messages,actions))=navigation::current(|p|(p.counters.pending_approvals,p.counters.unread_notifications,p.counters.unread_messages,p.actions.clone())){
-                    div.calbar{
-                        @if pending>0{a href="/validations"{(pending)" à valider"}}
-                        @if unread>0{a href="/notifications"{(unread)" notifications non lues"}}
-                        @if messages>0{a href="/messagerie"{(messages)" messages non lus"}}
-                        @if let Some(link)=shortcut{a href=(link){"Pointer"}}
-                        (actions)
-                    }
-                }
-
-            h2{"Mes soldes"}
-            div.cards{
-                @for a in &accounts{
-                    section{
-                        h3{(a.leave_type.label)}
-                        strong{(a.summary.available.to_string().replace('.',","))" "(if a.leave_type.unit=="DAYS"{"j"}else{"h"})}
-                        p{"Du "(date_fr(&a.period.start))" au "(date_fr(&a.period.end))}
-                    }
-                }@if accounts.is_empty(){p{"Aucun solde pour la période en cours."}}
-            }
-            @if permissions.contains("balance.adjustment.request.self"){a href="/mes-conges/ajustements"{"Corrections de solde"}}
-
-            h2{"Mes demandes"}
-            @if can_create {a href="/poser"{"Poser un congé"}}
-            section{
-                @for item in &list.items{
-                    article{div{h3{a href={"/demandes/"(item.id)}{(item.leave_type.label)}}span{(date_fr(&item.start_date))" – "(date_fr(&item.end_date))}} b{(status(&item.status))}}
-                }@if list.items.is_empty(){p{"Aucune demande à afficher."}}
-                a href="/mes-conges"{"Toutes mes demandes"}
-            }
-        },
-        true,
-    ))
-}
-
 #[derive(serde::Deserialize)]
 pub(super) struct Legacy {
     filtre: Option<String>,
