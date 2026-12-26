@@ -52,6 +52,7 @@ mod entitlements;
 mod eventpage;
 mod eventstore;
 mod expected;
+mod fields;
 mod grid;
 mod handovers;
 mod help;
@@ -59,10 +60,13 @@ mod holidayadmin;
 mod legal;
 mod mydata;
 mod oidc;
+mod periodadmin;
 mod print;
 mod provision;
+mod qualifications;
 mod requests;
 mod rights_pages;
+mod sites;
 mod visualdata;
 pub use holidayadmin::sync_school_catalogs;
 mod identity;
@@ -357,6 +361,10 @@ pub fn router(config: Config) -> Router {
         .route("/demande-compte", get(requests::page).post(requests::submit))
         .route("/admin/comptes", get(requests::queue))
         .route("/admin/comptes/{id}", post(requests::decide))
+        .route("/agences", get(sites::page))
+        .route("/admin/sites", get(sites::page).post(sites::save))
+        .route("/admin/periodes", get(periodadmin::page).post(periodadmin::save))
+        .route("/admin/competences", get(qualifications::page).post(qualifications::save))
         .route("/login", get(pages::login).post(auth::login))
         .route("/logout", post(auth::logout))
         .route("/", get(pages::root))

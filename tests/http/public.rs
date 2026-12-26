@@ -120,3 +120,138 @@ async fn public_request_is_idempotent_and_host_creation_atomic() {
         1
     );
 }
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn sites_restrict_references_and_map_only_active_locations() {
+    let t = LeaveCase::new().await;
+    let other = LeaveCase::new().await;
+    let path = "/admin/sites";
+    assert_eq!(get(&t.app, path, &t.cookie).await.status, 403);
+    t.promote().await;
+    let save = |data: &str| {
+        post(&t.app, path, &t.manager_cookie, format!("action=save&name=Lille&city=Lille&postalCode=59000&{data}"))
+    };
+    for input in ["latitude=1", "longitude=2", "latitude=NaN&longitude=2", "latitude=43&longitude=-181"] {
+        assert_eq!(save(input).await.status, 422);
+    }
+    assert_eq!(save(&format!("holidayCalendarId={}", other.org)).await.status, 404);
+    assert_eq!(save("latitude=50.62&longitude=3.05&active=on").await.status, 303);
+    let id = sqlx::query_scalar::<_, String>(r#"SELECT id FROM "Site" WHERE "organizationId"=$1"#)
+        .bind(&t.org)
+        .fetch_one(&t.db)
+        .await
+        .unwrap();
+    let page = get(&t.app, "/agences", &t.cookie).await;
+    assert!(page.body.contains("Lille") && page.body.contains("openstreetmap.org") && page.body.contains("cx=\"380"));
+    assert!(!get(&other.app, "/agences", &other.cookie).await.body.contains("Lille"));
+    assert_eq!(get(&t.app, path, &t.manager_cookie).await.status, 200);
+    sqlx::query(r#"UPDATE "User" SET "siteId"=$1 WHERE id=$2"#).bind(&id).bind(&t.owner).execute(&t.db).await.unwrap();
+    let delete = || post(&t.app, path, &t.manager_cookie, format!("action=delete&id={id}"));
+    assert_eq!(delete().await.status, 409);
+    assert_eq!(save(&format!("id={id}")).await.status, 303);
+    assert!(!get(&t.app, "/agences", &t.cookie).await.body.contains("Lille"));
+    sqlx::query(r#"UPDATE "User" SET "siteId"=NULL WHERE id=$1"#).bind(&t.owner).execute(&t.db).await.unwrap();
+    assert_eq!(delete().await.status, 303);
+}
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn sensitive_period_scoping_in_submission() {
+    let t = LeaveCase::new().await;
+    let other = LeaveCase::new().await;
+    let path = "/admin/periodes";
+    let save = |fields: &str| {
+        post(
+            &t.app,
+            path,
+            &t.manager_cookie,
+            format!("title=Inventaire&mode=BLOCK&startDate=2031-02-11&endDate=2031-02-11&{fields}"),
+        )
+    };
+    assert_eq!(save("").await.status, 403);
+    t.promote().await;
+    t.fund().await;
+    assert_eq!(save(&format!("teamIds={}", other.org)).await.status, 403);
+    assert_eq!(save(&format!("active=on&teamIds={0}&teamIds={0}", t.org)).await.status, 303);
+    assert!(get(&t.app, path, &t.manager_cookie).await.body.contains("Inventaire"));
+    let id = sqlx::query_scalar::<_, String>(r#"SELECT id FROM "SensitivePeriod" WHERE "organizationId"=$1"#)
+        .bind(&t.org)
+        .fetch_one(&t.db)
+        .await
+        .unwrap();
+    let denied = t.act(false, "submit", 1).await;
+    assert!(matches!(denied.status, 409 | 422));
+    assert_eq!(save(&format!("id={id}")).await.status, 303);
+    assert_eq!(t.act(false, "submit", 1).await.status, 200);
+}
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn qualification_history_is_scoped_and_versioned() {
+    let t = LeaveCase::new().await;
+    let other = LeaveCase::new().await;
+    let path = "/admin/competences";
+    let save = |fields: &str| {
+        post(
+            &t.app,
+            path,
+            &t.manager_cookie,
+            format!(
+                "action=definition&name=Habilitation&mode=WARN&active=on&criticality=2&minimumAvailable=1&{fields}"
+            ),
+        )
+    };
+    assert_eq!(save("").await.status, 403);
+    t.promote().await;
+    assert_eq!(save(&format!("holderIds={}", other.owner)).await.status, 403);
+    assert_eq!(save(&format!("holderIds={0}&holderIds={0}", t.owner)).await.status, 303);
+    let skill = sqlx::query_scalar::<_, String>(r#"SELECT id FROM "Skill" WHERE "organizationId"=$1"#)
+        .bind(&t.org)
+        .fetch_one(&t.db)
+        .await
+        .unwrap();
+    let data = || {
+        sqlx::query_as::<_, (i32, Value)>(
+            r#"SELECT version,validity FROM "UserSkill" WHERE "userId"=$1 AND "skillId"=$2"#,
+        )
+        .bind(&t.owner)
+        .bind(&skill)
+        .fetch_one(&t.db)
+    };
+    let (version, initial) = data().await.unwrap();
+    assert_eq!(version, 1);
+    assert_eq!(
+        initial[0]["startsOn"],
+        chrono::Utc::now().with_timezone(&chrono_tz::Europe::Paris).date_naive().to_string()
+    );
+    let edit = |dates: &str| {
+        post(
+            &t.app,
+            path,
+            &t.manager_cookie,
+            format!("action=validity&userId={}&skillId={skill}&expectedVersion=1&{dates}", t.owner),
+        )
+    };
+    assert_eq!(edit("startsOn=2020-01-01&endsOn=2023-12-01&startsOn=2022-01-01&endsOn=").await.status, 422);
+    let change = || edit("startsOn=2020-01-01&endsOn=2021-12-31&startsOn=2022-02-01&endsOn=");
+    let (a, b) = tokio::join!(change(), change());
+    let mut statuses = [a.status, b.status];
+    statuses.sort();
+    assert_eq!(statuses, [303, 409]);
+    assert_eq!(save(&format!("id={skill}")).await.status, 303);
+    let (version, v) = data().await.unwrap();
+    assert_eq!(version, 3);
+    assert_eq!(v[0]["endsOn"], "2021-12-31");
+    assert!(v[1]["endsOn"].is_string());
+    assert_eq!(save(&format!("id={skill}&holderIds={}", t.owner)).await.status, 303);
+    let (version, v) = data().await.unwrap();
+    assert_eq!(version, 4);
+    assert_eq!(v[2]["startsOn"], initial[0]["startsOn"]);
+    let page = get(&t.app, path, &t.manager_cookie).await;
+    assert_eq!(page.status, 200);
+    assert!(page.body.contains("Version 4") && page.body.contains("Version 1"));
+    sqlx::query(r#"UPDATE "User" SET status='DISABLED' WHERE id=$1"#).bind(&t.owner).execute(&t.db).await.unwrap();
+    assert_eq!(save(&format!("id={skill}")).await.status, 303);
+    assert_eq!(data().await.unwrap().0, 4);
+}
