@@ -114,8 +114,22 @@ fn checks(site: &Site, app: &Path, id: &str) -> Result<()> {
     let status = if skip("TEMPO_SKIP_GATE") {
         "gate=skipped\n"
     } else {
-        verify(site, Command::new("cargo").args(["fmt", "--check"]))?;
+        verify(site, Command::new("cargo").args(["fmt", "--all", "--check"]))?;
         verify(site, Command::new("cargo").args(["clippy", "--locked", "--all-targets", "--", "-D", "warnings"]))?;
+        verify(
+            site,
+            Command::new("cargo").args([
+                "clippy",
+                "--locked",
+                "-p",
+                "tempo-ui",
+                "--target",
+                "wasm32-unknown-unknown",
+                "--",
+                "-D",
+                "warnings",
+            ]),
+        )?;
         verify(site, Command::new(app).args(["verify", "--browser"]))?;
         "gate=passed\nbrowser=passed\n"
     };

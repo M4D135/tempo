@@ -269,14 +269,6 @@ pub struct DatabaseTarget {
     pub database_name: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PrismaCommandTarget {
-    pub command: String,
-    pub hostname: String,
-    pub database_name: String,
-}
-
 pub fn reset_digest(text: &str) -> String {
     let mut hasher = Sha256::new();
     hasher.update(text.as_bytes());
@@ -418,7 +410,7 @@ pub fn assert_destructive_development_database(
 ) -> Result<(), DomainError> {
     let environment = assert_environment_database(database_url, environment_value)?;
     let target = database_target(database_url)?;
-    if !matches!(environment, TempoEnvironment::Dev | TempoEnvironment::Staging) || !local_host(&target.hostname) {
+    if environment != TempoEnvironment::Dev || !local_host(&target.hostname) {
         return Err(database_target_error(
             "Seed destructif refusé : cible dev locale tempo, tempo_dev ou *_test requise.",
         ));
@@ -426,100 +418,41 @@ pub fn assert_destructive_development_database(
     Ok(())
 }
 
-fn prisma_refused(reason: &str) -> DomainError {
-    database_target_error(format!("Prisma destructif refusé : {reason}"))
-}
-
-pub fn assert_prisma_command_target(
-    args: &[&str],
-    env: &[(&str, &str)],
-) -> Result<Option<PrismaCommandTarget>, DomainError> {
-    let get = |k: &str| env.iter().find(|(key, _)| *key == k).map(|(_, v)| *v);
-    let value_options = ["--config", "--schema", "--telemetry-information", "--name", "-n", "--url"];
-    let connection_options = [
-        "schema",
-        "connection_limit",
-        "connect_timeout",
-        "pool_timeout",
-        "sslmode",
-        "pgbouncer",
-        "statement_cache_size",
-        "socket_timeout",
-    ];
-    let mut positionals: Vec<&str> = Vec::new();
-    let mut options = true;
-    let mut help = false;
-    let mut override_url = false;
-    let mut idx = 0;
-    while idx < args.len() {
-        let token = args[idx];
-        if options && token == "--" {
-            options = false;
-            idx += 1;
-            continue;
-        }
-        if options && token.starts_with('-') {
-            let option = token.split('=').next().unwrap_or(token);
-            if matches!(token, "--help" | "-h" | "--version" | "-v") {
-                help = true;
-            }
-            if option == "--url" {
-                override_url = true;
-            }
-            if value_options.contains(&option) && !token.contains('=') {
-                idx += 1;
-            }
-            idx += 1;
-            continue;
-        }
-        if positionals.len() < 2 {
-            positionals.push(token);
-        } else if positionals.first() == Some(&"migrate") {
-            options = false;
-        }
-        idx += 1;
-    }
-    let command = positionals.join(" ");
-    if !matches!(command.as_str(), "migrate reset" | "migrate dev" | "db push") || help {
-        return Ok(None);
-    }
-    if override_url {
-        return Err(prisma_refused("retirez --url et définissez la cible dans DATABASE_URL."));
-    }
-    if get("TEMPO_ENV").map(|v| v.trim().to_ascii_lowercase()).as_deref() != Some("dev") {
-        return Err(prisma_refused(
-            "définissez explicitement TEMPO_ENV=dev pour travailler sur une base locale *_test.",
-        ));
-    }
-    let url = match get("DATABASE_URL") {
-        Some(v) if !v.is_empty() => v,
-        _ => return Err(prisma_refused("définissez DATABASE_URL vers une base locale *_test.")),
+/// Seul le sous-ensemble des bases de développement locales explicitement
+/// destiné aux tests peut être reconstruit. La connexion réelle est contrôlée
+/// à nouveau par le moteur de migration sous verrou.
+pub fn reset_test_target(url: &str, environment: &str) -> Result<DatabaseTarget, DomainError> {
+    let target = database_target(url)?;
+    let deny = || {
+        database_target_error(
+            "La reconstruction exige une base PostgreSQL locale dédiée aux tests, suffixée _test, avec TEMPO_ENV=dev.",
+        )
     };
-    let parsed = match Url::parse(url) {
-        Ok(u) => u,
-        Err(_) => {
-            return Err(prisma_refused(
-                "DATABASE_URL doit être une URL PostgreSQL valide vers une base locale *_test.",
-            ));
-        }
-    };
-    let database_name = percent_decode(parsed.path().trim_start_matches('/')).unwrap_or_default();
-    let hostname = host_from_url(&parsed);
-    let name_ok = database_name.len() >= 6
-        && database_name.as_bytes().first().is_some_and(|b| b.is_ascii_lowercase())
-        && database_name.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
-        && database_name.ends_with("_test");
-    if !(parsed.scheme() == "postgres" || parsed.scheme() == "postgresql") || !local_host(&hostname) || !name_ok {
-        return Err(prisma_refused(
-            "choisissez une base PostgreSQL locale nommée *_test ; tempo, tempo_dev, staging et production sont protégés.",
-        ));
+    let parsed = Url::parse(url).map_err(|_| deny())?;
+    let name = &target.database_name;
+    if environment != "dev"
+        || !local_host(&target.hostname)
+        || !name.ends_with("_test")
+        || name.len() > 63
+        || !name.as_bytes().first().is_some_and(u8::is_ascii_lowercase)
+        || !name.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+        || parsed.fragment().is_some()
+        || parsed.path().starts_with("//")
+        || parsed.query_pairs().any(|(key, value)| match key.as_ref() {
+            "schema" => value != "public",
+            "connection_limit"
+            | "connect_timeout"
+            | "pool_timeout"
+            | "sslmode"
+            | "pgbouncer"
+            | "statement_cache_size"
+            | "socket_timeout" => false,
+            _ => true,
+        })
+    {
+        return Err(deny());
     }
-    if parsed.query_pairs().any(|(k, _)| !connection_options.contains(&k.as_ref())) {
-        return Err(prisma_refused(
-            "retirez les paramètres de connexion non autorisés ; l’hôte et la base doivent figurer uniquement dans DATABASE_URL.",
-        ));
-    }
-    Ok(Some(PrismaCommandTarget { command, hostname, database_name }))
+    Ok(target)
 }
 
 // tenant-template
@@ -1508,32 +1441,31 @@ mod tests {
     }
 
     #[test]
-    fn prisma_guard() {
-        let env = [("TEMPO_ENV", "dev"), ("DATABASE_URL", "postgresql://127.0.0.1:54330/tempo_guard_test")];
-        let r = assert_prisma_command_target(&["migrate", "reset", "--force"], &env).unwrap().unwrap();
-        assert_eq!(r.database_name, "tempo_guard_test");
+    fn rebuild_guard() {
+        let local = "postgresql://127.0.0.1:54330/tempo_guard_test";
+        assert_eq!(reset_test_target(local, "dev").unwrap().database_name, "tempo_guard_test");
+        for env in ["prod", "staging", "", "DEV"] {
+            assert!(reset_test_target(local, env).is_err());
+        }
+        for suffix in ["?host=remote", "?database=other", "?options=alt", "?schema=staging", "?user=other", "#other"] {
+            assert!(reset_test_target(&format!("{local}{suffix}"), "dev").is_err());
+        }
+        for bad in [
+            "postgres://localhost/tempo",
+            "postgres://localhost/tempo_dev",
+            "postgres://localhost/tempo_staging",
+            "postgres://localhost/tempo_prod",
+            "postgres://192.0.2.1/tempo_test",
+            "postgres://localhost//a_test",
+            "postgres://localhost/a-b_test",
+            "postgres://localhost/a%2Fb_test",
+            "postgres://localhost/_test",
+        ] {
+            assert!(reset_test_target(bad, "dev").is_err());
+        }
+        assert!(reset_test_target("postgres://[::1]/a_test?schema=public", "dev").is_ok());
         assert!(
-            assert_prisma_command_target(
-                &["migrate", "reset"],
-                &[("TEMPO_ENV", "prod"), ("DATABASE_URL", "postgresql://127.0.0.1/tempo_guard_test")]
-            )
-            .is_err()
-        );
-        assert!(
-            assert_prisma_command_target(
-                &["migrate", "reset"],
-                &[("TEMPO_ENV", "dev"), ("DATABASE_URL", "postgresql://127.0.0.1/tempo_prod")]
-            )
-            .is_err()
-        );
-        assert!(assert_prisma_command_target(&["migrate", "deploy"], &[]).unwrap().is_none());
-        assert!(assert_prisma_command_target(&["db", "push", "--url", "x"], &env).is_err());
-        assert!(
-            assert_prisma_command_target(
-                &["migrate", "dev", "--name", "--help"],
-                &[("TEMPO_ENV", "prod"), ("DATABASE_URL", "postgresql://127.0.0.1/tempo_guard_test")]
-            )
-            .is_err()
+            assert_destructive_development_database("postgres://localhost/tempo_staging", Some("staging")).is_err()
         );
     }
 

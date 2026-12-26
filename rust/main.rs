@@ -6,6 +6,26 @@ async fn main() -> Result<(), &'static str> {
     if tempo::linux::launch_installer(&env::args().skip(1).collect::<Vec<_>>())? {
         return Ok(());
     }
+    if matches!(env::args().nth(1).as_deref(), Some("--help" | "-h")) && env::args().len() == 2 {
+        println!(
+            "Tempo {} · tempo COMMANDE [OPTIONS]
+  serve                     Démarrer le serveur web
+  migrate                   Appliquer les migrations SQL versionnées
+  verify [--browser]        Tester avec PostgreSQL jetable et, en option, Chrome
+  devdb start|status|stop   Gérer la base locale de développement
+  seed                      Initialiser la démonstration sur une base vierge
+  retention --dry-run       Calculer les volumes à purger sans rien supprimer
+  email-outbox-status       Consulter les compteurs d’envoi
+  check-migrations          Contrôler les évolutions du schéma
+  linux                     Paquets et instances Linux
+  services                  Livraison par services
+  vps                       Exploitation du VPS
+
+Consultez docs/portage-rust.md avant les opérations de maintenance.",
+            env!("CARGO_PKG_VERSION")
+        );
+        return Ok(());
+    }
     if env::args().nth(1).as_deref() == Some("specs") {
         return tempo::specs::run(&env::args().skip(2).collect::<Vec<_>>());
     }
@@ -123,6 +143,9 @@ async fn main() -> Result<(), &'static str> {
             return Ok(());
         }
         Some("migrate") => {
+            if env::args().len() != 2 {
+                return Err("Option inconnue pour migrate.");
+            }
             let count = tempo::migrations::apply(&conf.pool).await?;
             println!("{count} migration(s) appliquée(s).");
             return Ok(());
@@ -220,6 +243,9 @@ async fn main() -> Result<(), &'static str> {
             return Ok(());
         }
         Some("arm-setup") => {
+            if env::args().len() != 3 {
+                return Err("Indiquez une seule organisation pour arm-setup.");
+            }
             let slug = env::args().nth(2).ok_or("Identifiant de l’organisation requis.")?;
             let mut proof = String::new();
             std::io::stdin().read_line(&mut proof).map_err(|_| "Empreinte manquante.")?;

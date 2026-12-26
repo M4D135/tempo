@@ -17,6 +17,9 @@ async fn one(args: &[&str]) -> Value {
 #[tokio::test]
 #[ignore = "Base PostgreSQL de test locale"]
 async fn financial_cli() {
+    for command in ["migrate", "reset-dev-db", "seed", "serve"] {
+        cli(&[command, "--dry-run"], false).await;
+    }
     let t = LeaveCase::new().await;
     t.fund().await;
     t.promote().await;

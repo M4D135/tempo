@@ -97,12 +97,7 @@ async fn database(c: &Config, reset: bool) -> Result<Value> {
     confirm_target(c, "").await?;
     let count = if reset {
         let url = env("DATABASE_URL");
-        let target = crate::tenant::assert_prisma_command_target(
-            &["migrate", "reset"],
-            &[("DATABASE_URL", &url), ("TEMPO_ENV", "dev")],
-        )
-        .map_err(|_| invalid())?
-        .ok_or_else(invalid)?;
+        let target = crate::tenant::reset_test_target(&url, c.environment).map_err(|_| invalid())?;
         crate::migrations::rebuild_test_database(&c.pool, &target.database_name).await
     } else {
         crate::migrations::apply(&c.pool).await
