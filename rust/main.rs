@@ -37,6 +37,14 @@ async fn main() -> Result<(), &'static str> {
             );
             return Ok(());
         }
+        Some("offboarding-sweep") => {
+            if env::args().nth(2).is_some() {
+                return Err("Option inconnue pour offboarding-sweep.");
+            }
+            let n = tempo::web::offboarding_job(&conf).await?;
+            println!("{} départs examinés, {} traités.", n["pending"], n["ok"]);
+            return Ok(());
+        }
         Some("shift-swap-expiry") => {
             if env::args().nth(2).is_some() {
                 return Err("Option inconnue pour shift-swap-expiry.");
@@ -114,7 +122,7 @@ async fn main() -> Result<(), &'static str> {
         None | Some("serve") => (),
         _ => {
             return Err(
-                "Commande attendue, serve, migrate, sync-school-holidays, notify-job-failure, email-outbox, shift-swap-expiry, attendance-reminders, reminders, retention, recharge, accrual ou arm-setup.",
+                "Commande attendue, serve, migrate, sync-school-holidays, notify-job-failure, email-outbox, offboarding-sweep, shift-swap-expiry, attendance-reminders, reminders, retention, recharge, accrual ou arm-setup.",
             );
         }
     }

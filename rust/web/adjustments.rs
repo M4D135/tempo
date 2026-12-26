@@ -598,3 +598,131 @@ pub(super) async fn review(
         true,
     ))
 }
+pub(super) async fn reassign_for_offboarded(
+    tx: &mut PgConnection,
+    org: &str,
+    offboarded_approver_id: &str,
+    actor_id: &str,
+) -> Result<(usize, usize)> {
+    let rows = sqlx::query(
+        r#"SELECT b.id,b."requesterId",l.label,r."managerId" AS manager_id, t.active AS team_active, tm.id AS team_manager_id
+        FROM "BalanceAdjustmentRequest" b
+        JOIN "User" r ON r.id=b."requesterId" AND r."organizationId"=b."organizationId"
+        JOIN "LeaveType" l ON l.id=b."leaveTypeId" AND l."organizationId"=b."organizationId"
+        LEFT JOIN "User" m ON m.id=r."managerId" AND m."organizationId"=b."organizationId"
+        LEFT JOIN "Team" t ON t.id=r."primaryTeamId" AND t."organizationId"=b."organizationId"
+        LEFT JOIN "User" tm ON tm.id=t."managerId" AND tm."organizationId"=b."organizationId"
+        WHERE b."organizationId"=$1 AND b."approverUserId"=$2 AND b.status::text='PENDING'
+        ORDER BY b."createdAt" ASC, b.id ASC FOR UPDATE OF b"#,
+    )
+    .bind(org)
+    .bind(offboarded_approver_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    let offboarded_manager: Option<String> =
+        sqlx::query_scalar(r#"SELECT "managerId" FROM "User" WHERE id=$1 AND "organizationId"=$2"#)
+            .bind(offboarded_approver_id)
+            .bind(org)
+            .fetch_optional(&mut *tx)
+            .await?
+            .flatten();
+    let delegations: Vec<String> = sqlx::query_scalar(
+        r#"SELECT d."delegateId" FROM "Delegation" d JOIN "User" a ON a.id=d."delegatorId" AND a."organizationId"=$1
+        JOIN "User" b ON b.id=d."delegateId" AND b."organizationId"=$1 AND b.status='ACTIVE'
+        WHERE d."delegatorId"=$2 AND d.active AND now() BETWEEN d."startsAt" AND d."endsAt" ORDER BY d."endsAt" ASC, d.id ASC"#,
+    )
+    .bind(org)
+    .bind(offboarded_approver_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    let fallback: Vec<String> = acl::holders(&mut *tx, org, "balance.adjustment.approve.team").await?;
+    let admins: Vec<String> = acl::holders(&mut *tx, org, "user.manage").await?;
+    let mut reassigned = 0usize;
+    let mut orphaned = 0usize;
+    for row in rows {
+        let request_id: String = row.try_get("id")?;
+        let requester_id: String = row.try_get("requesterId")?;
+        let label: String = row.try_get("label")?;
+        let mut candidates: Vec<(String, bool)> = delegations.iter().map(|id| (id.clone(), true)).collect();
+        if let Some(id) = row.try_get::<Option<String>, _>("manager_id")? {
+            candidates.push((id, false));
+        }
+        if let Some(id) = &offboarded_manager {
+            candidates.push((id.clone(), false));
+        }
+        if row.try_get::<Option<bool>, _>("team_active")?.unwrap_or(false)
+            && let Some(id) = row.try_get::<Option<String>, _>("team_manager_id")?
+        {
+            candidates.push((id, false));
+        }
+        candidates.extend(fallback.iter().map(|id| (id.clone(), false)));
+        let mut seen: Vec<String> = Vec::new();
+        let mut replacement: Option<(String, bool)> = None;
+        for candidate in candidates {
+            if seen.contains(&candidate.0) {
+                continue;
+            }
+            seen.push(candidate.0.clone());
+            if candidate.0 == requester_id || candidate.0 == offboarded_approver_id {
+                continue;
+            }
+            if has_permission(&mut *tx, org, &candidate.0, "balance.adjustment.approve.team").await? {
+                replacement = Some(candidate);
+                break;
+            }
+        }
+        if let Some((new_id, delegated)) = replacement {
+            let updated = sqlx::query(
+                r#"UPDATE "BalanceAdjustmentRequest" SET "approverUserId"=$2,"delegatedFromUserId"=$3,"updatedAt"=now()
+                WHERE id=$1 AND "organizationId"=$4 AND status::text='PENDING' AND "approverUserId"=$5"#,
+            )
+            .bind(&request_id)
+            .bind(&new_id)
+            .bind(offboarded_approver_id)
+            .bind(org)
+            .bind(offboarded_approver_id)
+            .execute(&mut *tx)
+            .await?;
+            if updated.rows_affected() != 1 {
+                continue;
+            }
+            reassigned += 1;
+            notify::audit(&mut *tx, org, Some(actor_id), "balance_adjustment.reassign", "balance_adjustment_request", &request_id, json!({"oldApproverId": offboarded_approver_id, "newApproverId": new_id, "viaActiveDelegation": delegated, "reason": "approver_offboarded"})).await?;
+            let body = format!("Une correction {label} attend votre décision.");
+            notify::notify(
+                &mut *tx,
+                org,
+                notify::Notice {
+                    user_id: &new_id,
+                    kind: "balance_adjustment_reassigned",
+                    title: "Correction de solde réaffectée",
+                    body: Some(&body),
+                    url: Some(&format!("/validations/ajustements/{request_id}")),
+                    key: Some(&format!("balance-adjustment:{request_id}:reassigned:{offboarded_approver_id}:{new_id}")),
+                    ..Default::default()
+                },
+            )
+            .await?;
+            continue;
+        }
+        orphaned += 1;
+        notify::audit(&mut *tx, org, Some(actor_id), "balance_adjustment.orphaned", "balance_adjustment_request", &request_id, json!({"oldApproverId": offboarded_approver_id, "requesterId": requester_id, "reason": "no_eligible_manager_after_offboarding"})).await?;
+        for admin in admins.iter().filter(|s| s.as_str() != offboarded_approver_id) {
+            notify::notify(
+                &mut *tx,
+                org,
+                notify::Notice {
+                    user_id: admin,
+                    kind: "balance_adjustment_orphaned",
+                    title: "Correction de solde sans manager",
+                    body: Some("Une demande attend une réaffectation après la désactivation de son manager."),
+                    url: Some("/admin/utilisateurs"),
+                    key: Some(&format!("balance-adjustment:{request_id}:orphaned:{offboarded_approver_id}")),
+                    ..Default::default()
+                },
+            )
+            .await?;
+        }
+    }
+    Ok((reassigned, orphaned))
+}

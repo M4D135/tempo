@@ -17,8 +17,11 @@ impl Fields {
             .into_iter()
             .collect()
     }
+    pub fn raw(&self, name: &str) -> Option<&str> {
+        self.0.iter().find(|p| p.0 == name).map(|p| p.1.as_str())
+    }
     pub fn get(&self, name: &str) -> &str {
-        self.0.iter().find(|p| p.0 == name).map(|p| p.1.trim()).unwrap_or_default()
+        self.raw(name).unwrap_or_default().trim()
     }
     pub fn enabled(&self, name: &str) -> bool {
         matches!(self.get(name), "on" | "true" | "1")

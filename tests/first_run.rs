@@ -139,4 +139,20 @@ async fn single_first_admin_and_configuration() {
         .execute(db)
         .await
         .unwrap();
+
+    let departed = id();
+    sqlx::query(r#"INSERT INTO "User"(id,"organizationId",email,"firstName","lastName",status,"updatedAt")
+      SELECT $1,"organizationId",$1,'Ancien','Compte','DISABLED',now() FROM "User" WHERE email='admin@example.invalid'"#)
+      .bind(&departed).execute(db).await.unwrap();
+    let result = tempo::web::offboarding_job(&conf).await.unwrap();
+    assert_eq!(result["pending"], 1);
+    assert_eq!(result["ok"], 1);
+    assert_eq!(tempo::web::offboarding_job(&conf).await.unwrap()["pending"], 0);
+    assert!(
+        sqlx::query_scalar::<_, bool>(r#"SELECT "offboardingProcessedAt" IS NOT NULL FROM "User" WHERE id=$1"#)
+            .bind(departed)
+            .fetch_one(db)
+            .await
+            .unwrap()
+    );
 }

@@ -26,6 +26,7 @@ mod reconcile;
 mod reports;
 mod teamadmin;
 mod userload;
+mod users;
 mod workbooks;
 pub use jobalerts::{JobFailureAlertResult, failure_job};
 mod financial;
@@ -34,7 +35,8 @@ mod retention;
 mod tasks;
 mod timereminder;
 pub use tasks::{
-    attendance_reminders_job, email_job, monthly_job, recharge_job, reminders_job, retention_job, swap_expiry_job,
+    attendance_reminders_job, email_job, monthly_job, offboarding_job, recharge_job, reminders_job, retention_job,
+    swap_expiry_job,
 };
 mod acl;
 mod actions;
@@ -441,6 +443,7 @@ pub fn router(config: Config) -> Router {
         .route("/ambiances.css", get(ambience::style))
         .route("/admin/modules", get(ambience::legacy))
         .route("/admin/types", get(leave_types::page).post(leave_types::save))
+        .route("/admin/utilisateurs", get(users::page).post(users::save))
         .route("/admin/roles", get(acl::manage::page).post(acl::manage::save))
         .route("/admin/utilisateurs/{userId}/permissions", get(acl::manage::overrides).post(acl::manage::override_key))
         .route("/admin/soldes", get(allocation::page).post(allocation::save))

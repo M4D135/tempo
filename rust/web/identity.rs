@@ -299,7 +299,7 @@ async fn dispatch(c: &Config, op: Operation, v: Value) -> Result<Reply> {
     store::serializable(db, &(id.to_string(), update), |tx, (id, update)| Box::pin(mutate(tx, id, update))).await
 }
 
-enum Update {
+pub(super) enum Update {
     Password(String, Option<String>),
     Status(String),
     Delete,
@@ -376,4 +376,16 @@ async fn mutate(tx: &mut PgConnection, id: &str, change: &Update) -> Result<Repl
         notify::audit(tx, org, None, action, "identity_subject", id, json!({})).await?;
     }
     Ok(ok(json!({"version":version})))
+}
+
+pub(super) async fn admin_update(tx: &mut PgConnection, subject: &str, update: Update) -> Result<()> {
+    let (status, _) = mutate(tx, subject, &update).await?;
+    if status.is_success() {
+        return Ok(());
+    }
+    Err(Problem::rule(
+        StatusCode::CONFLICT,
+        "identity_unknown",
+        "Identité inconnue de l’autorité. Aucune modification appliquée.",
+    ))
 }

@@ -141,3 +141,23 @@ mod tests {
 }
 
 pub(super) mod manage;
+
+pub(super) async fn has_responsibilities(tx: &mut sqlx::PgConnection, org: &str, person: &str) -> Result<bool> {
+    Ok(sqlx::query_scalar::<_,bool>(r#"SELECT EXISTS(SELECT FROM "Team" WHERE "organizationId"=$1 AND "managerId"=$2)
+       OR EXISTS(SELECT FROM "User" WHERE "organizationId"=$1 AND "managerId"=$2)
+       OR EXISTS(SELECT FROM "TeamRuleEditor" e JOIN "Team" t ON t.id=e."teamId" WHERE t."organizationId"=$1 AND e."userId"=$2)"#)
+       .bind(org).bind(person).fetch_one(&mut *tx).await?)
+}
+pub(super) async fn management(tx: &mut sqlx::PgConnection, org: &str, id: &str) -> Result<bool> {
+    let mode=sqlx::query_as::<_,(bool,bool)>(r#"SELECT NOT EXISTS(SELECT FROM "AclRole" WHERE "organizationId"=$1),role='MANAGER' FROM "User" WHERE "organizationId"=$1 AND id=$2 AND status='ACTIVE' AND "deletedAt" IS NULL"#)
+        .bind(org).bind(id).fetch_optional(&mut *tx).await?;
+    match mode {
+        Some((true, legacy)) => Ok(legacy),
+        Some(_) => assigned_management(tx, org, id).await,
+        None => Ok(false),
+    }
+}
+pub(super) async fn assigned_management(tx: &mut sqlx::PgConnection, org: &str, id: &str) -> Result<bool> {
+    let roles = assigned(tx, org, id).await?;
+    Ok(resolve(&roles, None, &[], false).contains("request.approve.team"))
+}

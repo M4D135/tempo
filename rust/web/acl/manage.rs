@@ -40,10 +40,7 @@ async fn require(tx: &mut PgConnection, u: &User, personal: bool) -> Result<bool
         .await?)
 }
 async fn validate_assignments(tx: &mut PgConnection, u: &User, person: &str, founder: bool) -> Result<()> {
-    let responsible=sqlx::query_scalar::<_,bool>(r#"SELECT EXISTS(SELECT FROM "Team" WHERE "organizationId"=$1 AND "managerId"=$2)
-       OR EXISTS(SELECT FROM "User" WHERE "organizationId"=$1 AND "managerId"=$2)
-       OR EXISTS(SELECT FROM "TeamRuleEditor" e JOIN "Team" t ON t.id=e."teamId" WHERE t."organizationId"=$1 AND e."userId"=$2)"#)
-       .bind(&u.org).bind(person).fetch_one(&mut *tx).await?;
+    let responsible = has_responsibilities(tx, &u.org, person).await?;
     if !responsible && person != u.id {
         return Ok(());
     }

@@ -100,3 +100,7 @@ pub async fn swap_expiry_job(c: &Config, now: chrono::DateTime<Utc>) -> Outcome<
 pub async fn recharge_job(c: &Config, now: chrono::DateTime<Utc>) -> Outcome<Value> {
     track(&c.pool, JobName::Recharge, recharges::current(&c.pool, now)).await
 }
+
+pub async fn offboarding_job(c: &Config) -> Outcome<Value> {
+    track(&c.pool, JobName::OffboardingSweep, users::sweep(c)).await
+}
