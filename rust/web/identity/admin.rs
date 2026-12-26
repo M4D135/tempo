@@ -56,7 +56,7 @@ async fn display(c: &Config, u: &User, message: Option<&str>) -> Result<Response
 pub(in crate::web) async fn page(State(app): State<App>, Extension(u): Extension<Option<User>>) -> Result<Response> {
     display(&app.config, &User::require(u)?, None).await
 }
-async fn rotate(tx: &mut PgConnection, c: &Config, u: &User, proof: &str) -> Result<bool> {
+pub(in crate::web) async fn rotate(tx: &mut PgConnection, c: &Config, u: &User, proof: &str) -> Result<bool> {
     let login = &c.admin_login;
     sqlx::query(r#"SELECT id FROM "User" WHERE "organizationId"=$1 AND (id=$2 OR email=$3) ORDER BY id FOR UPDATE"#)
         .bind(&u.org)
@@ -137,15 +137,14 @@ pub(in crate::web) async fn save(
                     "Vérifiez l’identifiant et l’organisation de développement.",
                 ));
             }
-            let password =
-                c.identity.dev_password.as_deref().filter(|s| s.encode_utf16().count() >= 12).ok_or_else(|| {
-                    Problem::rule(
-                        StatusCode::UNPROCESSABLE_ENTITY,
-                        "dev_admin_secret",
-                        "L’accès local doit être configuré avec au moins 12 caractères.",
-                    )
-                })?;
-            let proof = hash(password.into()).await?;
+            let password = c.identity.dev_proof_input().ok_or_else(|| {
+                Problem::rule(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "dev_admin_secret",
+                    "L’accès local doit être configuré avec au moins 12 caractères.",
+                )
+            })?;
+            let proof = hash(password).await?;
             let created =
                 store::serializable(&c.pool, &(c, &u, proof), |tx, (c, u, proof)| Box::pin(rotate(tx, c, u, proof)))
                     .await?;

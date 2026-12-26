@@ -160,3 +160,29 @@ async fn volume_measures_large_and_cleans_up() {
         .unwrap()
     );
 }
+#[tokio::test]
+#[ignore = "PostgreSQL jetable"]
+async fn installation_authority_probes_distinguish_missing_subject_and_route() {
+    use serde_json::json;
+    let (reader, writer, db) = (id(), id(), test_url());
+    let host = identity_host(&db, &reader, &writer);
+    let unknown = json!({"subjectId":id(),"status":"DISABLED"});
+    for (op, key, code, err) in [
+        ("identities/status", writer.as_str(), 404, "unknown_subject"),
+        ("identities/status", reader.as_str(), 403, "forbidden"),
+        ("identities/status", "", 403, "forbidden"),
+        ("identities/get-status", reader.as_str(), 404, "unknown_subject"),
+        ("identities/get-status", writer.as_str(), 404, "unknown_subject"),
+    ] {
+        let (status, result) = identity_request(&host, key, op, unknown.clone()).await;
+        assert_eq!(status, code);
+        assert_eq!(result["error"], err);
+    }
+    let missing = post(&host, "/api/internal/identity/not-an-operation", "", String::new()).await;
+    assert_eq!(missing.status, 404);
+    assert!(!missing.body.contains("unknown_subject"));
+    let client = identity_client(&db, &reader, &id(), host);
+    let (status, result) = identity_request(&client, &reader, "identities/get-status", unknown).await;
+    assert_eq!(status, 404);
+    assert_ne!(result["error"], "unknown_subject");
+}

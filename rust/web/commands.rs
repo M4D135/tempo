@@ -14,6 +14,7 @@ mod dev_identity;
 mod e2e;
 pub use e2e::standalone;
 mod finance;
+mod installer;
 mod maintenance;
 mod repair;
 mod sauge;
@@ -113,6 +114,8 @@ async fn run(c: &Config, name: &str, args: &[String]) -> Result<Value> {
     match name {
         "migrate-dev-db" if args.is_empty() => database(c, false).await,
         "reset-dev-db" if args.is_empty() => database(c, true).await,
+        "bootstrap-tenant" => installer::run(c, args).await,
+        "arm-first-run" => installer::first(c, args).await,
         "bootstrap-prod" => bootstrap::run(c, args).await,
         "capture-docs" | "capture-screens" | "capture-team-screens" => capture::run(c, name, args).await,
         "benchmark" if args.is_empty() => benchmark::run(c).await,
@@ -166,6 +169,21 @@ pub async fn command(c: &Config, name: &str, args: &[String]) -> std::result::Re
     if data["failed"].as_u64().unwrap_or_default() > 0 {
         return Err("Traitement partiel. Vérifiez les lignes en échec.");
     }
+    Ok(())
+}
+pub fn check_target(args: &[String]) -> std::result::Result<(), &'static str> {
+    const USAGE: &str = "Utilisez --url, --env et --expect accept|reject.";
+    let o = Options::parse(args, &["--url", "--env", "--expect"], &[]).map_err(|_| USAGE)?;
+    let expect = match o.get("--expect") {
+        Some("accept") => true,
+        Some("reject") => false,
+        _ => return Err(USAGE),
+    };
+    let ok = check_database(o.get("--url").ok_or(USAGE)?, o.get("--env").ok_or(USAGE)?).is_ok();
+    if ok != expect {
+        return Err("Résultat inattendu du contrôle de la cible PostgreSQL.");
+    }
+    println!("db-target-check: {}", if ok { "acceptée" } else { "refusée comme attendu" });
     Ok(())
 }
 pub async fn project_database(create: bool) -> std::result::Result<(), &'static str> {

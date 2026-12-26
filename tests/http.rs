@@ -2184,6 +2184,17 @@ async fn host_migrates_on_proof_client_honors_revocation_and_outages() {
     .fetch_one(&pool)
     .await
     .unwrap();
+    let aligned=sqlx::query_scalar::<_,bool>(r#"SELECT u."passwordHash"=s."passwordHash" AND u.email=s.email AND s.status='ACTIVE' AND NOT u."isSuperAdmin" FROM "User" u JOIN "IdentitySubject" s ON u."identitySubjectId"=s.id WHERE u.id=$1 AND u."organizationId"=$2"#)
+        .bind(&owner).bind(&org).fetch_one(&pool).await.unwrap();
+    assert!(aligned);
+    let (status, proof) =
+        identity_request(&host, &reader, "authenticate", serde_json::json!({"login":owner,"password":pw})).await;
+    assert_eq!(status, 200);
+    assert_eq!(proof["organizationSlug"], org);
+    assert_eq!(
+        identity_request(&host, &reader, "authenticate", serde_json::json!({"login":owner,"password":id()})).await.0,
+        401
+    );
     let client = identity_client(&db, &reader, &org, host.clone());
     let session = post(&client, "/login", "", form()).await.cookie();
     assert_eq!(get(&client, "/api/v1/me", &session).await.status, 200);

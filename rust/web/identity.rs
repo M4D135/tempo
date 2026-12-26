@@ -64,6 +64,12 @@ impl Settings {
         let Some(pw) = self.dev_password.clone() else { return Ok(false) };
         matches_password(pw, Some(hash)).await
     }
+    pub(super) fn is_host(&self) -> bool {
+        self.host
+    }
+    pub(super) fn dev_proof_input(&self) -> Option<String> {
+        self.dev_password.clone().filter(|v| v.encode_utf16().count() >= 12)
+    }
     pub(super) fn dev_configured(&self) -> bool {
         self.dev_password.is_some()
     }

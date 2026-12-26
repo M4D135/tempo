@@ -126,6 +126,7 @@ mod suggestions;
 mod teamrecord;
 mod validations;
 use auth::User;
+pub use commands::check_target;
 pub use config::{Authority, Config, check_database};
 
 struct Server {

@@ -51,6 +51,9 @@ async fn main() -> Result<(), &'static str> {
         }
         return tempo::services::execute(&args).await;
     }
+    if env::args().nth(1).as_deref() == Some("check-db-target") {
+        return tempo::web::check_target(&env::args().skip(2).collect::<Vec<_>>());
+    }
     let conf = Config::load()?;
     match env::args().nth(1).as_deref() {
         Some("sync-school-holidays") => {
