@@ -221,3 +221,53 @@ pub(super) async fn home(
         true,
     ))
 }
+
+#[derive(serde::Deserialize)]
+pub(super) struct Legacy {
+    filtre: Option<String>,
+    annee: Option<String>,
+    result: Option<String>,
+    request: Option<String>,
+}
+pub(super) async fn request_list(axum::extract::Query(q): axum::extract::Query<Legacy>) -> Redirect {
+    let mut params = url::form_urlencoded::Serializer::new(String::new());
+    for (key, value) in [("filtre", q.filtre), ("annee", q.annee)] {
+        if let Some(s) = value.filter(|s| !s.is_empty()) {
+            params.append_pair(key, &s);
+        }
+    }
+    let qs = params.finish();
+    if qs.is_empty() { Redirect::temporary("/mes-conges") } else { Redirect::temporary(&format!("/mes-conges?{qs}")) }
+}
+
+pub(super) async fn one_click(
+    Extension(u): Extension<Option<User>>,
+    axum::extract::Query(q): axum::extract::Query<Legacy>,
+) -> Response {
+    if let Err(r) = signed(u) {
+        return r.into_response();
+    }
+    let (title, body) = match q.result.as_deref() {
+        None | Some("") => return Redirect::temporary("/accueil").into_response(),
+        Some("approuvee") => {
+            ("Demande pré-validée", "La demande a été pré-validée. Le demandeur est prévenu et le planning est à jour.")
+        }
+        Some("lien-expire") => (
+            "Ce lien a fait son temps",
+            "La demande a changé depuis l’envoi de l’email ou a déjà été décidée. Ouvrez-la pour voir son état actuel.",
+        ),
+        _ => ("Lien invalide", "Ce lien de décision n’est pas ou plus valide. Ouvrez vos pré-validations pour agir."),
+    };
+    layout(
+        "Décision en un clic",
+        html! {
+            a href="/accueil"{"Accueil"} h1{"Décision en un clic"}
+            section{h2{(title)}p{(body)}
+                @if let Some(id)=q.request.filter(|s|!s.is_empty()&&s.len()<=128&&s.bytes().all(|b|b.is_ascii_alphanumeric()||matches!(b,b'-'|b'_'))){
+                    a href=(format!("/demandes/{id}")){"Voir la demande"}
+                }
+            }
+        },
+        true,
+    )
+}

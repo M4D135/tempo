@@ -2633,3 +2633,81 @@ async fn sick_carryover_requires_declaration_and_never_exceeds_expired() {
     let url = next.headers["location"].to_str().unwrap();
     assert_eq!(t.case_change(url, "CREDIT&rightsAlreadyCarried=false").await.json()["code"], "exceeds_expired");
 }
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn departure_rechecks_scope_and_records_individual_information_once() {
+    let t = LeaveCase::new().await;
+    t.promote().await;
+    t.rules().await;
+    let base = "/admin/ordre-departs";
+    assert_eq!(get(&t.app, base, &t.cookie).await.status, 403);
+    let list = get(&t.app, base, &t.manager_cookie).await;
+    let create = || {
+        post(
+            &t.app,
+            base,
+            &t.manager_cookie,
+            format!(
+                "clientRequestId={}&teamId={}&periodStart=2031-02-01&periodEnd=2031-02-28&criteria=Rotation",
+                hidden(&list, "clientRequestId"),
+                t.org
+            ),
+        )
+    };
+    let (a, b) = tokio::join!(create(), create());
+    assert_eq!((a.status, b.status), (303, 303));
+    let path = a.headers["location"].to_str().unwrap();
+    assert_eq!(b.headers["location"], path);
+    let save = |s: &str| post(&t.app, path, &t.manager_cookie, s.to_string());
+    let entries = || {
+        save(&format!(
+            "operation=entries&expectedVersion=1&eligibleRequestIds={0}&include-{0}=on&position-{0}=9",
+            t.owner
+        ))
+    };
+    assert_eq!(entries().await.json()["code"], "ineligible_request");
+    t.fund().await;
+    assert_eq!(t.act(false, "submit", 1).await.status, 200);
+    assert_eq!(t.act(true, "approve", 2).await.status, 200);
+    let start = t.balance().await;
+    let page = || get(&t.app, path, &t.manager_cookie);
+    let form = page().await;
+    assert_eq!(hidden(&form, "eligibleRequestIds"), t.owner);
+    assert!(!form.body.contains("raison confidentielle"));
+    assert_eq!(entries().await.status, 303);
+    assert_eq!(entries().await.status, 409);
+    let publish = || save("operation=publish&expectedVersion=2&confirm=on");
+    sqlx::query(r#"UPDATE "User" SET "primaryTeamId"=NULL WHERE id=$1"#).bind(&t.owner).execute(&t.db).await.unwrap();
+    assert_eq!(publish().await.json()["code"], "ineligible_request");
+    sqlx::query(r#"INSERT INTO "TeamMembership"(id,"userId","teamId","startDate","endDate") VALUES($2,$2,$1,'2031-02-11 13:00','2031-02-11 19:00')"#).bind(&t.org).bind(&t.owner).execute(&t.db).await.unwrap();
+    assert_eq!(publish().await.status, 303);
+    let published = page().await;
+    let entry = hidden(&published, "entryId");
+    let inform =
+        |v: i32, day: &str| save(&format!("operation=inform&expectedVersion={v}&entryId={entry}&informedOn={day}"));
+    assert_eq!(inform(3, "2099-12-30").await.status, 422);
+    assert_eq!(inform(3, "2025-12-01").await.status, 303);
+    assert_eq!(inform(4, "2025-12-01").await.json()["code"], "already_recorded");
+    assert_eq!(save("operation=archive&expectedVersion=4&confirm=on").await.status, 303);
+    let document = get(&t.app, "/api/v1/me/export", &t.cookie).await.json();
+    assert_eq!(document["departureOrders"][0]["position"], 1);
+    assert_eq!(document["departureOrders"][0]["informedOnDeclared"], "2025-12-01");
+    assert_eq!(document["departureOrders"][0]["status"], "ARCHIVED");
+    assert_eq!(start, t.balance().await);
+}
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn old_leave_links_preserve_allowed_fields_and_never_approve() {
+    let t = LeaveCase::new().await;
+    let r = get(&t.app, "/demandes?annee=2031&filtre=en%20cours&next=evil", &t.cookie).await;
+    assert_eq!(r.headers["location"], "/mes-conges?filtre=en+cours&annee=2031");
+    let r = get(&t.app, &format!("/demandes/one-click?request={}&result=approuvee", t.owner), &t.cookie).await;
+    assert!(r.body.contains("Voir la demande"));
+    assert!(r.body.contains("Demande pré-validée"));
+    let r = get(&t.app, "/demandes/one-click?request=../accueil&result=bad", &t.cookie).await;
+    assert!(r.body.contains("Lien invalide"));
+    assert!(!r.body.contains("Voir la demande"));
+    assert_eq!(get(&t.app, &format!("/api/v1/leave-requests/{}", t.owner), &t.cookie).await.json()["status"], "DRAFT");
+}

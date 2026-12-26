@@ -223,6 +223,16 @@ doit avoir au moins 32 octets en staging et en production. En développement,
 à défaut de configuration, elle est aléatoire et reste en mémoire pour
 la durée du processus.
 
+Les exports de pointage et de données personnelles, les suggestions lors
+de la préparation d’une demande, le catalogue des jours fériés, les droits
+et l’ordre des départs utilisent le serveur Rust. La publication d’un ordre
+de départ vérifie de nouveau le rattachement des participants. Les tests
+vérifient également la notification, l’archivage et l’export personnel.
+
+Les commandes `tempo attendance-reminders` et `tempo sync-school-holidays`
+traitent respectivement les rappels de pointage et les vacances scolaires.
+Les paramètres de fonctionnalités se gèrent dans `/admin/fonctionnalites`.
+
 ## Suite du portage
 
 1. Terminer les règles partagées avec le navigateur, les périodes comptables,

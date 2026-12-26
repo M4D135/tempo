@@ -41,6 +41,7 @@ mod clocking;
 mod closeout;
 mod config;
 mod current_team;
+mod departure;
 mod detail;
 mod download;
 mod drafts;
@@ -276,6 +277,8 @@ pub fn router(config: Config) -> Router {
         .route("/relais/{id}", post(handovers::save))
         .route("/demandes/{id}/raccourcir", post(shorten::form))
         .route("/demandes/{id}/annuler", post(actions::cancel_form))
+        .route("/demandes", get(pages::request_list))
+        .route("/demandes/one-click", get(pages::one_click))
         .route("/demandes/{id}", get(detail::page))
         .route("/demandes/{id}/modifier", get(drafts::changes::edit).post(drafts::changes::update))
         .route("/demandes/{id}/rouvrir", post(drafts::changes::reopen))
@@ -288,6 +291,8 @@ pub fn router(config: Config) -> Router {
         .route("/equipe/absences", get(teamrecord::page).post(teamrecord::submit))
         .route("/equipe/absences/{id}/annuler", post(teamrecord::revoke))
         .route("/admin", get(admin::page))
+        .route("/admin/ordre-departs", get(departure::list).post(departure::open))
+        .route("/admin/ordre-departs/{id}", get(departure::detail).post(departure::edit))
         .route("/admin/droits", get(rights_pages::cases).post(rights_pages::open))
         .route("/admin/droits/{id}", get(rights_pages::case).post(rights_pages::decide))
         .route("/admin/regles-conges", get(rights_pages::rules_page).post(rights_pages::rules_save))

@@ -49,6 +49,7 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
             @if p.contains("holiday.manage"){p{a href="/admin/feries"{"Jours fériés et vacances scolaires"}}}
             @if p.contains("leaverules.manage"){p{a href="/admin/regles-conges"{"Règles de congés applicables"}}}
             @if p.contains("leaveentitlement.manage")||p.contains("leaveentitlement.decide"){p{a href="/admin/droits"{"Dossiers de droits"}}}
+            @if p.contains("departureorder.manage"){p{a href="/admin/ordre-departs"{"Ordre des départs"}}}
             p{a href="/admin/documentation"{"Documentation"}}
             @if let Ok(Some(ref health))=banner{
               p{a href="/admin/taches"{"Tâches planifiées"}}
