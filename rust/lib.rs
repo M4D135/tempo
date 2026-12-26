@@ -130,3 +130,6 @@ pub mod linux;
 
 #[cfg(not(target_arch = "wasm32"))]
 pub mod vps;
+
+#[cfg(not(target_arch = "wasm32"))]
+pub mod specs;

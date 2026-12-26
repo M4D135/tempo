@@ -68,8 +68,8 @@ modèle `gpt-oss-120b`) à partir d'extraits vérifiés de l'état réel du code
 - `_contexte.md` — vocabulaire, conventions, schéma, format standard (injecté
   dans chaque prompt de génération).
 - `_prompt_systeme.md` — rôle et règles du rédacteur.
-- `_generer_avec_spark.sh` — script de génération d'une spec via le Spark
-  (`spark-local` sur `192.168.1.114:4170`), écrit directement vers fichier.
+- La commande optionnelle `tempo specs 01 cloture-annuelle fichier.md` charge ces deux textes et les extraits vérifiés du chantier. Elle délègue une rédaction à la fois au client local `~/bin/kbza`. L’exploitant doit avoir autorisé cet envoi au Spark. La commande conserve le résultat et le suivi sous `~/.local/state/tempo/specs`. L’option `--replace` autorise le remplacement d’un document existant.
+- `tempo specs sequence dossier` reprend la série 02 à 10 et conserve les spécifications déjà rédigées. Le dossier contient les extraits de code au format `etat-02-offboarding.md` et suivants, selon la liste de `rust/specs.rs`.
 
 ## Processus de rédaction
 

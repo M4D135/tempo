@@ -6,6 +6,9 @@ async fn main() -> Result<(), &'static str> {
     if tempo::linux::launch_installer(&env::args().skip(1).collect::<Vec<_>>())? {
         return Ok(());
     }
+    if env::args().nth(1).as_deref() == Some("specs") {
+        return tempo::specs::run(&env::args().skip(2).collect::<Vec<_>>());
+    }
     if env::args().nth(1).as_deref() == Some("vps") {
         return tempo::vps::run(&env::args().skip(2).collect::<Vec<_>>()).await;
     }
