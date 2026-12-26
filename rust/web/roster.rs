@@ -12,6 +12,7 @@ use sqlx::PgConnection;
 use std::collections::BTreeSet;
 pub(super) mod editor;
 pub(super) mod groups;
+pub(super) mod setup;
 mod views;
 pub(super) use views::page;
 fn invalid(s: impl Into<String>) -> Problem {

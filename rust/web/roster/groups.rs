@@ -271,6 +271,10 @@ pub(in crate::web) async fn page(
         Ok(u) => u,
         Err(r) => return Ok(r.into_response()),
     };
+    let body = content(&app, u, team, true).await?;
+    Ok(pages::layout("Groupes de rotation", body, true))
+}
+pub(in crate::web) async fn content(app: &App, u: User, team: String, standalone: bool) -> Result<maud::Markup> {
     let mut tx = app.config.pool.begin().await?;
     sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY").execute(&mut *tx).await?;
     let t = db::require(&mut tx, &u, &team, true).await?;
@@ -308,50 +312,46 @@ pub(in crate::web) async fn page(
     if history.iter().any(|h| h.snapshot.user_ids.len() > 500) {
         return Err(history_problem());
     }
-    Ok(pages::layout(
-        "Groupes de rotation",
-        html! {
-            a href=(route(&team)){"Organisation de l’équipe"}
-            h1{"Groupes de rotation · "(&t.name)}
-            @if enabled{section{details open[list.is_empty()]{summary{"Créer un groupe"}(form(&team,&people,None))}}}
-            @else{p{"Les modifications des groupes de rotation sont désactivées."}}
-            @for g in &list{
-                section{h2{(&g.name)@if !g.active{" · archivé"}}
-                    p{(g.users.len())" membres · version "(g.version)}
-                    @if enabled{details{summary{"Modifier la composition ou archiver"}(form(&team,&people,Some(g)))}}
-                    @else{ul{@for (id,name) in &people{@if g.users.contains(id){li{(name)}}}}}
-                    @if g.active&&enabled&&!g.users.is_empty(){
-                        @if positions.is_empty(){p{"Configurez un cycle pour appliquer ce groupe."}}
-                        @else{details{summary{"Appliquer aux membres"}
-                            p{"Les affectations existantes sont conservées. Un chevauchement annule l’opération pour le groupe entier."}
-                            form method="post" action=(path(&team)){
-                                input type="hidden" name="groupId" value=(&g.id);
-                                input type="hidden" name="expectedVersion" value=(g.version);
-                                input type="hidden" name="configVersion" value=(head);
-                                label{"Du" input type="date" name="startDate" required;}
-                                label{"Au (facultatif)" input type="date" name="endDate";}
-                                label{"Cycle" select name="cycleCode"{option value=""{"Cycle par défaut"}@for (code,name) in &cycles{option value=(code){(name)}}}}
-                                label{"Poste" select name="positionCode" required{@for (code,name) in &positions{option value=(code){(name)}}}}
-                                label{"Premier jour du cycle" input name="firstCycleDay" type="number" min="1" max="84" value="1" required;}
-                                button name="action" value="apply"{"Créer les affectations"}
-                            }
-                        }}
-                    }
+    Ok(html! {
+        @if standalone{a href=(route(&team)){"Organisation de l’équipe"}}
+        @if standalone{h1{"Groupes de rotation · "(&t.name)}}
+        @if enabled{section{details open[list.is_empty()]{summary{"Créer un groupe"}(form(&team,&people,None))}}}
+        @else{p{"Les modifications des groupes de rotation sont désactivées."}}
+        @for g in &list{
+            section{h2{(&g.name)@if !g.active{" · archivé"}}
+                p{(g.users.len())" membres · version "(g.version)}
+                @if enabled{details{summary{"Modifier la composition ou archiver"}(form(&team,&people,Some(g)))}}
+                @else{ul{@for (id,name) in &people{@if g.users.contains(id){li{(name)}}}}}
+                @if g.active&&enabled&&!g.users.is_empty(){
+                    @if positions.is_empty(){p{"Configurez un cycle pour appliquer ce groupe."}}
+                    @else{details{summary{"Appliquer aux membres"}
+                        p{"Les affectations existantes sont conservées. Un chevauchement annule l’opération pour le groupe entier."}
+                        form method="post" action=(path(&team)){
+                            input type="hidden" name="groupId" value=(&g.id);
+                            input type="hidden" name="expectedVersion" value=(g.version);
+                            input type="hidden" name="configVersion" value=(head);
+                            label{"Du" input type="date" name="startDate" required;}
+                            label{"Au (facultatif)" input type="date" name="endDate";}
+                            label{"Cycle" select name="cycleCode"{option value=""{"Cycle par défaut"}@for (code,name) in &cycles{option value=(code){(name)}}}}
+                            label{"Poste" select name="positionCode" required{@for (code,name) in &positions{option value=(code){(name)}}}}
+                            label{"Premier jour du cycle" input name="firstCycleDay" type="number" min="1" max="84" value="1" required;}
+                            button name="action" value="apply"{"Créer les affectations"}
+                        }
+                    }}
                 }
             }
-            section{h2{"Historique des affectations"}
-                @if history.is_empty(){p{"Aucune affectation de groupe."}}
-                @if truncated{p{"Les 50 dernières opérations sont affichées."}}
-                @for h in history{
+        }
+        section{h2{"Historique des affectations"}
+            @if history.is_empty(){p{"Aucune affectation de groupe."}}
+            @if truncated{p{"Les 50 dernières opérations sont affichées."}}
+            @for h in history{
 
-                    details{summary{(&h.snapshot.group_name)" · "(pages::date_fr(&h.start_date))" · "(h.snapshot.user_ids.len())" membres"}
-                        p{"Fin "(h.end_date.as_deref().map_or_else(||"non définie".to_owned(),pages::date_fr))" · groupe v"(h.group_version)" · horaires v"(h.config_version)}
-                        p{(&h.position_code)" · "(h.cycle_code.as_deref().unwrap_or("Cycle par défaut"))" · jour "(h.first_cycle_day)" · décalage "(h.offset)}
-                        ul{@for id in &h.snapshot.user_ids{li{(people.iter().find(|p|p.0==*id).map_or("Ancien membre",|p|p.1.as_str()))}}}
-                    }
+                details{summary{(&h.snapshot.group_name)" · "(pages::date_fr(&h.start_date))" · "(h.snapshot.user_ids.len())" membres"}
+                    p{"Fin "(h.end_date.as_deref().map_or_else(||"non définie".to_owned(),pages::date_fr))" · groupe v"(h.group_version)" · horaires v"(h.config_version)}
+                    p{(&h.position_code)" · "(h.cycle_code.as_deref().unwrap_or("Cycle par défaut"))" · jour "(h.first_cycle_day)" · décalage "(h.offset)}
+                    ul{@for id in &h.snapshot.user_ids{li{(people.iter().find(|p|p.0==*id).map_or("Ancien membre",|p|p.1.as_str()))}}}
                 }
             }
-        },
-        true,
-    ))
+        }
+    })
 }

@@ -599,3 +599,37 @@ async fn rotation_group_all_or_none_and_dated_secondary_member() {
     assert_eq!(report.status, 200);
     assert!(report.body.contains("Ancien membre") && report.body.contains("Garde") && report.body.contains("Archive"));
 }
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn setup_steps_share_their_forms_and_evaluate_the_selected_date() {
+    let t = LeaveCase::new().await;
+    let base = format!("/admin/equipes/{}/configuration", t.org);
+    assert_eq!(get(&t.app, &base, &t.cookie).await.status, 403);
+    t.clock_policy().await;
+    let first = "2031-02-03";
+    assert_eq!(t.save_schedule(first, 0).await.status, 303);
+    assert_eq!(t.assign(first).await.status, 303);
+    for (step, part) in [
+        ("tools", "expectedOrganizationVersion"),
+        ("schedule", "Créneaux et pauses"),
+        ("rotations", "Créer un groupe"),
+        ("attendance", "reminderDelayMinutes"),
+        ("review", "Planning à préparer et publier"),
+    ] {
+        let r = get(&t.app, &format!("{base}?step={step}&date={first}"), &t.manager_cookie).await;
+        assert_eq!(r.status, 200, "{step}");
+        assert!(r.body.contains(part) && r.body.contains("Étapes de configuration"), "{step}");
+    }
+    let old = get(&t.app, &format!("{base}?step=review&date=2031-02-02"), &t.manager_cookie).await;
+    assert!(old.body.contains("Définir les horaires en premier"));
+    let id = t.scenario("generate").await;
+    let preview = t.planning(&id, 1, "action=simulate").await;
+    let op = format!(
+        "action=publish&simulationHash={}&exceptionReason=Renfort+sur+place",
+        hidden(&preview, "simulationHash")
+    );
+    assert_eq!(t.planning(&id, 1, &op).await.status, 303);
+    let r = get(&t.app, &format!("{base}?step=review&date={first}"), &t.manager_cookie).await;
+    assert!(r.body.contains("Planning publié à cette date"));
+}

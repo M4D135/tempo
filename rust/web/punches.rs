@@ -435,9 +435,19 @@ pub(super) async fn settings(
         Ok(u) => u,
         Err(r) => return Ok(r.into_response()),
     };
+    let body = content(&app, u, q.team_id, q.result, true).await?;
+    Ok(pages::layout("Badgeuses", body, true))
+}
+pub(in crate::web) async fn content(
+    app: &App,
+    u: User,
+    wanted: Option<String>,
+    result: Option<String>,
+    standalone: bool,
+) -> Result<maud::Markup> {
     let mut tx = app.config.pool.begin().await?;
     let teams = list_attendance_managed_teams(&mut tx, &u).await?;
-    let team = match q.team_id.as_deref() {
+    let team = match wanted.as_deref() {
         Some(id) => teams.iter().find(|t| t.id == id),
         None => teams.first(),
     }
@@ -477,40 +487,36 @@ pub(super) async fn settings(
         };
         history.push((r, label));
     }
-    Ok(pages::layout(
-        "Badgeuses",
-        html! {
-            h1{"Badgeuses"}
-            @if q.result.as_deref()==Some("policy"){p role="status"{"Paramètres enregistrés."}}
-            form method="get" action="/admin/badgeuses"{
-                label{"Équipe" select name="teamId"{@for t in &teams{option value=(t.id) selected[t.id==team.id]{(t.name)}}}}
-                button{"Afficher"}
-            }
-            h2{(team.name)}
-            @if let Some(last)=reminder{p{"Dernier rappel le "(last.and_utc().with_timezone(&u.zone).format("%d/%m/%Y à %Hh%M"))}}
-            form method="post" action="/admin/badgeuses"{
-                input type="hidden" name="operation" value="policy";
-                input type="hidden" name="teamId" value=(team.id);
-                input type="hidden" name="version" value=(head.map_or(0,|p|p.version));
-                label{"Applicable à partir du" input type="date" name="effectiveFrom" required value=(now.with_timezone(&u.zone).date_naive());}
-                label{"Fuseau horaire" input name="timeZone" value=(head.map_or(u.zone.name(),|p|p.time_zone.as_str())) required;}
-                label{input type="checkbox" name="attendanceEnabled" checked[head.is_some_and(|p|p.attendance_enabled)]; "Activer le pointage"}
-                label{input type="checkbox" name="webClockEnabled" checked[head.is_some_and(|p|p.web_clock_enabled)]; "Autoriser le pointage web"}
-                label{"Début de journée" input type="time" name="workDayStart" required value=(hm(Some(head.map_or(0,|p|p.work_day_start_minutes))));}
-                label{"Tolérance en minutes" input type="number" name="attendanceToleranceMinutes" min="0" max="1440" value=(head.map_or(0,|p|p.attendance_tolerance_minutes));}
-                label{input type="checkbox" name="reminderEnabled" checked[head.is_some_and(|p|p.reminder_enabled)]; "Rappeler les sorties oubliées"}
-                label{"Délai du rappel en minutes" input type="number" name="reminderDelayMinutes" min="5" max="1440" value=(head.map_or(30,|p|p.reminder_delay_minutes));}
-                label{"Début de la plage de silence" input type="time" name="reminderQuietStart" value=(hm(head.and_then(|p|p.reminder_quiet_start_minutes)));}
-                label{"Fin de la plage de silence" input type="time" name="reminderQuietEnd" value=(hm(head.and_then(|p|p.reminder_quiet_end_minutes)));}
-                label{"Prévenir le responsable après ce délai en minutes" input type="number" min="5" max="10080" name="reminderManagerEscalationMinutes" value=(head.and_then(|p|p.reminder_manager_escalation_minutes).map(|m|m.to_string()).unwrap_or_default());}
-                button{"Enregistrer la règle"}
-            }
-            h2{"Historique des règles"}
-            @for (p,label) in history{
-                p{(label)" · version "(p.version)" · "(pages::date_fr(&p.effective_from))" · "(p.time_zone)" · "(if p.attendance_enabled{"pointage actif"}else{"pointage désactivé"})}
-            }
-            a href=(format!("/pointage?teamId={}",url_encode(&team.id))){"Voir le pointage"}
-        },
-        true,
-    ))
+    Ok(html! {
+        @if standalone{h1{"Badgeuses"}}
+        @if result.as_deref()==Some("policy"){p role="status"{"Paramètres enregistrés."}}
+        form method="get" action="/admin/badgeuses"{
+            label{"Équipe" select name="teamId"{@for t in &teams{option value=(t.id) selected[t.id==team.id]{(t.name)}}}}
+            button{"Afficher"}
+        }
+        h2{(team.name)}
+        @if let Some(last)=reminder{p{"Dernier rappel le "(last.and_utc().with_timezone(&u.zone).format("%d/%m/%Y à %Hh%M"))}}
+        form method="post" action="/admin/badgeuses"{
+            input type="hidden" name="operation" value="policy";
+            input type="hidden" name="teamId" value=(team.id);
+            input type="hidden" name="version" value=(head.map_or(0,|p|p.version));
+            label{"Applicable à partir du" input type="date" name="effectiveFrom" required value=(now.with_timezone(&u.zone).date_naive());}
+            label{"Fuseau horaire" input name="timeZone" value=(head.map_or(u.zone.name(),|p|p.time_zone.as_str())) required;}
+            label{input type="checkbox" name="attendanceEnabled" checked[head.is_some_and(|p|p.attendance_enabled)]; "Activer le pointage"}
+            label{input type="checkbox" name="webClockEnabled" checked[head.is_some_and(|p|p.web_clock_enabled)]; "Autoriser le pointage web"}
+            label{"Début de journée" input type="time" name="workDayStart" required value=(hm(Some(head.map_or(0,|p|p.work_day_start_minutes))));}
+            label{"Tolérance en minutes" input type="number" name="attendanceToleranceMinutes" min="0" max="1440" value=(head.map_or(0,|p|p.attendance_tolerance_minutes));}
+            label{input type="checkbox" name="reminderEnabled" checked[head.is_some_and(|p|p.reminder_enabled)]; "Rappeler les sorties oubliées"}
+            label{"Délai du rappel en minutes" input type="number" name="reminderDelayMinutes" min="5" max="1440" value=(head.map_or(30,|p|p.reminder_delay_minutes));}
+            label{"Début de la plage de silence" input type="time" name="reminderQuietStart" value=(hm(head.and_then(|p|p.reminder_quiet_start_minutes)));}
+            label{"Fin de la plage de silence" input type="time" name="reminderQuietEnd" value=(hm(head.and_then(|p|p.reminder_quiet_end_minutes)));}
+            label{"Prévenir le responsable après ce délai en minutes" input type="number" min="5" max="10080" name="reminderManagerEscalationMinutes" value=(head.and_then(|p|p.reminder_manager_escalation_minutes).map(|m|m.to_string()).unwrap_or_default());}
+            button{"Enregistrer la règle"}
+        }
+        h2{"Historique des règles"}
+        @for (p,label) in history{
+            p{(label)" · version "(p.version)" · "(pages::date_fr(&p.effective_from))" · "(p.time_zone)" · "(if p.attendance_enabled{"pointage actif"}else{"pointage désactivé"})}
+        }
+        a href=(format!("/pointage?teamId={}",url_encode(&team.id))){"Voir le pointage"}
+    })
 }

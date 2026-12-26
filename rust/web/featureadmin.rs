@@ -280,58 +280,63 @@ pub(super) async fn page(
         Ok(u) => u,
         Err(r) => return Ok(r.into_response()),
     };
+    let body = content(&app, u, f.team, true).await?;
+    Ok(pages::layout("Fonctionnalités", body, true))
+}
+pub(in crate::web) async fn content(
+    app: &App,
+    u: User,
+    wanted: Option<String>,
+    standalone: bool,
+) -> Result<maud::Markup> {
     let mut tx = app.config.pool.begin().await?;
     sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY").execute(&mut *tx).await?;
     let permissions = acl::effective(&mut tx, &u).await?;
     let company = permissions.contains("user.manage");
     let teams = managed_teams(&mut tx, &u, &permissions).await?;
-    let team = f.team.as_deref().or_else(|| if company { None } else { teams.first().map(|t| t.id.as_str()) });
+    let team = wanted.as_deref().or_else(|| if company { None } else { teams.first().map(|t| t.id.as_str()) });
     let (name, snapshot) = read(&mut tx, &u, team, false).await?;
     let resolved = features::resolve(&snapshot);
     tx.commit().await?;
     let state = |b: bool| if b { "Activé" } else { "Désactivé" };
-    Ok(pages::layout(
-        "Fonctionnalités",
-        html! {
-            a href="/admin"{"Administration"}
-            h1{"Fonctionnalités"}
-            nav{
-                @if company{a href=(path(None)){"Entreprise"}}
-                @for t in &teams{a href=(path(Some(&t.id))){(&t.name)}}
-            }
-            h2{(name)}
-            p{"La désactivation bloque les nouvelles utilisations. Les présences ouvertes et les dossiers en cours restent accessibles pour être terminés."}
-            form method="post" action=(path(None)){
-                @if let Some(team)=team{input type="hidden" name="teamId" value=(team);}
-                input type="hidden" name="expectedVersion" value=(resolved.state.version);
-                input type="hidden" name="expectedOrganizationVersion" value=(resolved.state.organization_version);
-                @for row in resolved.features{
-                    @let item=row.feature;
-                    section{
-                        h3{(item.group)" · "(item.label)}
-                        p{(item.description)}
-                        p{"État actuel · "(state(row.effective))}
-                        @if let Some(block)=row.blocked_by.filter(|&b|b!=item.key)
-                           && let Some(parent)=features::CATALOG.iter().find(|f|f.key==block){
-                            p{"Dépend de « "(parent.label)" », actuellement désactivé."}
-                        }
-                        @if team.is_none()||item.team_scoped{
-                            label{(item.label)
-                                select name=(item.key){
-                                    option value="keep"{"Conserver · "(row.configured.map(state).unwrap_or("Hérité"))}
-                                    option value="inherit"{"Hériter · "(state(if team.is_some(){row.organization_enabled}else{row.initial_enabled}))}
-                                    @if team.is_none()||row.organization_enabled{option value="true"{"Activer"}}
-                                    option value="false"{"Désactiver"}
-                                }
-                            }
-                        }@else{p.meta{"Réglage réservé à l’entreprise."}}
+    Ok(html! {
+        @if standalone{a href="/admin"{"Administration"}}
+        @if standalone{h1{"Fonctionnalités"}}
+        nav{
+            @if company{a href=(path(None)){"Entreprise"}}
+            @for t in &teams{a href=(path(Some(&t.id))){(&t.name)}}
+        }
+        h2{(name)}
+        p{"La désactivation bloque les nouvelles utilisations. Les présences ouvertes et les dossiers en cours restent accessibles pour être terminés."}
+        form method="post" action=(path(None)){
+            @if let Some(team)=team{input type="hidden" name="teamId" value=(team);}
+            input type="hidden" name="expectedVersion" value=(resolved.state.version);
+            input type="hidden" name="expectedOrganizationVersion" value=(resolved.state.organization_version);
+            @for row in resolved.features{
+                @let item=row.feature;
+                section{
+                    h3{(item.group)" · "(item.label)}
+                    p{(item.description)}
+                    p{"État actuel · "(state(row.effective))}
+                    @if let Some(block)=row.blocked_by.filter(|&b|b!=item.key)
+                       && let Some(parent)=features::CATALOG.iter().find(|f|f.key==block){
+                        p{"Dépend de « "(parent.label)" », actuellement désactivé."}
                     }
+                    @if team.is_none()||item.team_scoped{
+                        label{(item.label)
+                            select name=(item.key){
+                                option value="keep"{"Conserver · "(row.configured.map(state).unwrap_or("Hérité"))}
+                                option value="inherit"{"Hériter · "(state(if team.is_some(){row.organization_enabled}else{row.initial_enabled}))}
+                                @if team.is_none()||row.organization_enabled{option value="true"{"Activer"}}
+                                option value="false"{"Désactiver"}
+                            }
+                        }
+                    }@else{p.meta{"Réglage réservé à l’entreprise."}}
                 }
-                button{"Enregistrer les modifications"}
             }
-        },
-        true,
-    ))
+            button{"Enregistrer les modifications"}
+        }
+    })
 }
 
 pub(super) async fn update(

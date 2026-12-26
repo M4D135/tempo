@@ -76,6 +76,16 @@ pub(in crate::web) async fn page(
         Ok(u) => u,
         Err(r) => return Ok(r.into_response()),
     };
+    let body = content(&app, u, team, q.date, true).await?;
+    Ok(pages::layout("Organisation de l’équipe", body, true))
+}
+pub(in crate::web) async fn content(
+    app: &App,
+    u: User,
+    team: String,
+    date: Option<String>,
+    standalone: bool,
+) -> Result<maud::Markup> {
     let mut tx = app.config.pool.begin().await?;
     sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY").execute(&mut *tx).await?;
     let access = db::require(&mut tx, &u, &team, true).await?;
@@ -91,51 +101,48 @@ pub(in crate::web) async fn page(
     .await?;
     tx.commit().await?;
     let tomorrow = Utc::now().with_timezone(&u.zone).date_naive().succ_opt().ok_or_else(Problem::internal)?;
-    let start = q.date.as_deref().filter(|s| !s.is_empty()).map(civil).transpose()?.unwrap_or(tomorrow);
+    let start = date.as_deref().filter(|s| !s.is_empty()).map(civil).transpose()?.unwrap_or(tomorrow);
     let default = default_team_planning_settings(start, Some(u.zone.name()));
     let settings = planning_settings_at(&revs, start).unwrap_or(&default);
     let enabled = features.enabled.get("team_planning") == Some(&true);
-    Ok(pages::layout(
-        "Organisation de l’équipe",
-        html! {
-            a href="/admin"{"Administration"} h1{"Organisation · "(&access.name)}
-            p{a href=(format!("/admin/equipes/{team}/rotations")){"Groupes de rotation"}}
-            p{a href=(format!("/admin/badgeuses?teamId={team}")){"Paramètres de la badgeuse"}}
-            section{
-                h2{"Horaires et couverture"}
-                form method="get" action=(route(&team)){
-                    label{"Réglages applicables au" input name="date" type="date" value=(start.to_string()) required;}
-                    button.secondary{"Afficher"}
-                }
-                @if !revs.is_empty(){
-                    h3{"Historique des révisions"}
-                    ul{@for r in revs.iter().rev(){
-                        li{a href=(format!("{}?date={}",route(&team),r.effective_from)){"Version "(r.version)" · "(pages::date_fr(&r.effective_from.to_string()))}}
-                    }}
-                }
-                @if planning_settings_at(&revs,start).is_err(){p{"Aucune révision à cette date. Le formulaire propose les horaires de bureau."}}
-                (editor::form(&team,db::head(&revs),start.max(tomorrow),settings,&skills))
+    Ok(html! {
+        @if standalone{a href="/admin"{"Administration"} h1{"Organisation · "(&access.name)}}
+        @if standalone{p{a href=(format!("/admin/equipes/{team}/configuration")){"Configurer cette équipe"}}}
+        p{a href=(format!("/admin/equipes/{team}/rotations")){"Groupes de rotation"}}
+        p{a href=(format!("/admin/badgeuses?teamId={team}")){"Paramètres de la badgeuse"}}
+        section{
+            h2{"Horaires et couverture"}
+            form method="get" action=(route(&team)){
+                label{"Réglages applicables au" input name="date" type="date" value=(start.to_string()) required;}
+                button.secondary{"Afficher"}
             }
-            section{
-                h2{"Affectations aux cycles"}
-                @if !enabled{p{"Le planning est désactivé pour cette équipe."}}
-                @else if let Ok(config)=planning_settings_at(&revs,start.max(tomorrow)){
-                    details{summary{"Nouvelle affectation"}(assignment_form(&team,&people,config,start.max(tomorrow),None))}
-                }@else{p{"Enregistrez d’abord les horaires applicables au début du cycle."}}
-                @for row in &assignments{
-                    @let person=people.iter().find(|p|p.0==row.data.user_id);
-                    details{
-                        summary{(person.map_or("Ancien membre",|p|&p.1))" · "(&row.data.position_code)" · "(pages::date_fr(&row.data.start_date.to_string()))
-                           @if let Some(end)=row.data.end_date{" – "(pages::date_fr(&end.to_string()))}
-                        }
-                        p{"Cycle "(row.data.cycle_code.as_deref().unwrap_or("par défaut"))" · Décalage de "(row.data.offset)" jour(s)"}
-                        @if enabled && person.is_some() && let Ok(config)=planning_settings_at(&revs,row.data.start_date){
-                           (assignment_form(&team,&people,config,row.data.start_date,Some(row)))
-                        }
+            @if !revs.is_empty(){
+                h3{"Historique des révisions"}
+                ul{@for r in revs.iter().rev(){
+                    li{a href=(format!("{}?date={}",route(&team),r.effective_from)){"Version "(r.version)" · "(pages::date_fr(&r.effective_from.to_string()))}}
+                }}
+            }
+            @if planning_settings_at(&revs,start).is_err(){p{"Aucune révision à cette date. Le formulaire propose les horaires de bureau."}}
+            (editor::form(&team,db::head(&revs),start.max(tomorrow),settings,&skills))
+        }
+        section{
+            h2{"Affectations aux cycles"}
+            @if !enabled{p{"Le planning est désactivé pour cette équipe."}}
+            @else if let Ok(config)=planning_settings_at(&revs,start.max(tomorrow)){
+                details{summary{"Nouvelle affectation"}(assignment_form(&team,&people,config,start.max(tomorrow),None))}
+            }@else{p{"Enregistrez d’abord les horaires applicables au début du cycle."}}
+            @for row in &assignments{
+                @let person=people.iter().find(|p|p.0==row.data.user_id);
+                details{
+                    summary{(person.map_or("Ancien membre",|p|&p.1))" · "(&row.data.position_code)" · "(pages::date_fr(&row.data.start_date.to_string()))
+                       @if let Some(end)=row.data.end_date{" – "(pages::date_fr(&end.to_string()))}
+                    }
+                    p{"Cycle "(row.data.cycle_code.as_deref().unwrap_or("par défaut"))" · Décalage de "(row.data.offset)" jour(s)"}
+                    @if enabled && person.is_some() && let Ok(config)=planning_settings_at(&revs,row.data.start_date){
+                       (assignment_form(&team,&people,config,row.data.start_date,Some(row)))
                     }
                 }
             }
-        },
-        true,
-    ))
+        }
+    })
 }
