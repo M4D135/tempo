@@ -26,7 +26,7 @@ pub(super) fn window(row: &PgRow) -> Result<Value> {
 }
 
 pub(super) struct Shift {
-    timing: ShiftBreakTiming,
+    pub(super) timing: ShiftBreakTiming,
     source: Value,
 }
 pub(super) fn shift(row: &PgRow) -> Result<Shift> {

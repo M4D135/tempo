@@ -651,16 +651,7 @@ pub(super) async fn day_snapshot(
     let expected = expected_attendance_for_day(tx, org, team_id, user_id, work_date).await?;
     snapshot(work_date, &raw, &corrections, approval.as_ref(), policy, expected, now_ms())
 }
-pub(super) fn snapshot(
-    work_date: &str,
-    raw: &[PunchRow],
-    corrections: &[CorrectionRow],
-    approval: Option<&ApprovalRow>,
-    policy: Option<PolicyRow>,
-    expected: ExpectedResult,
-    now: i64,
-) -> Result<DaySnapshot> {
-    let approved = corrections.iter().find(|c| c.status == "APPROVED");
+pub(super) fn resolved_points(raw: &[PunchRow], approved: Option<&CorrectionRow>) -> Result<Vec<AttendancePoint>> {
     let mut raw_points = Vec::new();
     for p in raw {
         raw_points.push(AttendanceRawPoint {
@@ -673,7 +664,19 @@ pub(super) fn snapshot(
     let corr_value = approved
         .as_ref()
         .map(|a| json!({"reviewedAt": a.reviewed_at.map(naive_to_ms), "proposedPunches": a.proposed_punches}));
-    let points = map_domain(resolve_attendance_points(&raw_points, corr_value.as_ref()))?;
+    map_domain(resolve_attendance_points(&raw_points, corr_value.as_ref()))
+}
+pub(super) fn snapshot(
+    work_date: &str,
+    raw: &[PunchRow],
+    corrections: &[CorrectionRow],
+    approval: Option<&ApprovalRow>,
+    policy: Option<PolicyRow>,
+    expected: ExpectedResult,
+    now: i64,
+) -> Result<DaySnapshot> {
+    let approved = corrections.iter().find(|c| c.status == "APPROVED");
+    let points = resolved_points(raw, approved)?;
     let analysis = map_domain(analyze_attendance(&points, None, true))?;
     let fingerprint = clock_tag::day(raw, approved, policy.as_ref(), &expected);
     let variance = day_variance(&points, &analysis, &expected, &policy, now)?;

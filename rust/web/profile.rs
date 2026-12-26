@@ -110,7 +110,15 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
                     button name="action" value="notifications"{"Enregistrer mes préférences"}
                 }
             }
-            (delegations)
+            section{
+            h2{"Mon décompte de pointage"}
+            form method="get" action="/api/v1/me/attendance-statement"{
+                label{"Du" input type="date" name="from" required;}
+                label{"Au inclus · 31 jours maximum" input type="date" name="to" required;}
+                button{"Télécharger mon décompte (.csv)"}
+            }
+        }
+        (delegations)
         @if !teams.is_empty(){section{h2{"Avatars des équipes"} @for team in teams{(avatar(&team,true)?)}}}
         },
         true,

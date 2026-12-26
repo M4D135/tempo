@@ -33,6 +33,7 @@ mod capacity;
 mod catalog;
 mod clock_batch;
 mod clock_period;
+mod clock_review;
 mod clock_tag;
 mod clocking;
 mod closeout;
@@ -51,6 +52,7 @@ mod limit;
 mod mail_decision;
 mod outbox;
 mod remote;
+mod timestatement;
 pub use outbox::{Mail, deliver_for};
 mod notify;
 mod onboarding;
@@ -232,6 +234,8 @@ pub fn router(config: Config) -> Router {
         .merge(identity::routes())
         .route("/api/ready", get(probe))
         .route("/api/health", get(probe))
+        .route("/api/v1/exports/pointage", get(download::download))
+        .route("/api/v1/me/attendance-statement", get(download::download))
         .route("/api/v1/exports/audit", get(download::download))
         .route("/api/v1/exports/demandes", get(download::download))
         .route("/api/v1/exports/provision", get(download::download))

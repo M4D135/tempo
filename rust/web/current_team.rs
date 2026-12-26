@@ -238,6 +238,11 @@ pub(super) struct Filters {
     query: String,
     filter: Option<TeamNowState>,
     pending_limit: Option<usize>,
+    pub review_from: Option<String>,
+    pub review_to: Option<String>,
+    pub review_type: Option<String>,
+    pub review_page: Option<String>,
+    pub review_query: Option<String>,
 }
 fn label(s: TeamNowState) -> &'static str {
     use TeamNowState::*;
@@ -360,8 +365,17 @@ pub(super) async fn page(
     sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY").execute(&mut *tx).await?;
     sqlx::query("SET LOCAL statement_timeout='20s'").execute(&mut *tx).await?;
     let b = load(&mut tx, &u, f.team_id.as_deref(), now).await?;
+    let queue = match timestatement::get_review_queue(&mut tx, &u, &b.team, &f, now).await {
+        Ok(q) => clock_review::panel(&b.team.id, &q.filters, &q.paginated, q.checked_days, q.exports_enabled),
+        Err(Problem(_, _, _, Some("feature_disabled"))) => html! {},
+        Err(Problem(s, _, msg, _)) if s.is_client_error() => html! {section id="pointages-a-examiner"{
+            h2{"Pointages à examiner"}p role="alert"{(msg)}
+            a href=(format!("/equipe-maintenant?teamId={}#pointages-a-examiner",url_encode(&b.team.id))){"Revenir aux 30 derniers jours"}
+        }},
+        Err(e) => return Err(e),
+    };
     tx.commit().await?;
-    let mut page = pages::layout("Suivi d’équipe", board(&b, &f, now), true);
+    let mut page = pages::layout("Suivi d’équipe", html! {(board(&b,&f,now))(queue)}, true);
     page.headers_mut().insert("refresh", "60".parse().unwrap());
     Ok(page)
 }

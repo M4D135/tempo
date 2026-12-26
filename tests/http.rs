@@ -1516,6 +1516,16 @@ async fn clock_correction_decision_and_approved_time() {
     assert_eq!(withdraw().await.status, 409);
     assert_eq!(propose().await.status, 303);
     let p = get(&t.app, &url, &t.manager_cookie).await;
+    let queue = get(
+        &t.app,
+        &format!("/equipe-maintenant?teamId={}&reviewFrom={date}&reviewTo={date}&reviewType=PENDING_CORRECTION", t.org),
+        &t.manager_cookie,
+    )
+    .await;
+    assert_eq!(queue.status, 200);
+    assert!(queue.body.contains("Pointages à examiner"));
+    assert!(queue.body.contains("<strong>Correction en attente</strong>"));
+    assert!(!queue.body.contains("Badge oublié"));
     let cid = hidden(&p, "correctionId");
     let decision = || format!("operation=review&correctionId={cid}&version=1&fingerprint={tag}&decision=approve");
     assert_eq!(post(&t.app, path, &t.cookie, decision()).await.status, 403);
@@ -1552,6 +1562,21 @@ async fn clock_correction_decision_and_approved_time() {
             .await
             .unwrap();
     assert_eq!(value, 465 * 60000);
+    let managed = format!("/api/v1/exports/pointage?teamId={}&from={date}&to={date}", t.org);
+    let personal = format!("/api/v1/me/attendance-statement?from={date}&to={date}&userId={}", t.manager);
+    assert_eq!(get(&t.app, &managed, &t.cookie).await.status, 403);
+    assert_eq!(get(&foreign.app, &managed, &foreign.manager_cookie).await.status, 403);
+    for r in [get(&t.app, &managed, &t.manager_cookie).await, get(&t.app, &personal, &t.cookie).await] {
+        assert_eq!(r.status, 200);
+        assert!(r.body.contains(";2025-02-11;465;0;"));
+        assert!(r.body.contains(";Complète;Oui;Validée;"));
+        assert!(!r.body.contains("Badge oublié"));
+    }
+    assert_eq!(get(&t.app, &personal, &t.manager_cookie).await.body.lines().count(), 1);
+    assert_eq!(
+        get(&t.app, "/api/v1/me/attendance-statement?from=2020-01-01&to=2025-02-11", &t.cookie).await.status,
+        400
+    );
     let page = get(&t.app, &url, &t.cookie).await;
     assert!(page.body.contains("Journée validée"));
     let overview = get(&t.app, &format!("{url}&vue=equipe"), &t.manager_cookie).await;
@@ -2206,4 +2231,29 @@ async fn dev_provision_requires_authority_origin_and_never_grants_admin() {
     assert!(active);
     assert_eq!(get(&client, "/api/v1/me", &a.cookie()).await.status, 200);
     assert_eq!(get(&client, "/admin", &b.cookie()).await.status, 403);
+}
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn attendance_queue_keeps_old_open_sessions_but_never_self() {
+    let t = LeaveCase::new().await;
+    t.clock_policy().await;
+    for person in [&t.owner, &t.manager] {
+        sqlx::query(r#"INSERT INTO "AttendancePunch"(id,"organizationId","teamId","userId",kind,"occurredAt","workDate","timeZone",source,"sourceKey","payloadHash","policyId")
+           SELECT $2,$1,$1,$2,'IN','2024-01-09 07:00','2024-01-09','Europe/Paris','WEB',$2,repeat('0',64),id FROM "TeamAttendancePolicy" WHERE "organizationId"=$1 AND "teamId"=$1"#)
+           .bind(&t.org).bind(person).execute(&t.db).await.unwrap();
+    }
+    let queue = get(
+        &t.app,
+        &format!(
+            "/equipe-maintenant?teamId={}&reviewFrom=2025-01-02&reviewTo=2025-01-03&reviewType=OPEN_SESSION",
+            t.org
+        ),
+        &t.manager_cookie,
+    )
+    .await;
+    assert_eq!(queue.status, 200);
+    assert!(queue.body.contains("1 journées examinées · 1 résultats"));
+    assert!(queue.body.contains("date=2024-01-09"));
+    assert!(queue.body.contains("<strong>Sortie à vérifier</strong>"));
 }

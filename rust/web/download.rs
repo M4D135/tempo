@@ -55,6 +55,7 @@ pub(super) async fn download(
     let u = User::require(u)?;
     let q = q.unwrap_or_default();
     let mut tx = app.config.pool.begin().await?;
+    sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ").execute(&mut *tx).await?;
     let perms = acl::effective(&mut tx, &u).await?;
     let kind = path.as_str().rsplit('/').next().ok_or_else(Problem::internal)?;
     if kind == "audit" && !perms.contains("audit.view")
@@ -62,10 +63,19 @@ pub(super) async fn download(
     {
         return Err(Problem::denied("Accès refusé."));
     }
-    if kind != "audit" {
+    if !matches!(kind, "audit" | "pointage" | "attendance-statement") {
         store::require_personal(&mut tx, &u, "exports").await?;
     }
     let file = match kind {
+        "pointage" | "attendance-statement" => {
+            attendance(&mut tx, &u, &q, kind == "attendance-statement").await.map_err(|e| {
+                if e.0 == StatusCode::BAD_REQUEST {
+                    Problem(e.0, "Export invalide", e.2, Some("export_query_invalid"))
+                } else {
+                    e
+                }
+            })?
+        }
         "demandes" => requests(&mut tx, &u, &q, perms.contains("export.all")).await?,
         "audit" => audit(&mut tx, &u, &q).await?,
         "soldes" => balances(&mut tx, &u).await?,
@@ -363,4 +373,44 @@ async fn provision(tx: &mut PgConnection, u: &User, q: &str) -> Result<File> {
             output,
         ),
     })
+}
+
+async fn attendance(tx: &mut PgConnection, u: &User, q: &str, personal: bool) -> Result<File> {
+    use timestatement::*;
+    let (from, to) = (json!(param(q, "from")), json!(param(q, "to")));
+    let mut rows = Vec::new();
+    let mut headers = vec![];
+    let (filename, details) = if personal {
+        let s = get_own_statement(tx, u, &from, &to).await?;
+        headers.push("Équipe");
+        for item in s.rows {
+            let mut cells = vec![item.team];
+            cells.extend(statement_day_cells(&item.row));
+            rows.push(cells);
+        }
+        (
+            format!("tempo-mon-pointage-{}-{}.csv", s.from, s.to),
+            json!({"scope":"self","teamIds":s.team_ids,"from":s.from,"to":s.to,"count":rows.len()}),
+        )
+    } else {
+        let id = param(q, "teamId").unwrap_or_default();
+        let s = get_team_statement(tx, u, &id, &from, &to, Utc::now()).await?;
+        headers.extend(["Email", "Personne"]);
+        for item in s.rows {
+            let mut cells = vec![item.email.clone(), item.name.clone()];
+            cells.extend(statement_day_cells(&item));
+            rows.push(cells);
+        }
+        (
+            format!("tempo-pointage-{}-{}.csv", s.from, s.to),
+            json!({"teamId":s.team_id,"from":s.from,"to":s.to,"count":rows.len()}),
+        )
+    };
+    if rows.len() > CSV_EXPORT_MAX_ROWS {
+        return Err(too_many(
+            "Plus de 10 000 journées correspondent à cette période. Aucun fichier partiel n’a été créé. Réduisez la période puis relancez l’export.",
+        ));
+    }
+    headers.extend(STATEMENT_DAY_HEADERS);
+    Ok(File { filename, data: csv_rows(&headers, rows), audit: "export.attendance", details })
 }
