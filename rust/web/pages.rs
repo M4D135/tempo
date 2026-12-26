@@ -144,7 +144,7 @@ pub(super) async fn home(
     };
     let dashboard = path.as_str() == "/accueil";
     let c = &app.config;
-    let (accounts, list, counters, can_create) = tokio::try_join!(
+    let (accounts, list, counters, can_create, permissions) = tokio::try_join!(
         api::account_balances(c, &u),
         api::own_requests(
             c,
@@ -152,7 +152,8 @@ pub(super) async fn home(
             api::Filters { page: q.page, page_size: Some(if dashboard { "5" } else { "25" }.into()), status: None }
         ),
         api::shell(c, &u),
-        drafts::can_create(c, &u)
+        drafts::can_create(c, &u),
+        acl::permissions(c, &u)
     )?;
     let title = if dashboard { "Accueil" } else { "Mes congés" };
     Ok(layout(
@@ -172,6 +173,7 @@ pub(super) async fn home(
                     }
                 }@if accounts.is_empty(){p{"Aucun solde pour la période en cours."}}
             }
+            @if permissions.contains("balance.adjustment.request.self"){a href="/mes-conges/ajustements"{"Corrections de solde"}}
             h2{"Mes demandes"}
             @if can_create {a href="/poser"{"Poser un congé"}}
             section{

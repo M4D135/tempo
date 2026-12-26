@@ -336,22 +336,7 @@ impl Ledger {
         account_id: &str,
     ) -> Result<crate::ledger::Summary> {
         self.load_account_state(tx, account_id).await?;
-        let entries: Vec<ledger::Entry> = sqlx::query_as::<_, (String, f64)>(
-            r#"SELECT t.type::text,sum(t.quantity)::float8
-          FROM "LeaveBalanceTransaction" t JOIN "LeaveBalanceAccount" a ON a.id=t."accountId"
-          JOIN "User" u ON u.id=a."userId" WHERE a.id=$1 AND u."organizationId"=$2 GROUP BY t.type"#,
-        )
-        .bind(account_id)
-        .bind(&self.organization_id)
-        .fetch_all(tx)
-        .await?
-        .into_iter()
-        .map(|(name, quantity)| {
-            let kind = serde_json::from_value(Value::String(name)).map_err(|_| Problem::internal())?;
-            Ok(ledger::Entry { kind, quantity })
-        })
-        .collect::<Result<_>>()?;
-        Ok(ledger::summarize(&entries))
+        read_summary(tx, &self.organization_id, account_id).await
     }
 
     pub(super) async fn net_by_account(
@@ -531,4 +516,23 @@ pub(super) struct Post<'a> {
     pub effective_date: &'a str,
     pub reason: Option<&'a str>,
     pub created_by_id: Option<&'a str>,
+}
+
+pub(super) async fn read_summary(tx: &mut PgConnection, org: &str, account_id: &str) -> Result<ledger::Summary> {
+    let entries: Vec<ledger::Entry> = sqlx::query_as::<_, (String, f64)>(
+            r#"SELECT t.type::text,sum(t.quantity)::float8
+          FROM "LeaveBalanceTransaction" t JOIN "LeaveBalanceAccount" a ON a.id=t."accountId"
+          JOIN "User" u ON u.id=a."userId" JOIN "LeaveType" l ON l.id=a."leaveTypeId" AND l."organizationId"=$2 WHERE a.id=$1 AND u."organizationId"=$2 GROUP BY t.type"#,
+        )
+        .bind(account_id)
+        .bind(org)
+        .fetch_all(tx)
+        .await?
+        .into_iter()
+        .map(|(name, quantity)| {
+            let kind = serde_json::from_value(Value::String(name)).map_err(|_| Problem::internal())?;
+            Ok(ledger::Entry { kind, quantity })
+        })
+        .collect::<Result<_>>()?;
+    Ok(ledger::summarize(&entries))
 }

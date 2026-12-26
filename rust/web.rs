@@ -15,6 +15,7 @@ mod accounts;
 mod acl;
 mod actions;
 mod adjudicate;
+mod adjustments;
 mod api;
 mod approval;
 mod auth;
@@ -23,13 +24,16 @@ mod capacity;
 mod catalog;
 mod config;
 mod detail;
+mod download;
 mod drafts;
 mod impact;
 mod inbox;
 mod limit;
 mod notify;
 mod pages;
+mod preview;
 mod revoke;
+mod shorten;
 mod store;
 mod submission;
 mod validations;
@@ -172,6 +176,12 @@ pub fn router(config: Config) -> Router {
     Router::new()
         .route("/api/ready", get(probe))
         .route("/api/health", get(probe))
+        .route("/api/v1/exports/audit", get(download::download))
+        .route("/api/v1/exports/demandes", get(download::download))
+        .route("/api/v1/exports/provision", get(download::download))
+        .route("/api/v1/exports/soldes", get(download::download))
+        .route("/api/v1/approvals", get(validations::api))
+        .route("/api/v1/coverage/simulation", get(preview::api))
         .route("/api/v1/me", get(api::me))
         .route("/api/v1/me/balances", get(api::balances))
         .route("/api/v1/me/counters", get(api::counters))
@@ -179,9 +189,12 @@ pub fn router(config: Config) -> Router {
         .route("/api/v1/leave-requests/{id}", get(detail::api))
         .route("/api/v1/leave-requests/{id}/actions", post(actions::api))
         .route("/demandes/{id}/soumettre", post(actions::submit_form))
+        .route("/mes-conges/ajustements", get(adjustments::mine).post(adjustments::submit))
+        .route("/validations/ajustements/{id}", get(adjustments::review).post(adjustments::decision))
         .route("/validations", get(validations::list))
         .route("/validations/{id}", get(detail::page))
         .route("/demandes/{id}/action", post(actions::form))
+        .route("/demandes/{id}/raccourcir", post(shorten::form))
         .route("/demandes/{id}/annuler", post(actions::cancel_form))
         .route("/demandes/{id}", get(detail::page))
         .route("/demandes/{id}/modifier", get(drafts::changes::edit).post(drafts::changes::update))

@@ -99,8 +99,18 @@ La pré-validation recalcule la durée, la couverture et le solde. Les tests
 vérifient le double clic, la délégation, la pré-validation à deux niveaux,
 les modifications de calendrier et les restitutions sur exercices clos.
 Les écrans `/validations` et `/validations/{id}` permettent le traitement
-des demandes de congés et des annulations. La gestion des ajustements et
-des raccourcissements est encore à raccorder.
+des demandes de congés et des annulations. Les demandes de raccourcissement et
+les propositions d’ajustement de solde disposent aussi de formulaires
+et d’un traitement transactionnel. Le rejeu d’une approbation concurrente
+ne crée qu’un seul crédit.
+
+Les routes de simulation de couverture, de validations et d’export CSV
+(demandes, soldes, provision et audit) utilisent les droits effectifs du
+compte. Les tests contrôlent la portée par organisation et la confidentialité.
+Les calculs de rapprochement Excel et de sérialisation CSV ont été comparés
+sur 525 cas. Le recueil des messages, le catalogue familial, les horaires,
+les types de congés, les règles et les soldes initiaux concordent avec les
+valeurs historiques. Les opérations sur les classeurs restent à raccorder.
 
 Le serveur gère la connexion locale, la révocation de session, le renouvellement du
 mot de passe provisoire, les notifications et la messagerie. Les contrôles

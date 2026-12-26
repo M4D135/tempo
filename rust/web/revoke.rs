@@ -1,12 +1,17 @@
 use super::*;
 use sqlx::{PgConnection, Row};
 
-fn has_started(start: &str, zone: chrono_tz::Tz) -> bool {
+pub(super) fn has_started(start: &str, zone: chrono_tz::Tz) -> bool {
     let Ok(d) = start.parse::<chrono::NaiveDate>() else { return true };
     d <= chrono::Utc::now().with_timezone(&zone).date_naive()
 }
 
-async fn usable(tx: &mut PgConnection, org: &str, id: Option<&str>, requester: &str) -> Result<Option<String>> {
+pub(super) async fn usable(
+    tx: &mut PgConnection,
+    org: &str,
+    id: Option<&str>,
+    requester: &str,
+) -> Result<Option<String>> {
     let Some(id) = id else { return Ok(None) };
     if id == requester {
         return Ok(None);
@@ -112,81 +117,9 @@ pub(super) async fn request(tx: &mut PgConnection, u: &User, id: &str) -> Result
         ledger.settle_closed_accounts(tx).await?;
         return Ok(actions::Outcome { id: id.to_owned(), status: cancelled, version });
     }
-    let steps = sqlx::query(
-        r#"SELECT a.sequence,a."approverUserId",a.status::text FROM "ApprovalStep" a
-        JOIN "LeaveRequest" r ON r.id=a."leaveRequestId" WHERE r.id=$1 AND r."organizationId"=$2 ORDER BY sequence ASC"#,
-    )
-    .bind(id)
-    .bind(&u.org)
-    .fetch_all(&mut *tx)
-    .await?;
-    let mut max_seq: i32 = 0;
-    let mut last_approved: Option<String> = None;
-    for s in &steps {
-        let seq: i32 = s.try_get("sequence")?;
-        if seq > max_seq {
-            max_seq = seq;
-        }
-        if s.try_get::<String, _>("status")? == "APPROVED" {
-            last_approved = Some(s.try_get("approverUserId")?);
-        }
-    }
-    let manager: Option<String> = row.try_get("managerId")?;
-    let mut approver_id = usable(tx, &u.org, last_approved.as_deref(), &u.id).await?;
-    if approver_id.is_none() {
-        approver_id = usable(tx, &u.org, manager.as_deref(), &u.id).await?;
-    }
-    if approver_id.is_none() {
-        let admin: Option<String> = sqlx::query_scalar(
-            r#"SELECT u.id FROM "User" u WHERE u."organizationId"=$1 AND u.status::text='ACTIVE' AND u."deletedAt" IS NULL AND u.id<>$2
-            AND (u."isSuperAdmin" OR EXISTS (SELECT FROM "UserAclRole" a JOIN "AclRole" r ON r.id=a."roleId" AND r."organizationId"=$1
-            WHERE a."userId"=u.id AND r.permissions @> '["request.approve.any"]'::jsonb)) ORDER BY u."createdAt",u.id LIMIT 1"#,
-        )
-        .bind(&u.org)
-        .bind(&u.id)
-        .fetch_optional(&mut *tx)
-        .await?;
-        approver_id = admin;
-    }
-    let Some(mut approver_id) = approver_id else {
-        return Err(Problem::rule(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "no_approver",
-            "Aucun approbateur disponible pour l’annulation.",
-        ));
-    };
-    let mut delegated_from: Option<String> = None;
-    let now = chrono::Utc::now().naive_utc();
-    let delegation = sqlx::query(
-        r#"SELECT d."delegateId" FROM "Delegation" d
-        JOIN "User" a ON a.id=d."delegatorId" AND a."organizationId"=$1
-        JOIN "User" b ON b.id=d."delegateId" AND b."organizationId"=$1
-        WHERE d.active AND d."delegatorId"=$2 AND d."startsAt"<=$3 AND d."endsAt">=$3 ORDER BY d."startsAt",d.id LIMIT 1"#,
-    )
-    .bind(&u.org)
-    .bind(&approver_id)
-    .bind(now)
-    .fetch_optional(&mut *tx)
-    .await?;
-    if let Some(delegation) = delegation {
-        let delegate: String = delegation.try_get("delegateId")?;
-        if delegate != u.id && usable(tx, &u.org, Some(&delegate), &u.id).await?.is_some() {
-            delegated_from = Some(approver_id.clone());
-            approver_id = delegate;
-        }
-    }
-    sqlx::query(
-        r#"INSERT INTO "ApprovalStep"(id,"leaveRequestId",sequence,"approverUserId","delegatedFromUserId","requestVersion")
-        VALUES ($1,$2,$3,$4,$5,$6)"#,
-    )
-    .bind(Uuid::new_v4().simple().to_string())
-    .bind(id)
-    .bind(max_seq + 1)
-    .bind(&approver_id)
-    .bind(&delegated_from)
-    .bind(new_version)
-    .execute(&mut *tx)
-    .await?;
+    let approver_id =
+        assign(tx, u, id, new_version, row.try_get("managerId")?, "Aucun approbateur disponible pour l’annulation.")
+            .await?;
     let version: i32 = sqlx::query_scalar(
         r#"UPDATE "LeaveRequest" SET status=$1::text::"LeaveRequestStatus",version=$2,"updatedAt"=now() AT TIME ZONE 'UTC'
         WHERE id=$3 AND "organizationId"=$4 AND "userId"=$5 AND version=$6 RETURNING version"#,
@@ -342,7 +275,9 @@ pub(super) async fn decide(
     .bind(current)
     .fetch_one(&mut *tx)
     .await?;
-    drafts::changes::invalidate(tx, u, id).await?;
+    if approve {
+        drafts::changes::invalidate(tx, u, id).await?;
+    }
     let mut ledger = accounts::Ledger::new(u.org.clone());
     if approve {
         ledger.reverse_outstanding(tx, id, "CONSUMPTION", "RESTITUTION", Some(&u.id), None).await?;
@@ -398,4 +333,86 @@ pub(super) async fn decide(
     .await?;
     ledger.settle_closed_accounts(tx).await?;
     Ok(actions::Outcome { id: id.to_owned(), status: target, version: new_version })
+}
+
+pub(super) async fn assign(
+    tx: &mut PgConnection,
+    u: &User,
+    id: &str,
+    new_version: i32,
+    manager: Option<String>,
+    missing: &'static str,
+) -> Result<String> {
+    let steps = sqlx::query(
+        r#"SELECT a.sequence,a."approverUserId",a.status::text FROM "ApprovalStep" a
+        JOIN "LeaveRequest" r ON r.id=a."leaveRequestId" WHERE r.id=$1 AND r."organizationId"=$2 ORDER BY sequence ASC"#,
+    )
+    .bind(id)
+    .bind(&u.org)
+    .fetch_all(&mut *tx)
+    .await?;
+    let mut max_seq: i32 = 0;
+    let mut last_approved: Option<String> = None;
+    for s in &steps {
+        let seq: i32 = s.try_get("sequence")?;
+        if seq > max_seq {
+            max_seq = seq;
+        }
+        if s.try_get::<String, _>("status")? == "APPROVED" {
+            last_approved = Some(s.try_get("approverUserId")?);
+        }
+    }
+
+    let mut approver_id = usable(tx, &u.org, last_approved.as_deref(), &u.id).await?;
+    if approver_id.is_none() {
+        approver_id = usable(tx, &u.org, manager.as_deref(), &u.id).await?;
+    }
+    if approver_id.is_none() {
+        let admin: Option<String> = sqlx::query_scalar(
+            r#"SELECT u.id FROM "User" u WHERE u."organizationId"=$1 AND u.status::text='ACTIVE' AND u."deletedAt" IS NULL AND u.id<>$2
+            AND (u."isSuperAdmin" OR EXISTS (SELECT FROM "UserAclRole" a JOIN "AclRole" r ON r.id=a."roleId" AND r."organizationId"=$1
+            WHERE a."userId"=u.id AND r.permissions @> '["request.approve.any"]'::jsonb)) ORDER BY u."createdAt",u.id LIMIT 1"#,
+        )
+        .bind(&u.org)
+        .bind(&u.id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        approver_id = admin;
+    }
+    let Some(mut approver_id) = approver_id else {
+        return Err(Problem::rule(StatusCode::UNPROCESSABLE_ENTITY, "no_approver", missing));
+    };
+    let mut delegated_from: Option<String> = None;
+    let now = chrono::Utc::now().naive_utc();
+    let delegation = sqlx::query(
+        r#"SELECT d."delegateId" FROM "Delegation" d
+        JOIN "User" a ON a.id=d."delegatorId" AND a."organizationId"=$1
+        JOIN "User" b ON b.id=d."delegateId" AND b."organizationId"=$1
+        WHERE d.active AND d."delegatorId"=$2 AND d."startsAt"<=$3 AND d."endsAt">=$3 ORDER BY d."startsAt",d.id LIMIT 1"#,
+    )
+    .bind(&u.org)
+    .bind(&approver_id)
+    .bind(now)
+    .fetch_optional(&mut *tx)
+    .await?;
+    if let Some(delegation) = delegation {
+        let delegate: String = delegation.try_get("delegateId")?;
+        if delegate != u.id && usable(tx, &u.org, Some(&delegate), &u.id).await?.is_some() {
+            delegated_from = Some(approver_id.clone());
+            approver_id = delegate;
+        }
+    }
+    sqlx::query(
+        r#"INSERT INTO "ApprovalStep"(id,"leaveRequestId",sequence,"approverUserId","delegatedFromUserId","requestVersion")
+        VALUES ($1,$2,$3,$4,$5,$6)"#,
+    )
+    .bind(Uuid::new_v4().simple().to_string())
+    .bind(id)
+    .bind(max_seq + 1)
+    .bind(&approver_id)
+    .bind(&delegated_from)
+    .bind(new_version)
+    .execute(&mut *tx)
+    .await?;
+    Ok(approver_id)
 }

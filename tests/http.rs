@@ -900,3 +900,203 @@ async fn delegation_keeps_delegator_authorized() {
             .unwrap();
     assert_eq!(acted, (delegate, t.manager));
 }
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn simulation_and_approvals_api() {
+    let t = LeaveCase::new().await;
+    let simulate = |leave: &str, day: &str| {
+        format!("/api/v1/coverage/simulation?leaveTypeId={leave}&startDate={day}&endDate={day}")
+    };
+    assert_eq!(get(&t.app, &simulate(&t.org, "2031-02-29"), &t.cookie).await.status, 400);
+    assert_eq!(get(&t.app, &simulate(&id(), "2031-02-11"), &t.cookie).await.status, 404);
+    let missing = get(&t.app, &simulate(&t.org, "2033-02-01"), &t.cookie).await;
+    assert_eq!(missing.status, 409);
+    assert_eq!(missing.json()["code"], "holiday_year_missing");
+    sqlx::query(r#"INSERT INTO "Holiday"(id,"holidayCalendarId",date,name) VALUES($1,$2,'2033-01-01','Jour de test')"#)
+        .bind(id())
+        .bind(&t.org)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    let future = get(&t.app, &simulate(&t.org, "2033-02-01"), &t.cookie).await;
+    assert_eq!(future.status, 200);
+    assert_eq!(future.json()["balance"]["sufficient"], false);
+    let n: i64 = sqlx::query_scalar(
+        r#"SELECT count(*) FROM "LeaveBalanceAccount" WHERE "userId"=$1 AND "periodStart"='2033-01-01'"#,
+    )
+    .bind(&t.owner)
+    .fetch_one(&t.db)
+    .await
+    .unwrap();
+    assert_eq!(n, 0);
+    t.fund().await;
+    let result = get(&t.app, &simulate(&t.org, "2031-02-11"), &t.cookie).await;
+    assert_eq!(result.status, 200);
+    let v = result.json();
+    assert_eq!(v["balance"]["sufficient"], true);
+    assert_eq!(v["balance"]["projected"].as_f64(), Some(3.));
+    assert_eq!(v["duration"]["chargedDays"].as_f64(), Some(1.));
+    assert_eq!(v["coverage"]["blocked"], false);
+    assert_eq!(v["perYear"][0]["year"], 2031);
+    assert_eq!(t.balance().await, (4., 0., 0.));
+    assert_eq!(t.act(false, "submit", 1).await.status, 200);
+    assert_eq!(get(&t.app, "/api/v1/approvals", &t.cookie).await.status, 403);
+    let reply = get(&t.app, "/api/v1/approvals", &t.manager_cookie).await;
+    assert_eq!(reply.status, 200);
+    let rows = reply.json();
+    assert_eq!(rows["items"].as_array().unwrap().len(), 1);
+    assert_eq!(rows["items"][0]["version"], 2);
+    assert_eq!(rows["items"][0]["requester"]["id"], t.owner);
+    assert_eq!(rows["items"][0]["delegated"], false);
+    assert!(!reply.body.contains("confidentielle"));
+}
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn csv_exports_obey_scope_dates_and_privacy() {
+    let t = LeaveCase::new().await;
+    let other = LeaveCase::new().await;
+    let path = "/api/v1/exports/demandes";
+    sqlx::query(r#"UPDATE "LeaveRequest" SET "publicComment"='=Test;A',"endDate"='2031-02-14' WHERE id=$1"#)
+        .bind(&t.owner)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    let me = get(&t.app, &format!("{path}?du=2031-02-13"), &t.cookie).await;
+    assert_eq!(me.status, 200);
+    assert_eq!(me.headers[header::CONTENT_TYPE], "text/csv; charset=utf-8");
+    assert!(me.body.starts_with("\u{feff}Email;"));
+    assert!(me.body.contains("\"'=Test;A\""));
+    assert!(!me.body.contains("confidentielle"));
+    assert_eq!(get(&t.app, &format!("{path}?annee=2032"), &t.cookie).await.body.lines().count(), 1);
+    assert_eq!(get(&t.app, &format!("{path}?annee=2031&du=2032-01-01"), &t.cookie).await.status, 400);
+    let interop = get(&t.app, &format!("{path}?format=interop-v1"), &t.cookie).await;
+    assert!(interop.body.contains("tempo.requests.v1"));
+    assert!(!interop.body.contains("=Test;A"));
+    assert!(interop.headers[header::CONTENT_DISPOSITION].to_str().unwrap().contains("-interop-v1.csv"));
+    for endpoint in ["demandes?scope=org", "audit", "soldes", "provision"] {
+        assert_eq!(get(&t.app, &format!("/api/v1/exports/{endpoint}"), &t.cookie).await.status, 403);
+    }
+    sqlx::query(r#"UPDATE "User" SET "isSuperAdmin"=true WHERE id=$1"#).bind(&t.manager).execute(&t.db).await.unwrap();
+    for endpoint in ["demandes?scope=org", "audit", "soldes", "provision?asOf=2031-02-15"] {
+        let res = get(&t.app, &format!("/api/v1/exports/{endpoint}"), &t.manager_cookie).await;
+        assert_eq!(res.status, 200, "{endpoint}");
+        assert!(!res.body.contains(&other.owner));
+        assert!(!res.body.contains("=Test;A"));
+        assert!(res.body.lines().count() > 1);
+        if endpoint.starts_with("provision") {
+            assert!(res.body.contains("TOTAL;;;;2031-02-15;12.50;;;;12.50"));
+        }
+    }
+    let count:i64=sqlx::query_scalar(r#"SELECT count(*) FROM "AuditEvent" WHERE "organizationId"=$1 AND "subjectType"='export' AND "subjectId" IS NULL"#).bind(&t.org).fetch_one(&t.db).await.unwrap();
+    assert_eq!(count, 7);
+}
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn shortening_recalculates_after_decision_or_direct() {
+    for direct in [true, false] {
+        let t = LeaveCase::new().await;
+        t.fund().await;
+        sqlx::query(r#"UPDATE "LeaveRequest" SET "endDate"='2031-02-13' WHERE id=$1"#)
+            .bind(&t.owner)
+            .execute(&t.db)
+            .await
+            .unwrap();
+        if direct {
+            sqlx::query(r#"UPDATE "User" SET "autoApprove"=true WHERE id=$1"#)
+                .bind(&t.owner)
+                .execute(&t.db)
+                .await
+                .unwrap();
+        }
+        assert_eq!(t.act(false, "submit", 1).await.status, 200);
+        if !direct {
+            assert_eq!(t.act(true, "approve", 2).await.status, 200);
+        }
+        assert_eq!(t.balance().await, (1., 0., -3.));
+        let path = format!("/demandes/{}/raccourcir", t.owner);
+        let send = |manager: bool, action: &str, version: i32| {
+            post(
+                &t.app,
+                &path,
+                if manager { &t.manager_cookie } else { &t.cookie },
+                format!("version={version}&action={action}&newEndDate=2031-02-12&newEndPart=MORNING&comment=Vérifié"),
+            )
+        };
+        let v = if direct { 2 } else { 3 };
+        assert_eq!(send(false, "request", 1).await.status, 409);
+        assert_eq!(send(false, "request", v).await.status, 303);
+        if !direct {
+            assert_eq!(t.balance().await, (1., 0., -3.));
+            assert_eq!(send(false, "approve", 4).await.status, 403);
+            let review = get(&t.app, &format!("/validations/{}", t.owner), &t.manager_cookie).await;
+            assert!(review.body.contains("12/02/2031 le matin"));
+            assert_eq!(send(true, "reject", 4).await.status, 303);
+            assert_eq!(t.balance().await, (1., 0., -3.));
+            assert_eq!(send(false, "request", 5).await.status, 303);
+            assert_eq!(send(true, "approve", 6).await.status, 303);
+        }
+        assert_eq!(t.balance().await, (2.5, 0., -1.5));
+        let current: (String, String, f64) = sqlx::query_as(
+            r#"SELECT status::text,"endPart"::text,"chargedQuantity"::float8 FROM "LeaveRequest" WHERE id=$1"#,
+        )
+        .bind(&t.owner)
+        .fetch_one(&t.db)
+        .await
+        .unwrap();
+        assert_eq!(current, ("APPROVED".into(), "MORNING".into(), 1.5));
+    }
+}
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn adjustment_replay_and_account_credit() {
+    let t = LeaveCase::new().await;
+    let path = "/mes-conges/ajustements";
+    let me = get(&t.app, path, &t.cookie).await;
+    assert_eq!(me.status, 200);
+    assert!(me.body.contains("clientRequestId"));
+    let client = uuid::Uuid::new_v4().to_string();
+    let date = chrono::Utc::now().with_timezone(&chrono_tz::Europe::Paris).date_naive();
+    let send = |q: &str| {
+        post(
+            &t.app,
+            path,
+            &t.cookie,
+            format!("leaveTypeId={}&quantity={q}&reason=Reprise&clientRequestId={client}&effectiveDate={date}", t.org),
+        )
+    };
+    assert_eq!(send("1.2").await.status, 422);
+    let (a, b) = tokio::join!(send("1.5"), send("1,5"));
+    assert_eq!((a.status, b.status), (303, 303));
+    assert_eq!(send("2").await.status, 409);
+    let rows:Vec<String>=sqlx::query_scalar(r#"SELECT id FROM "BalanceAdjustmentRequest" WHERE "organizationId"=$1 AND "requesterId"=$2 AND status='PENDING'"#).bind(&t.org).bind(&t.owner).fetch_all(&t.db).await.unwrap();
+    assert_eq!(rows.len(), 1);
+    let path = format!("/validations/ajustements/{}", rows[0]);
+    assert!(get(&t.app, "/validations?kind=balance", &t.manager_cookie).await.body.contains(&path));
+    assert!(get(&t.app, &path, &t.manager_cookie).await.body.contains("Reprise"));
+    let (_, other) = t.other_manager().await;
+    assert_eq!(get(&t.app, &path, &other).await.status, 403);
+    let decide = |d: &str| post(&t.app, &path, &t.manager_cookie, format!("version=1&decision={d}"));
+    assert_eq!(post(&t.app, &path, &other, "version=1&decision=approve".into()).await.status, 403);
+    assert_eq!(decide("reject").await.status, 422);
+    sqlx::query(r#"UPDATE "LeaveBalanceAccount" SET frozen=true WHERE id=$1"#)
+        .bind(&t.owner)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    assert_eq!(decide("approve").await.status, 409);
+    sqlx::query(r#"UPDATE "LeaveBalanceAccount" SET frozen=false WHERE id=$1"#)
+        .bind(&t.owner)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    let (a, b) = tokio::join!(decide("approve"), decide("approve"));
+    let mut codes = [a.status, b.status];
+    codes.sort();
+    assert_eq!(codes, [303, 409]);
+    let ledger:(i64,f64)=sqlx::query_as(r#"SELECT count(*),sum(quantity)::float8 FROM "LeaveBalanceTransaction" WHERE "adjustmentRequestId"=$1 AND "accountId"=$2 AND type='ADJUSTMENT'"#)
+    .bind(&rows[0]).bind(&t.owner).fetch_one(&t.db).await.unwrap();
+    assert_eq!(ledger, (1, 1.5));
+}

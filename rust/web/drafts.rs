@@ -11,7 +11,7 @@ use sqlx::PgConnection;
 #[serde(rename_all = "camelCase")]
 pub(super) struct Draft {
     version: Option<i32>,
-    leave_type_id: String,
+    pub leave_type_id: String,
     start_date: String,
     end_date: String,
     #[serde(default)]
@@ -53,7 +53,7 @@ impl Draft {
         }
     }
 
-    fn period(&self) -> Result<Period> {
+    pub fn period(&self) -> Result<Period> {
         if self.leave_type_id.is_empty()
             || [(&self.public_comment, 2000), (&self.private_reason, 2000), (&self.handover_note, 4000)]
                 .iter()

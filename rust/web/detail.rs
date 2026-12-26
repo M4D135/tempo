@@ -226,6 +226,21 @@ pub(super) async fn page(
                 || perms.contains("request.approve.team")
                     && (s.approver.id == u.id || d.status == "PENDING" && s.assigned)
         });
+    let shorter = if d.status == "SHORTEN_PENDING" {
+        sqlx::query_as::<_, (String, String, f64)>(
+            r#"SELECT e.data->>'newEndDate',e.data->>'newEndPart',(e.data->>'newChargedQuantity')::float8
+       FROM "LeaveRequestEvent" e JOIN "LeaveRequest" r ON r.id=e."requestId"
+       WHERE r.id=$1 AND r."organizationId"=$2 AND r.version=$3 AND e.type='shorten_requested'
+       ORDER BY e."createdAt" DESC,e.id DESC LIMIT 1"#,
+        )
+        .bind(&id)
+        .bind(&u.org)
+        .bind(d.version)
+        .fetch_optional(&app.config.pool)
+        .await?
+    } else {
+        None
+    };
     let can_cancel = may_change && matches!(d.status.as_str(), "DRAFT" | "PENDING" | "CHANGES_REQUESTED");
     let can_edit = may_change
         && matches!(d.status.as_str(), "DRAFT" | "CHANGES_REQUESTED")
@@ -251,6 +266,32 @@ pub(super) async fn page(
                 form method="post" action=(format!("/demandes/{id}/action")){
                     input type="hidden" name="version" value=(d.version);
                     button name="action" value="request-cancellation"{"Demander l’annulation"}
+                }
+            }
+            @if may_change && before_start && d.status=="APPROVED" && d.start_date<d.end_date{
+                section{details{
+                    summary{"Raccourcir cette absence"}
+                    form method="post" action=(format!("/demandes/{id}/raccourcir")){
+                        input type="hidden" name="version" value=(d.version);
+                        label{"Nouvelle fin" input required type="date" name="newEndDate" min=(d.start_date) max=(d.end_date);}
+                        label{"Dernier jour" select name="newEndPart"{
+                          option value="FULL"{"Journée entière"}option value="MORNING"{"Matin"}@if d.start_part=="AFTERNOON"{option value="AFTERNOON"{"Après-midi seul"}}
+                        }}
+                        button name="action" value="request"{"Demander le raccourcissement"}
+                    }
+                }}
+            }
+            @if let Some((date,part,qty))=shorter{
+                section{ h2{"Raccourcissement proposé"}
+                   p{"Nouvelle fin le "(pages::date_fr(&date))" "(match part.as_str(){"MORNING"=>"le matin","AFTERNOON"=>"l’après-midi",_=>"en fin de journée"})" · "(qty.to_string().replace('.',","))" j"}
+                   @if can_decide{
+                      form method="post" action=(format!("/demandes/{id}/raccourcir")){
+                        input type="hidden" name="version" value=(d.version);
+                        label{"Commentaire obligatoire en cas de refus" textarea name="comment" maxlength="2000" rows="3"{}}
+                        button name="action" value="approve"{"Pré-valider le raccourcissement"}
+                        button.secondary name="action" value="reject"{"Refuser"}
+                      }
+                   }
                 }
             }
             @if can_decide && matches!(d.status.as_str(),"PENDING"|"CANCELLATION_PENDING"){

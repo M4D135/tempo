@@ -70,7 +70,7 @@ fn occupied_part(
 }
 
 use crate::recording::of_person;
-fn debit_problem_message(kind: &str, year: i32, subject: Option<&str>) -> String {
+pub(super) fn debit_problem_message(kind: &str, year: i32, subject: Option<&str>) -> String {
     match subject {
         None => match kind {
             "frozen" => format!("Votre compte de solde {year} est gelé : aucun nouveau débit n’est possible."),

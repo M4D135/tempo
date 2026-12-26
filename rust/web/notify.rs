@@ -56,7 +56,7 @@ pub(super) async fn audit(
     .bind(actor)
     .bind(action)
     .bind(subject_type)
-    .bind(subject_id)
+    .bind((!subject_id.is_empty()).then_some(subject_id))
     .bind(data)
     .execute(&mut *tx)
     .await?;

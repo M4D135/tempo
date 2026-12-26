@@ -420,7 +420,9 @@ pub(super) async fn decide(
     .bind(current_version)
     .fetch_one(&mut *tx)
     .await?;
-    drafts::changes::invalidate(tx, u, id).await?;
+    if is_reject {
+        drafts::changes::invalidate(tx, u, id).await?;
+    }
     let mut ledger = accounts::Ledger::new(u.org.clone());
     ledger.reverse_outstanding(tx, id, "RESERVATION", "RESERVATION_RELEASE", Some(&u.id), None).await?;
     let event_type = if is_reject { "rejected" } else { "changes_requested" };
