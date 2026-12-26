@@ -19,6 +19,7 @@ mod jobalerts;
 mod reconcile;
 mod reports;
 mod teamadmin;
+mod userload;
 mod workbooks;
 pub use jobalerts::{JobFailureAlertResult, failure_job};
 mod financial;
@@ -307,6 +308,10 @@ pub fn router(config: Config) -> Router {
         )
         .route("/api/v1/calendrier/abonnement/feed/{token}", get(calendarfeeds::feed))
         .route("/api/v1/exports/calendrier-visuel", get(visualdata::snapshot).post(visualdata::trace))
+        .route(
+            "/admin/import-utilisateurs",
+            get(userload::page).post(userload::submit).layer(axum::extract::DefaultBodyLimit::max(userload::LIMIT)),
+        )
         .route("/admin/import-utilisateurs/modele", get(books::template))
         .route("/api/v1/exports/calendrier-sauge", get(books::sauge))
         .route("/api/v1/exports/calendrier", get(calendarfeeds::export))

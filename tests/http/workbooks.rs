@@ -97,3 +97,56 @@ async fn comparison_validates_upload_limits_and_only_audits_totals() {
     }
     assert_eq!(upload(&t.app, path, c, "a.xlsx", &bytes, &inspect).await.status, 429);
 }
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn user_import_is_scoped_atomic_and_manager_order_independent() {
+    let t = LeaveCase::new().await;
+    t.promote().await;
+    let path = "/admin/import-utilisateurs";
+    let c = &t.manager_cookie;
+    let preview = [("action", "preview")];
+    let emp = format!("{}@example.test", id());
+    let lead = format!("{}@example.test", id());
+    let x = table(&[
+        &["Salariés"],
+        &["Courriel", "Prénom", "Nom", "Équipe", "Rôle", "Responsable"],
+        &[&emp, "A", "B", "EXPLOITATIÔN", "EMPLOYEE", &lead],
+        &[&lead, "C", "D", "Inconnue", "responsable", &lead],
+    ]);
+    assert_eq!(get(&t.app, path, c).await.status, 200);
+    assert_eq!(upload(&t.app, path, &t.cookie, "test.xlsx", &x, &preview).await.status, 403);
+    let r = upload(&t.app, path, c, "test.xlsx", &x, &preview).await;
+    assert_eq!(r.status, 200);
+    assert!(r.body.contains("1 équipe(s) inconnue(s)"));
+    let digest = hidden(&r, "fileHash");
+    let confirm = [("action", "apply"), ("fileHash", digest)];
+    let bad = format!("email;prénom;nom\n{};A;B\nxx;A;B", &emp);
+    let b = upload(&t.app, path, c, "test.csv", bad.as_bytes(), &preview).await;
+    assert!(b.body.contains("Email invalide") && !b.body.contains("name=\"fileHash\""));
+    assert_eq!(upload(&t.app, path, c, "test.csv", bad.as_bytes(), &confirm).await.status, 422);
+    let count = || {
+        sqlx::query_scalar::<_, i64>(r#"SELECT count(*) FROM "ImportJob" WHERE "organizationId"=$1"#)
+            .bind(&t.org)
+            .fetch_one(&t.db)
+    };
+    assert_eq!(count().await.unwrap(), 0);
+    let r = upload(&t.app, path, c, "test.xlsx", &x, &confirm).await;
+    assert_eq!(r.status, 200);
+    assert!(r.body.contains("2 compte(s) créé(s)") && r.body.matches("<code>").count() == 2);
+    let correct: bool = sqlx::query_scalar(
+        r#"SELECT EXISTS(SELECT FROM "User" e JOIN "User" m ON e."managerId"=m.id
+        WHERE e.email=$1 AND m.email=$2 AND e."organizationId"=$3 AND m."organizationId"=$3 AND m.role='MANAGER'
+        AND e."primaryTeamId"=$3 AND m."primaryTeamId" IS NULL AND m."managerId" IS NULL
+        AND m."mustChangePassword" AND e."mustChangePassword")"#,
+    )
+    .bind(&emp)
+    .bind(&lead)
+    .bind(&t.org)
+    .fetch_one(&t.db)
+    .await
+    .unwrap();
+    assert!(correct);
+    let r = upload(&t.app, path, c, "test.xlsx", &x, &confirm).await;
+    assert!(r.body.contains("déjà été importé") && !r.body.contains("<code>"));
+    assert_eq!(count().await.unwrap(), 1);
+}

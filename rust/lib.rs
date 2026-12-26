@@ -104,6 +104,8 @@ pub mod teams;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod tenant;
 #[cfg(not(target_arch = "wasm32"))]
+pub mod user_import;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod visual;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod web;
