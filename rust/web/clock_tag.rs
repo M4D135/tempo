@@ -114,12 +114,16 @@ mod tests {
     }
     #[test]
     fn original_approval_fingerprints() {
-        let cases = include_str!("../../tests/fixtures/attendance.jsonl");
-        assert!(!cases.is_empty());
+        use std::io::{BufRead, BufReader};
+        let data = include_bytes!("../../tests/fixtures/attendance.jsonl.gz");
+        let cases = BufReader::new(flate2::read::GzDecoder::new(&data[..]));
+        let mut count = 0;
         for (i, line) in cases.lines().enumerate() {
-            let c: Legacy = serde_json::from_str(line).unwrap();
+            let c: Legacy = serde_json::from_str(&line.unwrap()).unwrap();
             let tag = day(&c.raw, c.approved.as_ref(), c.policy.as_ref(), &c.expected);
             assert!(tag == c.result, "empreinte différente, cas {i}");
+            count += 1;
         }
+        assert_eq!(count, 288);
     }
 }

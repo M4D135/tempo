@@ -14,7 +14,7 @@ Les fichiers de `tests/fixtures` servent aux tests reproductibles. Les jeux JSON
 | `working-time`, `rest` | 420 calculs de temps de travail et 350 analyses du repos. |
 | `calendar`, `school` | 720 périodes, fenêtres et liens du calendrier et 64 situations de couverture scolaire. |
 | `reconcile`, `csv` | 511 rapprochements et 14 chaînes d’export comparées intégralement. |
-| `attendance.jsonl` | 288 empreintes de journée recalculées dans `rust/web/clock_tag.rs`. |
+| `attendance.jsonl.gz` | 288 empreintes de journée recalculées dans `rust/web/clock_tag.rs`. |
 | `pages.txt`, `routes.txt` | Les méthodes des 84 chemins de pages et 44 opérations de 39 routes sont interrogées dans Axum par `historical_routes_and_methods`. |
 
 ## Limites de la recette locale
