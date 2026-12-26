@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 
 mod access;
 mod anonymize;
+mod benchmark;
 mod bootstrap;
 mod checks;
 mod dev_identity;
@@ -88,6 +89,7 @@ async fn actor(tx: &mut PgConnection, org: &str, id: &str) -> Result<User> {
 async fn run(c: &Config, name: &str, args: &[String]) -> Result<Value> {
     match name {
         "bootstrap-prod" => bootstrap::run(c, args).await,
+        "benchmark" if args.is_empty() => benchmark::run(c).await,
         "benchmark-volume" => volume::run(c, args).await,
         "configure-sauge-activities" if args.is_empty() => sauge::run(c).await,
         "seed" if args.is_empty() => seed::run(c).await,

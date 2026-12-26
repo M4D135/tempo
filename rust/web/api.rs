@@ -45,6 +45,14 @@ pub(super) async fn balances_for(
     subject: &str,
     start: chrono::NaiveDate,
 ) -> Result<Vec<Balance>> {
+    balances_in(&mut *c.pool.acquire().await?, u, subject, start).await
+}
+pub(super) async fn balances_in(
+    tx: &mut sqlx::PgConnection,
+    u: &User,
+    subject: &str,
+    start: chrono::NaiveDate,
+) -> Result<Vec<Balance>> {
     let accounts=sqlx::query_as::<_,(String,String,String,String,String,String,bool,Value)>(r#"
         SELECT t.id,t.code,t.label,t.unit::text,a."periodStart",a."periodEnd",t."requiresBalance",
         COALESCE((SELECT jsonb_agg(entries) FROM (
@@ -54,7 +62,7 @@ pub(super) async fn balances_for(
         JOIN "User" u ON u.id=a."userId" AND u."organizationId"=$2
         JOIN "LeaveType" t ON t.id=a."leaveTypeId" AND t."organizationId"=$2
         WHERE u.id=$1 AND t.active AND a."periodStart"=$3 ORDER BY t."sortOrder",t.id"#)
-        .bind(subject).bind(&u.org).bind(start.to_string()).fetch_all(&c.pool).await?;
+        .bind(subject).bind(&u.org).bind(start.to_string()).fetch_all(tx).await?;
     accounts
         .into_iter()
         .map(|(id, code, label, unit, start, end, required, entries)| {
@@ -84,6 +92,13 @@ pub(super) async fn shell(c: &Config, u: &User) -> Result<Counters> {
     shell_counts(c, u, &p).await
 }
 pub(super) async fn shell_counts(c: &Config, u: &User, p: &std::collections::HashSet<&str>) -> Result<Counters> {
+    counts_in(&mut *c.pool.acquire().await?, u, p).await
+}
+pub(super) async fn counts_in(
+    tx: &mut sqlx::PgConnection,
+    u: &User,
+    p: &std::collections::HashSet<&str>,
+) -> Result<Counters> {
     let (pending_approvals,unread_notifications,unread_messages)=sqlx::query_as::<_,(i64,i64,i64)>(r#"
         SELECT (SELECT count(DISTINCT r.id) FROM "ApprovalStep" s
             JOIN "LeaveRequest" r ON r.id=s."leaveRequestId"
@@ -97,7 +112,7 @@ pub(super) async fn shell_counts(c: &Config, u: &User, p: &std::collections::Has
             WHERE $4 AND a."organizationId"=$2 AND a."approverUserId"=$1 AND a."requesterId"<>$1 AND a.status='PENDING'),
         (SELECT count(*) FROM "Notification" n JOIN "User" u ON n."userId"=u.id WHERE u."organizationId"=$2 AND u.id=$1 AND n."readAt" IS NULL),
         (SELECT count(*) FROM "Message" WHERE $5 AND "organizationId"=$2 AND "recipientId"=$1 AND "readAt" IS NULL)"#)
-        .bind(&u.id).bind(&u.org).bind(p.contains("request.approve.any")).bind(p.contains("balance.adjustment.approve.team")).bind(u.messaging).fetch_one(&c.pool).await?;
+        .bind(&u.id).bind(&u.org).bind(p.contains("request.approve.any")).bind(p.contains("balance.adjustment.approve.team")).bind(u.messaging).fetch_one(tx).await?;
     Ok(Counters { pending_approvals, unread_notifications, unread_messages })
 }
 pub(super) async fn counters(State(app): State<App>, Extension(u): Extension<Option<User>>) -> Result<Json<Counters>> {

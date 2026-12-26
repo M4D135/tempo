@@ -108,6 +108,18 @@ async fn can_send(c: &Config, u: &User) -> Result<bool> {
     Ok(u.messaging && acl::permissions(c, u).await?.contains("message.send"))
 }
 
+type Thread = (String, String, String, Option<NaiveDateTime>, i64);
+pub(super) async fn threads(tx: &mut sqlx::PgConnection, u: &User) -> Result<Vec<Thread>> {
+    let rows=sqlx::query_as::<_,Thread>(r#"WITH conversations AS (
+        SELECT DISTINCT ON (p.id) p.id,coalesce(p."displayName",p."firstName"||' '||p."lastName") AS name,
+            left(m.body,120) AS preview,m."sentAt",count(*) FILTER(WHERE m."recipientId"=$1 AND m."readAt" IS NULL) OVER (PARTITION BY p.id) AS unread
+        FROM "Message" m JOIN "User" p ON p.id=CASE WHEN m."senderId"=$1 THEN m."recipientId" ELSE m."senderId" END AND p."organizationId"=$2
+        WHERE m."organizationId"=$2 AND (m."senderId"=$1 OR m."recipientId"=$1)
+        ORDER BY p.id,m."sentAt" DESC NULLS LAST,m.id DESC)
+        SELECT * FROM conversations ORDER BY "sentAt" DESC NULLS LAST,id LIMIT 500"#)
+        .bind(&u.id).bind(&u.org).fetch_all(tx).await?;
+    Ok(rows)
+}
 pub(super) async fn conversations(State(app): State<App>, Extension(u): Extension<Option<User>>) -> Result<Response> {
     let u = match signed(u) {
         Ok(u) => u,
@@ -115,14 +127,7 @@ pub(super) async fn conversations(State(app): State<App>, Extension(u): Extensio
     };
     let c = &app.config;
     let allowed = can_send(c, &u).await?;
-    let rows=sqlx::query_as::<_,(String,String,String,Option<NaiveDateTime>,i64)>(r#"WITH conversations AS (
-        SELECT DISTINCT ON (p.id) p.id,coalesce(p."displayName",p."firstName"||' '||p."lastName") AS name,
-            left(m.body,120) AS preview,m."sentAt",count(*) FILTER(WHERE m."recipientId"=$1 AND m."readAt" IS NULL) OVER (PARTITION BY p.id) AS unread
-        FROM "Message" m JOIN "User" p ON p.id=CASE WHEN m."senderId"=$1 THEN m."recipientId" ELSE m."senderId" END AND p."organizationId"=$2
-        WHERE m."organizationId"=$2 AND (m."senderId"=$1 OR m."recipientId"=$1)
-        ORDER BY p.id,m."sentAt" DESC NULLS LAST,m.id DESC)
-        SELECT * FROM conversations ORDER BY "sentAt" DESC NULLS LAST,id LIMIT 500"#)
-        .bind(&u.id).bind(&u.org).fetch_all(&c.pool).await?;
+    let rows = threads(&mut *c.pool.acquire().await?, &u).await?;
     Ok(layout(
         "Messagerie",
         html! {
@@ -310,8 +315,13 @@ pub(super) async fn send(
     }
     let mut tx = c.pool.begin().await?;
     sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE").execute(&mut *tx).await?;
-    let enabled = store::personal_features(&mut tx, &u, true).await?.enabled.get("messaging") == Some(&true);
-    if !enabled || !acl::effective(&mut tx, &u).await?.contains("message.send") {
+    deliver(&mut tx, &u, &msg).await?;
+    tx.commit().await?;
+    Ok(Redirect::to(&thread(&msg.recipient_id)))
+}
+pub(super) async fn deliver(tx: &mut sqlx::PgConnection, u: &User, msg: &Message) -> Result<String> {
+    let enabled = store::personal_features(tx, u, true).await?.enabled.get("messaging") == Some(&true);
+    if !enabled || !acl::effective(tx, u).await?.contains("message.send") {
         return Err(Problem::denied("Vous ne pouvez pas envoyer de message."));
     }
     let recipient = &msg.recipient_id;
@@ -365,8 +375,7 @@ pub(super) async fn send(
     .bind(json!({"recipientId":recipient,"hasSubject":!msg.subject.is_empty()}))
     .execute(&mut *tx)
     .await?;
-    tx.commit().await?;
-    Ok(Redirect::to(&thread(recipient)))
+    Ok(id)
 }
 
 #[cfg(test)]

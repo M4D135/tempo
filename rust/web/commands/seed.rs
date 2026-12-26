@@ -92,6 +92,8 @@ async fn novatech_demonstrates_real_workflows_without_implicit_purge() {
           sum(quantity) FILTER(WHERE type='CONSUMPTION')::float8 FROM "LeaveBalanceTransaction" x JOIN "LeaveRequest" r ON r.id=x."requestId"
           WHERE r.status IN ('PENDING','APPROVED') AND r."startDate">=$1"#).bind(today.to_string()).fetch_one(&mut *tx).await.unwrap();
     assert!(balance.0 <= -2. && balance.1 <= -5.5);
+    let checks = super::benchmark::inspect(&mut tx).await.unwrap_or_else(|e| panic!("contrôle {:?}", e.3));
+    assert_eq!(checks["ok"], true, "{}", checks["checks"]);
     assert!(initialize(&mut tx, &proof, today).await.is_err());
     tx.rollback().await.unwrap();
 }
