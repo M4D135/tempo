@@ -2711,3 +2711,203 @@ async fn old_leave_links_preserve_allowed_fields_and_never_approve() {
     assert!(!r.body.contains("Voir la demande"));
     assert_eq!(get(&t.app, &format!("/api/v1/leave-requests/{}", t.owner), &t.cookie).await.json()["status"], "DRAFT");
 }
+
+const EVENTS: &str = "/calendrier/evenements";
+const TYPES: &str = "/admin/evenements";
+const SUBS: &str = "/api/v1/calendrier/abonnement";
+const CAL: &str = "/api/v1/exports/calendrier";
+impl LeaveCase {
+    async fn calendar_setup(&self) -> (String, String) {
+        let admin = &self.manager_cookie;
+        let form = "kind=type&action=save&label=Chantier&emoji=OK&color=%2300acaf&sortOrder=2&active=on";
+        assert_eq!(post(&self.app, TYPES, &self.cookie, form.into()).await.status, 403);
+        self.promote().await;
+        assert_eq!(post(&self.app, TYPES, admin, form.into()).await.status, 303);
+        assert_eq!(
+            post(
+                &self.app,
+                TYPES,
+                admin,
+                "kind=reminder&action=save&daysBefore=3&label=Trois+jours&sortOrder=1&active=on".into()
+            )
+            .await
+            .status,
+            303
+        );
+        let r = get(&self.app, TYPES, admin).await;
+        assert!(r.body.contains("Chantier") && r.body.contains("Trois jours"));
+        let (kind,reminder):(String,String)=sqlx::query_as(r#"SELECT t.id,r.id FROM "TeamEventType" t JOIN "TeamEventReminderOption" r USING ("organizationId") WHERE t."organizationId"=$1"#).bind(&self.org).fetch_one(&self.db).await.unwrap();
+        let data = format!(
+            "action=save&teamId={}&eventTypeId={kind}&reminderOptionId={reminder}&title=Atelier&description=Plan+interne&startDate=2031-02-11&endDate=2031-02-11&startPart=MORNING&endPart=MORNING&recurrence=WEEKLY&recurrenceInterval=1&recurrenceUntil=2031-02-25",
+            self.org
+        );
+        assert_eq!(post(&self.app, EVENTS, admin, data.clone()).await.status, 303);
+        (kind, data)
+    }
+    async fn subscribe(&self) -> String {
+        let r = post(&self.app, SUBS, &self.cookie, String::new()).await;
+        assert_eq!(r.status, 201);
+        let data = r.json();
+        assert_eq!(data.as_object().unwrap().len(), 3);
+        let token = data["token"].as_str().unwrap();
+        assert_eq!(token.len(), 43);
+        format!("{SUBS}/feed/{token}")
+    }
+    async fn deny_calendar(&self, key: &str) {
+        sqlx::query(r#"INSERT INTO "UserPermissionOverride"(id,"userId",permission,effect,"updatedAt") VALUES($1,$2,$3,'DENY',now())"#).bind(id()).bind(&self.owner).bind(key).execute(&self.db).await.unwrap();
+    }
+}
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn event_configuration_editor_history_and_scope() {
+    let t = LeaveCase::new().await;
+    let admin = &t.manager_cookie;
+    let (kind, data) = t.calendar_setup().await;
+    let (_, outside) = t.other_manager().await;
+    let path = format!("{EVENTS}?from=2031-02-18&to=2031-02-25");
+    assert_eq!(get(&t.app, &path, &t.cookie).await.status, 403);
+    assert!(get(&t.app, &path, admin).await.body.contains("Plan interne"));
+    assert!(!get(&t.app, &path, &outside).await.body.contains("Plan interne"));
+    let eid: String = sqlx::query_scalar(r#"SELECT id FROM "TeamEvent" WHERE "organizationId"=$1"#)
+        .bind(&t.org)
+        .fetch_one(&t.db)
+        .await
+        .unwrap();
+    let remove = format!("kind=type&action=delete&id={kind}");
+    assert_eq!(post(&t.app, TYPES, admin, remove.clone()).await.status, 409);
+    let edit = format!("id={eid}&{}", data.replace("Atelier", "Consignes"));
+    assert_eq!(post(&t.app, EVENTS, &outside, edit.clone()).await.status, 403);
+    assert_eq!(post(&t.app, EVENTS, admin, edit.clone()).await.status, 303);
+    assert!(get(&t.app, CAL, &t.cookie).await.body.contains("Consignes"));
+    sqlx::query(r#"INSERT INTO "OrganizationFeatureConfig"(id,"organizationId","values","updatedAt") VALUES($1,$1,'{"team_events":false}',now())"#).bind(&t.org).execute(&t.db).await.unwrap();
+    assert_eq!(post(&t.app, EVENTS, admin, edit).await.status, 403);
+    assert!(!get(&t.app, CAL, &t.cookie).await.body.contains("Consignes"));
+    let del = format!("id={eid}&action=delete");
+    assert_eq!(post(&t.app, EVENTS, &outside, del.clone()).await.status, 403);
+    assert_eq!(post(&t.app, EVENTS, admin, del).await.status, 303);
+    assert_eq!(post(&t.app, TYPES, admin, remove).await.status, 303);
+}
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn ics_privacy_subscription_narrowing_and_deactivation() {
+    let t = LeaveCase::new().await;
+    t.fund().await;
+    assert_eq!(t.act(false, "submit", 1).await.status, 200);
+    assert_eq!(t.act(true, "approve", 2).await.status, 200);
+    t.calendar_setup().await;
+    sqlx::query(r#"UPDATE "LeaveType" SET "privacyLevel"='SENSITIVE' WHERE id=$1"#)
+        .bind(&t.org)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    let cal = get(&t.app, CAL, &t.cookie).await;
+    assert_eq!(cal.status, 200);
+    assert!(cal.body.ends_with("END:VCALENDAR\r\n"));
+    assert!(cal.body.contains("Paris — Absent"));
+    assert_eq!(cal.body.matches("SUMMARY:Équipe — Atelier").count(), 3);
+    assert!(cal.body.contains("DTSTART;TZID=Europe/Paris:20310225T080000"));
+    assert!(!cal.body.contains("Congés payés") && !cal.body.contains("Plan interne") && !cal.body.contains("raison"));
+    assert!(get(&t.app, SUBS, &t.cookie).await.json().is_null());
+    let a = t.subscribe().await;
+    let status = get(&t.app, SUBS, &t.cookie).await;
+    assert_eq!(status.json().as_object().unwrap().len(), 4);
+    assert!(!status.body.contains("token"));
+    assert!(status.json()["lastSeenAt"].is_null());
+    let feed = get(&t.app, &a, "").await;
+    assert_eq!(feed.status, 200);
+    assert!(feed.body.contains("Paris — Absent") && feed.body.contains("Atelier"));
+    assert!(!get(&t.app, SUBS, &t.cookie).await.json()["lastSeenAt"].is_null());
+    t.deny_calendar("calendar.view.all").await;
+    t.deny_calendar("calendar.view.team").await;
+    let narrowed = get(&t.app, &a, &t.manager_cookie).await;
+    assert!(narrowed.body.contains("Paris — Absent") && !narrowed.body.contains("Atelier"));
+    let b = t.subscribe().await;
+    let gone = get(&t.app, &a, "").await;
+    assert_eq!(gone.status, 404);
+    assert!(gone.body.is_empty());
+    sqlx::query(r#"DELETE FROM "UserPermissionOverride" WHERE "userId"=$1"#)
+        .bind(&t.owner)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    assert!(get(&t.app, CAL, &t.cookie).await.body.contains("Atelier"));
+    assert!(!get(&t.app, &b, "").await.body.contains("Atelier"));
+    sqlx::query(r#"UPDATE "User" SET status='DISABLED' WHERE id=$1"#).bind(&t.owner).execute(&t.db).await.unwrap();
+    assert_eq!(get(&t.app, &b, "").await.status, 404);
+    sqlx::query(r#"UPDATE "User" SET status='ACTIVE' WHERE id=$1"#).bind(&t.owner).execute(&t.db).await.unwrap();
+    assert_eq!(get(&t.app, &b, "").await.status, 404);
+}
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn subscription_rotation_revoke_and_rate_limit() {
+    use tower::ServiceExt;
+    let t = LeaveCase::new().await;
+    let (a, b) = tokio::join!(t.subscribe(), t.subscribe());
+    assert!(a != b);
+    let mut codes = [get(&t.app, &a, "").await.status, get(&t.app, &b, "").await.status];
+    codes.sort();
+    assert_eq!(codes, [200, 404]);
+    for _ in 0..2 {
+        let req = axum::http::Request::delete(SUBS)
+            .header("host", "localhost:3000")
+            .header(header::ORIGIN, "http://localhost:3000")
+            .header(header::COOKIE, &t.cookie)
+            .body(axum::body::Body::empty())
+            .unwrap();
+        assert_eq!(t.app.clone().oneshot(req).await.unwrap().status(), 204);
+    }
+    assert!(get(&t.app, SUBS, &t.cookie).await.json().is_null());
+    for i in 2..120 {
+        assert_eq!(get(&t.app, &format!("{SUBS}/feed/{i}"), "").await.status, 404);
+    }
+    assert_eq!(get(&t.app, &a, "").await.status, 429);
+    let count: i64 = sqlx::query_scalar(
+        r#"SELECT count(*) FROM "AuditEvent" WHERE "organizationId"=$1 AND action='calendar_subscription.revoke'"#,
+    )
+    .bind(&t.org)
+    .fetch_one(&t.db)
+    .await
+    .unwrap();
+    assert_eq!(count, 1);
+}
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn subscription_team_never_expands_after_promotion() {
+    let t = LeaveCase::new().await;
+    t.calendar_setup().await;
+    let other = id();
+    sqlx::query(r#"INSERT INTO "Team"(id,"organizationId",name) VALUES($1,$2,'Archives')"#)
+        .bind(&other)
+        .bind(&t.org)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    sqlx::query(r#"INSERT INTO "TeamEvent"(id,"organizationId","teamId","createdById","eventTypeId",title,"startDate","endDate","updatedAt") SELECT $2,$1,$2,"createdById","eventTypeId",'Archives','2031-02-11','2031-02-11',now() FROM "TeamEvent" WHERE "organizationId"=$1"#).bind(&t.org).bind(&other).execute(&t.db).await.unwrap();
+    t.deny_calendar("calendar.view.all").await;
+    let feed = t.subscribe().await;
+    sqlx::query(r#"DELETE FROM "UserPermissionOverride" WHERE "userId"=$1"#)
+        .bind(&t.owner)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    assert!(get(&t.app, CAL, &t.cookie).await.body.contains("Archives"));
+    let r = get(&t.app, &feed, "").await;
+    assert!(r.body.contains("Atelier") && !r.body.contains("Archives"));
+    sqlx::query(r#"INSERT INTO "TeamMembership"(id,"teamId","userId","startDate") VALUES($1,$1,$2,'2031-01-01')"#)
+        .bind(&other)
+        .bind(&t.owner)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    assert!(get(&t.app, &feed, "").await.body.contains("Archives"));
+    sqlx::query(r#"UPDATE "TeamMembership" SET "startDate"=NULL,"endDate"='2020-01-01' WHERE id=$1"#)
+        .bind(&other)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    assert!(!get(&t.app, &feed, "").await.body.contains("Archives"));
+    sqlx::query(r#"INSERT INTO "OrganizationFeatureConfig"(id,"organizationId","values","updatedAt") VALUES($1,$1,'{"calendar_subscriptions":false}',now())"#).bind(&t.org).execute(&t.db).await.unwrap();
+    assert_eq!(get(&t.app, &feed, "").await.status, 404);
+    assert_eq!(post(&t.app, SUBS, &t.cookie, String::new()).await.status, 403);
+}

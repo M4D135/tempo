@@ -97,21 +97,7 @@ pub(super) async fn team_scope(
     if access == Access::None {
         return Ok((access, Vec::new()));
     }
-    let ids = sqlx::query_scalar(
-        r#"SELECT t.id FROM "Team" t JOIN "User" u ON u.id=$2 AND u."organizationId"=t."organizationId"
-    WHERE t."organizationId"=$1 AND t.active AND ($3 OR t.id=u."primaryTeamId" OR t."managerId"=$2
-      OR EXISTS(SELECT FROM "TeamRuleEditor" e WHERE e."teamId"=t.id AND e."userId"=$2)
-      OR EXISTS(SELECT FROM "TeamMembership" m WHERE m."teamId"=t.id AND m."userId"=$2
-        AND (m."startDate" IS NULL OR m."startDate"::date<=$5) AND (m."endDate" IS NULL OR m."endDate"::date>=$4)))
-    ORDER BY t.name,t.id"#,
-    )
-    .bind(&u.org)
-    .bind(&u.id)
-    .bind(access == Access::All)
-    .bind(start)
-    .bind(end)
-    .fetch_all(tx)
-    .await?;
+    let ids = eventstore::visible_teams(tx, u, access == Access::All, start, end, None).await?;
     Ok((access, ids))
 }
 

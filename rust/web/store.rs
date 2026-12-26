@@ -69,21 +69,36 @@ pub(super) async fn user_features(
 }
 
 pub(super) async fn team_features(conn: &mut PgConnection, org: &str, id: &str) -> Result<features::State> {
-    let row = sqlx::query(
-        r#"SELECT o."messagingEnabled",o."dailyMessagesEnabled",o."schoolHolidaysZone" IS NOT NULL AS school,
+    features_by_team(conn, org, &[id.to_owned()])
+        .await?
+        .remove(id)
+        .ok_or_else(|| Problem::denied("Équipe introuvable."))
+}
+pub(super) async fn features_by_team(
+    conn: &mut PgConnection,
+    org: &str,
+    ids: &[String],
+) -> Result<std::collections::HashMap<String, features::State>> {
+    let rows = sqlx::query(
+        r#"SELECT t.id,o."messagingEnabled",o."dailyMessagesEnabled",o."schoolHolidaysZone" IS NOT NULL AS school,
     f."legacyDefaults",f."values",f."disabledAt",f.version,g.overrides,g."disabledAt" AS disabled,g.version AS revision
-    FROM "Organization" o JOIN "Team" t ON t."organizationId"=o.id AND t.id=$2
+    FROM "Organization" o JOIN "Team" t ON t."organizationId"=o.id AND t.id=ANY($2)
     LEFT JOIN "OrganizationFeatureConfig" f ON f."organizationId"=o.id
     LEFT JOIN "TeamFeatureConfig" g ON g."teamId"=t.id AND g."organizationId"=o.id
     WHERE o.id=$1"#,
     )
     .bind(org)
-    .bind(id)
-    .fetch_one(conn)
+    .bind(ids)
+    .fetch_all(conn)
     .await?;
-    resolve_features(&row, Some(id.into()))
+    rows.iter()
+        .map(|row| {
+            let id: String = row.try_get("id")?;
+            let state = resolve_features(row, Some(id.clone()))?;
+            Ok((id, state))
+        })
+        .collect()
 }
-
 fn resolve_features(row: &sqlx::postgres::PgRow, team_id: Option<String>) -> Result<features::State> {
     Ok(features::resolve(&feature_snapshot(row, team_id)?).state)
 }

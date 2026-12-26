@@ -31,6 +31,7 @@ mod api;
 mod approval;
 mod auth;
 mod calculation;
+mod calendarfeeds;
 mod capacity;
 mod catalog;
 mod clock_batch;
@@ -46,6 +47,8 @@ mod detail;
 mod download;
 mod drafts;
 mod entitlements;
+mod eventpage;
+mod eventstore;
 mod expected;
 mod handovers;
 mod help;
@@ -179,6 +182,15 @@ async fn inspect(app: &App, mut req: Request, next: Next) -> Result<Response> {
     if matches!(route, "/api/health" | "/api/ready") {
         return Ok(next.run(req).await);
     }
+    if route == "/api/v1/calendrier/abonnement/feed/{token}" {
+        let key = limit::key("public", &limit::ip(req.headers()), route);
+        if app.limits.take(key, 120, std::time::Duration::from_secs(60)).is_err() {
+            return Ok((StatusCode::TOO_MANY_REQUESTS, [(header::RETRY_AFTER, "60")]).into_response());
+        }
+        let mut res = next.run(req).await;
+        res.headers_mut().insert("x-robots-tag", "noindex, nofollow".parse().unwrap());
+        return Ok(res);
+    }
     if matches!(route, "/api/v1/decisions/one-click" | "/decision-email") {
         let key = limit::key("public", &limit::ip(req.headers()), route);
         let budget = if route == "/decision-email" { 90 } else { 30 };
@@ -258,6 +270,12 @@ pub fn router(config: Config) -> Router {
         .route("/screenshots/{file}", get(help::screenshot))
         .route("/admin/notifications", get(outbox::page))
         .route("/admin/documentation", get(help::page))
+        .route(
+            "/api/v1/calendrier/abonnement",
+            get(calendarfeeds::status).post(calendarfeeds::create).delete(calendarfeeds::revoke),
+        )
+        .route("/api/v1/calendrier/abonnement/feed/{token}", get(calendarfeeds::feed))
+        .route("/api/v1/exports/calendrier", get(calendarfeeds::export))
         .route("/api/v1/prefs", post(prefs::save))
         .route("/api/v1/me", get(api::me))
         .route("/api/v1/me/export", get(mydata::download))
@@ -291,6 +309,8 @@ pub fn router(config: Config) -> Router {
         .route("/equipe/absences", get(teamrecord::page).post(teamrecord::submit))
         .route("/equipe/absences/{id}/annuler", post(teamrecord::revoke))
         .route("/admin", get(admin::page))
+        .route("/admin/evenements", get(eventpage::config).post(eventpage::configure))
+        .route("/calendrier/evenements", get(eventpage::page).post(eventpage::change))
         .route("/admin/ordre-departs", get(departure::list).post(departure::open))
         .route("/admin/ordre-departs/{id}", get(departure::detail).post(departure::edit))
         .route("/admin/droits", get(rights_pages::cases).post(rights_pages::open))

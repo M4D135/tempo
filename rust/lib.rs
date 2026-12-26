@@ -47,6 +47,8 @@ pub mod exports;
 pub mod family;
 pub mod features;
 #[cfg(not(target_arch = "wasm32"))]
+pub mod ics;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod imports;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod interchange;
