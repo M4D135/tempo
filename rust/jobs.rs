@@ -69,7 +69,7 @@ pub fn job_schedules() -> BTreeMap<JobName, JobSchedule> {
             "tempo-shift-swap-expiry",
             "Expiration des échanges de planning",
             "*:0/5",
-            Some("scripts/run-shift-swap-expiry.ts"),
+            Some("shift-swap-expiry"),
             30,
             4,
         ),
@@ -85,21 +85,14 @@ pub fn job_schedules() -> BTreeMap<JobName, JobSchedule> {
             "tempo-accrual",
             "Acquisition mensuelle des droits",
             "*-*-01 01:30:00 Europe/Paris",
-            Some("scripts/run-accrual.ts"),
+            Some("accrual"),
             120,
             30,
         ),
     );
     m.insert(
         JobName::AttendanceReminders,
-        sched(
-            "tempo-attendance-reminders",
-            "Rappels de pointage",
-            "*:0/5",
-            Some("scripts/run-attendance-reminders.ts"),
-            30,
-            4,
-        ),
+        sched("tempo-attendance-reminders", "Rappels de pointage", "*:0/5", Some("attendance-reminders"), 30, 4),
     );
     m.insert(
         JobName::Backup,
@@ -122,21 +115,14 @@ pub fn job_schedules() -> BTreeMap<JobName, JobSchedule> {
             "tempo-closeout",
             "Clôture annuelle des soldes",
             "*-*-* 04:05:00 Europe/Paris",
-            Some("scripts/close-year.ts"),
+            Some("close-year"),
             120,
             30,
         ),
     );
     m.insert(
         JobName::EmailOutbox,
-        sched(
-            "tempo-email-outbox",
-            "Envoi des courriels en attente",
-            "*:0/5",
-            Some("scripts/run-email-outbox.ts"),
-            30,
-            25,
-        ),
+        sched("tempo-email-outbox", "Envoi des courriels en attente", "*:0/5", Some("email-outbox"), 30, 25),
     );
     m.insert(
         JobName::OffboardingSweep,
@@ -144,7 +130,7 @@ pub fn job_schedules() -> BTreeMap<JobName, JobSchedule> {
             "tempo-offboarding-sweep",
             "Balayage des départs",
             "*-*-* 03:45:00 Europe/Paris",
-            Some("scripts/run-offboarding-sweep.ts"),
+            Some("offboarding-sweep"),
             120,
             30,
         ),
@@ -155,7 +141,7 @@ pub fn job_schedules() -> BTreeMap<JobName, JobSchedule> {
             "tempo-projection",
             "Projection mensuelle des soldes",
             "*-*-01 02:10:00 Europe/Paris",
-            Some("scripts/run-projection-alerts.ts"),
+            Some("projection"),
             120,
             30,
         ),
@@ -166,21 +152,14 @@ pub fn job_schedules() -> BTreeMap<JobName, JobSchedule> {
             "tempo-recharge",
             "Exécutions des programmes de recharge",
             "*-*-* 01:45:00 Europe/Paris",
-            Some("scripts/run-recharge-programs.ts"),
+            Some("recharge"),
             120,
             30,
         ),
     );
     m.insert(
         JobName::Reminders,
-        sched(
-            "tempo-reminders",
-            "Rappels quotidiens",
-            "*-*-* 08:00:00 Europe/Paris",
-            Some("scripts/run-reminders.ts"),
-            120,
-            30,
-        ),
+        sched("tempo-reminders", "Rappels quotidiens", "*-*-* 08:00:00 Europe/Paris", Some("reminders"), 120, 30),
     );
     m.insert(
         JobName::RestoreTest,
@@ -195,14 +174,7 @@ pub fn job_schedules() -> BTreeMap<JobName, JobSchedule> {
     );
     m.insert(
         JobName::Retention,
-        sched(
-            "tempo-retention",
-            "Purge de rétention",
-            "*-*-* 04:30:00 Europe/Paris",
-            Some("scripts/run-retention.ts"),
-            120,
-            30,
-        ),
+        sched("tempo-retention", "Purge de rétention", "*-*-* 04:30:00 Europe/Paris", Some("retention"), 120, 30),
     );
     m
 }

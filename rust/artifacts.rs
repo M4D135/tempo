@@ -15,7 +15,7 @@ use std::{
 fn bad() -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, "Sauvegarde absente, altérée ou non conforme.")
 }
-fn regular(p: &Path) -> io::Result<File> {
+pub(crate) fn regular(p: &Path) -> io::Result<File> {
     let f = File::from(open(p, OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NOFOLLOW | OFlags::NONBLOCK, Mode::empty())?);
     if !f.metadata()?.is_file() {
         return Err(bad());

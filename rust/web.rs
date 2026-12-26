@@ -15,7 +15,7 @@ mod accounts;
 mod commands;
 mod navigation;
 mod personal;
-pub use commands::{check_school, command, project_database};
+pub use commands::{check_school, command, project_database, standalone};
 mod accrual;
 mod admin;
 mod allocation;

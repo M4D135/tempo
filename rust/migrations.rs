@@ -23,16 +23,19 @@ fn body(sql: &str) -> &str {
 pub async fn apply(pool: &PgPool) -> Result<usize, &'static str> {
     // Le verrou est libéré à la fermeture de cette connexion dédiée, même en cas d'erreur.
     let mut conn = pool.acquire().await.map_err(|_| "Base inaccessible.")?.detach();
+    let count = apply_locked(&mut conn).await?;
+    conn.close().await.map_err(|_| "Fermeture de la connexion impossible.")?;
+    Ok(count)
+}
+pub(crate) async fn apply_locked(conn: &mut sqlx::PgConnection) -> Result<usize, &'static str> {
     let locked: bool = sqlx::query_scalar("SELECT pg_try_advisory_lock(72707369)")
-        .fetch_one(&mut conn)
+        .fetch_one(&mut *conn)
         .await
         .map_err(|_| "Verrou indisponible.")?;
     if !locked {
         return Err("Une migration est déjà en cours.");
     }
-    let count = apply_on(&mut conn).await?;
-    conn.close().await.map_err(|_| "Fermeture de la connexion impossible.")?;
-    Ok(count)
+    apply_on(conn).await
 }
 
 pub(crate) async fn rebuild_test_database(pool: &PgPool, expected: &str) -> Result<usize, &'static str> {

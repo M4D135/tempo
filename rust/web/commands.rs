@@ -12,6 +12,7 @@ mod capture;
 mod checks;
 mod dev_identity;
 mod e2e;
+pub use e2e::standalone;
 mod finance;
 mod maintenance;
 mod repair;

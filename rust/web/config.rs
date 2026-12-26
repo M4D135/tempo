@@ -40,8 +40,23 @@ pub fn check_database(database: &str, environment: &str) -> Result<&'static str,
         return Err("DATABASE_URL doit cibler PostgreSQL.");
     }
     // Ne jamais valider un nom puis laisser un paramètre de connexion changer de cible.
-    if url.query_pairs().any(|(key, _)| matches!(key.as_ref(), "host" | "hostaddr" | "dbname" | "database" | "port")) {
-        return Err("Cible PostgreSQL ambiguë.");
+    let mut socket = false;
+    for (key, value) in url.query_pairs() {
+        match key.as_ref() {
+            "host"
+                if !socket
+                    && url.host_str() == Some("localhost")
+                    && std::path::Path::new(value.as_ref()).is_absolute()
+                    && !value.chars().any(char::is_control) =>
+            {
+                socket = true
+            }
+            "host" | "hostaddr" | "dbname" | "database" | "port" | "user" | "password" | "options" => {
+                return Err("Cible PostgreSQL ambiguë.");
+            }
+            k if k.starts_with("options[") => return Err("Options PostgreSQL ambiguës."),
+            _ => (),
+        }
     }
     let name =
         percent_decode_str(url.path().trim_start_matches('/')).decode_utf8().map_err(|_| "Nom de base invalide.")?;
@@ -158,6 +173,10 @@ mod tests {
             "postgres://localhost/",
             "postgres://localhost/%74empo_prod",
             "postgres://localhost/tempo?dbname=tempo_prod",
+            "postgres://localhost/tempo?host=elsewhere",
+            "postgres://localhost/tempo?user=operator",
+            "postgres://localhost/tempo?options[search_path]=other",
+            "postgres://localhost/tempo?host=/var/run&host=/tmp",
         ] {
             assert!(check_database(bad, "dev").is_err());
         }

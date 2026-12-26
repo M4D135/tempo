@@ -121,3 +121,6 @@ pub mod celebrations;
 
 #[cfg(not(target_arch = "wasm32"))]
 pub mod devdb;
+
+#[cfg(not(target_arch = "wasm32"))]
+pub mod services;

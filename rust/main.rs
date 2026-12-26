@@ -28,6 +28,23 @@ async fn main() -> Result<(), &'static str> {
         }
         return tempo::web::project_database(name == "prepare-e2e-project-db").await;
     }
+    if env::args().nth(1).as_deref() == Some("start-e2e-standalone") {
+        if env::args().nth(2).is_some() {
+            return Err("Paramètres de test inattendus.");
+        }
+        return tempo::web::standalone(shutdown()).await;
+    }
+    if env::args().nth(1).as_deref() == Some("services") {
+        let args = env::args().skip(2).collect::<Vec<_>>();
+        if args == ["scheduler"] {
+            return tempo::services::scheduler(shutdown()).await;
+        }
+        if args == ["web"] {
+            tempo::services::execute(&["check".into(), "web".into()]).await?;
+            return serve(Config::load()?).await;
+        }
+        return tempo::services::execute(&args).await;
+    }
     let conf = Config::load()?;
     match env::args().nth(1).as_deref() {
         Some("sync-school-holidays") => {
@@ -178,6 +195,9 @@ async fn main() -> Result<(), &'static str> {
         None | Some("serve") => (),
         Some(name) => return tempo::web::command(&conf, name, &env::args().skip(2).collect::<Vec<_>>()).await,
     }
+    serve(conf).await
+}
+async fn serve(conf: Config) -> Result<(), &'static str> {
     let address: SocketAddr = format!(
         "{}:{}",
         env::var("HOSTNAME_TEMPO").unwrap_or_else(|_| "127.0.0.1".into()),

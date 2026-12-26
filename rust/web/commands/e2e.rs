@@ -261,6 +261,77 @@ impl Temporary {
     }
 }
 
+fn local_server(database: &str, origin: &str) -> Result<std::net::SocketAddr> {
+    let _ = Db::parse(database)?;
+    let url = Url::parse(origin).map_err(|_| invalid())?;
+    if url.scheme() != "http"
+        || url.path() != "/"
+        || url.query().is_some()
+        || url.fragment().is_some()
+        || url.password().is_some()
+        || !url.username().is_empty()
+    {
+        return Err(invalid());
+    }
+    let ip = match url.host_str() {
+        Some("localhost" | "127.0.0.1") => std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST),
+        Some("[::1]") => std::net::IpAddr::V6(std::net::Ipv6Addr::LOCALHOST),
+        _ => return Err(invalid()),
+    };
+    Ok(std::net::SocketAddr::new(ip, url.port_or_known_default().filter(|n| *n != 0).ok_or_else(invalid)?))
+}
+
+/// Démarrage volontaire de l'artefact compilé, avec son propre répertoire
+/// de fichiers et sans hériter des paramètres mail, contrôle ou identité.
+pub async fn standalone(stop: impl Future<Output = ()>) -> std::result::Result<(), &'static str> {
+    let db = env("DATABASE_URL");
+    let origin = env("E2E_BASE_URL");
+    let addr = local_server(&db, &origin).map_err(|_| "Base *_test et origine HTTP de boucle locale requises.")?;
+    let exe = std::env::current_exe().map_err(|_| "Exécutable introuvable.")?;
+    let root = std::env::temp_dir().join(format!("tempo-e2e-{}", Uuid::new_v4().simple()));
+    fs::DirBuilder::new().mode(0o700).create(&root).map_err(|_| "Dossier de test inaccessible.")?;
+    let run=async{
+        let mut child=tokio::process::Command::new(exe).env_clear().arg("serve")
+            .env("TEMPO_ENV","dev").env("DATABASE_URL",db).env("APP_BASE_URL",origin)
+            .env("HOSTNAME_TEMPO",match addr.ip(){std::net::IpAddr::V6(ip)=>format!("[{ip}]"),ip=>ip.to_string()})
+            .env("PORT",addr.port().to_string()).env("SESSION_COOKIE_NAME","tempo_e2e_session")
+            .env("UPLOADS_DIR",&root).kill_on_drop(true).spawn().map_err(|_|"Artefact indisponible.")?;
+        tokio::select!{
+            status=child.wait()=>if status.is_ok_and(|s|s.success()){Ok(())}else{Err("Arrêt inattendu du serveur de test.")},
+            _=stop=>{
+                if let Some(pid)=child.id().and_then(|id|rustix::process::Pid::from_raw(id as i32)){
+                    let _=rustix::process::kill_process(pid,rustix::process::Signal::TERM);
+                }
+                if tokio::time::timeout(std::time::Duration::from_secs(10),child.wait()).await.is_err(){
+                    child.kill().await.map_err(|_|"Arrêt du test impossible.")?;
+                }
+                Ok(())
+            }
+        }
+    }.await;
+    fs::remove_dir_all(&root).map_err(|_| "Dossier de test restant.")?;
+    run
+}
+#[test]
+fn server_guard_accepts_only_two_local_targets() {
+    let db = "postgresql://tempo@localhost/tempo_local_test";
+    for origin in ["http://[::1]:3780/", "http://127.0.0.1", "http://localhost:3123"] {
+        assert!(local_server(db, origin).is_ok());
+        assert!(local_server("postgresql://tempo@localhost/tempo_dev", origin).is_err());
+    }
+    for origin in [
+        "https://localhost",
+        "http://localhost/x",
+        "http://localhost?x",
+        "http://localhost:0",
+        "http://0.0.0.0:3000",
+        "http://example.test",
+        "http://user@localhost",
+    ] {
+        assert!(local_server(db, origin).is_err());
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
