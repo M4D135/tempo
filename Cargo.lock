@@ -1910,6 +1910,7 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "hmac",
+ "http-body-util",
  "indexmap",
  "lettre",
  "maud",

@@ -17,6 +17,7 @@ pub struct Config {
     pub secure: bool,
     pub cookie: String,
     pub ttl: u64,
+    pub(super) identity: super::identity::Settings,
     pub authority: Authority,
     pub admin_org: String,
     pub admin_login: String,
@@ -109,6 +110,7 @@ impl Config {
             secure,
             cookie,
             authority,
+            identity: super::identity::Settings::load(&get),
             admin_org: get("TEMPO_DEV_ADMIN_ORG").trim().into(),
             admin_login: if admin_login.is_empty() { "admin".into() } else { admin_login.trim().to_lowercase() },
             ttl: positive(&get("SESSION_TTL_HOURS"), 168)

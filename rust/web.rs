@@ -44,6 +44,7 @@ mod drafts;
 mod expected;
 mod handovers;
 mod help;
+mod identity;
 mod impact;
 mod inbox;
 mod limit;
@@ -160,6 +161,9 @@ async fn inspect(app: &App, mut req: Request, next: Next) -> Result<Response> {
         ));
     }
     let route = req.extensions().get::<MatchedPath>().map(|p| p.as_str()).unwrap_or("");
+    if route.starts_with("/api/internal/identity/") {
+        return Ok(next.run(req).await);
+    }
     if matches!(route, "/api/health" | "/api/ready") {
         return Ok(next.run(req).await);
     }
@@ -224,6 +228,7 @@ async fn probe(State(app): State<App>, route: MatchedPath) -> Response {
 pub fn router(config: Config) -> Router {
     let app = Arc::new(Server { config, start: Instant::now(), limits: Default::default() });
     Router::new()
+        .merge(identity::routes())
         .route("/api/ready", get(probe))
         .route("/api/health", get(probe))
         .route("/api/v1/exports/audit", get(download::download))

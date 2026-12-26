@@ -2001,3 +2001,116 @@ async fn mail_queue_rechecks_recipients_and_keeps_stable_delivery_id() {
         .unwrap();
     assert_eq!(deliver_for(&c, &t.org, transport).await.unwrap()["expired"], 1);
 }
+
+async fn identity_request(app: &Router, credential: &str, endpoint: &str, data: Value) -> (u16, Value) {
+    use axum::{
+        body::{Body, to_bytes},
+        http::Request,
+    };
+    use tower::ServiceExt;
+    let req = Request::builder()
+        .method("POST")
+        .uri(format!("/api/internal/identity/{endpoint}"))
+        .header(header::CONTENT_TYPE, "application/json")
+        .header(header::AUTHORIZATION, format!("Bearer {credential}"))
+        .body(Body::from(serde_json::to_vec(&data).unwrap()))
+        .unwrap();
+    let reply = app.clone().oneshot(req).await.unwrap();
+    let code = reply.status().as_u16();
+    let body = to_bytes(reply.into_body(), 8192).await.unwrap();
+    (code, serde_json::from_slice(&body).unwrap())
+}
+fn identity_host(db: &str, reader: &str, writer: &str) -> Router {
+    router(
+        tempo::web::Config::from_values(|name| {
+            match name {
+                "DATABASE_URL" => db,
+                "TEMPO_ENV" => "dev",
+                "APP_BASE_URL" => "http://localhost:3000",
+                "TEMPO_IDENTITY_AUTHORITY" => "shared",
+                "TEMPO_IDENTITY_AUTHORITY_HOST" => "true",
+                "TEMPO_IDENTITY_AUTHORITY_TOKEN" => reader,
+                "TEMPO_IDENTITY_HOST_TOKEN" => writer,
+                "TEMPO_IDENTITY_AUTH_RATE_LIMIT" => "2",
+                _ => "",
+            }
+            .into()
+        })
+        .unwrap(),
+    )
+}
+#[tokio::test]
+async fn identity_service_requires_distinct_credentials() {
+    let k = id();
+    let db = "postgres://127.0.0.1/tempo_rust_test";
+    let host = identity_host(db, &k, &k);
+    assert_eq!(identity_request(&host, &k, "identities", Value::Null).await.0, 503);
+    assert_eq!(identity_request(&host, &id(), "authenticate", Value::Null).await.0, 403);
+    assert_eq!(identity_request(&host, &k, "authenticate", Value::String("x".repeat(8192))).await.0, 413);
+    assert_eq!(identity_request(&host, &k, "authenticate", Value::Null).await.0, 400);
+    let no_key = identity_host(db, "", "");
+    assert_eq!(identity_request(&no_key, &k, "authenticate", Value::Null).await.0, 503);
+}
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable"]
+async fn identity_proof_serializes_and_revokes_sessions() {
+    use serde_json::json;
+    let t = LeaveCase::new().await;
+    let read = id();
+    let write = id();
+    let host = identity_host(&test_url(), &read, &write);
+    let call = |op: &'static str, data: Value| identity_request(&host, &write, op, data);
+    let check = |op: &'static str, data: Value| identity_request(&host, &read, op, data);
+    let first = id();
+    let create = || json!({"email":t.owner,"password":first});
+    assert_eq!(identity_request(&t.app, &read, "authenticate", create()).await.0, 404);
+    assert_eq!(check("identities", create()).await.0, 403);
+    let (status, result) = call("identities", create()).await;
+    assert_eq!(status, 201);
+    let subject = result["subjectId"].as_str().unwrap();
+    let payload = || json!({"subjectId":subject});
+    assert_eq!(call("identities", create()).await.0, 409);
+    sqlx::query(r#"UPDATE "User" SET "identitySource"='shared',"identitySubjectId"=$2 WHERE id=$1"#)
+        .bind(&t.owner)
+        .bind(subject)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    let (status, result) = check("authenticate", json!({"login":t.owner,"password":first})).await;
+    assert_eq!(status, 200);
+    assert_eq!(result["version"], 1);
+    assert!(result["organizationSlug"].is_string() && result.get("passwordHash").is_none());
+    let session = post(&host, "/login", "", format!("email={}&password={first}", t.owner)).await.cookie();
+    assert_eq!(get(&host, "/api/v1/me", &session).await.status, 200);
+    let pass1 = id();
+    let pass2 = id();
+    let change = |pass: &str| {
+        call("identities/change-password", json!({"subjectId":subject,"currentPassword":first,"newPassword":pass}))
+    };
+    let (a, b) = tokio::join!(change(&pass1), change(&pass2));
+    assert!(matches!((a.0, b.0), (200, 401) | (401, 200)));
+    assert_eq!(get(&host, "/api/v1/me", &session).await.status, 401);
+    let same=sqlx::query_scalar::<_,bool>(r#"SELECT u."passwordHash"=s."passwordHash" AND NOT u."mustChangePassword" FROM "User" u JOIN "IdentitySubject" s ON s.id=u."identitySubjectId" WHERE u.id=$1"#).bind(&t.owner).fetch_one(&t.db).await.unwrap();
+    assert!(same);
+    let set_status = |status: &str| call("identities/status", json!({"subjectId":subject,"status":status}));
+    assert_eq!(set_status("DISABLED").await.1["version"], 3);
+    let next = id();
+    assert_eq!(call("identities/set-password", json!({"subjectId":subject,"password":next})).await.1["version"], 4);
+    let result = check("identities/get-status", payload()).await;
+    assert_eq!(result.1, json!({"version":4,"status":"DISABLED"}));
+    assert_eq!(set_status("ACTIVE").await.1["version"], 5);
+    let email = id();
+    assert_eq!(call("identities/set-email", json!({"subjectId":subject,"email":email})).await.1["version"], 5);
+    let auth = |pw: &str| check("authenticate", json!({"login":email,"password":pw}));
+    assert_eq!(auth(&next).await.0, 200);
+    for code in [401, 401, 429] {
+        assert_eq!(auth(&first).await.0, code)
+    }
+    assert_eq!(call("identities/delete", payload()).await.1["version"], 6);
+    assert_eq!(set_status("ACTIVE").await.0, 404);
+    let detached=sqlx::query_scalar::<_,bool>(r#"SELECT "identitySubjectId" IS NULL AND "passwordHash" IS NULL AND status='DISABLED' FROM "User" WHERE id=$1"#).bind(&t.owner).fetch_one(&t.db).await.unwrap();
+    assert!(detached);
+    let n=sqlx::query_scalar::<_,i64>(r#"SELECT count(*) FROM "AuditEvent" WHERE "organizationId"=$1 AND "subjectId"=$2 AND "subjectType"='identity_subject'"#).bind(&t.org).bind(subject).fetch_one(&t.db).await.unwrap();
+    assert_eq!(n, 6);
+}

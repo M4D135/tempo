@@ -34,6 +34,7 @@ maud = "0.27"
 rand = "0.9"
 sha2 = "0.10"
 hmac = "0.12"
+http-body-util = "0.1"
 lettre = { version = "0.11", default-features = false, features = ["smtp-transport", "builder", "tokio1-rustls-tls"] }
 sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio-rustls", "postgres", "chrono", "json"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "net", "process", "io-util"] }
