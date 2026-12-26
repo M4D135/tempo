@@ -29,10 +29,9 @@ d'un déploiement qui appelle le test de restauration.
 
 ## Préparer le hors-site sans l'activer
 
-Sur le VPS, `age`, `python3`, `tar`, les outils SHA-256 et OpenSSH doivent être
-disponibles. Sur le destinataire : SSH, un shell POSIX, `sha256sum`, `mktemp`, `mv`
-et un dossier privé accessible au compte dédié. L'identité SSH et la clé d'hôte
-doivent être configurées au préalable ; le script impose `BatchMode=yes` et
+Sur le VPS, le binaire Rust `tempo`, `age` et OpenSSH doivent être
+disponibles. Le destinataire utilise SSH, un shell POSIX, les outils GNU `sha256sum`, `mktemp`, `mkdir`, `test`, `dd`, `ln` et `rm`, et un dossier privé accessible au compte dédié. L'identité SSH et la clé d'hôte
+doivent être configurées au préalable ; le binaire impose `BatchMode=yes` et
 `StrictHostKeyChecking=yes`, sans accepter automatiquement une nouvelle clé.
 
 Les unités peuvent être copiées pour préparation, sans `enable` ni `start` :

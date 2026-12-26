@@ -4,7 +4,7 @@
     {
       "name": "tempo",
       "runtimeExecutable": "env",
-      "runtimeArgs": ["PORT=3105", "cargo", "run", "--locked", "--", "serve"],
+      "runtimeArgs": ["PORT=3105", "HOSTNAME_TEMPO=127.0.0.1", "APP_BASE_URL=http://localhost:3105", "cargo", "run", "--locked", "--", "serve"],
       "port": 3105
     }
   ]
