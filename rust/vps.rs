@@ -11,7 +11,10 @@ use std::{
 use uuid::Uuid;
 mod backup;
 mod caddy;
+mod install;
 mod offsite;
+mod provision;
+mod publish;
 mod refresh;
 mod restore;
 mod tasks;
@@ -156,8 +159,12 @@ impl Site {
     }
 }
 pub async fn run(args: &[String]) -> Result<()> {
+    if args == ["deploy-from-mac"] {
+        return publish::run().await;
+    }
     let site = Site::local()?;
     match args {
+        [op, opts @ ..] if op == "install" => install::run(&site, opts).await,
         [op] if op == "backup-offsite" => offsite::run(&site),
         [op] if op == "refresh-dev-from-prod" => refresh::run(&site),
         [op, opts @ ..] if op == "check-identity-transition" => transition::check(&site, opts).await,
@@ -173,13 +180,10 @@ pub async fn run(args: &[String]) -> Result<()> {
             restore::uploads(&site, stage, Path::new(file))
         }
         [op, opts @ ..] if op == "reconstruction-check" => restore::reconstruction(&site, opts).await,
-        [op, rest @ ..] if op == "backup" => match rest {
-            [] => {
-                println!("{}", backup::create_set(&site)?);
-                Ok(())
-            }
-            _ => Err(INVALID),
-        },
+        [op] if op == "backup" => {
+            println!("{}", backup::create_set(&site)?);
+            Ok(())
+        }
         [op, rest @ ..] if op == "restore-test" => backup::verify(&site, backup::Mode::parse(rest)?).await,
         [op, name] if op == "task" => tasks::run(&site, name),
         [op, name] if op == "alert" => tasks::alert(&site, name).await,
