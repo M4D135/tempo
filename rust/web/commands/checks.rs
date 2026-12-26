@@ -137,14 +137,22 @@ async fn capture(c: &Config, key: &[u8; 32], since: Option<&str>) -> Result<Valu
     )
 }
 pub(super) async fn proof(c: &Config, args: &[String]) -> Result<Value> {
-    let a = Options::parse(args, &["--key-file", "--output", "--since"], &[])?;
+    let a = Options::parse(args, &["--key-file", "--output", "--since", "--since-file"], &[])?;
     let path = Path::new(a.require("--key-file")?);
     let output = Path::new(a.require("--output")?);
     if !path.is_absolute() || !output.is_absolute() || c.environment != "prod" || c.reset.target.is_none() {
         return Err(invalid());
     }
+    let prior = match (a.get("--since"), a.get("--since-file")) {
+        (Some(_), Some(_)) => return Err(invalid()),
+        (_, Some(p)) if Path::new(p).is_absolute() => {
+            Some(crate::business_comparison::started_at(p).map_err(|_| invalid())?)
+        }
+        (_, Some(_)) => return Err(invalid()),
+        (value, None) => value.map(str::to_owned),
+    };
     let mut key = private_key(path)?;
-    let result = capture(c, &key, a.get("--since")).await;
+    let result = capture(c, &key, prior.as_deref()).await;
     key.fill(0);
     let result = result?;
     let mut file = OpenOptions::new().create_new(true).write(true).mode(0o600).open(output).map_err(|_| invalid())?;

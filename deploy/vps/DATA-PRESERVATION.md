@@ -38,7 +38,7 @@ Un échec de la transaction retire ce fichier créé pendant la tentative. Un
 fichier préexistant n'est jamais écrasé. Le mot de passe doit être changé à la
 première connexion. Le calendrier scolaire reste à configurer explicitement.
 
-Les scripts `tempo migrate-acl`, `tempo normalize-platform-admin` et
+Les commandes `tempo migrate-acl`, `tempo normalize-platform-admin` et
 `tempo sync-school-holidays` restent des opérations métier ponctuelles. Ils ne font
 pas partie du déploiement normal. Leur caractère idempotent ne signifie pas
 qu'ils préservent chaque décision administrée : ils peuvent créer des
@@ -53,53 +53,28 @@ avec attente de verrou maximale de 1 seconde, requêtes limitées à 5 secondes 
 budget de lecture total d'environ 15 secondes. Elle n'arrête pas l'application
 et ne réserve pas un verrou entre les deux captures.
 
-Après la gate, au plus près de la migration et de la bascule :
+### Relevé initial
 
-```bash
-umask 077
-tempo_shared="$HOME/apps/tempo/shared"
-tempo_proof_dir=$(mktemp -d "$tempo_shared/data-proof-$(date +%Y%m%dT%H%M%S).XXXXXX")
-openssl rand -out "$tempo_proof_dir/key" 32
-tempo_prod_url=$(sed -n 's/^DATABASE_URL=//p' "$tempo_shared/env.prod")
-TEMPO_ENV=prod DATABASE_URL="$tempo_prod_url" tempo fingerprint-business-data \
-  --key-file "$tempo_proof_dir/key" --output "$tempo_proof_dir/before.json"
+Préparer un répertoire privé, une clé aléatoire de 32 octets et les variables de connexion de l’opérateur par le mécanisme de secrets du VPS. La clé doit être un fichier ordinaire privé, sans lien, appartenant à l’opérateur. Les chemins fournis à la commande de capture doivent être absolus. Conserver cette même clé pour le second relevé. Ne jamais afficher la clé ni les paramètres de connexion.
+
+Après les contrôles préalables, au plus près de la migration, prendre le premier relevé. Dans les commandes suivantes, remplacer les chemins en majuscules par les chemins locaux prévus. La capture exige un environnement de production reconnu et refuse d’écraser un fichier existant.
+
+```console
+tempo fingerprint-business-data --key-file /DOSSIER/CLE --output /DOSSIER/avant.json
 ```
 
-Après les migrations et les contrôles de santé, reprendre **la même clé**, sans
-rejouer sa création :
+### Relevé final et comparaison
 
-```bash
-tempo_proof_since=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["startedAt"])' "$tempo_proof_dir/before.json")
-TEMPO_ENV=prod DATABASE_URL="$tempo_prod_url" tempo fingerprint-business-data \
-  --key-file "$tempo_proof_dir/key" --output "$tempo_proof_dir/after.json" \
-  --since "$tempo_proof_since"
+Après les migrations et les contrôles de santé, utiliser le relevé initial pour fixer le début de la fenêtre d’audit. L’option historique `--since` reste disponible avec une date UTC explicite.
+
+```console
+tempo fingerprint-business-data --key-file /DOSSIER/CLE --output /DOSSIER/apres.json --since-file /DOSSIER/avant.json
+tempo compare-business-data /DOSSIER/avant.json /DOSSIER/apres.json
 ```
 
-Les fichiers JSON contiennent uniquement les noms de tables, nombres de lignes,
-empreintes globales HMAC-SHA-256, instants et comptes d'actions d'audit. Toutes les
-valeurs métier, y compris identités et secrets d'authentification, sont hachées
-dans PostgreSQL avant leur agrégation. Seule une agrégation intermédiaire passe
-au processus local pour son HMAC ; aucun hash individuel n'est exporté. La clé
-aléatoire reste privée sur le VPS et empêche de deviner des valeurs à partir des
-empreintes finales.
+PostgreSQL agrège les empreintes des lignes avant de transmettre le résultat intermédiaire au processus local. Celui-ci utilise la clé privée pour calculer un HMAC par table. Les relevés v1 contiennent les agrégats, les instants, la référence de l’instantané et les comptes d’actions. Les valeurs métier restent dans PostgreSQL.
 
-Comparer localement, sans afficher de contenu métier :
-
-```bash
-python3 - "$tempo_proof_dir/before.json" "$tempo_proof_dir/after.json" <<'PY'
-import json, sys
-before, after = [json.load(open(path)) for path in sys.argv[1:]]
-left = {row['table']: row for row in before['tables']}
-right = {row['table']: row for row in after['tables']}
-for table in sorted(left.keys() | right.keys()):
-    a, b = left.get(table), right.get(table)
-    if a is None or b is None:
-        print(table, 'TABLE AJOUTÉE' if a is None else 'TABLE ABSENTE')
-    elif a['hmac'] != b['hmac']:
-        print(table, a['category'], 'MODIFIÉE', a['rows'], '→', b['rows'], 'lignes')
-print('Actions agrégées depuis la capture initiale :', after['auditActions'])
-PY
-```
+La comparaison fonctionne hors ligne avec les deux relevés privés. Elle ne lit aucune clé. Le tableau `changes` donne les noms des tables ajoutées, absentes ou modifiées, les catégories et les nombres de lignes. `auditActions` donne les compteurs du second relevé. Pour les interpréter, vérifier que `auditSinceMatches` vaut `true`. Une différence généralisée peut indiquer que les clés utilisées pour les deux captures diffèrent.
 
 L'égalité prouve l'égalité des lignes et colonnes comparées à ces deux instants,
 pas l'absence d'une modification intermédiaire ensuite annulée. Une table

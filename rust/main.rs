@@ -17,6 +17,7 @@ async fn main() -> Result<(), &'static str> {
   retention --dry-run       Calculer les volumes à purger sans rien supprimer
   email-outbox-status       Consulter les compteurs d’envoi
   check-migrations          Contrôler les évolutions du schéma
+  compare-business-data     Comparer deux relevés locaux sans connexion
   linux                     Paquets et instances Linux
   services                  Livraison par services
   vps                       Exploitation du VPS
@@ -49,6 +50,10 @@ Consultez docs/portage-rust.md avant les opérations de maintenance.",
     }
     if env::args().nth(1).as_deref() == Some("devdb") {
         return tempo::devdb::run(&env::args().skip(2).collect::<Vec<_>>()).await;
+    }
+    if env::args().nth(1).as_deref() == Some("compare-business-data") {
+        println!("{}", tempo::business_comparison::run(&env::args().skip(2).collect::<Vec<_>>())?);
+        return Ok(());
     }
     if env::args().nth(1).as_deref() == Some("backup-artifacts") {
         println!("{}", tempo::artifacts::run(&env::args().skip(2).collect::<Vec<_>>())?);
