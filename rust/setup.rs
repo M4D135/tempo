@@ -14,6 +14,23 @@ pub const SETUP_CODE_INPUT_MAX: usize = 64;
 pub const SETUP_PASSWORD_MIN: usize = 10;
 pub const SETUP_PASSWORD_MAX: usize = 200;
 
+// L’ancien installateur Linux encodait les mêmes 32 octets en hexadécimal.
+pub(crate) fn sso_key(raw: &str) -> Option<[u8; 32]> {
+    use base64::{
+        Engine,
+        engine::general_purpose::{STANDARD, STANDARD_NO_PAD},
+    };
+    let v = raw.trim();
+    if v.len() == 64 && v.bytes().all(|b| b.is_ascii_hexdigit()) {
+        let mut bytes = [0; 32];
+        for (i, b) in bytes.iter_mut().enumerate() {
+            *b = u8::from_str_radix(&v[2 * i..2 * i + 2], 16).ok()?
+        }
+        Some(bytes)
+    } else {
+        STANDARD.decode(v).or_else(|_| STANDARD_NO_PAD.decode(v)).ok()?.try_into().ok()
+    }
+}
 pub fn normalize_setup_code(raw: &str) -> String {
     raw.to_uppercase().chars().filter(char::is_ascii_alphanumeric).collect()
 }

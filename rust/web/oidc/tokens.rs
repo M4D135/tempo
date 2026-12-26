@@ -1,9 +1,6 @@
 //! Formats OIDC existants. Les primitives sont celles de ring.
 use super::{Checked, Provider};
-use base64::{
-    Engine,
-    engine::general_purpose::{STANDARD, STANDARD_NO_PAD, URL_SAFE_NO_PAD as B64},
-};
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as B64};
 use ring::{aead, hmac, signature};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -13,8 +10,8 @@ use subtle::ConstantTimeEq;
 pub(super) struct Sealing(Option<aead::LessSafeKey>);
 impl Sealing {
     pub fn new(encoded: &str) -> Self {
-        let data = STANDARD.decode(encoded.trim()).or_else(|_| STANDARD_NO_PAD.decode(encoded.trim()));
-        Self(data.ok().and_then(|d| aead::UnboundKey::new(&aead::AES_256_GCM, &d).ok()).map(aead::LessSafeKey::new))
+        let data = crate::setup::sso_key(encoded);
+        Self(data.and_then(|d| aead::UnboundKey::new(&aead::AES_256_GCM, &d).ok()).map(aead::LessSafeKey::new))
     }
     pub fn seal(&self, secret: &str, dev: bool) -> Option<String> {
         if secret.is_empty() || (dev && self.0.is_none()) {
@@ -196,11 +193,16 @@ mod tests {
     }
     #[test]
     fn encrypted_storage_only_opens_with_matching_key() {
-        let key = Sealing::new(&STANDARD.encode(rand::random::<[u8; 32]>()));
+        let bytes = rand::random::<[u8; 32]>();
+        let key = Sealing::new(&base64::engine::general_purpose::STANDARD.encode(bytes));
+        let old = bytes.iter().map(|n| format!("{n:02x}")).collect::<String>();
         let clear = provider().secret;
         let stored = key.seal(&clear, false).unwrap();
         assert!(stored.starts_with("enc:v1:") && !stored.contains(&clear));
         assert!(key.open(&stored).unwrap() == clear);
+        assert!(Sealing::new(&old).open(&stored).unwrap() == clear);
+        assert!(Sealing::new(&old[..62]).open(&stored).is_none());
+        assert!(Sealing::new(&old.replace(&old[..1], "g")).open(&stored).is_none());
         assert!(key.open(&clear).unwrap() == clear);
         assert!(key.open(&format!("{stored}AA")).is_none());
         let missing = Sealing::new("");
