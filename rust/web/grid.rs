@@ -108,7 +108,12 @@ impl Grid {
     }
 }
 
-async fn load_planning(tx: &mut PgConnection, org: &str, ids: &[String], w: Span) -> Result<live::PublishedPresence> {
+pub(super) async fn load_planning(
+    tx: &mut PgConnection,
+    org: &str,
+    ids: &[String],
+    w: Span,
+) -> Result<live::PublishedPresence> {
     let windows = sqlx::query_as::<_, (String, String, String)>(
         r#"SELECT "teamId","startDate","endDate" FROM "TeamPlanningDraft"
  WHERE "organizationId"=$1 AND "teamId"=ANY($2) AND status='PUBLISHED' AND "startDate"<=$4 AND "endDate">=$3"#,

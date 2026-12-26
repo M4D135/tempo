@@ -20,6 +20,7 @@ mod banner;
 mod featureadmin;
 mod jobalerts;
 mod leave_types;
+mod pilot;
 mod planload;
 mod projections;
 mod recharges;
@@ -425,6 +426,7 @@ pub fn router(config: Config) -> Router {
             "/equipe",
             get(|| async { axum::response::Redirect::temporary("/calendrier?affichage=compact&periode=semaine") }),
         )
+        .route("/pilotage", get(pilot::page))
         .route("/projection-equipe", get(projections::team))
         .route("/mes-conges", get(pages::home))
         .route("/notifications", get(inbox::notifications).post(inbox::read_notification))

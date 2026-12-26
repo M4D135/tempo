@@ -718,3 +718,66 @@ async fn continuity_requires_both_permission_and_an_active_assignment() {
     sqlx::query(r#"UPDATE "Team" SET active=false WHERE id=$1"#).bind(&t.org).execute(&t.db).await.unwrap();
     assert_eq!(save(&cookie).await.status, 403);
 }
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn pilotage_only_managed_teams_dated_members_and_current_decisions() {
+    let t = LeaveCase::new().await;
+    let (other, other_cookie) = t.other_manager().await;
+    let path = "/pilotage";
+    assert_eq!(get(&t.app, path, &t.cookie).await.status, 403);
+    let no_team = get(&t.app, path, &other_cookie).await;
+    assert_eq!(no_team.status, 200);
+    assert!(no_team.body.contains("Aucune équipe dans votre périmètre"));
+    sqlx::query(
+        r#"INSERT INTO "Team"(id,"organizationId",name,"managerId") VALUES ($1,$2,'Transport hors périmètre',$1)"#,
+    )
+    .bind(&other)
+    .bind(&t.org)
+    .execute(&t.db)
+    .await
+    .unwrap();
+    sqlx::query(r#"UPDATE "User" SET "primaryTeamId"=$1,"displayName"='Hugo Martin' WHERE id=$1"#)
+        .bind(&other)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    sqlx::query(r#"INSERT INTO "TeamMembership"(id,"teamId","userId","startDate","endDate") VALUES($1,$2,$1,current_date-4,current_date-1)"#)
+        .bind(&other).bind(&t.org).execute(&t.db).await.unwrap();
+    sqlx::query(r#"INSERT INTO "Skill"(id,"organizationId",name,criticality,"minimumAvailable") VALUES ($1,$1,'Coordination',3,2)"#).bind(&t.org).execute(&t.db).await.unwrap();
+    sqlx::query(r#"INSERT INTO "UserSkill"("userId","skillId") VALUES ($1,$2)"#)
+        .bind(&t.owner)
+        .bind(&t.org)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    let c = &t.manager_cookie;
+    let p = get(&t.app, path, c).await;
+    assert_eq!(p.status, 200);
+    assert!(
+        p.body.contains("Présences prévues sur 14 jours")
+            && p.body.contains("Coordination")
+            && p.body.contains("Exploitation")
+    );
+    assert!(!p.body.contains("Transport hors périmètre"));
+    let absent = "/pilotage?vue=absences";
+    let p = get(&t.app, absent, c).await;
+    assert!(p.body.contains("Absences par demi-journée") && !p.body.contains("Hugo Martin"));
+    sqlx::query(r#"UPDATE "TeamMembership" SET "endDate"=current_date+1 WHERE id=$1"#)
+        .bind(&other)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    let p = get(&t.app, absent, c).await;
+    assert!(
+        p.body.contains("Hugo Martin")
+            && p.body.contains("Hors rattachement")
+            && !p.body.contains("raison confidentielle")
+    );
+    t.fund().await;
+    assert_eq!(t.act(false, "submit", 1).await.status, 200);
+    let p = get(&t.app, path, c).await;
+    assert!(p.body.contains("Décisions en attente") && p.body.contains(&format!("/validations/{}", t.owner)));
+    t.promote().await;
+    let p = get(&t.app, "/pilotage?vue=gerer", c).await;
+    assert!(p.body.contains("Transport hors périmètre") && p.body.contains("Gérer les équipes"));
+}

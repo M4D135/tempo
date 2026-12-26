@@ -147,10 +147,16 @@ pub(super) async fn edit(
     Ok(Redirect::to(PATH))
 }
 pub(super) async fn dashboard(c: &Config, u: &User) -> Result<Markup> {
+    scoped(c, u, None).await
+}
+pub(super) async fn scoped(c: &Config, u: &User, scope: Option<&[String]>) -> Result<Markup> {
     let d = load(c, u, false).await?;
     let date = Utc::now().with_timezone(&u.zone).date_naive().to_string();
     let mut items = vec![];
     for t in &d.teams {
+        if scope.is_some_and(|ids| !ids.contains(&t.id)) {
+            continue;
+        }
         let Some(p) = d.panels.get(&t.id) else { continue };
         let cfg: DailyMessageSelectionConfig = serde_json::from_value(json!(p)).map_err(|_| Problem::internal())?;
         if let Some(m) = select_daily_message(&d.messages, &cfg, &date).map_err(planstore::domain)? {

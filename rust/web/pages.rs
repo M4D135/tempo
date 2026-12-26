@@ -221,6 +221,7 @@ pub(super) async fn home(
                 @if permissions.contains("request.record.team"){p{a href="/equipe/absences"{"Enregistrer une absence pour l’équipe"}}}
                 @if let Some(link)=shortcut{p{a href=(link){"Pointer"}}}
                 @if permissions.contains("team.assign.self"){p{a href="/mes-equipes"{"Mes équipes"}}}
+                @if pilot::allowed(&permissions){p{a href="/pilotage"{"Pilotage"}}}
                 @if permissions.contains("projection.view.team"){p{a href="/projection-equipe"{"Projections de congés"}}}
                 p{a href="/planning-equipe"{"Planning d’équipe"}}
                 p{a href="/agences"{"Sites et agences"}}

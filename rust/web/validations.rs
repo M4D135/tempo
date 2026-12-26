@@ -24,7 +24,7 @@ impl DecisionTimingLike for Item {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Default)]
 pub(super) struct Filters {
     kind: Option<DecisionKind>,
     urgent: Option<bool>,
@@ -39,7 +39,11 @@ pub(super) async fn list(
         Ok(u) => u,
         Err(r) => return Ok(r.into_response()),
     };
-    let rows = actionable(&app.config, &u, false).await?;
+    let (_, panel) = inbox(&app.config, &u, filters).await?;
+    Ok(pages::layout("Pré-validations", html! {h1{"Pré-validations"} (panel)}, true))
+}
+pub(super) async fn inbox(c: &Config, u: &User, filters: Filters) -> Result<(usize, maud::Markup)> {
+    let rows = actionable(c, u, false).await?;
     let mut items = Vec::new();
     for row in rows {
         let id: &str = row.try_get("id")?;
@@ -72,10 +76,9 @@ pub(super) async fn list(
     let ordered = prioritize_decisions(&items, &Utc::now().with_timezone(&u.zone).date_naive().to_string());
     let urgent = ordered.iter().filter(|x| x.urgency.urgent).count();
     let filtered = filter_decisions(&ordered, filters.kind, filters.urgent.unwrap_or(false));
-    Ok(pages::layout(
-        "Pré-validations",
+    Ok((
+        ordered.len(),
         html! {
-           h1{"Pré-validations"}
            @if ordered.is_empty(){p{"Rien à traiter. Tout est à jour."}}
            @else{
             nav aria-label="Filtrer les décisions"{
@@ -104,7 +107,6 @@ pub(super) async fn list(
            }
            p.meta{"Tempo prépare le planning d’équipe. La décision définitive reste enregistrée dans l’outil officiel RH."}
         },
-        true,
     ))
 }
 
