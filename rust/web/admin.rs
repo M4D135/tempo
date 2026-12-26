@@ -45,6 +45,7 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
         html! {
             h1{"Administration"}
             @if p.contains("user.manage") && p.contains("role.manage"){p{a href="/admin/import-utilisateurs"{"Importer des utilisateurs"}}}
+            @if p.contains("user.manage") && p.contains("role.manage") && p.contains("request.approve.any"){p{a href="/admin/import-planning"{"Reprendre un planning Excel"}}}
             @if p.contains("audit.view"){p{a href="/admin/audit"{"Journal d’audit"}}}
             @if p.contains("export.all"){p{a href="/admin/exports"{"Exports"}}}
             @if p.contains("skill.manage"){p{a href="/admin/competences"{"Compétences"}}}

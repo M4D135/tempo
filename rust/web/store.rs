@@ -173,6 +173,9 @@ pub(super) async fn calendar(conn: &mut PgConnection, org: &str, user: &str) -> 
             "Le calendrier de jours fériés du site appartient à une autre organisation. Corrigez la configuration du site.",
         ));
     }
+    organization_calendar(conn, org).await
+}
+pub(super) async fn organization_calendar(conn: &mut PgConnection, org: &str) -> Result<String> {
     let ids = sqlx::query_scalar::<_, String>(
         r#"SELECT id FROM "HolidayCalendar" WHERE "organizationId"=$1 ORDER BY name LIMIT 2"#,
     )
@@ -203,6 +206,16 @@ pub(super) async fn holidays(
     required: bool,
 ) -> Result<BTreeSet<NaiveDate>> {
     let id = calendar(conn, org, user).await?;
+    calendar_holidays(conn, org, &id, start, end, required).await
+}
+pub(super) async fn calendar_holidays(
+    conn: &mut PgConnection,
+    org: &str,
+    id: &str,
+    start: NaiveDate,
+    end: NaiveDate,
+    required: bool,
+) -> Result<BTreeSet<NaiveDate>> {
     let rows = sqlx::query_scalar::<_, String>(
         r#"SELECT h.date FROM "Holiday" h JOIN "HolidayCalendar" c ON c.id=h."holidayCalendarId"
         WHERE c."organizationId"=$1 AND c.id=$2 AND h.date BETWEEN $3 AND $4"#,

@@ -16,6 +16,7 @@ mod accrual;
 mod admin;
 mod featureadmin;
 mod jobalerts;
+mod planload;
 mod reconcile;
 mod reports;
 mod teamadmin;
@@ -311,6 +312,10 @@ pub fn router(config: Config) -> Router {
         .route(
             "/admin/import-utilisateurs",
             get(userload::page).post(userload::submit).layer(axum::extract::DefaultBodyLimit::max(userload::LIMIT)),
+        )
+        .route(
+            "/admin/import-planning",
+            get(planload::page).post(planload::submit).layer(axum::extract::DefaultBodyLimit::max(planload::LIMIT)),
         )
         .route("/admin/import-utilisateurs/modele", get(books::template))
         .route("/api/v1/exports/calendrier-sauge", get(books::sauge))

@@ -150,3 +150,58 @@ async fn user_import_is_scoped_atomic_and_manager_order_independent() {
     assert!(r.body.contains("déjà été importé") && !r.body.contains("<code>"));
     assert_eq!(count().await.unwrap(), 1);
 }
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn planning_import_checks_snapshot_and_never_charges_a_balance() {
+    let t = LeaveCase::new().await;
+    t.promote().await;
+    t.fund().await;
+    let before = t.balance().await;
+    let path = "/admin/import-planning";
+    let c = &t.manager_cookie;
+    let newcomer = format!("Nouvelle {}", id());
+    let x = table(&[
+        &["Février 2031", "1", "", "2", "", "3", "", "4", ""],
+        &[&t.owner, "CP", "", "", "", "CP", "", "", ""],
+        &[&newcomer, "", "", "", "", "", "", "CP", "CP"],
+    ]);
+    let action = [("action", "inspect")];
+    assert_eq!(get(&t.app, path, c).await.status, 200);
+    assert_eq!(upload(&t.app, path, &t.cookie, "test.xlsx", &x, &action).await.status, 403);
+    let r = upload(&t.app, path, c, "test.xlsx", &x, &action).await;
+    let digest = hidden(&r, "fileHash");
+    let mut fields = vec![
+        ("action", "preview"),
+        ("fileHash", digest),
+        ("sheet", "0"),
+        ("from", "2031-02-01"),
+        ("to", "2031-02-28"),
+        ("createMissing", "1"),
+        ("teamId", t.org.as_str()),
+        ("defaultLeaveTypeId", t.org.as_str()),
+        ("code0", t.org.as_str()),
+    ];
+    let r = upload(&t.app, path, c, "test.xlsx", &x, &fields).await;
+    let fingerprint = hidden(&r, "fingerprint");
+    assert!(r.body.contains("2 absence(s) à enregistrer, soit 1.5") && r.body.contains("1 compte(s) à créer"));
+    fields[0].1 = "apply";
+    fields.push(("fingerprint", fingerprint));
+    let mut changed = fields.clone();
+    changed.push(("excluded", newcomer.as_str()));
+    assert_eq!(upload(&t.app, path, c, "test.xlsx", &x, &changed).await.status, 409);
+    let apply = || upload(&t.app, path, c, "test.xlsx", &x, &fields);
+    let (a, b) = tokio::join!(apply(), apply());
+    let mut statuses = [a.status, b.status];
+    statuses.sort();
+    assert_eq!(statuses, [200, 409]);
+    let n=sqlx::query_as::<_,(i64,f64)>(r#"SELECT count(*),sum(l."chargedQuantity")::float8 FROM "LeaveRequest" l JOIN "LeaveRequestEvent" e ON e."requestId"=l.id
+      WHERE l."organizationId"=$1 AND l.status='APPROVED' AND e.type='imported_from_planning' AND e.data->>'debitsBalance'='false'"#)
+      .bind(&t.org).fetch_one(&t.db).await.unwrap();
+    assert_eq!(n, (2, 1.5));
+    assert_eq!(t.balance().await, before);
+    fields[0].1 = "preview";
+    fields.pop();
+    let r = upload(&t.app, path, c, "test.xlsx", &x, &fields).await;
+    assert_eq!(r.status, 200);
+    assert!(r.body.contains("Rien à enregistrer.") && !r.body.contains("name=\"fingerprint\""));
+}
