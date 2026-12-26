@@ -685,3 +685,13 @@ async fn restore_local_copy_and_compare_all_tables() {
     sqlx::query(&format!("DROP DATABASE {name}")).execute(&mut db).await.unwrap();
     assert!(result.is_ok());
 }
+pub(super) fn history(i: &Instance, d: &Docker) -> Result<Value> {
+    let ctx = Context::new(i, d)?;
+    let mut snapshot = json!({});
+    for env in STAGES {
+        let name = format!("tempo_{env}{}", i.suffix());
+        let migrations=ctx.sql(false,&name,r#"SELECT COALESCE(json_agg(json_build_object('name',migration_name,'checksum',checksum,'finished',finished_at IS NOT NULL,'rolledBack',rolled_back_at IS NOT NULL) ORDER BY migration_name COLLATE "C",id),'[]') FROM public._prisma_migrations"#)?;
+        snapshot[env] = serde_json::from_str(&migrations).map_err(|_| FAILED)?;
+    }
+    Ok(snapshot)
+}

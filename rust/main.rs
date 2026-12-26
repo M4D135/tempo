@@ -64,6 +64,20 @@ async fn main() -> Result<(), &'static str> {
     if env::args().nth(1).as_deref() == Some("check-db-target") {
         return tempo::web::check_target(&env::args().skip(2).collect::<Vec<_>>());
     }
+    if env::args().nth(1).as_deref() == Some("linux-job") {
+        let args = env::args().skip(2).collect::<Vec<_>>();
+        let [name] = args.as_slice() else { return Err("Une seule tâche est attendue.") };
+        if env::var("TEMPO_ENV").as_deref() != Ok("prod")
+            || Config::load()?.environment != "prod"
+            || !tempo::jobs::job_schedules().values().any(|d| d.script.as_ref() == Some(name))
+        {
+            return Err("Tâche ou environnement refusé.");
+        }
+        use std::os::unix::process::CommandExt;
+        let _ =
+            std::process::Command::new(env::current_exe().map_err(|_| "Exécutable indisponible.")?).arg(name).exec();
+        return Err("Échec du lancement de la tâche.");
+    }
     let conf = Config::load()?;
     match env::args().nth(1).as_deref() {
         Some("sync-school-holidays") => {

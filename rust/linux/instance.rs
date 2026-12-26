@@ -12,6 +12,8 @@ mod install;
 mod proxy;
 mod render;
 mod snapshot;
+mod tasks;
+mod update;
 use docker::Docker;
 const STAGES: [&str; 3] = ["prod", "dev", "staging"];
 const DIR: &str = "Répertoire d’instance invalide ou non privé.";
@@ -191,6 +193,18 @@ impl Instance {
         }
         Ok(instance)
     }
+    fn current(&self) -> Result<PathBuf> {
+        let sha = self.state["release"]["sourceSha"].as_str().ok_or(SCOPE)?;
+        let expected = self.root.join("releases").join(sha).join("pack");
+        let p = release::verify(&self.root.join("current-package"))?;
+        if expected.is_symlink()
+            || p.root != expected.canonicalize().map_err(|_| SCOPE)?
+            || p.manifest["sourceSha"] != sha
+        {
+            return Err(SCOPE);
+        }
+        Ok(p.root)
+    }
     fn describe(&self) -> Value {
         json!({"instanceId":self.state["instanceId"],"origin":self.origin(),"status":self.state["status"],"version":self.state["release"]["version"],
             "profile":self.field("profile"),"firstRun":self.first()})
@@ -198,10 +212,17 @@ impl Instance {
 }
 pub(super) fn run(args: &[String]) -> Result<String> {
     let (cmd, args) = args.split_first().ok_or(INVALID)?;
+    if cmd == "jobs" {
+        return tasks::run(args);
+    }
     if cmd == "install" {
         return install::run(args);
     }
-    let opts = if cmd == "backup" {
+    let opts = if cmd == "update" {
+        Options::parse(args, &["package"], &["plan"])?
+    } else if cmd == "rollback" {
+        Options::parse(args, &["receipt"], &["plan"])?
+    } else if cmd == "backup" {
         Options::parse(args, &["dest"], &[])?
     } else if cmd == "restore" {
         Options::parse(args, &["from", "env", "confirm-instance"], &["disposable"])?
@@ -214,15 +235,11 @@ pub(super) fn run(args: &[String]) -> Result<String> {
     let _lock = Instance::lock(&root, false)?;
     let instance = Instance::open(root)?;
     match cmd.as_str() {
-        "health" | "bootstrap" | "migrate" | "addresses" | "backup" | "restore" => {
+        "health" | "bootstrap" | "migrate" | "addresses" | "backup" | "restore" | "update" | "rollback" => {
             instance.render(false)?;
-            let dir = instance.root.join("current-package");
-            let pack = release::verify(&dir)?;
-            if pack.manifest["sourceSha"] != instance.state["release"]["sourceSha"] {
-                return Err(SCOPE);
-            }
-            let docker = Docker::new(pack.root)?;
+            let docker = Docker::new(instance.current()?)?;
             match cmd.as_str() {
+                "update" | "rollback" => return update::run(instance, docker, &opts, cmd == "rollback"),
                 "backup" => {
                     let path = snapshot::create(&instance, &docker, opts.0.get("dest").map(String::as_str))?;
                     return Ok(format!("{}\n", json!({"backup":path})));
