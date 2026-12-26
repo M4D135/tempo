@@ -5,6 +5,7 @@ use sqlx::{PgConnection, Row};
 use std::collections::BTreeMap;
 
 mod access;
+mod anonymize;
 mod bootstrap;
 mod checks;
 mod dev_identity;
@@ -84,6 +85,7 @@ async fn actor(tx: &mut PgConnection, org: &str, id: &str) -> Result<User> {
 async fn run(c: &Config, name: &str, args: &[String]) -> Result<Value> {
     match name {
         "bootstrap-prod" => bootstrap::run(c, args).await,
+        "anonymize-dev-copy" if args.is_empty() => anonymize::run(c).await,
         "dev-allocate" => maintenance::allocate(c, args).await,
         "import-dictions" if args.is_empty() => maintenance::sayings(c).await,
         "reset-non-admin-passwords" if args.is_empty() => maintenance::reset(c).await,
