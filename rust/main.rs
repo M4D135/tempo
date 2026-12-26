@@ -21,6 +21,9 @@ async fn main() -> Result<(), &'static str> {
         }
         return tempo::linux::run(&env::args().skip(2).collect::<Vec<_>>());
     }
+    if env::args().nth(1).as_deref() == Some("verify") {
+        return tempo::devdb::verify(&env::args().skip(2).collect::<Vec<_>>()).await;
+    }
     if env::args().nth(1).as_deref() == Some("devdb") {
         return tempo::devdb::run(&env::args().skip(2).collect::<Vec<_>>()).await;
     }

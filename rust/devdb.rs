@@ -12,6 +12,8 @@ use url::Url;
 const ERR: &str = "Vérifiez le répertoire .devdb, les binaires PostgreSQL et la cible locale.";
 const TARGET: &str =
     "Le cluster de développement exige une URL PostgreSQL locale pour le compte tempo et la base tempo.";
+mod verify;
+pub use verify::verify;
 fn executable(bin: &str) -> PathBuf {
     env::var_os("TEMPO_PG_BIN").map(PathBuf::from).unwrap_or_default().join(bin)
 }
@@ -72,12 +74,16 @@ fn initialize(root: &Path, password: &str) -> Result<(), &'static str> {
     }
     Ok(())
 }
-async fn ensure_database(root: &Path, port: u16, pw: &str) -> Result<(), &'static str> {
+async fn ensure_database(root: &Path, port: u16, pw: &str, test: bool) -> Result<(), &'static str> {
     let opts = PgConnectOptions::new().host("127.0.0.1").port(port).username("tempo").password(pw).database("postgres");
     let mut db = PgConnection::connect_with(&opts).await.map_err(|_| ERR)?;
     let path = sqlx::query_scalar::<_, String>("SHOW data_directory").fetch_one(&mut db).await.map_err(|_| ERR)?;
     if fs::canonicalize(path).map_err(|_| ERR)? != fs::canonicalize(root).map_err(|_| ERR)? {
         return Err(ERR);
+    }
+    if test {
+        sqlx::query("CREATE DATABASE tempo_rust_test").execute(&mut db).await.map_err(|_| ERR)?;
+        return db.close().await.map_err(|_| ERR);
     }
     let exists: bool = sqlx::query_scalar("SELECT EXISTS(SELECT FROM pg_database WHERE datname='tempo')")
         .fetch_one(&mut db)
@@ -137,7 +143,7 @@ pub async fn run(args: &[String]) -> Result<(), &'static str> {
             {
                 return Err(ERR);
             }
-            if let Err(e) = ensure_database(&root, port, &password).await {
+            if let Err(e) = ensure_database(&root, port, &password, false).await {
                 if !running {
                     let _ = ctl().args(["-w", "stop", "-m", "fast"]).status();
                 }
