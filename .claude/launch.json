@@ -3,8 +3,8 @@
   "configurations": [
     {
       "name": "tempo",
-      "runtimeExecutable": "pnpm",
-      "runtimeArgs": ["dev", "--port", "3105"],
+      "runtimeExecutable": "env",
+      "runtimeArgs": ["PORT=3105", "cargo", "run", "--locked", "--", "serve"],
       "port": 3105
     }
   ]
