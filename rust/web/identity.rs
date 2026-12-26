@@ -67,6 +67,9 @@ impl Settings {
     pub(super) fn is_host(&self) -> bool {
         self.host
     }
+    pub(super) fn read_only_client(&self) -> bool {
+        !self.host && self.read.is_some() && self.write.is_none()
+    }
     pub(super) fn dev_proof_input(&self) -> Option<String> {
         self.dev_password.clone().filter(|v| v.encode_utf16().count() >= 12)
     }

@@ -14,7 +14,7 @@ async fn dev_copy_requires_fresh_state_and_no_conflicts() {
             if v["subjectId"] == "active_subject" {
                 Json(json!({"status":"ACTIVE","version":1})).into_response()
             } else {
-                StatusCode::NOT_FOUND.into_response()
+                (StatusCode::NOT_FOUND, Json(json!({"error":"unknown_subject"}))).into_response()
             }
         }),
     );

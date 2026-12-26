@@ -129,7 +129,7 @@ fn release_parent(dir: &Path, commit: &str, create: bool) -> Result<PathBuf> {
     }
     Ok(root)
 }
-fn retain(src: &Path, root: &Path) -> Result<PathBuf> {
+pub(super) fn retain(src: &Path, root: &Path) -> Result<PathBuf> {
     let checked = verify(src)?;
     let parent = release_parent(root, checked.manifest["sourceSha"].as_str().ok_or(BAD)?, true)?;
     let target = parent.join("pack");
@@ -158,7 +158,7 @@ fn retain(src: &Path, root: &Path) -> Result<PathBuf> {
     }
     Ok(target)
 }
-fn select(dir: &Path, commit: &str) -> Result<()> {
+pub(super) fn select(dir: &Path, commit: &str) -> Result<()> {
     let parent = release_parent(dir, commit, false)?;
     let pack = parent.join("pack");
     require(!pack.is_symlink() && verify(&pack)?.manifest["sourceSha"] == commit)?;
@@ -172,7 +172,7 @@ fn select(dir: &Path, commit: &str) -> Result<()> {
     }
     Ok(())
 }
-fn compatible(a: &Package, b: &Package) -> Result<()> {
+pub(super) fn compatible(a: &Package, b: &Package) -> Result<()> {
     for name in ["postgres", "caddy"] {
         if a.manifest["images"][name] != b.manifest["images"][name] {
             return Err(INFRA);
@@ -202,7 +202,7 @@ fn additive(sql: &str) -> bool {
     .unwrap();
     comments.replace_all(sql, " ").split(';').map(str::trim).all(|s| s.is_empty() || allowed.is_match(s))
 }
-fn migrations(directory: &Path, snapshot: &Value, mode: &str) -> Result<Value> {
+pub(super) fn migrations(directory: &Path, snapshot: &Value, mode: &str) -> Result<Value> {
     if !matches!(mode, "update" | "equal") {
         return Err(DB);
     }
@@ -262,7 +262,7 @@ fn migrations(directory: &Path, snapshot: &Value, mode: &str) -> Result<Value> {
     }
     Ok(result)
 }
-fn rollback(j: &Value, state: &Value) -> Result<Value> {
+pub(super) fn rollback(j: &Value, state: &Value) -> Result<Value> {
     // Le plan hors ligne accepte aussi les reçus historiques réduits.
     // L'écriture effective repasse par la validation complète de l'état.
     require(state["instanceId"].as_str().is_some_and(|id| !id.is_empty()))?;

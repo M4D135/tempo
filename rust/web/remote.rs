@@ -158,6 +158,9 @@ impl Client {
     async fn state(&self, subject: &str) -> Result<Option<StateValue>> {
         let (status, body) = self.request("identities/get-status", json!({"subjectId":subject})).await?;
         if status == StatusCode::NOT_FOUND {
+            if serde_json::from_slice::<Value>(&body).ok().is_none_or(|v| v["error"] != "unknown_subject") {
+                return Err(Problem::unavailable());
+            }
             return Ok(None);
         }
         if status != StatusCode::OK {
@@ -336,6 +339,21 @@ pub(super) async fn attach(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test]
+    async fn only_unknown_subject_proves_absence() {
+        for (error, allowed) in [("unknown_subject", true), ("not_found", false)] {
+            let mut client = Client::load(&|k| match k {
+                "TEMPO_IDENTITY_AUTHORITY_TOKEN" => Uuid::new_v4().simple().to_string(),
+                "TEMPO_IDENTITY_AUTHORITY_URL" => "https://identity.invalid".into(),
+                _ => String::new(),
+            })
+            .unwrap();
+            client.transport = Transport::Local(
+                Router::new().fallback(move || async move { (StatusCode::NOT_FOUND, Json(json!({"error":error}))) }),
+            );
+            assert_eq!(matches!(client.probe_absence().await, Ok(true)), allowed);
+        }
+    }
     #[test]
     fn internal_api_prefix_is_fixed() {
         for value in ["https://example.test", "https://example.test/api/internal/identity/"] {

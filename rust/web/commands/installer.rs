@@ -257,3 +257,21 @@ pub(super) async fn run(c: &Config, args: &[String]) -> Result<Value> {
 
 #[cfg(test)]
 mod tests;
+pub(super) async fn check(c: &Config) -> Result<Value> {
+    if c.environment != "dev"
+        || !c.secure
+        || c.authority != Authority::Client
+        || !c.identity.read_only_client()
+        || c.admin_org.is_empty()
+    {
+        return Err(invalid());
+    }
+    let configured=sqlx::query_scalar::<_,bool>(r#"SELECT EXISTS(SELECT FROM "User" u JOIN "Organization" o ON o.id=u."organizationId"
+        WHERE $1 IN(o.slug,o.id) AND u.email=$2 AND u."identitySource"='dev-local' AND u."identitySubjectId" IS NULL AND u."isSuperAdmin"
+        AND u.status='ACTIVE' AND u.role='ADMIN' AND u."deletedAt" IS NULL AND u."passwordHash" LIKE '$2%')"#)
+        .bind(&c.admin_org).bind(&c.admin_login).fetch_one(&c.pool).await?;
+    if !configured || !c.client()?.probe_absence().await? {
+        return Err(invalid());
+    }
+    Ok(json!({"ok":true}))
+}

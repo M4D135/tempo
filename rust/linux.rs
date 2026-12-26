@@ -11,6 +11,7 @@ use std::{
 use uuid::Uuid;
 mod backup;
 mod cluster;
+mod instance;
 pub use cluster::{init_cluster, migrate_cluster};
 mod package;
 mod relay;
@@ -90,6 +91,7 @@ pub fn run(args: &[String]) -> Result<()> {
         }
         "source" if rest.is_empty() => format!("{}\n", env!("TEMPO_SOURCE_STAMP")),
         "package" => package::run(rest)?,
+        "instance" => instance::run(rest)?,
         "state" => state::run(rest)?,
         "backup" => backup::run(rest)?,
         "release" => release::run(rest)?,

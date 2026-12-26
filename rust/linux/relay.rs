@@ -188,7 +188,15 @@ async fn host_request<S: AsyncRead + AsyncWrite + Unpin>(
     .await
     .unwrap_or(false);
     if permitted {
-        let data = json!({"relais":"tempo","version":1,"adresses":ips()}).to_string();
+        // Les versions antérieures reconnaissent aussi l'ordre des champs.
+        #[derive(serde::Serialize)]
+        struct Answer {
+            relais: &'static str,
+            version: u8,
+            adresses: Vec<Ipv4Addr>,
+        }
+        let data = serde_json::to_string(&Answer { relais: "tempo", version: 1, adresses: ips() })
+            .map_err(io::Error::other)?;
         let reply = format!(
             "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{data}",
             data.len()

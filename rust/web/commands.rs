@@ -114,6 +114,7 @@ async fn run(c: &Config, name: &str, args: &[String]) -> Result<Value> {
     match name {
         "migrate-dev-db" if args.is_empty() => database(c, false).await,
         "reset-dev-db" if args.is_empty() => database(c, true).await,
+        "check-linux-identity" if args.is_empty() => installer::check(c).await,
         "bootstrap-tenant" => installer::run(c, args).await,
         "arm-first-run" => installer::first(c, args).await,
         "bootstrap-prod" => bootstrap::run(c, args).await,

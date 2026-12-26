@@ -102,6 +102,7 @@ async fn guest_request() {
         if path == "GET /__tempo/relais-hote" {
             assert!(reply.starts_with("HTTP/1.1 200"));
             let body = reply.split_once("\r\n\r\n").unwrap().1;
+            assert_eq!(body, r#"{"relais":"tempo","version":1,"adresses":["192.0.2.4"]}"#);
             assert_eq!(
                 serde_json::from_str::<Value>(body).unwrap(),
                 json!({"relais":"tempo","version":1,"adresses":["192.0.2.4"]})

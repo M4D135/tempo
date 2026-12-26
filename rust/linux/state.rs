@@ -112,7 +112,7 @@ pub(super) fn load(path: &Path) -> Result<Value> {
     validate(&state)?;
     Ok(state)
 }
-fn init(id: &str, fields: &[String]) -> Result<Value> {
+pub(super) fn init(id: &str, fields: &[String]) -> Result<Value> {
     let now = timestamp();
     let mut v = json!({"status":"installant","schemaVersion":1,"instanceId":id,"createdAt":now,
         "project":format!("tempo-{id}"),"containerPrefix":format!("tempo-{id}"),"network":format!("tempo-{id}"),
