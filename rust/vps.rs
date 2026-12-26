@@ -10,6 +10,7 @@ use std::{
 };
 use uuid::Uuid;
 mod backup;
+mod offsite;
 mod restore;
 mod tasks;
 const ROOT: &str = "/home/ddd/apps/tempo";
@@ -154,6 +155,7 @@ impl Site {
 pub async fn run(args: &[String]) -> Result<()> {
     let site = Site::local()?;
     match args {
+        [op] if op == "backup-offsite" => offsite::run(&site),
         [op] if op == "assert-active-source" => site.source(),
         [op] if op == "sync-jobs-checkout" => {
             let _lease = lock(&site.shared, "maintenance.lock", false)?;

@@ -126,12 +126,11 @@ fn units_run_current_binary_in_correct_environment() {
         }
     }
     for key in job_schedules().keys() {
-        if matches!(key, JobName::Backup | JobName::BackupOffsite | JobName::RestoreTest) {
-            continue;
-        }
         let name = crate::jobs::job_name_str(*key);
         let text = fs::read_to_string(root.join(format!("tempo-{name}.service"))).unwrap();
-        assert!(text.contains(&format!("ExecStart=%h/apps/tempo/current/prod/tempo vps task {name}\n")));
+        let kind =
+            if matches!(key, JobName::Backup | JobName::BackupOffsite | JobName::RestoreTest) { "" } else { "task " };
+        assert!(text.contains(&format!("ExecStart=%h/apps/tempo/current/prod/tempo vps {kind}{name}\n")));
         assert!(text.contains("OnFailure=tempo-alert@%n.service"));
     }
 }
