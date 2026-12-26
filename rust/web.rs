@@ -14,10 +14,12 @@ use uuid::Uuid;
 mod accounts;
 mod accrual;
 mod admin;
+mod allocation;
 mod ambience;
 mod banner;
 mod featureadmin;
 mod jobalerts;
+mod leave_types;
 mod planload;
 mod reconcile;
 mod reports;
@@ -435,6 +437,8 @@ pub fn router(config: Config) -> Router {
         .route("/bandeaux.css", get(banner::style))
         .route("/ambiances.css", get(ambience::style))
         .route("/admin/modules", get(ambience::legacy))
+        .route("/admin/types", get(leave_types::page).post(leave_types::save))
+        .route("/admin/soldes", get(allocation::page).post(allocation::save))
         .route("/admin/ambiances", get(ambience::page).post(ambience::save))
         .route("/admin/messages-du-jour", get(banner::page).post(banner::edit))
         .layer(middleware::from_fn_with_state(app.clone(), guard))

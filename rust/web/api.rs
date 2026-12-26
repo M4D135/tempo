@@ -35,6 +35,14 @@ pub(super) async fn account_balances(c: &Config, u: &User) -> Result<Vec<Balance
     let date = Utc::now().with_timezone(&u.zone).date_naive();
     let config = Period::parse(&u.settings);
     let (start, _) = config.bounds(config.year(date)).map_err(|_| Problem::internal())?;
+    balances_for(c, u, &u.id, start).await
+}
+pub(super) async fn balances_for(
+    c: &Config,
+    u: &User,
+    subject: &str,
+    start: chrono::NaiveDate,
+) -> Result<Vec<Balance>> {
     let accounts=sqlx::query_as::<_,(String,String,String,String,String,String,Value)>(r#"
         SELECT t.id,t.code,t.label,t.unit::text,a."periodStart",a."periodEnd",
         COALESCE((SELECT jsonb_agg(entries) FROM (
@@ -44,7 +52,7 @@ pub(super) async fn account_balances(c: &Config, u: &User) -> Result<Vec<Balance
         JOIN "User" u ON u.id=a."userId" AND u."organizationId"=$2
         JOIN "LeaveType" t ON t.id=a."leaveTypeId" AND t."organizationId"=$2
         WHERE u.id=$1 AND t.active AND a."periodStart"=$3 ORDER BY t."sortOrder",t.id"#)
-        .bind(&u.id).bind(&u.org).bind(start.to_string()).fetch_all(&c.pool).await?;
+        .bind(subject).bind(&u.org).bind(start.to_string()).fetch_all(&c.pool).await?;
     accounts
         .into_iter()
         .map(|(id, code, label, unit, start, end, entries)| {

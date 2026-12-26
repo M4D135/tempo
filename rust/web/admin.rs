@@ -48,6 +48,8 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
             @if p.contains("user.manage") && p.contains("role.manage") && p.contains("request.approve.any"){p{a href="/admin/import-planning"{"Reprendre un planning Excel"}}}
             @if p.contains("daily-message.manage.all") || p.contains("daily-message.manage.team"){p{a href="/admin/messages-du-jour"{"Messages du jour"}}}
             @if p.contains("user.manage") || p.contains("daily-message.manage.all") || p.contains("daily-message.manage.team"){p{a href="/admin/ambiances"{"Modules et ambiances"}}}
+            @if p.contains("type.manage") || p.contains("policy.manage"){p{a href="/admin/types"{"Types et politiques"}}}
+            @if p.contains("balance.adjust") || p.contains("balance.allocate"){p{a href="/admin/soldes"{"Gestion des soldes"}}}
             @if p.contains("audit.view"){p{a href="/admin/audit"{"Journal d’audit"}}}
             @if p.contains("export.all"){p{a href="/admin/exports"{"Exports"}}}
             @if p.contains("skill.manage"){p{a href="/admin/competences"{"Compétences"}}}

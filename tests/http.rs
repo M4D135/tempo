@@ -3226,3 +3226,6 @@ mod workbooks;
 
 #[path = "http/banner.rs"]
 mod banner;
+
+#[path = "http/finance.rs"]
+mod finance;
