@@ -9,6 +9,7 @@ mod bootstrap;
 mod checks;
 mod dev_identity;
 mod finance;
+mod maintenance;
 mod repair;
 mod school;
 pub use school::check as check_school;
@@ -83,6 +84,9 @@ async fn actor(tx: &mut PgConnection, org: &str, id: &str) -> Result<User> {
 async fn run(c: &Config, name: &str, args: &[String]) -> Result<Value> {
     match name {
         "bootstrap-prod" => bootstrap::run(c, args).await,
+        "dev-allocate" => maintenance::allocate(c, args).await,
+        "import-dictions" if args.is_empty() => maintenance::sayings(c).await,
+        "reset-non-admin-passwords" if args.is_empty() => maintenance::reset(c).await,
         "normalize-platform-admin" if args.is_empty() => access::founder(c).await,
         "migrate-acl" if args.is_empty() => access::migrate(c).await,
         "sync-managers" if args.is_empty() => access::managers(c).await,

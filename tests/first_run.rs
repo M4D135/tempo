@@ -151,12 +151,13 @@ async fn single_first_admin_and_configuration() {
     assert_eq!(tempo::web::offboarding_job(&conf).await.unwrap()["pending"], 0);
     assert!(
         sqlx::query_scalar::<_, bool>(r#"SELECT "offboardingProcessedAt" IS NOT NULL FROM "User" WHERE id=$1"#)
-            .bind(departed)
+            .bind(&departed)
             .fetch_one(db)
             .await
             .unwrap()
     );
 
+    maintenance(&url, db, &departed).await;
     host_preparation(&url, &conf).await;
 }
 async fn host_preparation(url: &str, conf: &tempo::web::Config) {
@@ -268,4 +269,42 @@ async fn reset_authorization(url: &str, conf: &tempo::web::Config, cookie: &str,
     sqlx::query(r#"DROP TABLE "Unclassified""#).execute(db).await.unwrap();
     assert_eq!(refused.status, 409);
     assert_eq!(refused.json()["code"], "reset_inventory");
+}
+
+async fn maintenance(url: &str, db: &sqlx::PgPool, departed: &str) {
+    async fn run(url: &str, args: &[&str], ok: bool) -> serde_json::Value {
+        let ephemeral = id();
+        let process = tokio::process::Command::new(env!("CARGO_BIN_EXE_tempo"))
+            .args(args)
+            .env_clear()
+            .env("DATABASE_URL", url)
+            .env("TEMPO_ENV", "dev")
+            .env("TEMPO_RESET_PASSWORD", &ephemeral)
+            .output()
+            .await
+            .unwrap();
+        assert_eq!(process.status.success(), ok, "{}", args[0]);
+        for bytes in [&process.stdout, &process.stderr] {
+            assert!(!String::from_utf8_lossy(bytes).contains(&ephemeral))
+        }
+        if ok { serde_json::from_slice(&process.stdout).unwrap() } else { serde_json::Value::Null }
+    }
+    run(url, &["dev-allocate", "--year", "0000"], false).await;
+    for expected in [1, 0] {
+        let v = run(url, &["dev-allocate", "--year", "2040"], true).await;
+        assert_eq!(v["allocated"], expected);
+    }
+    let report = run(url, &["import-dictions"], true).await;
+    assert_eq!(report["total"], 859);
+    assert!(report["created"].as_u64().unwrap() > 700);
+    let next = run(url, &["import-dictions"], true).await;
+    assert_eq!(next["created"], 0);
+    assert_eq!(next["skipped"], 859);
+    let reset = run(url, &["reset-non-admin-passwords"], true).await;
+    assert_eq!(reset["reset"], 1);
+    let changed = sqlx::query_scalar::<_, String>(r#"SELECT id FROM "User" WHERE "mustChangePassword""#)
+        .fetch_all(db)
+        .await
+        .unwrap();
+    assert_eq!(changed, [departed]);
 }
