@@ -121,3 +121,179 @@ async fn revisions_require_confirmation_and_assignment_dates_are_exclusive() {
     let cfg = get(&t.app, &format!("{path}?date=2031-02-10"), &t.manager_cookie).await;
     assert!(cfg.status == 200 && cfg.body.contains("Version 2") && cfg.body.contains("12:00/30"));
 }
+
+const PLAN: &str = "/planning-equipe";
+impl LeaveCase {
+    async fn scenario(&self, action: &str) -> String {
+        let r = post(
+            &self.app,
+            PLAN,
+            &self.manager_cookie,
+            format!(
+                "action={action}&teamId={}&startDate=2031-02-03&endDate=2031-02-09&configVersion=1&name=Essai",
+                self.org
+            ),
+        )
+        .await;
+        assert_eq!(r.status, 303);
+        r.headers[header::LOCATION].to_str().unwrap().split("brouillon=").last().unwrap().to_owned()
+    }
+    async fn planning(&self, id: &str, version: i32, params: &str) -> Reply {
+        post(
+            &self.app,
+            PLAN,
+            &self.manager_cookie,
+            format!("teamId={}&draftId={id}&version={version}&{params}", self.org),
+        )
+        .await
+    }
+}
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn publish_after_simulation_rechecks_inputs_and_replaces_once() {
+    let t = LeaveCase::new().await;
+    let first = "2031-02-03";
+    assert_eq!(t.save_schedule(first, 0).await.status, 303);
+    assert_eq!(t.assign(first).await.status, 303);
+    let id = t.scenario("generate").await;
+    let view = format!("{PLAN}?equipe={}&debut={first}&fin=2031-02-09&brouillon={id}", t.org);
+    let manager = get(&t.app, &view, &t.manager_cookie).await;
+    assert_eq!(manager.status, 200);
+    assert!(
+        manager.body.contains("Essai")
+            && manager.body.contains("12:00")
+            && manager.body.contains("Simuler avant publication")
+    );
+    let staff = get(&t.app, &view, &t.cookie).await;
+    assert_eq!(staff.status, 200);
+    assert!(!staff.body.contains("Essai") && !staff.body.contains("12:00"));
+    assert_eq!(post(&t.app, PLAN, &t.cookie, format!("action=simulate&draftId={id}&version=1")).await.status, 403);
+    let active = || {
+        sqlx::query_scalar::<_, i64>(r#"SELECT count(*) FROM "TeamShift" WHERE active AND "organizationId"=$1"#)
+            .bind(&t.org)
+            .fetch_one(&t.db)
+    };
+    let simulate = || t.planning(&id, 1, "action=simulate");
+    let preview = simulate().await;
+    let publish = |p: &Reply| {
+        format!("action=publish&simulationHash={}&exceptionReason=Renfort+disponible", hidden(p, "simulationHash"))
+    };
+    let stale = publish(&preview);
+    assert_eq!(active().await.unwrap(), 0);
+    sqlx::query(r#"UPDATE "TeamCycleAssignment" SET version=version+1 WHERE "organizationId"=$1"#)
+        .bind(&t.org)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    assert_eq!(t.planning(&id, 1, &stale).await.status, 409);
+    let ok = publish(&simulate().await);
+    let (a, b) = tokio::join!(t.planning(&id, 1, &ok), t.planning(&id, 1, &ok));
+    let mut codes = [a.status, b.status];
+    codes.sort();
+    assert_eq!(codes, [303, 409]);
+    assert_eq!(active().await.unwrap(), 5);
+    assert!(get(&t.app, &view, &t.cookie).await.body.contains("12:00"));
+    let first_copy = t.scenario("copy").await;
+    let second = t.scenario("copy").await;
+    let ok = publish(&t.planning(&first_copy, 1, "action=simulate").await);
+    assert_eq!(t.planning(&first_copy, 1, &ok).await.status, 303);
+    assert_eq!(active().await.unwrap(), 5);
+    let changed = t.planning(&second, 1, "action=simulate").await;
+    assert_eq!(changed.status, 409);
+    assert_eq!(changed.json()["code"], "published_source_changed");
+    assert_eq!(t.planning(&second, 1, "action=archive").await.status, 303);
+    assert_eq!(t.planning(&second, 2, "action=restore").await.status, 303);
+    assert_eq!(t.planning(&second, 3, "action=rename&name=Copie").await.status, 303);
+    let notices: i64 =
+        sqlx::query_scalar(r#"SELECT count(*) FROM "Notification" WHERE type='planning_published' AND "userId"=$1"#)
+            .bind(&t.owner)
+            .fetch_one(&t.db)
+            .await
+            .unwrap();
+    assert_eq!(notices, 2);
+}
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn shift_custom_breaks_replacement_and_warning_confirmation() {
+    let t = LeaveCase::new().await;
+    let first = "2031-02-03";
+    assert_eq!(t.save_schedule(first, 0).await.status, 303);
+    assert_eq!(t.assign(first).await.status, 303);
+    let id = t.scenario("generate").await;
+    let shift: String =
+        sqlx::query_scalar(r#"SELECT id FROM "TeamShift" WHERE "organizationId"=$1 AND "draftId"=$2 AND date=$3"#)
+            .bind(&t.org)
+            .bind(&id)
+            .bind(first)
+            .fetch_one(&t.db)
+            .await
+            .unwrap();
+    let preview = t.planning(&id, 1, "action=simulate").await;
+    assert_eq!(preview.status, 200);
+    let edit = t.planning(&id, 1, &format!("action=edit&shiftId={shift}")).await;
+    assert!(edit.status == 200 && edit.body.contains("12:00/30"));
+    let change = |user: &str| {
+        format!(
+            "action=saveShift&shiftId={shift}&userId={user}&date={first}&slotCode=AM&positionCode=GENERAL&customTiming=1&start=21%3A30&end=05%3A00&nextDay=on&breakMinutes=20&breaks=%2B01%3A00%2F20"
+        )
+    };
+    assert_eq!(t.planning(&id, 1, &change(&t.manager)).await.status, 403);
+    sqlx::query(r#"UPDATE "User" SET "primaryTeamId"=$1 WHERE id=$2"#)
+        .bind(&t.org)
+        .bind(&t.manager)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    let suggestions = t.planning(&id, 1, &format!("action=replace&shiftId={shift}")).await;
+    assert!(suggestions.status == 200 && suggestions.body.contains("Marie Test"));
+    let op = change(&t.owner);
+    assert_eq!(t.planning(&id, 1, &op.replace(first, "2031-02-10")).await.status, 422);
+    assert_eq!(t.planning(&id, 1, &op.replace("%2B01", "%2B09")).await.status, 422);
+    assert_eq!(t.planning(&id, 1, &op).await.status, 303);
+    let updated = t.planning(&id, 2, &format!("action=edit&shiftId={shift}")).await;
+    assert!(updated.status == 200 && updated.body.contains("+01:00/20"));
+    let flag: bool = sqlx::query_scalar(r#"SELECT "simulationHash" IS NULL FROM "TeamPlanningDraft" WHERE id=$1"#)
+        .bind(&id)
+        .fetch_one(&t.db)
+        .await
+        .unwrap();
+    assert!(flag);
+    assert_eq!(
+        t.planning(&id, 1, &format!("action=publish&simulationHash={}", hidden(&preview, "simulationHash")))
+            .await
+            .status,
+        409
+    );
+    assert_eq!(t.planning(&id, 2, &format!("action=removeShift&shiftId={shift}")).await.status, 303);
+    let add = format!("action=saveShift&userId={}&date={first}&slotCode=AM&positionCode=GENERAL", t.manager);
+    assert_eq!(t.planning(&id, 3, &add).await.status, 303);
+    let added: String = sqlx::query_scalar(r#"SELECT id FROM "TeamShift" WHERE "draftId"=$1 AND "userId"=$2"#)
+        .bind(&id)
+        .bind(&t.manager)
+        .fetch_one(&t.db)
+        .await
+        .unwrap();
+    assert_eq!(t.planning(&id, 4, &format!("action=removeShift&shiftId={added}")).await.status, 303);
+    let preview = t.planning(&id, 5, "action=simulate").await;
+    assert!(preview.body.contains("Avertissement"));
+    let publish = format!("action=publish&simulationHash={}", hidden(&preview, "simulationHash"));
+    assert_eq!(t.planning(&id, 5, &publish).await.status, 422);
+    assert_eq!(t.planning(&id, 5, &format!("{publish}&exceptionReason=Renfort+sur+place")).await.status, 303);
+    let cfg = format!("{}&confirm=true", schedule("2031-02-04", 1).replace("Journ%C3%A9e", "Matin"));
+    assert_eq!(post(&t.app, &t.organization_path(), &t.manager_cookie, cfg).await.status, 303);
+    let view = format!("{PLAN}?equipe={}&debut={first}&fin=2031-02-09", t.org);
+    let staff = get(&t.app, &view, &t.cookie).await;
+    assert!(
+        staff.status == 200
+            && staff.body.contains("Journée")
+            && !staff.body.contains("Matin")
+            && !staff.body.contains("Couverture du planning publié")
+    );
+    let manager = get(&t.app, &view, &t.manager_cookie).await;
+    assert!(
+        manager.status == 200
+            && manager.body.contains("Couverture du planning publié")
+            && manager.body.contains("Avertissement")
+    );
+}

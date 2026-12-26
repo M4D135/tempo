@@ -10,7 +10,7 @@ use axum::{Form, extract::Path, response::Redirect};
 use chrono::{NaiveDate, Utc};
 use sqlx::PgConnection;
 use std::collections::BTreeSet;
-mod editor;
+pub(super) mod editor;
 mod views;
 pub(super) use views::page;
 fn invalid(s: impl Into<String>) -> Problem {

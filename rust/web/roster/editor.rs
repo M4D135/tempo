@@ -1,7 +1,7 @@
 use super::*;
 use maud::{Markup, html};
 
-fn minute(s: &str) -> Result<i32> {
+pub(in crate::web) fn minute(s: &str) -> Result<i32> {
     if let Some((h, m)) = s.split_once(':')
         && let (Ok(h), Ok(m)) = (h.parse::<i32>(), m.parse::<i32>())
         && (0..24).contains(&h)
@@ -22,7 +22,7 @@ fn cycle(f: &Fields, key: &str) -> Result<PlanningCycle> {
     let days = f.get(&format!("{key}.days")).split_whitespace().map(|s| (s != "-").then(|| s.to_owned())).collect();
     Ok(PlanningCycle { anchor_date, days })
 }
-fn breaks(s: &str) -> Result<Option<Vec<PlanningBreak>>> {
+pub(in crate::web) fn breaks(s: &str) -> Result<Option<Vec<PlanningBreak>>> {
     if s.is_empty() {
         return Ok(None);
     }
