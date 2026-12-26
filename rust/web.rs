@@ -16,6 +16,7 @@ mod accrual;
 mod admin;
 mod featureadmin;
 mod jobalerts;
+mod reports;
 mod teamadmin;
 pub use jobalerts::{JobFailureAlertResult, failure_job};
 mod financial;
@@ -372,6 +373,8 @@ pub fn router(config: Config) -> Router {
         .route("/admin/competences", get(qualifications::page).post(qualifications::save))
         .route("/mes-equipes", get(responsibility::page).post(responsibility::save))
         .route("/admin/equipes/{teamId}/rotations", get(roster::groups::page).post(roster::groups::save))
+        .route("/admin/audit", get(reports::audit))
+        .route("/admin/exports", get(reports::exports))
         .route("/admin/continuite", get(teamadmin::continuity::page).post(teamadmin::continuity::save))
         .route("/admin/equipes", get(teamadmin::index).post(teamadmin::save))
         .route("/admin/equipes/{teamId}", get(teamadmin::members).post(teamadmin::membership))

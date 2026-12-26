@@ -255,3 +255,38 @@ async fn qualification_history_is_scoped_and_versioned() {
     assert_eq!(save(&format!("id={skill}")).await.status, 303);
     assert_eq!(data().await.unwrap().0, 4);
 }
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn audit_families_pagination_and_export_permissions() {
+    let t = LeaveCase::new().await;
+    let foreign = LeaveCase::new().await;
+    let audit = "/admin/audit?famille=config";
+    let exports = "/admin/exports?du=2031-02-01&au=2031-02-28";
+    assert_eq!(get(&t.app, audit, &t.cookie).await.status, 403);
+    assert_eq!(get(&t.app, exports, &t.cookie).await.status, 403);
+    t.promote().await;
+    sqlx::query(r#"INSERT INTO "AuditEvent"(id,"organizationId","actorId",action,"subjectType",data)
+      SELECT $1||n::text,$1,$2,'team.event','Team',jsonb_build_object('test','<em>fictif</em>'::text) FROM generate_series(1,51)n"#)
+      .bind(&t.org).bind(&foreign.manager).execute(&t.db).await.unwrap();
+    let r = get(&t.app, audit, &t.manager_cookie).await;
+    assert_eq!(r.status, 200);
+    assert_eq!(r.body.matches("team.event").count(), 50);
+    assert!(r.body.contains("Suivant") && !r.body.contains("Marie Test") && !r.body.contains("<em>fictif"));
+    let second = get(&t.app, &format!("{audit}&page=2"), &t.manager_cookie).await;
+    assert_eq!(second.body.matches("team.event").count(), 1);
+    let list = get(&t.app, exports, &t.manager_cookie).await;
+    assert!(
+        list.status == 200
+            && list.body.contains("format=interop-v1")
+            && list.body.contains("/api/v1/exports/audit?du=2031-02-01")
+    );
+    sqlx::query(r#"INSERT INTO "OrganizationFeatureConfig"(id,"organizationId","values","updatedAt") VALUES($1,$1,'{"exports":false}',now())"#).bind(&t.org).execute(&t.db).await.unwrap();
+    let list = get(&t.app, exports, &t.manager_cookie).await;
+    assert!(
+        list.status == 200 && !list.body.contains("format=interop-v1") && list.body.contains("/api/v1/exports/audit")
+    );
+    sqlx::query(r#"INSERT INTO "UserPermissionOverride"(id,"userId",permission,effect,"updatedAt") VALUES($1,$1,'audit.view','DENY',now())"#).bind(&t.manager).execute(&t.db).await.unwrap();
+    assert_eq!(get(&t.app, audit, &t.manager_cookie).await.status, 403);
+    assert!(!get(&t.app, exports, &t.manager_cookie).await.body.contains("/api/v1/exports/audit"));
+}

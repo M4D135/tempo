@@ -44,6 +44,8 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
         "Administration",
         html! {
             h1{"Administration"}
+            @if p.contains("audit.view"){p{a href="/admin/audit"{"Journal d’audit"}}}
+            @if p.contains("export.all"){p{a href="/admin/exports"{"Exports"}}}
             @if p.contains("skill.manage"){p{a href="/admin/competences"{"Compétences"}}}
             @if p.contains("period.manage"){p{a href="/admin/periodes"{"Périodes sensibles"}}}
             @if p.contains("coverage.rule.manage.assigned"){p{a href="/admin/continuite"{"Continuité d’activité"}}}
