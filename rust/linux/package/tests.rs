@@ -21,6 +21,11 @@ fn sample() -> (Files, Vec<u8>) {
     tool.extend_from_slice(source::stamp(&sums(&files)).as_bytes());
     (files, tool)
 }
+pub(crate) fn fixture(root: &Path) -> Value {
+    let (files, tool) = sample();
+    let (_, data) = assemble(files, &"d".repeat(40), DateTime::from_timestamp(1798300000, 0).unwrap(), &tool).unwrap();
+    unpack(&data, root).unwrap()
+}
 #[test]
 fn reproducible_source_and_elf() {
     let (mut files, tool) = sample();

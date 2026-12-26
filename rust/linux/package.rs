@@ -33,7 +33,7 @@ fn git(args: &[&str]) -> Result<Vec<u8>> {
 fn line(args: &[&str]) -> Result<String> {
     Ok(String::from_utf8(git(args)?).map_err(|_| GIT)?.trim().to_owned())
 }
-fn allowed(key: &str) -> bool {
+pub(super) fn allowed(key: &str) -> bool {
     release::safe_name(key)
         && (source::included(key)
             || matches!(
@@ -87,7 +87,7 @@ fn extract(data: impl Read, from_git: bool) -> Result<Files> {
     }
     Ok(files)
 }
-fn architecture(tool: &[u8], stamp: &str) -> Result<&'static str> {
+pub(super) fn architecture(tool: &[u8], stamp: &str) -> Result<&'static str> {
     if tool.len() < 64
         || &tool[..7] != b"\x7fELF\x02\x01\x01"
         || !matches!(&tool[16..18], [2 | 3, 0])
@@ -319,4 +319,4 @@ pub(super) fn start(path: &Path, args: &[String]) -> Result<bool> {
     Ok(true)
 }
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

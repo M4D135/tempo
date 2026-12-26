@@ -13,6 +13,7 @@ mod backup;
 mod cluster;
 mod instance;
 pub use cluster::{init_cluster, migrate_cluster};
+pub(crate) use instance::offline::payload as offline_payload;
 mod package;
 mod relay;
 mod release;
@@ -80,7 +81,11 @@ fn scalar(value: &Value) -> Result<String> {
     }
 }
 pub fn launch_installer(args: &[String]) -> Result<bool> {
-    package::start(&std::env::current_exe().map_err(|_| READ)?, args)
+    let exe = std::env::current_exe().map_err(|_| READ)?;
+    if instance::offline::start(&exe, args)? {
+        return Ok(true);
+    }
+    package::start(&exe, args)
 }
 pub fn run(args: &[String]) -> Result<()> {
     let (cmd, rest) = args.split_first().ok_or(INVALID)?;
@@ -90,6 +95,7 @@ pub fn run(args: &[String]) -> Result<()> {
             relay::host(target)?.into_iter().map(|a| format!("{a}\n")).collect()
         }
         "source" if rest.is_empty() => format!("{}\n", env!("TEMPO_SOURCE_STAMP")),
+        "offline" => instance::offline::run(rest)?,
         "package" => package::run(rest)?,
         "instance" => instance::run(rest)?,
         "state" => state::run(rest)?,

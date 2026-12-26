@@ -28,6 +28,9 @@ fn payload(path: &Path, expected: &str) -> Result<File> {
     if !oci::sha(expected) || digest(&mut file)? != expected {
         return Err(INVALID);
     }
+    if crate::linux::offline_payload(&mut file)?.is_some() {
+        return Ok(file);
+    }
     file.rewind().map_err(|_| IO)?;
     let mut head = vec![];
     (&mut file).take(512 * 1024).read_to_end(&mut head).map_err(|_| IO)?;

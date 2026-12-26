@@ -196,3 +196,6 @@ mod tests {
         fs::remove_dir_all(&i.root).unwrap();
     }
 }
+mod archive;
+pub(crate) use archive::payload;
+pub(crate) use archive::{run, start};
