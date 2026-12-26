@@ -52,6 +52,7 @@ fn editor(d: &Draft, shift: Option<&Shift>, people: &[(String, String)], suggest
     html! {
         form method="post" action="/planning-equipe"{
             (key(d,shift.map_or("",|s|&s.id)))
+            @if shift.is_some(){button.secondary name="action" value="replace" formnovalidate{"Examiner les remplaçants"}}
             label{"Collaborateur" select name="userId" required{
                 option value=""{"Choisir"}
                 @for (id,name) in people{option value=(id) selected[person==Some(id)]{(name)}}
@@ -62,13 +63,13 @@ fn editor(d: &Draft, shift: Option<&Shift>, people: &[(String, String)], suggest
             fieldset{
                 legend{"Horaires et pauses"}
                 label{input type="checkbox" name="customTiming" checked[shift.is_some()];" Utiliser ces horaires à la place de ceux du créneau"}
-                label{"Début" input type="time" name="start" value=(shift.map_or(String::new(), |s|time(s.start_minute)));}
-                label{"Fin" input type="time" name="end" value=(shift.map_or(String::new(), |s|time(s.end_minute)));}
+                label{"Début du service" input type="time" name="start" autofocus[suggested.is_some()] value=(shift.map_or(String::new(), |s|time(s.start_minute)));}
+                label{"Fin du service" input type="time" name="end" value=(shift.map_or(String::new(), |s|time(s.end_minute)));}
                 label{input type="checkbox" name="nextDay" checked[shift.is_some_and(|s|s.end_day_offset==1)];" Fin le lendemain"}
                 label{"Pause totale en minutes" input type="number" min="0" max="240" name="breakMinutes" value=(shift.map_or(0,|s|s.break_minutes));}
                 label{"Horaires des pauses, par exemple 12:00/30 ou +01:30/10 le lendemain" input name="breaks" value=(pauses);}
             }
-            button name="action" value="saveShift"{"Enregistrer dans le scénario"}
+            button name="action" value="saveShift"{"Enregistrer le service"}
         }
         @if let Some(s)=shift{details{summary{"Supprimer ce service"}
             form method="post" action="/planning-equipe"{(key(d,&s.id)) button name="action" value="removeShift"{"Confirmer la suppression"}}
@@ -132,7 +133,7 @@ pub(super) async fn prepare(pool: &sqlx::PgPool, u: &User, f: &Fields) -> Result
                       @for issue in c.issues{p{(issue.message)}}
                       @if c.eligible{form method="post" action="/planning-equipe"{
                           (key(&d,id))input type="hidden" name="suggested" value=(c.user_id);
-                          button name="action" value="edit"{"Préparer le remplacement"}
+                          button name="action" value="edit"{"Choisir "(&c.name)}
                       }}
                   }
              }

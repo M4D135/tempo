@@ -114,7 +114,7 @@ pub(in crate::web) async fn page(
             Err(e) => return Err(e),
         },
         Step::Review => html! {
-            section{h2{"Vérification du "(pages::date_fr(&date.to_string()))}
+            section{h2{"Vérification du "(pages::date_fr(&date.to_string()))}a href=(href(Step::Review)){"Actualiser la vérification"}
                 @if data.missing.is_empty(){p{"Toutes les vérifications sont satisfaites."}}
                 @else{p{(data.missing.len())" points à vérifier."}}
                 @for c in &data.checks{
@@ -134,12 +134,12 @@ pub(in crate::web) async fn page(
                 label{"Évaluer la configuration au" input name="date" type="date" value=(date) required;}
                 button{"Vérifier cette date"}
             }
-            nav aria-label="Étapes de configuration"{@for (i,(s,title)) in steps.iter().enumerate(){
+            nav id="setup-steps" aria-label="Étapes de configuration"{@for (i,(s,title)) in steps.iter().enumerate(){
                 a href=(href(*s)) aria-current=[(i==pos).then_some("step")]{(i+1)". "(title)@if let Some(c)=data.checks.iter().find(|c|c.step==*s){" · "(state(c.status))}}
             }}
             h2{(label)}
             @if step!=Step::Review && let Some(c)=data.checks.iter().find(|c|c.step==step){p{(&c.detail)}}
-            (body)
+            div id="setup-panel"{(body)}
             nav aria-label="Étape suivante"{
                 @if pos>0{a href=(href(steps[pos-1].0)){"Étape précédente"}}
                 @if let Some((s,label))=steps.get(pos+1){a href=(href(*s)){"Continuer vers "(label)}}

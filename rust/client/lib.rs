@@ -70,6 +70,7 @@ pub fn start() -> Result {
         let more = element(&document, "more-nav")?.dyn_into::<web_sys::HtmlDialogElement>()?;
         listen(&trigger, "click", move |_: Event| more.show_modal())?;
     }
+    forms::setup(&document)?;
     shorten::setup(&document)?;
     clock::setup(&document)?;
     wizard::setup(&document)?;
@@ -79,6 +80,7 @@ pub fn start() -> Result {
 }
 mod calendar;
 mod clock;
+mod forms;
 mod palette;
 mod shorten;
 mod wizard;

@@ -28,6 +28,53 @@ impl Options {
 pub(super) fn hhmm(n: i32) -> String {
     format!("{:02}:{:02}", n / 60, n % 60)
 }
+/// La grille contient exclusivement les personnes ayant un service dans le
+/// brouillon. Une seule clé de version protège toutes les cases de la grille.
+fn grid(d: &Draft, rows: &[Shift], names: &BTreeMap<String, String>) -> Markup {
+    let mut groups = BTreeMap::new();
+    for shift in rows {
+        let name = names.get(&shift.user_id).map_or("Ancien membre", String::as_str);
+        groups
+            .entry((name, &shift.user_id))
+            .or_insert_with(BTreeMap::new)
+            .entry(shift.date)
+            .or_insert_with(Vec::new)
+            .push(shift);
+    }
+    let dates = d.start_date.iter_days().take_while(|day| day <= &d.end_date).take(62).collect::<Vec<_>>();
+    html! {
+        div id="draft-grid"{
+            div.calbar{h3{"Brouillon par personne"} button.secondary id="compact-grid" type="button" aria-pressed="false" hidden{"Vue compacte"}}
+            form method="post" action="/planning-equipe"{
+                input type="hidden" name="draftId" value=(&d.id);
+                input type="hidden" name="version" value=(d.version);
+                input type="hidden" name="action" value="edit";
+                div.scroll tabindex="0" role="region" aria-label="Services du brouillon"{
+                    table.cal{
+                        thead{tr{th scope="col"{"Collaborateur"} @for date in &dates{th scope="col"{(date.format("%d/%m"))}}}}
+                        tbody{@for ((name,_),mut days) in groups{
+                            tr{th scope="row"{(name)}
+                            @for date in &dates{
+                                td{@if let Some(mut shifts)=days.remove(date){
+                                    @let shifts={shifts.sort_by_key(|s|s.start_minute);shifts};
+                                    @for s in shifts{
+                                        @let span=format!("{} – {}{}",hhmm(s.start_minute),hhmm(s.end_minute),if s.end_day_offset==1{" +1"}else{""});
+                                        button.secondary type="submit" name="shiftId" value=(&s.id) data-draft-shift=(&s.id)
+                                            disabled[d.protected(&s.id)]
+                                            aria-label={(name)" · "(date.format("%d/%m"))" · "(&s.slot_code)" · "(&s.position_code)" · "(&span)}{
+                                            strong{(&s.slot_code)} span{(&s.position_code)} small{(span)}
+                                        }
+                                    }
+                                }@else{"·"}}
+                            }}
+                        }}
+                    }
+                }
+            }
+        }
+    }
+}
+
 fn table(
     mut rows: Vec<Shift>,
     names: &BTreeMap<String, String>,
@@ -225,9 +272,12 @@ pub(in crate::web) async fn page(
                     }
                 }@else{p{"La préparation de nouveaux plannings est désactivée."}}
                 @if let Some(d)=selected{
-                    section{h2{"Services du scénario"}
+                    section id="scenario"{h2{"Services du scénario"}
                       @if d.settings_snapshot.today_adjustment.is_some(){p{"Les services déjà commencés sont conservés."}}
-                      @if enabled{(edit::controls(&d,""))}
+                      @if enabled{
+                        @if !services.is_empty(){(grid(&d,&services,&names))}
+                        (edit::controls(&d,""))
+                      }
                       (table(services,&names,&d.settings_snapshot.revisions,None,enabled.then_some(&d)))
                     }
                 }

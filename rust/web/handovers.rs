@@ -357,8 +357,9 @@ pub(super) async fn save(
     Extension(u): Extension<Option<User>>,
     path: MatchedPath,
     Path(id): Path<String>,
+    headers: HeaderMap,
     Form(c): Form<Change>,
-) -> Result<Redirect> {
+) -> Result<Response> {
     let u = User::require(u)?;
     let answering = path.as_str().starts_with("/relais/");
     if c.version < 1 {
@@ -372,7 +373,10 @@ pub(super) async fn save(
         Box::pin(async move { if *answering { respond(tx, u, id, c).await } else { edit(tx, u, id, c).await } })
     })
     .await?;
-    Ok(if answering { Redirect::to("/relais") } else { Redirect::to(&format!("/demandes/{id}")) })
+    if headers.get(header::ACCEPT).is_some_and(|s| s == "application/json") {
+        return Ok(axum::Json(json!({"ok":true})).into_response());
+    }
+    Ok(if answering { Redirect::to("/relais") } else { Redirect::to(&format!("/demandes/{id}")) }.into_response())
 }
 
 // Après vérification du droit de lecture de la demande par detail::page.
@@ -411,7 +415,7 @@ pub(super) async fn panel(c: &Config, u: &User, id: &str, version: i32) -> Resul
          h2{"Passation"}
          @if let Some(a)=status{b{(label(a))}}
          @if manage{
-           form method="post" action=(url){
+           form.handover method="post" action=(url){
              input type="hidden" name="version" value=(r.version);
              label{"Personne de relais" select name="backupUserId"{
                 option value=""{"Aucune"}
@@ -421,7 +425,7 @@ pub(super) async fn panel(c: &Config, u: &User, id: &str, version: i32) -> Resul
              button name="action" value="update"{"Enregistrer la passation"}
            }
            @if ask{
-              form method="post" action=(url){
+              form.handover method="post" action=(url){
                 input type="hidden" name="version" value=(r.version);
                 button name="action" value="request"{"Demander la confirmation du relais enregistré"}
               }
@@ -473,10 +477,10 @@ pub(super) async fn inbox(State(app): State<App>, Extension(u): Extension<Option
                p{(actions::range(&period.start_date.to_string(),&period.end_date.to_string())?)" · "(label(answer))}
                @if answer!=Answer::Invalidated { @if let Some(note)=h.data.scope.handover_note{p{(note)}} }
                @if respond{
-                  form method="post" action={"/relais/"(h.id)}{
+                  form.handover method="post" action={"/relais/"(h.id)}{
                      input type="hidden" name="version" value=(h.version);
-                     button name="action" value="accept"{"Confirmer le relais"}
-                     button.secondary name="action" value="decline"{"Décliner"}
+                     button name="action" value="accept"{"Je confirme le relais"}
+                     button.secondary name="action" value="decline"{"Je ne peux pas assurer ce relais"}
                   }
                }
             }},

@@ -1077,7 +1077,28 @@ async fn handover_has_its_own_version_and_confidential_scope() {
     let inbox = get(&t.app, "/relais", &cookie).await;
     assert!(inbox.body.contains("Invalidée") && !inbox.body.contains("Suivi"));
     assert_eq!(post(&t.app, &path, &t.cookie, "action=request&version=4".into()).await.status, 303);
-    assert_eq!(post(&t.app, &url, &cookie, "action=decline&version=4".into()).await.status, 303);
+    {
+        use axum::{
+            body::{Body, to_bytes},
+            http::Request,
+        };
+        use tower::ServiceExt;
+        let decline = || {
+            Request::post(&url)
+                .header(header::HOST, "localhost:3000")
+                .header(header::ORIGIN, "http://localhost:3000")
+                .header(header::ACCEPT, "application/json")
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .header(header::COOKIE, &cookie)
+                .body(Body::from("action=decline&version=4"))
+                .unwrap()
+        };
+        let reply = t.app.clone().oneshot(decline()).await.unwrap();
+        assert_eq!(reply.status(), 200);
+        let value: Value = serde_json::from_slice(&to_bytes(reply.into_body(), 256).await.unwrap()).unwrap();
+        assert_eq!(value, serde_json::json!({"ok":true}));
+        assert_eq!(t.app.clone().oneshot(decline()).await.unwrap().status(), 409);
+    }
     assert!(get(&t.app, &page, &t.cookie).await.body.contains("Déclinée"));
     assert_eq!(t.act(true, "approve", 4).await.status, 200);
     let count: i64 = sqlx::query_scalar(

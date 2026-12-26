@@ -172,6 +172,19 @@ impl Demo {
             if mobile {
                 chrome.live()?;
                 chrome.viewport(390, 844, false)?;
+                chrome.open(&format!("/planning-equipe?equipe={team}&debut={start}&fin={end}"), None)?;
+                chrome.follow("main button[value=copy]")?;
+                chrome.wait_for("html[data-tempo=ready] #draft-grid [data-draft-shift]")?;
+                chrome.click("#compact-grid")?;
+                chrome.wait_for("#draft-grid[data-compact] [aria-pressed=true]")?;
+                chrome.click("#compact-grid")?;
+                record(&mut chrome, "planning-mobile.png".into(), "", None, "#draft-grid", 90)?;
+                chrome.follow("#draft-grid button[data-draft-shift]")?;
+                chrome.wait_for("main [name=start][type=time]")?;
+                chrome.follow("main [value=replace]")?;
+                chrome.wait_for("main section [name=suggested]")?;
+                chrome.follow("main section button[value=edit]")?;
+                chrome.wait_for("main [name=start]:focus")?;
                 chrome.open(&format!("/pointage?teamId={team}"), None)?;
                 chrome.wait_for("html[data-tempo=ready] .mobilebar a[href^='/pointage'][aria-current=page]")?;
                 chrome.click("#privacy-note button")?;

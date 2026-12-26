@@ -178,3 +178,14 @@ html[data-theme] .error{color:var(--danger)}
 .privacy button{min-width:44px;min-height:44px;font-size:1.35rem}
 .legal-link,.envpicker summary{display:inline-flex;align-items:center;min-height:44px}
 .envpicker summary{cursor:pointer;font-weight:600}
+
+#draft-grid{min-width:0;margin-block:1rem}
+#draft-grid form{display:block;max-width:100%}
+#draft-grid table{width:max-content;min-width:100%}
+#draft-grid th,#draft-grid td{min-width:7rem;text-align:center;padding:.3rem}
+#draft-grid th:first-child{min-width:9rem;text-align:left;overflow-wrap:anywhere;white-space:normal;max-width:11rem}
+#draft-grid td button{display:grid;gap:.12rem;width:100%;min-height:44px;padding:.5rem;border-left:3px solid var(--accent);white-space:nowrap;line-height:1.35}
+#draft-grid td span,#draft-grid td small{color:var(--muted);font-size:.77rem}
+#draft-grid[data-compact] td span,#draft-grid[data-compact] td small{display:none}
+#draft-grid[data-compact] :is(th,td):not(:first-child){min-width:4rem;padding:.1rem}
+#draft-grid[data-compact] td button{place-content:center}

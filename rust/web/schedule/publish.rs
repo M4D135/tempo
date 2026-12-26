@@ -86,7 +86,7 @@ fn preview(d: &Draft, calc: &Calculation) -> Response {
                         button name="action" value="publish"{"Confirmer la publication"}
                     }
                 }
-            }@else{p.error role="alert"{"Corrigez les points bloquants avant de publier."}}
+            }@else{p.error role="alert"{"Publication bloquée. Corrigez les points signalés avant de publier."} button disabled{"Publier ce planning"}}
             (coverage(result))
         },
         true,

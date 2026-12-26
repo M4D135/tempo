@@ -159,6 +159,8 @@ async fn publish_after_simulation_rechecks_inputs_and_replaces_once() {
     let view = format!("{PLAN}?equipe={}&debut={first}&fin=2031-02-09&brouillon={id}", t.org);
     let manager = get(&t.app, &view, &t.manager_cookie).await;
     assert_eq!(manager.status, 200);
+    assert_eq!(manager.body.matches("data-draft-shift=").count(), 5);
+    assert!(manager.body.contains("Vue compacte"));
     assert!(
         manager.body.contains("Essai")
             && manager.body.contains("12:00")
@@ -167,6 +169,7 @@ async fn publish_after_simulation_rechecks_inputs_and_replaces_once() {
     let staff = get(&t.app, &view, &t.cookie).await;
     assert_eq!(staff.status, 200);
     assert!(!staff.body.contains("Essai") && !staff.body.contains("12:00"));
+    assert!(!staff.body.contains("data-draft-shift"));
     assert_eq!(post(&t.app, PLAN, &t.cookie, format!("action=simulate&draftId={id}&version=1")).await.status, 403);
     let active = || {
         sqlx::query_scalar::<_, i64>(r#"SELECT count(*) FROM "TeamShift" WHERE active AND "organizationId"=$1"#)
