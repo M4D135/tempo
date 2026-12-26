@@ -61,12 +61,14 @@ mod legal;
 mod mydata;
 mod oidc;
 mod periodadmin;
+mod planstore;
 mod print;
 mod provision;
 mod qualifications;
 mod requests;
 mod responsibility;
 mod rights_pages;
+mod roster;
 mod sites;
 mod visualdata;
 pub use holidayadmin::sync_school_catalogs;
@@ -367,6 +369,7 @@ pub fn router(config: Config) -> Router {
         .route("/admin/periodes", get(periodadmin::page).post(periodadmin::save))
         .route("/admin/competences", get(qualifications::page).post(qualifications::save))
         .route("/mes-equipes", get(responsibility::page).post(responsibility::save))
+        .route("/admin/equipes/{teamId}/organisation", get(roster::page).post(roster::save))
         .route("/login", get(pages::login).post(auth::login))
         .route("/logout", post(auth::logout))
         .route("/", get(pages::root))
