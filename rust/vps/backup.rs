@@ -4,7 +4,7 @@ use super::*;
 use crate::artifacts::{file_digest, regular, verify_uploads};
 use flate2::{Compression, write::GzEncoder};
 use std::os::unix::fs::DirBuilderExt;
-use std::time::{Duration, SystemTime};
+use std::time::SystemTime;
 pub(super) const ERROR: &str = "Copie ou restauration de contrôle impossible.";
 pub(super) const STAGES: [&str; 3] = ["dev", "staging", "prod"];
 pub(super) const PG: &str = "/usr/lib/postgresql/16/bin";
@@ -331,7 +331,7 @@ fn three_snapshots_survive_purge_and_bad_links_do_not_publish() {
         publish(&data, &path, Some("prod")).unwrap();
         assert!(publish(&data, &path, Some("prod")).is_err());
     }
-    assert!(purge(&root.0, now + Duration::from_secs(33 * 86400)).unwrap() > 0);
+    assert!(purge(&root.0, now + std::time::Duration::from_secs(33 * 86400)).unwrap() > 0);
     assert_eq!(fs::read_dir(&root.0).unwrap().count(), 7);
     std::os::unix::fs::symlink(src.join("one"), src.join("link")).unwrap();
     archive(&src, "prod", &root.0.join("bad")).unwrap();
