@@ -10,6 +10,7 @@ use std::{
 };
 use uuid::Uuid;
 mod backup;
+mod caddy;
 mod offsite;
 mod refresh;
 mod restore;
@@ -160,6 +161,8 @@ pub async fn run(args: &[String]) -> Result<()> {
         [op] if op == "backup-offsite" => offsite::run(&site),
         [op] if op == "refresh-dev-from-prod" => refresh::run(&site),
         [op, opts @ ..] if op == "check-identity-transition" => transition::check(&site, opts).await,
+        [op, path] if op == "validate-vhost" => caddy::validate(&site, Path::new(path)).await,
+        [op] if op == "apply-vhosts" => caddy::apply().await,
         [op] if op == "assert-active-source" => site.source(),
         [op] if op == "sync-jobs-checkout" => {
             let _lease = lock(&site.shared, "maintenance.lock", false)?;
