@@ -166,10 +166,26 @@ pub(in crate::web) async fn update(
     let u = User::require(u)?;
     d.normalize();
     let version = d.version.ok_or_else(invalid)?;
+    if prepare::apply(&mut d)? {
+        let s = store::serializable(&app.config.pool, &(&u, &id), |tx, (u, id)| Box::pin(load(tx, u, id))).await?;
+        if !s.status.editable() {
+            return Err(not_editable());
+        }
+        if version != s.version {
+            return Err(stale());
+        }
+        if s.transferred {
+            d.private_reason = None
+        }
+        return editor(&app.config, &u, &d, None, Some((&id, version, s.transferred))).await;
+    }
     store::serializable(&app.config.pool, &(&u, &id, &d, version), |tx, (u, id, d, v)| {
         Box::pin(change(tx, u, id, *v, Some(d)))
     })
     .await?;
+    if d.command.as_deref() == Some("submit") {
+        return prepare::send(&app.config, &u, &id, version.checked_add(1).ok_or_else(stale)?).await;
+    }
     Ok(Redirect::to(&format!("/demandes/{id}")).into_response())
 }
 

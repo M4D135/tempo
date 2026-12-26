@@ -187,7 +187,7 @@ pub(super) async fn cancel_form(
     Ok(Redirect::to(&format!("/demandes/{id}")).into_response())
 }
 
-async fn submit(c: &Config, u: &User, id: &str, version: Option<i32>) -> Result<Outcome> {
+pub(super) async fn submit(c: &Config, u: &User, id: &str, version: Option<i32>) -> Result<Outcome> {
     store::serializable(&c.pool, &(u, id, version), |tx, (u, id, v)| Box::pin(submission::submit(tx, u, id, *v))).await
 }
 

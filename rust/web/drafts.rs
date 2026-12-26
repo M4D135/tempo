@@ -1,5 +1,6 @@
 use super::*;
 pub(super) mod changes;
+mod prepare;
 use crate::duration::{self, Part, Period};
 use axum::{Form, body::Bytes, response::Redirect};
 use chrono::NaiveDate;
@@ -11,6 +12,7 @@ use sqlx::PgConnection;
 #[serde(rename_all = "camelCase")]
 pub(super) struct Draft {
     version: Option<i32>,
+    command: Option<String>,
     pub leave_type_id: String,
     start_date: String,
     end_date: String,
@@ -187,6 +189,7 @@ async fn editor(
     if edit.is_none() && !can_create(c, u).await? {
         return Err(Problem::denied("Vous ne pouvez pas créer de demande."));
     }
+    let (assist, panel) = prepare::panel(c, u, d, edit.map(|e| e.0)).await?;
     let types = sqlx::query_as::<_, (String, String)>(
         r#"SELECT id,label FROM "LeaveType" WHERE "organizationId"=$1 AND active ORDER BY label,id"#,
     )
@@ -233,6 +236,12 @@ async fn editor(
                             label{"Fin" input required type="date" name="endDate" value=(d.end_date); (parts("endPart",d.end_part))}
                         }
                         p.meta{"Pour une demi-journée, sélectionnez la même date et la même demi-journée des deux côtés."}
+                        button type="submit" name="command" value="preview"{"Simuler le décompte"}
+                        @if assist{
+                            button type="submit" name="command" value="alternatives"{"Chercher d’autres dates"}
+                            button type="submit" name="command" value="backups"{"Vérifier les disponibilités de relais"}
+                        }
+                        (panel)
                         label{"Commentaire public" textarea maxlength="2000" name="publicComment"{(d.public_comment.as_deref().unwrap_or_default())}}
                         @if !edit.is_some_and(|e|e.2){label{"Motif privé" textarea maxlength="2000" name="privateReason"{(d.private_reason.as_deref().unwrap_or_default())}}}
                         label{"Personne de relais" select name="backupUserId"{
@@ -241,6 +250,7 @@ async fn editor(
                         }}
                         label{"Consignes de relais" textarea maxlength="4000" name="handoverNote"{(d.handover_note.as_deref().unwrap_or_default())}}
                         button type="submit"{"Enregistrer le brouillon"}
+                        button type="submit" name="command" value="submit"{"Enregistrer et soumettre"}
                     }
                 }
             }
@@ -255,7 +265,11 @@ pub(super) async fn create_form(
 ) -> Result<Response> {
     let u = User::require(u)?;
     d.normalize();
+    if prepare::apply(&mut d)? {
+        return editor(&app.config, &u, &d, None, None).await;
+    }
     match save(&app.config, u.clone(), d.clone()).await {
+        Ok(id) if d.command.as_deref() == Some("submit") => prepare::send(&app.config, &u, &id, 1).await,
         Ok(_) => Ok(Redirect::to("/mes-conges").into_response()),
         Err(problem) if problem.0.is_client_error() => editor(&app.config, &u, &d, Some(&problem.2), None).await,
         Err(problem) => Err(problem),

@@ -2281,3 +2281,71 @@ async fn attendance_reminder_repeat_safe_and_later_manager_escalation() {
     run("19:00").await.unwrap();
     assert_eq!(counts().await.unwrap(), (1, 1));
 }
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn assistance_simulates_without_writes_and_submit_keeps_draft() {
+    let t = LeaveCase::new().await;
+    let form = |cmd: &str| {
+        format!("leaveTypeId={}&startDate=2031-02-11&endDate=2031-02-11&publicComment=Essai&command={cmd}", t.org)
+    };
+    let send = |cmd: &str| post(&t.app, "/poser", &t.cookie, form(cmd));
+    let count = || {
+        sqlx::query_scalar::<_, i64>(r#"SELECT count(*) FROM "LeaveRequest" WHERE "organizationId"=$1"#)
+            .bind(&t.org)
+            .fetch_one(&t.db)
+    };
+    let review = send("preview").await;
+    assert_eq!(review.status, 200);
+    assert!(review.body.contains("Simulation de la demande"));
+    assert!(send("alternatives").await.body.contains("Aucune autre période compatible"));
+    assert!(!send("backups").await.body.contains("Choisir ce relais"));
+    sqlx::query(r#"INSERT INTO "TeamMembership"(id,"userId","teamId","startDate","endDate") VALUES($2,$2,$1,'2031-02-11 13:00','2031-02-11 19:00')"#).bind(&t.org).bind(&t.manager).execute(&t.db).await.unwrap();
+    let r = send("backups").await;
+    assert_eq!(r.status, 200);
+    assert!(r.body.contains("2 demi-journées disponibles sur 2"));
+    assert!(send(&format!("person:{}", t.manager)).await.body.contains(&format!("value=\"{}\" selected", t.manager)));
+    assert_eq!(count().await.unwrap(), 1);
+    let r = send("submit").await;
+    assert_eq!(r.status, 200);
+    assert!(r.body.contains("Revoir la demande"));
+    assert_eq!(count().await.unwrap(), 2);
+    t.fund().await;
+    let r = send("alternatives").await;
+    assert_eq!(r.status, 200);
+    assert_eq!(r.body.matches("Utiliser ces dates").count(), 3);
+    assert!(r.body.contains("range:2031-02-12:2031-02-12"));
+    let r = send("range:2031-02-12:2031-02-12").await;
+    assert!(r.body.contains("Simulation de la demande") && r.body.contains("Essai"));
+    assert_eq!(t.balance().await, (4., 0., 0.));
+    let edit = format!("/demandes/{}/modifier", t.owner);
+    let edit_form = |cmd: &str| post(&t.app, &edit, &t.cookie, format!("version=1&{}", form(cmd)));
+    assert!(edit_form("preview").await.body.contains("Simulation de la demande"));
+    assert_eq!(edit_form("submit").await.status, 303);
+    assert_eq!(t.balance().await, (3., -1., 0.));
+}
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn assistance_counts_pending_without_reservation() {
+    let t = LeaveCase::new().await;
+    t.fund().await;
+    sqlx::query(r#"UPDATE "LeavePolicy" SET "reserveOnSubmit"=false WHERE id=$1"#)
+        .bind(&t.org)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    let alternatives = || {
+        post(
+            &t.app,
+            "/poser",
+            &t.cookie,
+            format!("leaveTypeId={}&startDate=2031-03-03&endDate=2031-03-06&command=alternatives", t.org),
+        )
+    };
+    assert!(alternatives().await.body.contains("Utiliser ces dates"));
+    assert_eq!(t.act(false, "submit", 1).await.status, 200);
+    assert_eq!(t.balance().await, (4., 0., 0.));
+    assert!(alternatives().await.body.contains("Aucune autre période compatible"));
+    assert_eq!(t.balance().await, (4., 0., 0.));
+}

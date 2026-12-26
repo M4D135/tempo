@@ -70,6 +70,7 @@ mod revoke;
 mod shorten;
 mod store;
 mod submission;
+mod suggestions;
 mod teamrecord;
 mod validations;
 use auth::User;

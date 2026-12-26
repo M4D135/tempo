@@ -118,21 +118,30 @@ pub(super) async fn api(
     };
     let Query(d) = q.map_err(|_| invalid())?;
     let period = d.period().map_err(|_| invalid())?;
-    let mut tx = app.config.pool.begin().await?;
+    simulate(&app.config, &u, &d, period, None).await.map(Json)
+}
+
+pub(super) async fn simulate(
+    config: &Config,
+    u: &User,
+    d: &drafts::Draft,
+    period: crate::duration::Period,
+    exclude: Option<&str>,
+) -> Result<Value> {
+    let mut tx = config.pool.begin().await?;
     sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY").execute(&mut *tx).await?;
-    let perms = acl::effective(&mut tx, &u).await?;
+    let perms = acl::effective(&mut tx, u).await?;
     if !perms.contains("request.create.self") {
         return Err(Problem::rule(StatusCode::FORBIDDEN, "forbidden", "Vous ne pouvez pas créer de demande."));
     }
-    if store::personal_features(&mut tx, &u, false).await?.enabled.get("leave_requests") != Some(&true) {
+    if store::personal_features(&mut tx, u, false).await?.enabled.get("leave_requests") != Some(&true) {
         return Err(Problem::rule(
             StatusCode::FORBIDDEN,
             "feature_disabled",
             "La préparation de nouvelles demandes est désactivée pour votre périmètre.",
         ));
     }
-    let input =
-        calculation::Input { org: &u.org, user_id: &u.id, leave_type_id: &d.leave_type_id, period, exclude: None };
+    let input = calculation::Input { org: &u.org, user_id: &u.id, leave_type_id: &d.leave_type_id, period, exclude };
     let needs = sqlx::query_scalar::<_, bool>(
         r#"SELECT "requiresBalance" FROM "LeaveType" WHERE "organizationId"=$1 AND id=$2 AND active"#,
     )
@@ -143,7 +152,7 @@ pub(super) async fn api(
     .ok_or_else(|| Problem::rule(StatusCode::NOT_FOUND, "not_found", "Type d’absence introuvable."))?;
     let policy = calculation::policy(&mut tx, &u.org, &d.leave_type_id, period.start_date).await?;
     let duration = calculation::compute(&mut tx, &input).await?;
-    let coverage = capacity::simulate(&mut tx, &u.org, &u.id, period, None).await?;
+    let coverage = capacity::simulate(&mut tx, &u.org, &u.id, period, exclude).await?;
     let (cfg, _) = calculation::org_period(&mut tx, &u.org).await?;
     let today = Utc::now().with_timezone(&u.zone).date_naive();
     let years = calculation::split_by_year(&duration, cfg);
@@ -198,8 +207,8 @@ pub(super) async fn api(
         }
     }
     tx.commit().await?;
-    Ok(Json(
+    Ok(
         json!({"duration":{"calendarDays":duration.calendar_days,"chargedDays":duration.charged_days,"holidaysSkipped":duration.holidays_skipped},
        "perYear":per_year,"balance":balance,"coverage":{"blocked":coverage.blocked,"alerts":coverage.alerts,"worst":coverage.worst},"policyNotices":notices}),
-    ))
+    )
 }

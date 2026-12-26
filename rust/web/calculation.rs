@@ -317,47 +317,7 @@ pub(super) async fn plan_submission_debits(
         for (account_id, (part, _)) in &by_account {
             let account_year: i32 =
                 part.period_start.get(0..4).and_then(|s| s.parse().ok()).ok_or_else(Problem::internal)?;
-            let (bounds_start, bounds_end) = cfg.bounds(account_year).map_err(domain)?;
-            let rows = sqlx::query(
-                r#"SELECT "startDate","endDate","startPart"::text,"endPart"::text FROM "LeaveRequest"
-                WHERE "organizationId"=$1 AND "userId"=$2 AND "leaveTypeId"=$3 AND status::text='PENDING'
-                AND ($4::text IS NULL OR id<>$4) AND "startDate"<=$5 AND "endDate">=$6"#,
-            )
-            .bind(input.org)
-            .bind(input.user_id)
-            .bind(input.leave_type_id)
-            .bind(input.exclude)
-            .bind(bounds_end.to_string())
-            .bind(bounds_start.to_string())
-            .fetch_all(&mut *tx)
-            .await?;
-            let mut pending = 0.0;
-            for r in rows {
-                let p = duration::Period {
-                    start_date: parse_date(&r.try_get::<String, _>("startDate")?)?,
-                    end_date: parse_date(&r.try_get::<String, _>("endDate")?)?,
-                    start_part: serde_json::from_value::<duration::Part>(Value::String(
-                        r.try_get::<String, _>("startPart")?,
-                    ))
-                    .map_err(|_| Problem::internal())?,
-                    end_part: serde_json::from_value::<duration::Part>(Value::String(
-                        r.try_get::<String, _>("endPart")?,
-                    ))
-                    .map_err(|_| Problem::internal())?,
-                };
-                let d = compute(
-                    &mut *tx,
-                    &Input {
-                        org: input.org,
-                        user_id: input.user_id,
-                        leave_type_id: input.leave_type_id,
-                        period: p,
-                        exclude: input.exclude,
-                    },
-                )
-                .await?;
-                pending += split_by_year(&d, cfg).get(&account_year).map_or(0.0, |(q, _)| *q);
-            }
+            let pending = pending_amount(tx, input, cfg, account_year).await?;
             pending_by_account.insert(account_id.clone(), pending);
         }
     }
@@ -461,4 +421,50 @@ pub(super) async fn debit_parts(
         }
     }
     Ok(parts)
+}
+
+pub(super) async fn pending_amount(
+    tx: &mut PgConnection,
+    input: &Input<'_>,
+    cfg: period::Period,
+    account_year: i32,
+) -> Result<f64> {
+    let (bounds_start, bounds_end) = cfg.bounds(account_year).map_err(domain)?;
+    let rows = sqlx::query(
+        r#"SELECT "startDate","endDate","startPart"::text,"endPart"::text FROM "LeaveRequest"
+                WHERE "organizationId"=$1 AND "userId"=$2 AND "leaveTypeId"=$3 AND status::text='PENDING'
+                AND ($4::text IS NULL OR id<>$4) AND "startDate"<=$5 AND "endDate">=$6"#,
+    )
+    .bind(input.org)
+    .bind(input.user_id)
+    .bind(input.leave_type_id)
+    .bind(input.exclude)
+    .bind(bounds_end.to_string())
+    .bind(bounds_start.to_string())
+    .fetch_all(&mut *tx)
+    .await?;
+    let mut pending = 0.0;
+    for r in rows {
+        let p = duration::Period {
+            start_date: parse_date(&r.try_get::<String, _>("startDate")?)?,
+            end_date: parse_date(&r.try_get::<String, _>("endDate")?)?,
+            start_part: serde_json::from_value::<duration::Part>(Value::String(r.try_get::<String, _>("startPart")?))
+                .map_err(|_| Problem::internal())?,
+            end_part: serde_json::from_value::<duration::Part>(Value::String(r.try_get::<String, _>("endPart")?))
+                .map_err(|_| Problem::internal())?,
+        };
+        let d = compute(
+            &mut *tx,
+            &Input {
+                org: input.org,
+                user_id: input.user_id,
+                leave_type_id: input.leave_type_id,
+                period: p,
+                exclude: input.exclude,
+            },
+        )
+        .await?;
+        pending += split_by_year(&d, cfg).get(&account_year).map_or(0.0, |(q, _)| *q);
+    }
+    Ok(pending)
 }
