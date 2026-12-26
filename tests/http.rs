@@ -3229,3 +3229,6 @@ mod banner;
 
 #[path = "http/finance.rs"]
 mod finance;
+
+#[path = "http/permissions.rs"]
+mod permissions;

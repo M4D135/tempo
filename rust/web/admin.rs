@@ -51,6 +51,7 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
             @if p.contains("type.manage") || p.contains("policy.manage"){p{a href="/admin/types"{"Types et politiques"}}}
             @if p.contains("balance.adjust") || p.contains("balance.allocate"){p{a href="/admin/soldes"{"Gestion des soldes"}}}
             @if p.contains("balance.allocate") && p.contains("accrual.manage"){p{a href="/admin/recharges"{"Recharges programmées"}}}
+            @if p.contains("role.manage"){p{a href="/admin/roles"{"Rôles et permissions"}}}
             @if p.contains("audit.view"){p{a href="/admin/audit"{"Journal d’audit"}}}
             @if p.contains("export.all"){p{a href="/admin/exports"{"Exports"}}}
             @if p.contains("skill.manage"){p{a href="/admin/competences"{"Compétences"}}}

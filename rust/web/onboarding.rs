@@ -270,10 +270,10 @@ async fn initialize_tenant_configuration(
     Ok((site_id, schedule_id))
 }
 
-async fn initialize_tenant_admin_roles(
+pub(super) async fn initialize_roles(
     tx: &mut sqlx::PgConnection,
     organization_id: &str,
-    admin_id: &str,
+    admin_id: Option<&str>,
 ) -> Result<()> {
     for (name, description, icon, color, legacy_role, kind, level) in [
         (
@@ -323,7 +323,21 @@ async fn initialize_tenant_admin_roles(
         .bind(ts)
         .execute(&mut *tx)
         .await?;
-        if matches!(legacy_role, "ADMIN" | "EMPLOYEE") {
+        if admin_id.is_none() {
+            // Les anciens comptes sans attribution ont exactement les droits de leur profil.
+            sqlx::query(
+                r#"INSERT INTO "UserAclRole"(id,"userId","roleId","createdAt")
+            SELECT gen_random_uuid()::text,u.id,$2,$3 FROM "User" u
+            WHERE u."organizationId"=$1 AND u.role::text=$4 AND u."deletedAt" IS NULL
+            AND NOT EXISTS(SELECT FROM "UserAclRole" a WHERE a."userId"=u.id)"#,
+            )
+            .bind(organization_id)
+            .bind(&role_id)
+            .bind(ts)
+            .bind(legacy_role)
+            .execute(&mut *tx)
+            .await?;
+        } else if matches!(legacy_role, "ADMIN" | "EMPLOYEE") {
             let assignment_id = Uuid::new_v4().simple().to_string();
             sqlx::query(r#"INSERT INTO "UserAclRole" (id, "userId", "roleId", "createdAt") VALUES ($1, $2, $3, $4)"#)
                 .bind(assignment_id)
@@ -401,7 +415,7 @@ pub(super) async fn complete_first_run_setup(
     .bind(&admin_id).bind(&organization_id).bind(&input.email).bind(&input.first_name).bind(&input.last_name)
     .bind(display_name).bind(password_hash).bind(&site_id).bind(&work_schedule_id).bind(ts)
     .execute(&mut *tx).await?;
-    initialize_tenant_admin_roles(&mut *tx, &organization_id, &admin_id).await?;
+    initialize_roles(&mut *tx, &organization_id, Some(&admin_id)).await?;
     sqlx::query(r#"UPDATE "FirstRunSetup" SET "completedAt" = $2 WHERE id = $1"#)
         .bind(FIRST_RUN_SETUP_ID)
         .bind(ts)

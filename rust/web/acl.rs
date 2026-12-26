@@ -139,3 +139,5 @@ mod tests {
         assert!(resolve(&[], None, &[], false).is_empty());
     }
 }
+
+pub(super) mod manage;

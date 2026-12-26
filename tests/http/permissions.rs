@@ -1,0 +1,77 @@
+use super::*;
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn permission_grades_protect_management_and_overrides_are_tenant_local() {
+    let t = LeaveCase::new().await;
+    let other = LeaveCase::new().await;
+    let c = &t.manager_cookie;
+    let path = "/admin/roles";
+    let save = |s: &str| post(&t.app, path, c, s.to_owned());
+    let personal = format!("/admin/utilisateurs/{}/permissions", t.owner);
+    let change = |effect: &str| post(&t.app, &personal, c, format!("permission=audit.view&effect={effect}"));
+    assert_eq!(get(&t.app, path, c).await.status, 403);
+    sqlx::query(
+        r#"INSERT INTO "AclRole"(id,"organizationId",name,kind,level,permissions,"isSystem","updatedAt")
+        VALUES($1,$1,'Administration','GRADE',10,'["role.manage","user.manage","request.approve.team"]',true,now())"#,
+    )
+    .bind(&t.org)
+    .execute(&t.db)
+    .await
+    .unwrap();
+    sqlx::query(r#"INSERT INTO "UserAclRole"(id,"userId","roleId") VALUES($1,$2,$1)"#)
+        .bind(&t.org)
+        .bind(&t.manager)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    assert_eq!(get(&t.app, path, c).await.status, 200);
+    assert_eq!(get(&t.app, &personal, c).await.status, 200);
+    assert_eq!(get(&t.app, &format!("/admin/utilisateurs/{}/permissions", other.owner), c).await.status, 404);
+    assert_eq!(get(&t.app, "/admin/audit", &t.cookie).await.status, 403);
+    assert_eq!(change("ALLOW").await.status, 303);
+    assert_eq!(get(&t.app, "/admin/audit", &t.cookie).await.status, 200);
+    assert_eq!(change("DENY").await.status, 303);
+    assert_eq!(get(&t.app, "/admin/audit", &t.cookie).await.status, 403);
+    assert_eq!(change("INHERIT").await.status, 303);
+    let base = "name=Direction&kind=GRADE&color=%23001122&level=20&permissions=role.manage&permissions=user.manage";
+    assert_eq!(save(&format!("action=create&{base}&permissions=unknown")).await.status, 422);
+    assert_eq!(save(&format!("action=create&{base}")).await.status, 303);
+    let role =
+        sqlx::query_scalar::<_, String>(r#"SELECT id FROM "AclRole" WHERE "organizationId"=$1 AND name='Direction'"#)
+            .bind(&t.org)
+            .fetch_one(&t.db)
+            .await
+            .unwrap();
+    let grant = format!("action=assign&userId={}&roleId={role}", t.manager);
+    assert_eq!(save(&grant).await.status, 409);
+    assert_eq!(save(&format!("action=update&roleId={role}&{base}&permissions=request.approve.team")).await.status, 303);
+    assert_eq!(save(&grant).await.status, 303);
+    assert_eq!(save(&format!("action=update&roleId={role}&{base}")).await.status, 409);
+    assert_eq!(save(&format!("action=delete&roleId={role}")).await.status, 409);
+    assert_eq!(save(&grant.replace("action=assign", "action=unassign")).await.status, 303);
+    assert_eq!(save(&format!("action=unassign&roleId={}&userId={}", t.org, t.manager)).await.status, 409);
+    assert_eq!(save(&format!("action=delete&roleId={role}")).await.status, 303);
+    assert_eq!(save(&format!("action=grade&roleId={}&level=9", t.org)).await.status, 303);
+    assert_eq!(save(&format!("action=calendar&roleId={}&enabled=1", t.org)).await.status, 303);
+    assert_eq!(save(&format!("action=delete&roleId={}", t.org)).await.status, 422);
+    sqlx::query(r#"UPDATE "User" SET "isSuperAdmin"=true WHERE id=$1"#).bind(&t.owner).execute(&t.db).await.unwrap();
+    assert_eq!(change("DENY").await.status, 403);
+}
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn first_custom_role_preserves_existing_access() {
+    let t = LeaveCase::new().await;
+    t.promote().await;
+    let path = "/admin/roles";
+    assert_eq!(
+        post(&t.app, path, &t.manager_cookie, "action=create&name=Formation&kind=APP&color=%23001122&level=0".into())
+            .await
+            .status,
+        303
+    );
+    assert_eq!(get(&t.app, path, &t.manager_cookie).await.status, 200);
+    assert_eq!(get(&t.app, path, &t.cookie).await.status, 403);
+    let roles=sqlx::query_as::<_,(String,i32)>(r#"SELECT u.role::text,r."sortOrder" FROM "User" u JOIN "UserAclRole" a ON a."userId"=u.id JOIN "AclRole" r ON r.id=a."roleId" WHERE u.id IN ($1,$2) ORDER BY 2"#)
+    .bind(&t.owner).bind(&t.manager).fetch_all(&t.db).await.unwrap();
+    assert_eq!(roles, vec![("ADMIN".into(), 0), ("EMPLOYEE".into(), 200)]);
+}

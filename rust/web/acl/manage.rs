@@ -1,0 +1,409 @@
+//! Les changements sont évalués dans la transaction avant sa validation.
+//! Les permissions héritées se calculent avec le même moteur que la session.
+use super::*;
+use crate::web::fields::Fields;
+use axum::{Form, extract::Path, response::Redirect};
+use maud::{Markup, html};
+use sqlx::PgConnection;
+const PATH: &str = "/admin/roles";
+fn bad() -> Problem {
+    Problem::rule(
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "invalid_role",
+        "Vérifiez les données du rôle et les permissions choisies.",
+    )
+}
+fn denied() -> Problem {
+    Problem::denied("La gestion de ces permissions est réservée à l’administration habilitée.")
+}
+fn missing() -> Problem {
+    Problem::rule(StatusCode::NOT_FOUND, "not_found", "Profil ou personne introuvable.")
+}
+fn conflict(s: &'static str) -> Problem {
+    Problem::rule(StatusCode::CONFLICT, "role_conflict", s)
+}
+fn id() -> String {
+    Uuid::new_v4().simple().to_string()
+}
+fn known(key: &str) -> bool {
+    PERMISSIONS.iter().any(|(k, _)| *k == key)
+}
+async fn require(tx: &mut PgConnection, u: &User, personal: bool) -> Result<bool> {
+    let p = effective(tx, u).await?;
+    if !p.contains("role.manage") || personal && !p.contains("user.manage") {
+        return Err(denied());
+    }
+    Ok(sqlx::query_scalar(r#"SELECT "isSuperAdmin" FROM "User" WHERE "organizationId"=$1 AND id=$2"#)
+        .bind(&u.org)
+        .bind(&u.id)
+        .fetch_one(tx)
+        .await?)
+}
+async fn validate_assignments(tx: &mut PgConnection, u: &User, person: &str, founder: bool) -> Result<()> {
+    let responsible=sqlx::query_scalar::<_,bool>(r#"SELECT EXISTS(SELECT FROM "Team" WHERE "organizationId"=$1 AND "managerId"=$2)
+       OR EXISTS(SELECT FROM "User" WHERE "organizationId"=$1 AND "managerId"=$2)
+       OR EXISTS(SELECT FROM "TeamRuleEditor" e JOIN "Team" t ON t.id=e."teamId" WHERE t."organizationId"=$1 AND e."userId"=$2)"#)
+       .bind(&u.org).bind(person).fetch_one(&mut *tx).await?;
+    if !responsible && person != u.id {
+        return Ok(());
+    }
+    let roles = assigned(tx, &u.org, person).await?;
+    let grants = resolve(&roles, None, &[], false);
+    if !founder && person == u.id && !grants.contains("role.manage") {
+        return Err(conflict("Cette modification retirerait votre accès à la gestion des rôles."));
+    }
+    if responsible && !grants.contains("request.approve.team") {
+        return Err(conflict(
+            "Cette personne est encore responsable d’une équipe, d’une suppléance ou de collaborateurs. Maintenez sa capacité de validation.",
+        ));
+    }
+    Ok(())
+}
+async fn assign(tx: &mut PgConnection, u: &User, founder: bool, role: &str, person: &str, add: bool) -> Result<()> {
+    let target=sqlx::query_as::<_,(bool,bool)>(r#"SELECT a."isSuperAdmin",EXISTS(SELECT FROM "UserAclRole" WHERE "userId"=a.id AND "roleId"=$3)
+       FROM "User" a WHERE a."organizationId"=$1 AND a.id=$2 AND (NOT $4 OR (a.status='ACTIVE' AND a."deletedAt" IS NULL)) FOR UPDATE"#)
+       .bind(&u.org).bind(person).bind(role).bind(add).fetch_optional(&mut *tx).await?.ok_or_else(missing)?;
+    if target.0 && !founder {
+        return Err(denied());
+    }
+    if add {
+        if target.1 {
+            return Ok(());
+        }
+        sqlx::query(r#"INSERT INTO "UserAclRole"(id,"userId","roleId") VALUES($1,$2,$3)"#)
+            .bind(id())
+            .bind(person)
+            .bind(role)
+            .execute(&mut *tx)
+            .await?;
+    } else {
+        if !target.1 {
+            return Err(missing());
+        }
+        sqlx::query(r#"DELETE FROM "UserAclRole" WHERE "userId"=$1 AND "roleId"=$2"#)
+            .bind(person)
+            .bind(role)
+            .execute(&mut *tx)
+            .await?;
+    }
+    validate_assignments(tx, u, person, founder).await?;
+    notify::audit(
+        tx,
+        &u.org,
+        Some(&u.id),
+        if add { "role.assign" } else { "role.unassign" },
+        "user",
+        person,
+        json!({"roleId":role}),
+    )
+    .await
+}
+async fn mutate(tx: &mut PgConnection, u: &User, f: &Fields) -> Result<()> {
+    let founder = require(tx, u, false).await?;
+    let action = f.get("action");
+    if action == "create"
+        && !sqlx::query_scalar::<_, bool>(r#"SELECT EXISTS(SELECT FROM "AclRole" WHERE "organizationId"=$1)"#)
+            .bind(&u.org)
+            .fetch_one(&mut *tx)
+            .await?
+    {
+        onboarding::initialize_roles(tx, &u.org, None).await?;
+    }
+    let key = if action == "create" { id() } else { f.text("roleId", 191, true)?.into() };
+    let old = if action == "create" {
+        Value::Null
+    } else {
+        sqlx::query_scalar::<_, Value>(
+            r#"SELECT to_jsonb(r) FROM "AclRole" r WHERE "organizationId"=$1 AND id=$2 FOR UPDATE"#,
+        )
+        .bind(&u.org)
+        .bind(&key)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or_else(missing)?
+    };
+    let system = old["isSystem"] == true;
+    let (event, data) = match action {
+        "assign" | "unassign" => {
+            return assign(tx, u, founder, &key, f.text("userId", 191, true)?, action == "assign").await;
+        }
+        "delete" if !system => {
+            let used = sqlx::query_scalar::<_, bool>(r#"SELECT EXISTS(SELECT FROM "UserAclRole" WHERE "roleId"=$1)"#)
+                .bind(&key)
+                .fetch_one(&mut *tx)
+                .await?;
+            if used {
+                return Err(conflict("Ce rôle est encore attribué. Retirez les attributions avant de le supprimer."));
+            }
+            sqlx::query(r#"DELETE FROM "AclRole" WHERE "organizationId"=$1 AND id=$2 AND NOT "isSystem""#)
+                .bind(&u.org)
+                .bind(&key)
+                .execute(&mut *tx)
+                .await?;
+            ("role.delete", json!({"name":old["name"]}))
+        }
+        "grade" if system && old["kind"] == "GRADE" => {
+            let level = f.number("level", 0, 1000)?;
+            sqlx::query(r#"UPDATE "AclRole" SET level=$3,"updatedAt"=now() WHERE "organizationId"=$1 AND id=$2"#)
+                .bind(&u.org)
+                .bind(&key)
+                .bind(level)
+                .execute(&mut *tx)
+                .await?;
+            ("role.grade_level.update", json!({"name":old["name"],"previousLevel":old["level"],"level":level}))
+        }
+        "calendar" if system => {
+            let mut keys: Vec<String> = serde_json::from_value(old["permissions"].clone()).map_err(|_| bad())?;
+            let enable = f.enabled("enabled");
+            if enable == keys.iter().any(|k| k == "calendar.view.all") {
+                return Ok(());
+            }
+            if enable {
+                keys.push("calendar.view.all".into())
+            } else {
+                keys.retain(|k| k != "calendar.view.all")
+            }
+            sqlx::query(r#"UPDATE "AclRole" SET permissions=$3,"updatedAt"=now() WHERE "organizationId"=$1 AND id=$2"#)
+                .bind(&u.org)
+                .bind(&key)
+                .bind(json!(keys))
+                .execute(&mut *tx)
+                .await?;
+            (
+                "role.calendar_visibility.update",
+                json!({"name":old["name"],"enabled":enable,"permission":"calendar.view.all"}),
+            )
+        }
+        "create" | "update" if !system => {
+            let name = f.text("name", 80, true)?;
+            let description = f.text("description", 400, false)?;
+            let icon = f.text("icon", 40, false)?;
+            let color = f.get("color");
+            let kind = f.get("kind");
+            let level = f.number("level", 0, 1000)?;
+            let level = if kind == "GRADE" { level } else { 0 };
+            let permissions = f.ids("permissions");
+            if !matches!(kind, "GRADE" | "APP")
+                || color.len() != 7
+                || !color.starts_with('#')
+                || !color.as_bytes()[1..].iter().all(u8::is_ascii_hexdigit)
+                || !permissions.iter().all(|s| known(s))
+            {
+                return Err(bad());
+            }
+            let sql = if action == "create" {
+                r#"INSERT INTO "AclRole"(id,"organizationId",name,description,icon,color,kind,level,permissions,"updatedAt")
+                   VALUES($1,$2,$3,nullif($4,''),$5,$6,$7::text::"AclRoleKind",$8,$9,now())"#
+            } else {
+                r#"UPDATE "AclRole" SET name=$3,description=nullif($4,''),icon=$5,color=$6,kind=$7::text::"AclRoleKind",level=$8,permissions=$9,"updatedAt"=now()
+                    WHERE id=$1 AND "organizationId"=$2 AND NOT "isSystem""#
+            };
+            sqlx::query(sql)
+                .bind(&key)
+                .bind(&u.org)
+                .bind(name)
+                .bind(description)
+                .bind(if icon.is_empty() { "shield" } else { icon })
+                .bind(color)
+                .bind(kind)
+                .bind(level)
+                .bind(json!(permissions))
+                .execute(&mut *tx)
+                .await?;
+            let previous =
+                (!old.is_null()).then(|| json!({"name":old["name"],"kind":old["kind"],"level":old["level"]}));
+            (
+                if action == "create" { "role.create" } else { "role.update" },
+                json!({"name":name,"kind":kind,"level":level,"permissions":permissions.len(),"previous":previous}),
+            )
+        }
+        _ => return Err(bad()),
+    };
+    if matches!(action, "update" | "grade") {
+        let people=sqlx::query_scalar::<_,String>(r#"SELECT u.id FROM "User" u JOIN "UserAclRole" a ON a."userId"=u.id WHERE u."organizationId"=$1 AND a."roleId"=$2 ORDER BY u.id"#)
+            .bind(&u.org).bind(&key).fetch_all(&mut *tx).await?;
+        for person in people {
+            validate_assignments(tx, u, &person, founder).await?
+        }
+    }
+    notify::audit(tx, &u.org, Some(&u.id), event, "role", &key, data).await
+}
+pub(in crate::web) async fn save(
+    State(app): State<App>,
+    Extension(u): Extension<Option<User>>,
+    Form(f): Form<Fields>,
+) -> Result<Redirect> {
+    let u = User::require(u)?;
+    store::serializable(&app.config.pool, &(u, f), |tx, (u, f)| Box::pin(mutate(tx, u, f))).await?;
+    Ok(Redirect::to(PATH))
+}
+pub(in crate::web) async fn override_key(
+    State(app): State<App>,
+    Extension(u): Extension<Option<User>>,
+    Path(person): Path<String>,
+    Form(f): Form<Fields>,
+) -> Result<Redirect> {
+    let u = User::require(u)?;
+    let args = (u, person, f);
+    store::serializable(&app.config.pool,&args,|tx,(u,person,f)|Box::pin(async move{
+        require(tx,u,true).await?;
+        let key=f.text("permission",200,true)?;
+        if !known(key){return Err(bad())}
+        let effect=match f.get("effect"){
+            "ALLOW"=>Some("ALLOW"),"DENY"=>Some("DENY"),"INHERIT"=>None,_=>return Err(bad())
+        };
+        let protected=sqlx::query_scalar::<_,bool>(r#"SELECT "isSuperAdmin" FROM "User" WHERE "organizationId"=$1 AND id=$2 AND "deletedAt" IS NULL FOR UPDATE"#)
+          .bind(&u.org).bind(person).fetch_optional(&mut *tx).await?.ok_or_else(missing)?;
+        if protected{return Err(Problem::denied("Les dérogations ne s’appliquent pas au compte fondateur."))}
+        let before=sqlx::query_scalar::<_,String>(r#"SELECT effect::text FROM "UserPermissionOverride" WHERE "userId"=$1 AND permission=$2"#)
+          .bind(person).bind(key).fetch_optional(&mut *tx).await?;
+        if let Some(effect)=effect{
+            sqlx::query(r#"INSERT INTO "UserPermissionOverride"(id,"userId",permission,effect,"createdById","updatedAt")
+              VALUES($1,$2,$3,$4::text::"PermissionOverrideEffect",$5,now())
+              ON CONFLICT ("userId",permission) DO UPDATE SET effect=excluded.effect,"createdById"=excluded."createdById","updatedAt"=now()"#)
+               .bind(id()).bind(person).bind(key).bind(effect).bind(&u.id).execute(&mut *tx).await?;
+        }else{
+            sqlx::query(r#"DELETE FROM "UserPermissionOverride" WHERE "userId"=$1 AND permission=$2"#).bind(person).bind(key).execute(&mut *tx).await?;
+        }
+        notify::audit(tx,&u.org,Some(&u.id),"user.permission_override","user",person,json!({"permission":key,"before":before,"after":effect})).await
+    })).await?;
+    Ok(Redirect::to(&format!("/admin/utilisateurs/{}/permissions", args.1)))
+}
+pub(in crate::web) async fn overrides(
+    State(app): State<App>,
+    Extension(u): Extension<Option<User>>,
+    Path(person): Path<String>,
+) -> Result<Response> {
+    let u = match pages::signed(u) {
+        Ok(u) => u,
+        Err(r) => return Ok(r.into_response()),
+    };
+    let mut tx = app.config.pool.begin().await?;
+    sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY").execute(&mut *tx).await?;
+    require(&mut tx, &u, true).await?;
+    let (name,email,role,protected,legacy)=sqlx::query_as::<_,(String,String,String,bool,bool)>(r#"SELECT coalesce("displayName",trim("firstName"||' '||"lastName")),email,role::text,"isSuperAdmin",
+        NOT EXISTS(SELECT FROM "AclRole" WHERE "organizationId"=$1) AND NOT EXISTS(SELECT FROM "UserAclRole" WHERE "userId"=$2)
+        FROM "User" WHERE "organizationId"=$1 AND id=$2 AND "deletedAt" IS NULL"#)
+        .bind(&u.org).bind(&person).fetch_optional(&mut *tx).await?.ok_or_else(missing)?;
+    let roles = assigned(&mut tx, &u.org, &person).await?;
+    let override_list = sqlx::query_as::<_, (String, String)>(
+        r#"SELECT permission,effect::text FROM "UserPermissionOverride" WHERE "userId"=$1"#,
+    )
+    .bind(&person)
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    let base = legacy.then_some(role.as_str());
+    let inherited = resolve(&roles, base, &[], protected);
+    let active = resolve(&roles, base, &override_list, protected);
+    Ok(pages::layout(
+        "Permissions individuelles",
+        html! {
+            a href=(PATH){"Rôles"}h1{"Permissions de "(name)}p{(email)}
+            @if protected{p{"Ce compte fondateur dispose de toutes les permissions."}}
+            table{thead{tr{th{"Permission"}th{"Héritée"}th{"Effective"}th{"Dérogation"}}}tbody{
+                @for (key,label) in PERMISSIONS{
+                    @let value=override_list.iter().find(|r|r.0==*key).map_or("INHERIT",|r|r.1.as_str());
+                    tr{th scope="row"{(label)}td{(if inherited.contains(key){"Oui"}else{"Non"})}td{(if active.contains(key){"Oui"}else{"Non"})}
+                        td{@if !protected{form method="post"{
+                            input type="hidden" name="permission" value=(key);
+                            select aria-label=(label) name="effect"{@for (k,text) in [("INHERIT","Hériter"),("ALLOW","Autoriser"),("DENY","Refuser")]{
+                                option value=(k) selected[k==value]{(text)}
+                            }}button{"Appliquer"}
+                        }}}
+                    }
+                }
+            }}
+        },
+        true,
+    ))
+}
+fn role_form(r: &Value) -> Markup {
+    let key = r["id"].as_str();
+    let system = r["isSystem"] == true;
+    let grants = r["permissions"].as_array().map(Vec::as_slice).unwrap_or_default();
+    html! {
+        @if system{
+            @if r["kind"]=="GRADE"{
+                form method="post" action=(PATH){
+                    input type="hidden" name="roleId" value=[key];
+                    label{"Niveau du grade" input type="number" min="0" max="1000" name="level" required value=(r["level"].as_i64().unwrap_or_default());}
+                    button name="action" value="grade"{"Modifier le niveau"}
+                }
+            }
+            form method="post" action=(PATH){
+                input type="hidden" name="roleId" value=[key];
+                label{input type="checkbox" name="enabled" checked[grants.iter().any(|k|k=="calendar.view.all")];"Voir tous les calendriers"}
+                button name="action" value="calendar"{"Enregistrer la visibilité"}
+            }
+            ul{@for (k,label) in PERMISSIONS{@if grants.iter().any(|v|v==*k){li{(label)}}}}
+        }@else{
+            form.form method="post" action=(PATH){
+                @if let Some(id)=key{input type="hidden" name="roleId" value=(id);}
+                label{"Nom" input name="name" maxlength="80" required value=(r["name"].as_str().unwrap_or_default());}
+                label{"Description" textarea name="description" maxlength="400"{(r["description"].as_str().unwrap_or_default())}}
+                label{"Icône" input name="icon" maxlength="40" value=(r["icon"].as_str().unwrap_or("shield"));}
+                label{"Couleur" input name="color" type="color" value=(r["color"].as_str().unwrap_or("#5b5bd6"));}
+                label{"Nature" select name="kind"{option value="APP"{"Responsabilité applicative"}option value="GRADE" selected[r["kind"]=="GRADE"]{"Grade"}}}
+                label{"Niveau du grade" input type="number" min="0" max="1000" name="level" value=(r["level"].as_i64().unwrap_or(0));}
+                fieldset{legend{"Permissions"}@for (k,label) in PERMISSIONS{
+                    label{input type="checkbox" name="permissions" value=(k) checked[grants.iter().any(|v|v==*k)];(label)}
+                }}
+                button name="action" value=(if key.is_some(){"update"}else{"create"}){"Enregistrer"}
+                @if key.is_some(){details{summary{"Supprimer ce rôle"}button name="action" value="delete" formnovalidate{"Confirmer la suppression"}}}
+            }
+        }
+    }
+}
+pub(in crate::web) async fn page(State(app): State<App>, Extension(u): Extension<Option<User>>) -> Result<Response> {
+    let u = match pages::signed(u) {
+        Ok(u) => u,
+        Err(r) => return Ok(r.into_response()),
+    };
+    let mut tx = app.config.pool.begin().await?;
+    sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY").execute(&mut *tx).await?;
+    let founder = require(&mut tx, &u, false).await?;
+    let personal = effective(&mut tx, &u).await?.contains("user.manage");
+    let roles = sqlx::query_scalar::<_, Value>(
+        r#"SELECT to_jsonb(r) FROM "AclRole" r WHERE "organizationId"=$1 ORDER BY kind,level DESC,"sortOrder",name"#,
+    )
+    .bind(&u.org)
+    .fetch_all(&mut *tx)
+    .await?;
+    let people=sqlx::query_as::<_,(String,String,bool,Vec<String>)>(r#"SELECT u.id,coalesce(u."displayName",trim(u."firstName"||' '||u."lastName")),u."isSuperAdmin",
+        ARRAY(SELECT a."roleId" FROM "UserAclRole" a JOIN "AclRole" r ON r.id=a."roleId" WHERE a."userId"=u.id AND r."organizationId"=$1)
+        FROM "User" u WHERE u."organizationId"=$1 AND u.status='ACTIVE' AND u."deletedAt" IS NULL ORDER BY u."firstName",u."lastName",u.id"#)
+        .bind(&u.org).fetch_all(&mut *tx).await?;
+    tx.commit().await?;
+    Ok(pages::layout(
+        "Rôles et permissions",
+        html! {
+            a href="/admin"{"Administration"}h1{"Rôles et permissions"}
+            p{"Seuls les grades de niveau maximal s’appliquent. Les responsabilités applicatives ajoutent leurs permissions."}
+            details{summary{"Créer un rôle"}(role_form(&Value::Null))}
+            @for r in &roles{
+                details{summary{(r["name"].as_str().unwrap_or_default()) @if r["isSystem"]==true{" · système"} @if r["kind"]=="GRADE"{" · niveau "(r["level"].as_i64().unwrap_or(0))}}
+                    (role_form(r))}
+            }
+            h2{"Attributions"}
+            @for (person,name,protected,ids) in people{
+                details{summary{(name)" · "(ids.len())" rôle(s)"}
+                    @if personal{a href=(format!("/admin/utilisateurs/{person}/permissions")){"Permissions individuelles"}}
+                    @for r in &roles{
+                        @let key=r["id"].as_str().unwrap_or_default();
+                        @let has=ids.iter().any(|id|id==key);
+                        form method="post" action=(PATH){
+                            input type="hidden" name="roleId" value=(key);
+                            input type="hidden" name="userId" value=(&person);
+                            (r["name"].as_str().unwrap_or_default())" "
+                            @if !protected || founder{
+                                @if has{button name="action" value="unassign"{"Retirer"}}@else{button name="action" value="assign"{"Attribuer"}}
+                            }@else if has{"Attribué"}
+                        }
+                    }
+                }
+            }
+        },
+        true,
+    ))
+}
