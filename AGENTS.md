@@ -1,58 +1,27 @@
-<!-- BEGIN:nextjs-agent-rules -->
+# Conventions Tempo pour les développeurs et les agents
 
-## This is NOT the Next.js you know
+## Architecture
 
-This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+- Commencer les nouvelles règles métier par des fonctions pures dans `rust/` avec leurs tests. Garder les accès aux données et les décisions d’autorisation dans `rust/web/`.
+- Faire passer les mouvements de solde par `Ledger::post_transaction` dans `rust/web/accounts.rs` et les transitions de demande par `Status::next` dans `rust/state.rs`. Conserver les contrôles de signe, de granularité et de version.
+- Authentifier et autoriser côté serveur. Vérifier la session, les permissions effectives, la visibilité de la demande et les rattachements. Le masquage d’un contrôle dans le navigateur ne confère aucune autorisation.
+- Maintenir l’isolation des organisations. `User.organizationId` est la frontière pour chaque lecture, écriture, relation, export et tâche. Un identifiant envoyé par le navigateur ne choisit jamais l’organisation. Le statut de super-administrateur peut lever un contrôle ACL, jamais une garde d’organisation sur les données métier.
+- Utiliser des dates civiles au format `YYYY-MM-DD` et `chrono::NaiveDate`. Appliquer le fuseau métier pour passer à un instant. Tester les jours de changement d’heure.
+- Construire le HTML avec Maud, les interactions avec `rust/client` et les styles à partir des variables de thème. Tester les modes clair et sombre, le mobile, les libellés, le clavier et le focus. Écrire en français soigné. Expliquer comment résoudre une erreur.
+- Conserver une fonction réelle derrière chaque commande, avec les états de chargement, de résultat vide et d’erreur.
+- Tracer toute action significative par un `AuditEvent`. Utiliser le service de notification et sa clé d’idempotence `sourceKey`. Ne jamais journaliser de mot de passe, jeton ou motif privé.
+- Garder le jeu de démonstration de `rust/web/commands/seed` sur les services réels. Corriger le moteur en cas de régression.
+- Conserver les migrations appliquées à l’identique. Ajouter les évolutions dans un nouveau dossier daté de `prisma/migrations`. Développer et éprouver les changements de schéma avec `TEMPO_ENV=dev` et une base jetable PostgreSQL locale suffixée `_test`. Appliquer les scripts versionnés avec `tempo migrate`.
+- Aucun parcours d’essai, de vente ou de facturation. Laisser dormants les champs et migrations commerciaux historiques jusqu’à décision dédiée.
 
-This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+## Vérification
 
-<!-- END:nextjs-agent-rules -->
-
-
-# Conventions Tempo — pour développeurs et agents
-
-## Architecture (à respecter)
-
-- **`src/server/domain/`** : moteur métier PUR (aucune I/O, aucun import Prisma).
-  Toute nouvelle règle métier commence ici, avec ses tests dans `tests/unit/`.
-- **`src/server/services/`** : orchestration + transactions. Toute mutation de solde
-  passe par `postTransaction` (validation de signe/granularité) ; tout changement de
-  statut de demande passe par `nextStatus` (machine à états). Ne jamais contourner.
-- **Autorisation côté serveur uniquement** : pages → `requirePageUser` (redirige),
-  actions/API → `requireUser` puis permissions ACL (`requirePermission`, etc.), accès aux demandes →
-  `canViewRequest`. L'UI ne fait que masquer, jamais protéger.
-- **Dates civiles = chaînes `YYYY-MM-DD`** (`src/lib/dates.ts`). Interdit de convertir
-  une date de congé en `Date` sans passer par ces helpers.
-- **Design system** : classes tokens uniquement (`bg-raised`, `text-muted`,
-  `rounded-control`, `border-line`…) — jamais de couleur Tailwind standard
-  (`bg-gray-100`) : elles cassent le mode sombre. Composants dans `src/components/ui.tsx`.
-- Texte produit en français soigné ; erreurs qui expliquent quoi faire.
-
-## Commandes
-
-```bash
-pnpm db:start | db:migrate | db:seed        # dev DB embarquée (port 54330)
-pnpm dev                                     # serveur de dev
-pnpm test | test:e2e | lint | typecheck | build
+```console
+cargo fmt --all --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo clippy --locked -p tempo-ui --target wasm32-unknown-unknown -- -D warnings
+cargo build --locked --bin tempo
+cargo test --locked
 ```
 
-## Attentes
-
-- `pnpm test && pnpm lint && pnpm typecheck && pnpm build` verts avant de livrer.
-- Le seed (`prisma/seed.ts`) passe par les vrais services — s'il casse, le moteur
-  a régressé : corriger le moteur, pas le seed.
-- Toute action significative écrit un `AuditEvent` ; toute notification passe par
-  `notify` avec `sourceKey` d'idempotence.
-- Ne jamais logger mot de passe, token ou motif privé (redaction pino en place).
-- Migrations : `pnpm exec prisma migrate dev --name <nom>` uniquement avec
-  `TEMPO_ENV=dev` et une `DATABASE_URL` PostgreSQL loopback vers une base jetable
-  suffixée `_test`. Appliquer les migrations versionnées avec `pnpm db:deploy` ;
-  ne jamais éditer une migration déjà appliquée en production.
-- Pas de bouton sans fonction réelle, pas d'état de chargement/vide/erreur manquant.
-- **Invariant de sécurité multi-tenant.** `User.organizationId` est la frontière
-  d'isolation : toute lecture, mutation, relation reçue du client, export et tâche
-  planifiée doit être borné à l'organisation de l'acteur. Un identifiant fourni par
-  le navigateur ne définit jamais le tenant. `isSuperAdmin` contourne les permissions
-  ACL, jamais les gardes d'organisation des données métier.
-- Aucun parcours d’essai, de vente ou de facturation n’est exposé. Les champs et la
-  migration commerciaux historiques restent dormants jusqu’à une future refonte dédiée.
+Avec autorisation de lancer une base jetable uniquement sur la boucle locale, terminer par `target/debug/tempo verify --browser`. Cette commande englobe les tests Cargo, les intégrations PostgreSQL et les parcours du navigateur. Consulter [le guide de développement](docs/guide-developpement.md) pour les prérequis et les limites.

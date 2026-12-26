@@ -124,7 +124,7 @@
       "blocks": [
         {
           "kind": "p",
-          "text": "Les trente-neuf permissions du catalogue central (`src/server/acl/permissions.ts`) — une clé y figure, elle est disponible partout (moteur, matrice, surcharges) :"
+          "text": "Les trente-neuf permissions du catalogue central (`rust/web/catalog.rs`) — une clé y figure, elle est disponible partout (moteur, matrice, surcharges) :"
         },
         {
           "kind": "table",

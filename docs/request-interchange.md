@@ -62,10 +62,9 @@ identifiants, dates et codes. Une ouverture directe suivie d’un réenregistrem
 peut reformater les dates ou les nombres : conserver le fichier original pour
 un rapprochement exact. Ne pas transformer les textes décodés en formules.
 
-Les helpers partagés sont `REQUEST_INTERCHANGE_COLUMNS`,
-`requestInterchangeRecord()` et `buildRequestsInterchangeCsv()` dans
-`src/server/domain/request-interchange.ts`, et `encodeInteropCsvValue()` /
-`decodeInteropCsvValue()` dans `src/lib/csv.ts`.
+Le module `rust/interchange.rs` regroupe `REQUEST_INTERCHANGE_COLUMNS`,
+`request_interchange_record`, `build_requests_interchange_csv`,
+`encode_interop_csv_value` et `decode_interop_csv_value`.
 
 ## API, droits, période et exhaustivité
 

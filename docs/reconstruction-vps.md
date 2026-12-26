@@ -18,8 +18,9 @@ Des copies conservées exclusivement sur le VPS ne survivent pas à sa perte.
 ## Préparation administrateur
 
 Préparer un compte `ddd`, un gestionnaire systemd utilisateur avec linger,
-PostgreSQL 16 dans `/usr/lib/postgresql/16/bin`, Node indiqué par `.nvmrc`, pnpm
-indiqué par `packageManager`, Git, Caddy, logrotate, Python 3, openssl et les
+PostgreSQL 16 dans `/usr/lib/postgresql/16/bin`, Rust stable avec la cible
+`wasm32-unknown-unknown`, Cargo, cargo-audit, Clippy, rustfmt, un compilateur C,
+Chrome, Git, Caddy, logrotate, OpenSSL et les
 outils GNU usuels. Reprendre la configuration Caddy partagée et ses accès
 existants. Le répertoire `/var/log/caddy` appartient à Caddy ; ne pas donner
 accès à ses journaux privés au compte applicatif. Vérifier DNS, TLS et pare-feu,
@@ -30,7 +31,7 @@ sans ouvrir PostgreSQL au réseau (loopback, port 55440).
 1. Cloner le commit vérifié dans `~/apps/tempo/repo-work`. Restaurer les secrets
    et configurations avec permissions 0600 avant toute génération de clés.
    Ne pas copier les fichiers physiques d’un cluster actif : utiliser les dumps.
-2. Exécuter `bash deploy/vps/install.sh --provision-only` depuis ce checkout.
+2. Exécuter `tempo vps install --provision-only` depuis ce checkout.
    Ce mode prépare le cluster, les rôles et les environnements. Il ne lance ni
    seed, ni migration, ni build, ni service web et n’active aucun timer Tempo.
    Il ne faut pas utiliser `--initialize-prod`, destiné à une installation vide
@@ -43,14 +44,14 @@ sans ouvrir PostgreSQL au réseau (loopback, port 55440).
    depuis le fichier privé. Restaurer les dumps PROD, DEV et staging dans leurs
    bases distinctes. Ne jamais lancer le seed sur la production restaurée.
 4. Vérifier les sommes des archives uploads et les extraire avec
-   `deploy/vps/backup_artifacts.py uploads ARCHIVE ENV DESTINATION` dans des
+   `tempo backup-artifacts uploads ARCHIVE ENV DESTINATION` dans des
    destinations vides et privées. Cet outil refuse les chemins traversants et
    liens dangereux. Vérifier la correspondance base / environnement / fichiers.
-5. Exécuter `bash deploy/vps/reconstruction-check.sh --check`, puis l’installation
+5. Exécuter `tempo vps reconstruction-check --check`, puis l’installation
    normale. Elle contrôle la production restaurée, les migrations, les tests,
    le build, une sauvegarde et sa restauration isolée avant la bascule.
 6. Vérifier santé HTTPS, connexion, lecture de pièces jointes et configuration
-   SSO. Le SMTP peut rester absent. Exécuter `reconstruction-check.sh --rehearse`
+   SSO. Le SMTP peut rester absent. Exécuter `tempo vps reconstruction-check --rehearse`
    pour répéter le contrôle du dump et des uploads. Le répertoire temporaire et
    la base créée sont nettoyés même en cas d’échec ; les bases servies sont intactes.
 7. Dans **Administration → Tâches automatiques**, vérifier l’état désactivé de

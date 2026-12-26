@@ -1,25 +1,25 @@
 # Documentation Tempo
 
 La documentation affichée dans **Administration → Documentation** provient des
-blocs typés de `src/docs/documents/`, chargés par `src/docs/registry.ts` et rendus
-par les composants de `src/docs/`. Les fichiers Markdown de ce dossier restent
+blocs typés de `docs/centre/`, chargés par `rust/web/help.rs` et rendus
+par les vues Maud de ce module. Les fichiers Markdown de ce dossier restent
 des ressources pour les mainteneurs et des archives ; ils ne sont ni lus comme
 source du centre de documentation ni copiés sous `public/`, dont chaque fichier
 est servi sans connexion (un test refuse tout Markdown à cet endroit).
 
 ## Documentation intégrée
 
-| Source dans `src/docs/documents/` | Contenu |
+| Source dans `docs/centre/` | Contenu |
 |---|---|
-| `readme.ts` | Présentation et organisation de la documentation. |
-| `guide-utilisateurs.ts` | Connexion, brouillons, suggestions de dates et relais, calendrier, notifications. |
-| `guide-administration.ts` | Rôles, équipes, pilotage à quatorze jours, suivi des emails, modules, SSO et audit. |
-| `guide-developpement.ts` | Carte du code, règles et recettes de développement. |
-| `architecture.ts` | Couches, moteur métier, grand livre, ACL et isolation. |
-| `business-rules.ts` | Calculs, demi-journées, fériés, couverture et confidentialité. |
-| `security.ts` | Modèle de menaces, contrôles et limites. |
-| `maintenance.ts` | Exploitation, restauration SQL et uploads, timers et incidents. |
-| `deployment.ts` | Déploiement, validation du standalone, sauvegardes et retour arrière. |
+| `readme.json` | Présentation et organisation de la documentation. |
+| `guide-utilisateurs.json` | Connexion, brouillons, suggestions de dates et relais, calendrier, notifications. |
+| `guide-administration.json` | Rôles, équipes, pilotage à quatorze jours, suivi des emails, modules, SSO et audit. |
+| `guide-developpement.json` | Carte du code, règles et recettes de développement. |
+| `architecture.json` | Couches, moteur métier, grand livre, ACL et isolation. |
+| `business-rules.json` | Calculs, demi-journées, fériés, couverture et confidentialité. |
+| `security.json` | Modèle de menaces, contrôles et limites. |
+| `maintenance.json` | Exploitation, restauration SQL et uploads, timers et incidents. |
+| `deployment.json` | Déploiement, validation du binaire, sauvegardes et retour arrière. |
 
 ## Guides complémentaires des mainteneurs
 
@@ -33,10 +33,16 @@ Les spécifications de `specs/`, audits et autres Markdown conservent le context
 technique ou historique. Leur contenu peut décrire un état antérieur : vérifier
 les sources et les fichiers réellement déployés avant une opération.
 
+## Vérifier la branche Rust
+
+- [Compiler et vérifier](guide-developpement.md)
+- [Contrats et limites](portage-rust.md)
+- [Index des anciens tests et des contrôles Rust](validation-rust.md)
+
 ## Mettre à jour
 
 1. Pour un comportement visible dans l’application, modifier le document typé
-   concerné dans `src/docs/documents/`, sans histoire de session ni noms de personnes.
+   concerné dans `docs/centre/`, sans histoire de session ni noms de personnes.
 2. Pour une procédure d’exploitation détaillée, mettre à jour le guide mainteneur
    correspondant et les paragraphes intégrés qui en résument le comportement.
 3. Garder les captures dans `public/screenshots/`, avec un bloc image légendé.

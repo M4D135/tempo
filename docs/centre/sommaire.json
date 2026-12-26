@@ -7,22 +7,22 @@
   {
     "slug": "guide-utilisateurs",
     "label": "Guide utilisateurs",
-    "summary": "Connexion, poser un congé, lire le calendrier, messagerie, profil, décors."
+    "summary": "Connexion, congés, planning, Badgeuse, suivi de l’équipe, messagerie et profil."
   },
   {
     "slug": "guide-administration",
     "label": "Guide d’administration",
-    "summary": "Rôles et surcharges, équipes et cessions, modules, LED, SSO, audit."
+    "summary": "Rôles, équipes, cycles et groupes de rotation, modules, SSO et audit."
   },
   {
     "slug": "guide-developpement",
     "label": "Guide de développement",
-    "summary": "Reprendre le projet : carte du code, règles d’or, recettes, pièges."
+    "summary": "Compilation Cargo, tests PostgreSQL et contrôles du client WebAssembly."
   },
   {
     "slug": "architecture",
     "label": "Architecture technique",
-    "summary": "Couches, moteur métier, grand livre, ACL, multi-tenant."
+    "summary": "Un binaire Rust sert les pages et les API. Il réunit le moteur métier, les tâches, les migrations et les commandes opérateur."
   },
   {
     "slug": "business-rules",
@@ -37,11 +37,11 @@
   {
     "slug": "maintenance",
     "label": "Runbook de maintenance",
-    "summary": "Installation, déploiement, sauvegardes, timers, diagnostic, incidents."
+    "summary": "Contrôles en lecture, gestion des tâches, sauvegardes et traitement des incidents."
   },
   {
     "slug": "deployment",
     "label": "Déploiement VPS",
-    "summary": "Topologie, vhost partagé, bascule prod/dev, sauvegarde, rollback."
+    "summary": "Le VPS héberge trois environnements indépendants derrière un proxy partagé. Chaque mise en service exige une autorisation explicite et une sauvegarde vérifiée."
   }
 ]

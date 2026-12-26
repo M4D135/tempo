@@ -23,7 +23,7 @@ Les identifiants historiques d’auteurs sans FK peuvent survivre à leur compte
 Avec l’environnement de la base cible fourni sans afficher ses secrets :
 
 ```sh
-pnpm exec tsx scripts/preflight-t4-integrity.ts
+tempo preflight-t4-integrity
 ```
 
 Le script ouvre une transaction `READ ONLY`, à instantané cohérent, avec délais

@@ -10,7 +10,7 @@
       "blocks": [
         {
           "kind": "p",
-          "text": "Tempo fournit un **moteur configurable et déterministe** : il applique les règles que l’entreprise configure — il ne détermine jamais la conformité d’une demande au droit du travail. Chaque règle vit dans le domaine pur (`src/server/domain/`), testée isolément ; aucune écriture ne contourne le moteur."
+          "text": "Tempo fournit un **moteur configurable et déterministe** : il applique les règles que l’entreprise configure — il ne détermine jamais la conformité d’une demande au droit du travail. Chaque règle vit dans le domaine pur (`rust/`), testée isolément ; aucune écriture ne contourne le moteur."
         }
       ]
     },
@@ -34,7 +34,7 @@
         },
         {
           "kind": "p",
-          "text": "Exemples vérifiés par les tests (`tests/unit/duration.test.ts`) :"
+          "text": "Exemples vérifiés par les tests (`rust/duration.rs`) :"
         },
         {
           "kind": "table",

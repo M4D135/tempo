@@ -51,7 +51,7 @@ sur pièces jointes (pas de pièces jointes en v1).
 
 - Zod à toutes les frontières (actions serveur, routes API) : formats, longueurs max,
   enums. Dates civiles validées par un parseur strict.
-- Prisma ⇒ requêtes paramétrées (pas de SQL brut applicatif).
+- SQLx exécute les requêtes SQL avec des paramètres liés pour les valeurs fournies par les utilisateurs.
 - React échappe le rendu ; aucun HTML injecté (`dangerouslySetInnerHTML` limité au
   script de thème statique).
 - Exports CSV : neutralisation OWASP des débuts de formule (`=`, `+`, `-`, `@`).
@@ -83,7 +83,7 @@ sur pièces jointes (pas de pièces jointes en v1).
   `DEV_SEED_PASSWORD`.
 - Révocation de session : il n'existe pas de secret global à faire tourner (les
   jetons sont opaques et hachés en base). Pour couper les accès d'une personne,
-  la désactiver (`admin/actions.ts` supprime ses sessions) ou lui faire changer
+  la désactiver (`rust/web/users.rs` supprime ses sessions) ou lui faire changer
   son mot de passe (idem) ; `SESSION_TTL_HOURS` borne la durée de vie.
 - Sauvegardes `pg_dump` quotidiennes locales avec SHA-256 ; restauration isolée
   testée chaque semaine. La copie chiffrée hors site reste à mettre en place :
@@ -92,7 +92,7 @@ sur pièces jointes (pas de pièces jointes en v1).
   choisit le secret, le transmet par un canal sûr, toutes les sessions existantes sont
   révoquées et Tempo force le changement avant toute autre action.
 - `TEMPO_PLATFORM_ADMIN_EMAIL` doit désigner le seul compte fondateur. Après reprise
-  d’une base historique, lancer `scripts/normalize-platform-admin.ts` puis contrôler
+  d’une base historique, lancer `tempo normalize-platform-admin` puis contrôler
   qu’un seul `User.isSuperAdmin` subsiste.
 
 ## Mises à jour de sécurité (août 2026)

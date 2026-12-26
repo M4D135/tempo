@@ -21,7 +21,7 @@
 | Sauvegardes | Sauvegardes locales au VPS et restauration de contrôle isolée ; copie chiffrée hors site facultative | David conserve les sauvegardes sur le VPS (04/10/2026). Copie hors site désactivée. La perte du VPS reste un risque non couvert. |
 
 Tempo ne charge aucune ressource externe dans le navigateur : politique de
-sécurité `default-src 'self'` (`src/proxy.ts`), polices servies par
+sécurité `default-src 'self'` (`rust/web.rs`), polices servies par
 l'application. Aucun outil de mesure d'audience, aucun cookie tiers.
 
 ## 2. Personnes concernées
@@ -33,27 +33,27 @@ l'application. Aucun outil de mesure d'audience, aucun cookie tiers.
 
 ## 3. Données traitées et finalités
 
-| Finalité | Données (modèles Prisma de `prisma/schema.prisma`) |
+| Finalité | Données (tables PostgreSQL décrites dans `prisma/migrations`) |
 |---|---|
 | Comptes et organisation des équipes | `User` : prénom, nom, nom affiché, e-mail professionnel, rôle, statut, équipe, site, responsable, rythme de travail, fuseau, préférences de notification et d'affichage ; empreinte du mot de passe (bcrypt) ; avatar (emoji, couleur, image importée facultative) ; date de naissance facultative et son affichage choisi par la personne. `TeamMembership`, `UserAclRole`, `UserPermissionOverride`. |
-| Congés et absences (pré-validation ; la décision définitive reste dans l'outil RH officiel, `src/server/services/leave-requests.ts`) | `LeaveRequest` : dates, type, quantité, commentaire public, **motif privé facultatif**, remplaçant, note de passation ; `LeaveRequestEvent`, `ApprovalStep`, `LeaveHandover`, `Delegation`. |
+| Congés et absences (pré-validation ; la décision définitive reste dans l'outil RH officiel, `rust/web/actions.rs`) | `LeaveRequest` : dates, type, quantité, commentaire public, **motif privé facultatif**, remplaçant, note de passation ; `LeaveRequestEvent`, `ApprovalStep`, `LeaveHandover`, `Delegation`. |
 | Soldes de congés | `LeaveBalanceAccount`, `LeaveBalanceTransaction` (grand livre), `BalanceAdjustmentRequest`. |
 | Pointage et décompte du temps de travail | `AttendancePunch` : instant, journée de travail, fuseau, équipe, source web. Ni géolocalisation, ni photo, ni biométrie, ni adresse IP (rapport H, partie vérifiée saine). `AttendanceCorrection` (justification en texte libre), `AttendanceDayApproval`. |
 | Planning et continuité de service | `TeamShift`, `TeamPlanningDraft`, `ShiftSwapRequest` (message libre), `ShiftHandover` et ses révisions et lectures (consignes, incidents, suites), `UserSkill` et `UserSkillRevision`, `TeamEvent`. |
 | Communication interne | `Message` (messagerie interne), `Notification`, `EmailOutbox` (file d'envoi), message du jour. |
 | Traitement des demandes d'accès | `AccountRequest` : prénom, nom, e-mail, message libre, décision. |
-| Sécurité et traçabilité | `Session` : empreinte SHA-256 du jeton, expiration, navigateur (user-agent tronqué à 255 caractères). `AuditEvent` : auteur, action, objet et contexte de chaque action significative, dont la lecture d'un motif privé par un tiers (`leave_request.private_reason_read`, section 6) et chaque export (`export.*`, dont `export.personal` et `export.attendance`), toujours sans leur contenu ; les échecs de connexion SSO sont enregistrés hors organisation avec l'adresse IP (`src/lib/audit.ts`). `CalendarSubscription` : empreinte du jeton d'abonnement. `JobRun` : suivi des tâches planifiées (tâche, état, horaires, compteurs, code d'erreur technique), sans donnée personnelle (`src/server/domain/job-runs.ts`). Journal applicatif (pino, `src/lib/logger.ts`) : les échecs de connexion locale y figurent avec l'adresse IP et une empreinte courte de l'e-mail ; mots de passe, motifs privés, cookies et en-têtes d'autorisation y sont masqués. |
+| Sécurité et traçabilité | `Session` : empreinte SHA-256 du jeton, expiration, navigateur (user-agent tronqué à 255 caractères). `AuditEvent` : auteur, action, objet et contexte de chaque action significative, dont la lecture d'un motif privé par un tiers (`leave_request.private_reason_read`, section 6) et chaque export (`export.*`, dont `export.personal` et `export.attendance`), toujours sans leur contenu ; les échecs de connexion SSO sont enregistrés hors organisation avec l'adresse IP (`rust/web/store.rs`). `CalendarSubscription` : empreinte du jeton d'abonnement. `JobRun` : suivi des tâches planifiées (tâche, état, horaires, compteurs, code d'erreur technique), sans donnée personnelle (`rust/jobs.rs`). Journal applicatif (pino, `rust/web.rs`) : les échecs de connexion locale y figurent avec l'adresse IP et une empreinte courte de l'e-mail ; mots de passe, motifs privés, cookies et en-têtes d'autorisation y sont masqués. |
 
 Base légale de chaque finalité : à compléter par l'organisation.
 
 ## 4. Durées réellement appliquées
 
-La purge est faite par `scripts/run-retention.ts`, lancé chaque jour à 4 h 30
+La purge est faite par `tempo retention`, lancé chaque jour à 4 h 30
 (heure de Paris) par `deploy/vps/tempo-retention.timer`. Ce minuteur est actif
 en production au contrôle du 04/10/2026. La simulation protégée en lecture seule
 ce jour ne compte que sept sessions expirées ; aucune donnée métier à purger.
 Les durées par défaut viennent de
-`DEFAULT_RETENTION` (`src/server/domain/retention.ts`) ; chaque organisation
+`RetentionConfig` (`rust/jobs.rs`) ; chaque organisation
 peut les modifier dans **Administration → Rétention RGPD**.
 
 | Données | Durée par défaut | Point de départ |
@@ -68,9 +68,9 @@ peut les modifier dans **Administration → Rétention RGPD**.
 | Sessions | 7 jours de validité (`SESSION_TTL_HOURS`) ; supprimées à la purge suivant leur expiration | ouverture |
 | File d'e-mails terminés | 30 jours (`EMAIL_RETENTION_MS`) | fin de traitement |
 | Suivi des tâches planifiées (`JobRun`, sans donnée personnelle) | 90 jours (`JOB_RUN_RETENTION_DAYS`, non réglable), purgés par la même tâche | début de l'exécution |
-| Sauvegardes de la base | au-delà de 30 jours, sauf les trois derniers jeux vérifiés (`deploy/vps/backup.sh`) | sauvegarde |
-| Copies faites avant chaque rafraîchissement DEV : dump PROD complet (`tempo_prod-before-dev-refresh-*`) et archive des uploads DEV (`uploads-dev-before-refresh-*`) | 30 jours, sans exception (`deploy/vps/backup.sh`) | copie |
-| Copies hors site chiffrées (si activées) | aucune suppression côté destination par `deploy/vps/backup-offsite.sh` : durée à fixer avec la destination | copie |
+| Sauvegardes de la base | au-delà de 30 jours, sauf les trois derniers jeux vérifiés (`tempo vps backup`) | sauvegarde |
+| Copies faites avant chaque rafraîchissement DEV : dump PROD complet (`tempo_prod-before-dev-refresh-*`) et archive des uploads DEV (`uploads-dev-before-refresh-*`) | 30 jours, sans exception (`tempo vps backup`) | copie |
+| Copies hors site chiffrées (si activées) | aucune suppression côté destination par `tempo vps backup-offsite` : durée à fixer avec la destination | copie |
 
 **Sans échéance automatique à ce jour** (lecture du code, à trancher) :
 
@@ -101,12 +101,12 @@ mesure d'audience ou à la publicité.
 
 - La personne elle-même.
 - Ses responsables et les personnes habilitées, selon les rôles et
-  permissions de l'organisation (`src/server/acl/permissions.ts`) et les
+  permissions de l'organisation (`rust/web/catalog.rs`) et les
   équipes dont elles ont la charge.
 - Le motif privé d'une absence : la personne qui l'a écrit, et les comptes
   qui ont le droit « Voir toutes les demandes » (`request.view.all`). Chaque
   lecture par un tiers est journalisée (`leave_request.private_reason_read`,
-  `src/server/services/private-reason-access.ts`) : une trace par lecteur,
+  `rust/web/detail.rs`) : une trace par lecteur,
   par demande et par jour civil du lecteur, avec le canal (page ou API) et la
   personne concernée, jamais le motif ; l'écran prévient le lecteur. Une
   demande réattribuée au responsable par l'ancien offboarding garde le motif
@@ -129,9 +129,9 @@ mesure d'audience ou à la publicité.
   ligne par équipe et par jour, un mois au plus), journalisé de la même façon
   (`export.attendance`, périmètre `self`) ; export JSON consolidé de ses
   données (section 7), qui contient ses motifs privés et ne va qu'à elle.
-- Environnement de développement : `deploy/vps/refresh-dev-from-prod.sh`
+- Environnement de développement : `tempo vps refresh-dev-from-prod`
   remplace DEV par une copie de PROD, anonymisée avant la bascule
-  (`src/server/services/dev-anonymization.ts` : identités, mots de passe et
+  (`rust/web/commands/anonymize.rs` : identités, mots de passe et
   textes libres ; sessions, abonnements calendrier et file d'e-mails vidés).
   Les photos de profil ne sont pas copiées. DEV est joignable derrière une
   authentification du serveur web.

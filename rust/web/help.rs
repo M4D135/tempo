@@ -225,7 +225,12 @@ mod tests {
         for entry in entries {
             let doc: Doc = serde_json::from_str(source(&entry.slug).unwrap()).unwrap();
             assert_eq!(doc.info.slug, entry.slug);
+            assert_eq!(doc.info.label, entry.label);
+            assert_eq!(doc.info.summary, entry.summary);
+            let mut ids = std::collections::BTreeSet::new();
             for s in doc.sections {
+                assert!(!s.id.is_empty() && ids.insert(s.id.clone()));
+                assert!(!s.blocks.is_empty());
                 sections += 1;
                 for b in s.blocks {
                     assert!(!block(&b).into_string().is_empty());

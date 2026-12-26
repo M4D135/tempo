@@ -1,120 +1,43 @@
-# Architecture
+# Architecture de Tempo
 
-Tempo est un monolithe modulaire Next.js 16 (App Router) auto-hébergé, avec PostgreSQL
-comme unique source de vérité. La logique métier vit dans des modules purs et testés,
-jamais dans les composants React.
+Un binaire Rust sert les pages et les API. Il réunit le moteur métier, les tâches, les migrations et les commandes opérateur.
 
-## Couches
+## Une application, plusieurs modes
 
-```
-src/lib/            utilitaires purs (dates civiles ISO, fériés français, CSV sûr)
-src/server/domain/  moteur métier PUR — aucune I/O, couvert par Vitest
-  duration.ts       calcul de durée (rythmes en demi-journées, fériés, bornes matin/après-midi)
-  balance.ts        grand livre : somme signée de transactions immuables, granularité 0,5
-  state.ts          machine à états des demandes (transitions explicites uniquement)
-  workflow.ts       matérialisation de la chaîne d'approbation (manager → n+2/admin, délégations)
-  coverage.ts       simulation de couverture (équipe, compétences critiques, périodes sensibles)
-  team-membership.ts    rattachements principaux/secondaires et fenêtres de validité
-  rest-planning.ts      repères explicables de repos, sans diagnostic médical
-src/server/services/ orchestration : transactions Prisma sérialisables + audit + notifications
-src/server/         auth (sessions DB), autorisation, helpers API problem+json, uploads
-src/app/            pages (server components), server actions, routes /api/v1
-src/components/     design system Tempo (tokens CSS variables, clair/sombre)
-```
+La commande `tempo serve` lance Axum. Maud construit le HTML et SQLx dialogue avec PostgreSQL. Les outils de migration et de maintenance entrent par des sous-commandes séparées de `rust/main.rs`. Le serveur ne lance ni migration automatique ni ordonnanceur à chaque démarrage.
 
-## Flux d'une demande
+## Séparation des responsabilités
 
-1. **Création** (`createRequest`) : durée calculée, état `DRAFT`.
-2. **Soumission** (`submitRequest`, transaction sérialisable) : recalcul de la durée,
-   contrôles de politique (prévenance, durée max, commentaire), anti-chevauchement,
-   simulation de couverture (mode BLOCK ⇒ refus), vérification de solde puis
-   **RESERVATION** par exercice de congés, matérialisation des étapes d'approbation,
-   notification du premier approbateur, événement d'audit. État `PENDING`.
-3. **Décision** (`decideRequest`) : verrouillage optimiste par `version` — une décision
-   sur une version périmée est refusée (409). Approbation finale ⇒
-   RESERVATION_RELEASE + CONSUMPTION ; rejet/modification ⇒ RESERVATION_RELEASE.
-4. **Annulation d'une demande approuvée** : `CANCELLATION_PENDING` → décision →
-   RESTITUTION des consommations.
-5. Chaque étape écrit `LeaveRequestEvent` (chronologie utilisateur), `AuditEvent`
-   (journal administrateur) et des `Notification` idempotentes (clé `sourceKey`).
+Les modules métier purs vivent dans `rust/`. Les gestionnaires et services dans `rust/web/` contrôlent les droits et chargent les données. Le module `rust/client` contient les interactions du navigateur, compilées en WebAssembly. Le fichier `build.rs` produit la liaison du navigateur avec wasm-bindgen, intègre les migrations et calcule une empreinte des sources de livraison.
+
+## Données et migrations
+
+Les tables PostgreSQL historiques, noms de colonnes, identifiants, écritures de compte et versions restent en place. La liste SQL dans `prisma/migrations` et le journal `_prisma_migrations` sont conservés. Le binaire vérifie les empreintes des scripts déjà joués avant de traiter les suivants.
+
+## Du brouillon à la décision
+
+Le formulaire recueille le type, les dates et les demi-journées. L’assistance calcule l’impact sans mouvement de solde. Une demande soumise vérifie notamment les droits, la version, les périodes, la couverture et le circuit de décision. Les services de décision réévaluent les conditions et traitent les réservations, consommations et restitutions. Une modification déclenche les contrôles du statut dans `rust/state.rs`.
 
 ## Concurrence
 
-- Toutes les mutations sensibles s'exécutent dans `db.$transaction(..., Serializable)`
-  avec relance automatique sur conflit de sérialisation (P2034, 3 tentatives).
-- `LeaveRequest.version` est incrémenté à chaque mutation ; les décisions transmettent
-  la version lue et échouent proprement si la demande a changé entre-temps.
-- Les réservations empêchent deux demandes simultanées de dépenser le même solde.
+Les mutations regroupent les lectures sensibles, les contrôles de version, les écritures métier, les événements et les notifications dans une transaction. Le module `rust/web/store.rs` limite les reprises après conflit de sérialisation. Les opérations du grand livre passent par `Ledger::post_transaction`. Les clés d’idempotence distinguent un nouvel ordre d’une réponse perdue.
 
-## Choix assumés
+## Accès
 
-- **Dates civiles en chaînes `YYYY-MM-DD`** : une date de congé n'est pas un instant ;
-  aucune conversion de fuseau ne peut la déplacer. Les horodatages techniques restent UTC.
-- **Quantités en nombres JS** : la granularité imposée est la demi-journée, et les
-  multiples de 0,5 sont exacts en flottant binaire. La base stocke du `Decimal(8,2)`.
-- **Rôles ACL cumulables** : Administration est un rôle applicatif, Manager un rôle
-  d’encadrement d’équipe. Ils sont indépendants et peuvent être attribués ensemble.
-  L’ancien enum `User.role` n’est conservé que pour la compatibilité des données ;
-  dans une organisation initialisée en ACL, il n’accorde aucun droit à lui seul.
-- **Une politique active par type d'absence** (pas de PolicyAssignment par équipe/site
-  en v1) — documenté comme limite.
-- **Prisma 7 + driver adapter pg** : client TypeScript généré dans `src/generated/prisma`.
-- **Postgres embarqué en dev** (`pnpm db:start`, port 54330) : aucun Docker requis.
-- **Multi-tenant applicatif** : toutes les lectures et mutations sont bornées à
-  `organizationId`. Les privilèges plateforme sont explicites et ne sont jamais
-  déduits du rôle Administration.
-- **Deux environnements stricts** : `TEMPO_ENV=dev` cible uniquement la base de
-  développement et `TEMPO_ENV=prod` uniquement `tempo_prod`. Aucun basculement ne
-  modifie la connexion Prisma d’un processus en cours.
-- **Multi-équipe** : un utilisateur possède une équipe principale et peut avoir des
-  rattachements secondaires datés. Le calendrier, les validations, la couverture et
-  les exports calculent le périmètre actif sur la fenêtre demandée.
+Le serveur détermine la personne depuis sa session, vérifie ses permissions et contrôle les rattachements effectifs à la date utile. Les actions sur les permissions, les décisions et les imports rechargent les données critiques au moment de confirmer. Une préférence de menu ne donne jamais un droit.
 
-## Frontière actuelle du multicompte
+## Services communs
 
-Plusieurs organisations peuvent coexister en base. Aucun cycle commercial ou
-provisionnement autonome n’est exposé dans l’application. Une même identité ne peut
-toutefois pas encore appartenir à plusieurs organisations : `User.email` reste
-globalement unique et `User.organizationId` porte le tenant. L’étape suivante est une
-identité globale `Account` reliée à plusieurs `OrganizationMembership`, avec choix
-d’espace à la connexion.
+La file de courrier possède des baux de livraison. Les liens de décision nécessitent une confirmation. Les images téléversées passent par des routes contrôlées. Les polices et les images publiques sont intégrées au binaire. Les guides internes et leurs captures nécessitent un accès documentaire.
 
-## Nouveautés d'architecture (août 2026)
+## Contrats HTTP
 
-- **ACL par compte (`UserPermissionOverride`)** : surcharges ALLOW/DENY
-  appliquées après la résolution des rôles dans `src/server/acl/engine.ts`
-  (`applyPermissionOverrides`). Une seule surcharge par (compte, permission) ;
-  clés hors catalogue ignorées ; `isSuperAdmin` bypass documenté. Toute la
-  protection existante (gardes de pages/actions/API) en profite sans
-  modification : elle lit `getEffectivePermissions`.
-- **Responsabilités d'équipe négociées (`TeamResponsibilityRequest`)** :
-  machine à états PENDING → ACCEPTED/DECLINED/CANCELLED portée par
-  `src/server/services/team-assignment.ts`. L'acceptation passe par un
-  `updateMany` conditionnel (`managerId = fromManager`) : la garde
-  concurrente vit dans la base, pas dans le code appelant.
-- **Centre de pilotage (`/pilotage`)** : page serveur pure ; l'agrégation de
-  présence réutilise `classifyPresenceHalf` (domaine) sur les membres du
-  périmètre (gérés ∪ co-gérés, élargi au tenant pour les droits « any »).
-  Graphiques SVG générés serveur — zéro dépendance, zéro JS client.
-- **Surfaces d'administration partagées (`src/components/admin-surfaces.tsx`)** :
-  définition unique des tuiles (permission requise) consommée par /admin et
-  par les raccourcis du pilotage — impossible de diverger.
-- **Vacances scolaires** : catalogue officiel pur embarqué
-  (`src/server/domain/school-holidays.ts`, zones A/B/C 2025-2028 et Corse
-  2025-2027) ; contrôle de fraîcheur par `pnpm school-holidays:check` contre
-  l'Open Data du ministère puis synchronisation idempotente au déploiement par
-  `pnpm school-holidays:sync`, sans dépendance réseau au runtime ;
-  persistance par période (`SchoolHolidayPeriod`) unique par
-  (organisation, nom, début) ; le rendu calendrier teinte les jours et ne
-  décompte rien.
-- **Modules optionnels** : interrupteurs tenant en colonnes explicites
-  (`messagingEnabled`, `schoolHolidaysZone`, `dailyMessagesEnabled`) —
-  fail-closed, gardes serveur ET redirections côté pages.
-- **SSO OIDC (`src/server/oidc.ts`)** : module sans dépendance (node:crypto) ;
-  découverte + JWKS mémoires avec TTL ; état signé HMAC dans un cookie
-  court ; PKCE S256. Les routes `/api/auth/oidc/*` n'écrivent en base que
-  `Session` + `AuditEvent`.
-- **Bandeau LED personnalisable** : la validation (hex, plages, enums) vit
-  dans le domaine (`normalizeDailyMessageAppearance`) ; la résolution au
-  rendu (contraste réel, piles de polices) est pure et testée
-  (`resolveLedStyle`) — un choix illisible retombe sur l'encre calculée.
+Les 84 chemins de pages et 39 chemins HTTP de référence sont recensés dans `tests/fixtures/pages.txt` et `tests/fixtures/routes.txt`. Le routeur est construit par `rust/web.rs`. Les erreurs API renvoient un statut et un détail exploitable sans divulguer l’erreur SQL.
+
+## Choix de conception
+
+Les dates de congé sont civiles. Le fuseau intervient pour convertir un instant, traiter le jour de service et les changements d’heure. Les exports de calendrier PDF et PNG utilisent le même rendu. Les classeurs sont limités en taille et leurs formules ne sont jamais exécutées. Le module JSON du moteur reste testable indépendamment de la base.
+
+## Organisations et identités
+
+Le compte d’appartenance fixe la frontière des données. Les liens vers une équipe, un agent, un compte de solde et une demande doivent tous appartenir à la bonne organisation. Une identité partagée peut prouver l’authentification sans transférer les permissions d’un environnement à l’autre. Le sélecteur d’environnement remet la requête au proxy, chaque environnement possède ses propres sessions.

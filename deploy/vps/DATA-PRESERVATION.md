@@ -1,6 +1,6 @@
 # Déployer sans réécrire les données administrées
 
-`install.sh` sans option livre le code et les migrations versionnées. Il refuse
+`tempo vps install` sans option livre le code et les migrations versionnées. Il refuse
 une PROD non initialisée. Il ne lance ni bootstrap, ni réparation ACL, ni
 normalisation des super-administrateurs, ni synchronisation de calendriers.
 Il ne copie pas PROD vers DEV ou STAGING. Les tests utilisent exclusivement une
@@ -20,14 +20,14 @@ désactivation d'acquisition, de clôture ou de rétention est ainsi préservée
 
 ## Premier provisionnement
 
-`install.sh --initialize-prod` est réservé à une base réellement vierge.
+`tempo vps install --initialize-prod` est réservé à une base réellement vierge.
 L'option est contrôlée avant la gate, puis le bootstrap vérifie à nouveau toutes
 les tables métier dans sa transaction. Une organisation existante ou un état
 partiel est refusé. Il n'existe aucun mode de remise à zéro.
-Le dump pré-migration est réellement restauré avec `restore-test.sh --expect-empty` :
+Le dump pré-migration est réellement restauré avec `tempo vps restore-test --expect-empty` :
 ce mode exige l'absence de toute ligne métier au lieu d'exiger une organisation
 déjà initialisée. Une mise à jour normale conserve les contrôles stricts de
-schéma, migrations et organisation de `restore-test.sh` sans option.
+schéma, migrations et organisation de `tempo vps restore-test` sans option.
 
 Organisation, types, politiques, calendrier de fériés, rythme initial,
 administrateur et rôles ACL sont créés dans une transaction sérialisable.
@@ -38,8 +38,8 @@ Un échec de la transaction retire ce fichier créé pendant la tentative. Un
 fichier préexistant n'est jamais écrasé. Le mot de passe doit être changé à la
 première connexion. Le calendrier scolaire reste à configurer explicitement.
 
-Les scripts `migrate-acl.ts`, `normalize-platform-admin.ts` et
-`sync-school-holidays.ts` restent des opérations métier ponctuelles. Ils ne font
+Les scripts `tempo migrate-acl`, `tempo normalize-platform-admin` et
+`tempo sync-school-holidays` restent des opérations métier ponctuelles. Ils ne font
 pas partie du déploiement normal. Leur caractère idempotent ne signifie pas
 qu'ils préservent chaque décision administrée : ils peuvent créer des
 assignations, retirer des privilèges ou remplacer des périodes de calendrier.
@@ -61,7 +61,7 @@ tempo_shared="$HOME/apps/tempo/shared"
 tempo_proof_dir=$(mktemp -d "$tempo_shared/data-proof-$(date +%Y%m%dT%H%M%S).XXXXXX")
 openssl rand -out "$tempo_proof_dir/key" 32
 tempo_prod_url=$(sed -n 's/^DATABASE_URL=//p' "$tempo_shared/env.prod")
-TEMPO_ENV=prod DATABASE_URL="$tempo_prod_url" pnpm exec tsx scripts/fingerprint-business-data.ts \
+TEMPO_ENV=prod DATABASE_URL="$tempo_prod_url" tempo fingerprint-business-data \
   --key-file "$tempo_proof_dir/key" --output "$tempo_proof_dir/before.json"
 ```
 
@@ -70,7 +70,7 @@ rejouer sa création :
 
 ```bash
 tempo_proof_since=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["startedAt"])' "$tempo_proof_dir/before.json")
-TEMPO_ENV=prod DATABASE_URL="$tempo_prod_url" pnpm exec tsx scripts/fingerprint-business-data.ts \
+TEMPO_ENV=prod DATABASE_URL="$tempo_prod_url" tempo fingerprint-business-data \
   --key-file "$tempo_proof_dir/key" --output "$tempo_proof_dir/after.json" \
   --since "$tempo_proof_since"
 ```

@@ -116,19 +116,16 @@ systemctl --user show tempo-email-outbox.service \
 
 # Lecture seule : compteurs et codes techniques de chaque organisation.
 # Ne pas activer shell tracing (set -x) ni afficher le fichier d’environnement.
-(
-  cd "$HOME/apps/tempo/repo-jobs"
-  DOTENV_CONFIG_PATH="$HOME/apps/tempo/shared/env.prod" pnpm exec tsx scripts/email-outbox-status.ts
-)
+# Utiliser un processus déjà configuré pour cet environnement.
+"$HOME/apps/tempo/current/prod/tempo" email-outbox-status
 
 # Action : un seul passage borné ; peut envoyer jusqu’à 25 emails si SMTP est configuré.
 systemctl --user start tempo-email-outbox.service
 ```
 
-Le script `deploy/vps/email-outbox.sh` utilise les dépendances du checkout et
-refuse de s’exécuter si celui-ci est modifié ou ne correspond pas au commit de la
-release active. Le CLI `scripts/run-email-outbox.ts` exécute le même passage
-borné ; sur le VPS, préférer l’unité systemd et son environnement PROD explicite.
+La commande `tempo vps task email-outbox` vérifie la révision active du
+dépôt de tâches. Sur le VPS, préférer l’unité systemd et son environnement
+de production explicite.
 Un code de sortie non nul signale des reprises, des échecs terminaux ou un
 problème du worker. Le prochain passage du timer traite les tentatives dues.
 
@@ -138,13 +135,13 @@ problème du worker. Le prochain passage du timer traite les tentatives dues.
 base locale de validation, a aussi matérialisé un écart de schéma sur la clé
 étrangère d’`AuditEvent`. Elle reste intacte. La migration additive suivante,
 `20260905185903_preserve_audit_organization_restrict`, rétablit explicitement
-`ON DELETE RESTRICT`, également déclaré dans le schéma Prisma. L’état final
+`ON DELETE RESTRICT`, également décrit par les migrations SQL. L’état final
 préserve donc le comportement antérieur des événements d’audit. Appliquer toute
 la suite de migrations, sans en réécrire une déjà appliquée.
 
 Le seed DEV purge `EmailOutbox` avant les utilisateurs. Les parcours synthétiques
 qu’il crée ensuite peuvent produire leurs propres événements de test.
-`refresh-dev-from-prod.sh` supprime la file issue de PROD dans la base temporaire,
+`tempo vps refresh-dev-from-prod` supprime la file issue de PROD dans la base temporaire,
 avec les sessions et abonnements calendrier, avant la permutation et le
 redémarrage DEV. Aucun email en attente de PROD ne doit être publié dans DEV.
 Le timer livré cible uniquement PROD ; les tests et environnements isolés ne

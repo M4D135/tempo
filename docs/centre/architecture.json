@@ -2,179 +2,105 @@
   "slug": "architecture",
   "label": "Architecture technique",
   "audience": "Développeurs",
-  "summary": "Couches, moteur métier, grand livre, ACL, multi-tenant.",
+  "summary": "Un binaire Rust sert les pages et les API. Il réunit le moteur métier, les tâches, les migrations et les commandes opérateur.",
   "sections": [
     {
       "id": "monolithe",
-      "title": "Un monolithe modulaire auto-hébergé",
+      "title": "Une application, plusieurs modes",
       "blocks": [
         {
           "kind": "p",
-          "text": "Tempo est un monolithe modulaire Next.js (App Router) auto-hébergé, avec PostgreSQL comme unique source de vérité. La logique métier vit dans des modules purs et testés, jamais dans les composants React ; l’interface n’autorise rien, le serveur décide tout."
+          "text": "La commande `tempo serve` lance Axum. Maud construit le HTML et SQLx dialogue avec PostgreSQL. Les outils de migration et de maintenance entrent par des sous-commandes séparées de `rust/main.rs`. Le serveur ne lance ni migration automatique ni ordonnanceur à chaque démarrage."
         }
       ]
     },
     {
       "id": "couches",
-      "title": "Couches",
+      "title": "Séparation des responsabilités",
       "blocks": [
         {
-          "kind": "code",
-          "lang": "text",
-          "code": "src/lib/            utilitaires purs (dates civiles ISO, fériés français, CSV sûr,\n                    préférences, ambiances visuelles)\nsrc/server/domain/  moteur métier PUR — aucune I/O, couvert par Vitest\n  duration.ts       calcul de durée (rythmes en demi-journées, fériés, bornes)\n  balance.ts        grand livre : somme signée de transactions immuables\n  state.ts          machine à états des demandes (transitions explicites)\n  workflow.ts       chaîne d'approbation (manager → n+2/admin, délégations)\n  coverage.ts       simulation de couverture (équipe, compétences, périodes)\n  team-membership.ts    rattachements principaux/secondaires datés\n  rest-planning.ts      repères explicables de repos\n  risk-windows.ts       fenêtres à risque de la vue Année\n  closeout.ts           clôture annuelle (report/expiration, pur)\n  french-holidays.ts    générateur officiel des fériés (zones françaises)\n  school-holidays.ts    catalogue officiel des vacances scolaires\n  daily-messages.ts     sélection du jour + normalisation d'apparence LED\nsrc/server/services/ orchestration : transactions sérialisables + audit + notifications\nsrc/server/acl/     moteur de permissions (rôles + surcharges individuelles)\nsrc/server/oidc.ts  fédération OIDC sans dépendance (node:crypto)\nsrc/app/            pages (composants serveur), actions serveur, routes /api/v1\nsrc/components/     design system (tokens CSS, clair/sombre) + coquille"
+          "kind": "p",
+          "text": "Les modules métier purs vivent dans `rust/`. Les gestionnaires et services dans `rust/web/` contrôlent les droits et chargent les données. Le module `rust/client` contient les interactions du navigateur, compilées en WebAssembly. Le fichier `build.rs` produit la liaison du navigateur avec wasm-bindgen, intègre les migrations et calcule une empreinte des sources de livraison."
         }
       ]
     },
     {
       "id": "modele",
-      "title": "Modèle de données",
+      "title": "Données et migrations",
       "blocks": [
         {
           "kind": "p",
-          "text": "Le schéma Prisma se lit comme la carte du domaine — un modèle par ligne :"
-        },
-        {
-          "kind": "table",
-          "headers": [
-            "Aire",
-            "Modèles"
-          ],
-          "rows": [
-            [
-              "Tenant & comptes",
-              "Organization (tenant racine, settings JSON, interrupteurs de modules) · User (email unique, préférences calendrier, avatar, anniversaire privé, manager, équipe principale, site, rythme, drapeau plateforme) · Session (hash du token) · AccountRequest (demandes publiques)."
-            ],
-            [
-              "Structure",
-              "Site (agences, géolocalisation, calendrier férié) · Team · TeamMembership (rattachements datés) · TeamRuleEditor (co-gestion) · TeamResponsibilityRequest (cessions négociées) · WorkSchedule (rythmes sept jours)."
-            ],
-            [
-              "Demandes",
-              "LeaveRequest (dates civiles + parties de journée, version) · ApprovalStep (étapes matérialisées, délégations) · LeaveRequestEvent (chronologie) · Delegation · SensitivePeriod."
-            ],
-            [
-              "Comptabilité",
-              "LeaveType (confidentialité, comptage pause) · LeavePolicy (politiques datées) · LeaveBalanceAccount (compte par période, verrouillable/gelable) · LeaveBalanceTransaction (grand livre immuable) · BalanceAdjustmentRequest · CloseoutRun."
-            ],
-            [
-              "Calendrier & convivialité",
-              "HolidayCalendar/Holiday · SchoolHolidayPeriod · TeamEventType/TeamEvent (récurrences) · CalendarSubscription (ICS révocable) · DailyMessage/DailyMessageConfig · Message (messagerie) · Notification (idempotentes par clé) · AuditEvent."
-            ],
-            [
-              "Autorisation",
-              "AclRole (grade/applicatif) · UserAclRole · UserPermissionOverride (ALLOW/DENY) · Skill/UserSkill (compétences critiques)."
-            ]
-          ]
+          "text": "Les tables PostgreSQL historiques, noms de colonnes, identifiants, écritures de compte et versions restent en place. La liste SQL dans `prisma/migrations` et le journal `_prisma_migrations` sont conservés. Le binaire vérifie les empreintes des scripts déjà joués avant de traiter les suivants."
         }
       ]
     },
     {
       "id": "flux",
-      "title": "Flux d’une demande",
+      "title": "Du brouillon à la décision",
       "blocks": [
         {
-          "kind": "list",
-          "ordered": true,
-          "items": [
-            "**Création** : durée calculée, état Brouillon, événement de chronologie.",
-            "**Soumission** (transaction sérialisable) : recalcul systématique de la durée (le rythme ou les fériés ont pu changer) ; contrôles dans l’ordre — politique (prévenance, durée maximale), anti-chevauchement (tolérance des demi-journées complémentaires en bord de jour), couverture (bloquante ⇒ refus), **suffisance de solde par période** puis réservation par compte ; matérialisation des étapes d’approbation ; notification idempotente du premier approbateur ; audit.",
-            "**Décision** : verrouillage optimiste par version ; à l’approbation finale — re-contrôle de couverture, recalcul de la durée, libération du net réservé puis consommation sur la durée effective ; au refus ou à la demande de modifications — libération idempotente.",
-            "**Annulation / raccourcissement** : même rigueur — décision, restitution exacte des jours non pris, chronologie et notifications à chaque étape."
-          ]
-        },
-        {
           "kind": "p",
-          "text": "Chaque étape écrit trois traces : événement utilisateur (chronologie), événement d’audit (administration), notifications idempotentes par clé de source — un même événement ne notifie jamais deux fois."
+          "text": "Le formulaire recueille le type, les dates et les demi-journées. L’assistance calcule l’impact sans mouvement de solde. Une demande soumise vérifie notamment les droits, la version, les périodes, la couverture et le circuit de décision. Les services de décision réévaluent les conditions et traitent les réservations, consommations et restitutions. Une modification déclenche les contrôles du statut dans `rust/state.rs`."
         }
       ]
     },
     {
       "id": "concurrence",
-      "title": "Concurrence et intégrité",
+      "title": "Concurrence",
       "blocks": [
         {
-          "kind": "list",
-          "items": [
-            "Toutes les mutations sensibles s’exécutent en transactions **sérialisables** avec relance automatique sur conflit (trois tentatives).",
-            "Verrouillage optimiste : la version de la demande est vérifiée à chaque décision ; les étapes d’approbation portent la version qui les a créées.",
-            "Les réservations empêchent deux demandes simultanées de dépenser le même solde ; les restitutions sont idempotentes par clé de source.",
-            "Les cessions d’équipe portent leur garde concurrente **en base** (le cédant doit toujours être responsable au moment de la décision)."
-          ]
+          "kind": "p",
+          "text": "Les mutations regroupent les lectures sensibles, les contrôles de version, les écritures métier, les événements et les notifications dans une transaction. Le module `rust/web/store.rs` limite les reprises après conflit de sérialisation. Les opérations du grand livre passent par `Ledger::post_transaction`. Les clés d’idempotence distinguent un nouvel ordre d’une réponse perdue."
         }
       ]
     },
     {
       "id": "autorisation",
-      "title": "Autorisation et multi-tenant",
+      "title": "Accès",
       "blocks": [
         {
-          "kind": "list",
-          "items": [
-            "**Trois étages** : rôles par organisation (grades hiérarchiques — seul le niveau maximal compte — et responsabilités applicatives cumulables), puis surcharges individuelles ALLOW/DENY (une par compte et permission, refus prioritaire), résolues par des permissions effectives mises en cache par requête.",
-            "Le compte plateforme (`isSuperAdmin`) contourne explicitement l’ACL ; ce contournement est documenté, unique, et le compte n’est administrable que par un autre compte plateforme.",
-            "**Multi-tenant applicatif** : toutes les lectures et mutations sont bornées à l’organisation authentifiée ; un identifiant fourni par le navigateur ne définit jamais le tenant ni le périmètre de gestion.",
-            "**Deux environnements stricts** : chaque processus porte son environnement et sa base — aucun basculement ne modifie la connexion d’un processus vivant."
-          ]
+          "kind": "p",
+          "text": "Le serveur détermine la personne depuis sa session, vérifie ses permissions et contrôle les rattachements effectifs à la date utile. Les actions sur les permissions, les décisions et les imports rechargent les données critiques au moment de confirmer. Une préférence de menu ne donne jamais un droit."
         }
       ]
     },
     {
       "id": "transverses",
-      "title": "Fonctionnalités transverses",
+      "title": "Services communs",
       "blocks": [
         {
-          "kind": "list",
-          "items": [
-            "**Modules optionnels** : interrupteurs d’organisation en colonnes explicites — fail-closed, gardes serveur et redirections côté pages.",
-            "**Sélection du message du jour** : hash stable — même message toute la journée civile, redémarrages compris ; l’apparence LED est validée dans le domaine et sa garde de contraste est pure et testée.",
-            "**Ambiances visuelles** : résolution pure du moment de l’année (férié du calendrier, vacances scolaires, jours spéciaux, saison astronomique) ; le rendu est cent pour cent CSS, déterministe côté serveur, sans JavaScript client.",
-            "**Vue Année** : le serveur calcule l’année civile et détecte les fenêtres à risque (moteur pur) ; le composant client ne reçoit que des données sérialisables — jamais de fonctions en props.",
-            "**SSO OIDC** : module sans dépendance ; découverte et clés en mémoire avec TTL, état signé dans un cookie court, PKCE obligatoire.",
-            "**Surfaces partagées** : les tuiles d’administration et les raccourcis du pilotage viennent d’une définition unique (permission requise par tuile) — impossible de diverger entre deux écrans."
-          ]
+          "kind": "p",
+          "text": "La file de courrier possède des baux de livraison. Les liens de décision nécessitent une confirmation. Les images téléversées passent par des routes contrôlées. Les polices et les images publiques sont intégrées au binaire. Les guides internes et leurs captures nécessitent un accès documentaire."
         }
       ]
     },
     {
       "id": "api",
-      "title": "API et intégrations",
+      "title": "Contrats HTTP",
       "blocks": [
         {
-          "kind": "list",
-          "items": [
-            "**API interne** : les routes sous `/api/v1` suivent le format problem+json (statut, titre, message, code d’erreur stable) ; authentification par session, autorisation revérifiée par route, origine contrôlée.",
-            "**Exports** : CSV (demandes, soldes, audit) avec neutralisation des formules ; ICS authentifié et **flux ICS révocable par jeton** (un seul actif par utilisateur, périmètre recalculé à chaque requête — une rétrogradation de droits réduit le flux immédiatement).",
-            "**SSO** : points d’entrée de démarrage et de rappel OIDC ; échecs redirigés vers la connexion avec messages génériques.",
-            "**Santé** : `/api/health` décrit l’environnement du processus — c’est la sonde des déploiements."
-          ]
+          "kind": "p",
+          "text": "Les 84 chemins de pages et 39 chemins HTTP de référence sont recensés dans `tests/fixtures/pages.txt` et `tests/fixtures/routes.txt`. Le routeur est construit par `rust/web.rs`. Les erreurs API renvoient un statut et un détail exploitable sans divulguer l’erreur SQL."
         }
       ]
     },
     {
       "id": "choix",
-      "title": "Choix assumés",
+      "title": "Choix de conception",
       "blocks": [
         {
-          "kind": "list",
-          "items": [
-            "**Dates civiles en chaînes `YYYY-MM-DD`** : une date de congé n’est pas un instant ; aucune conversion de fuseau ne peut la déplacer. Les horodatages techniques restent UTC.",
-            "**Quantités en nombres JS** : la granularité imposée est la demi-journée, exacte en binaire ; la base stocke du décimal fixe.",
-            "**Rôles ACL cumulables** : l’administration est une responsabilité applicative, le management un grade d’encadrement ; l’ancien champ de rôle n’accorde plus aucun droit à lui seul.",
-            "**Une politique active par type d’absence** — pas de politique par équipe ni par site : limite documentée.",
-            "**Client Prisma généré et committé** : le déploiement régénère et vérifie — une divergence fait échouer l’installation.",
-            "**PostgreSQL embarqué en développement** : aucun conteneur requis pour travailler.",
-            "**Multi-équipe** : équipe principale + rattachements secondaires datés ; calendrier, validations, couverture et exports calculent le périmètre actif sur la fenêtre demandée."
-          ]
+          "kind": "p",
+          "text": "Les dates de congé sont civiles. Le fuseau intervient pour convertir un instant, traiter le jour de service et les changements d’heure. Les exports de calendrier PDF et PNG utilisent le même rendu. Les classeurs sont limités en taille et leurs formules ne sont jamais exécutées. Le module JSON du moteur reste testable indépendamment de la base."
         }
       ]
     },
     {
       "id": "multicompte",
-      "title": "Frontière actuelle du multicompte",
+      "title": "Organisations et identités",
       "blocks": [
         {
           "kind": "p",
-          "text": "Plusieurs organisations peuvent coexister en base, et tous les traitements par lots les parcourent. Une même identité ne peut toutefois pas encore appartenir à plusieurs organisations : l’email reste globalement unique. L’étape suivante est une identité globale reliée à plusieurs adhésions, avec choix d’espace à la connexion."
+          "text": "Le compte d’appartenance fixe la frontière des données. Les liens vers une équipe, un agent, un compte de solde et une demande doivent tous appartenir à la bonne organisation. Une identité partagée peut prouver l’authentification sans transférer les permissions d’un environnement à l’autre. Le sélecteur d’environnement remet la requête au proxy, chaque environnement possède ses propres sessions."
         }
       ]
     }

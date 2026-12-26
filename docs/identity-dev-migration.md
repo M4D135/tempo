@@ -7,7 +7,7 @@ Aucun mot de passe de collaborateur n’est demandé ni transporté.
 
 ## Préconditions et preuve d’origine
 
-1. Préparer les identités partagées sur l’hôte avec `migrate-identity-host.ts` et
+1. Préparer les identités partagées sur l’hôte avec `tempo migrate-identity-host` et
    traiter ses conflits. Ne pas encore retirer la protection HTTP de DEV.
 2. Provisionner le compte administrateur DEV dédié dans l’organisation voulue
    avant l’activation partagée. Il doit être actif, super-administrateur,
@@ -32,7 +32,7 @@ Dans le checkout de la release, avec l’environnement habituel de PROD déjà c
 L’acteur est un super-administrateur actif de l’organisation, relu en base.
 
 ```
-pnpm exec tsx scripts/migrate-identity-dev.ts export --actor HOST_ACTOR_ID --organization ORGANIZATION_ID --users /chemin/prive/selection.json --output /chemin/prive/liaisons.json
+tempo migrate-identity-dev export --actor HOST_ACTOR_ID --organization ORGANIZATION_ID --users /chemin/prive/selection.json --output /chemin/prive/liaisons.json
 ```
 
 L’export lit une transaction PostgreSQL en lecture seule, n’exporte ni adresses,
@@ -50,7 +50,7 @@ partagée en rôle client, jeton de lecture seulement). Le compte admin DEV déd
 reste utilisable sans session navigateur. L’export expire après 24 heures.
 
 ```
-pnpm exec tsx scripts/migrate-identity-dev.ts preview --actor DEV_ADMIN_ID --organization ORGANIZATION_ID --input /chemin/prive/liaisons.json --host-sha256 SHA_DU_RECU_HOTE
+tempo migrate-identity-dev preview --actor DEV_ADMIN_ID --organization ORGANIZATION_ID --input /chemin/prive/liaisons.json --host-sha256 SHA_DU_RECU_HOTE
 ```
 
 Relire tous les identifiants `ready`, `alreadyLinked` et `conflicts`. Tout conflit
@@ -59,7 +59,7 @@ actuel des comptes et de leurs permissions. Une modification entre aperçu et
 application oblige à relire un nouvel aperçu.
 
 ```
-pnpm exec tsx scripts/migrate-identity-dev.ts apply --actor DEV_ADMIN_ID --organization ORGANIZATION_ID --input /chemin/prive/liaisons.json --host-sha256 SHA_DU_RECU_HOTE --preview-sha256 SHA_DE_L_APERCU
+tempo migrate-identity-dev apply --actor DEV_ADMIN_ID --organization ORGANIZATION_ID --input /chemin/prive/liaisons.json --host-sha256 SHA_DU_RECU_HOTE --preview-sha256 SHA_DE_L_APERCU
 ```
 
 L’application relit les comptes, leurs droits, le tenant et la version de chaque
@@ -84,7 +84,7 @@ Une fois toutes les liaisons sélectionnées appliquées, préparer les moyens d
 connexion de l’organisation, sans anonymiser ni remplacer les données métier :
 
 ```
-pnpm exec tsx scripts/migrate-identity-dev.ts prepare --actor DEV_ADMIN_ID --organization ORGANIZATION_ID --input /chemin/prive/liaisons.json --host-sha256 SHA_DU_RECU_HOTE --output /chemin/prive/identite-preparee.stamp
+tempo migrate-identity-dev prepare --actor DEV_ADMIN_ID --organization ORGANIZATION_ID --input /chemin/prive/liaisons.json --host-sha256 SHA_DU_RECU_HOTE --output /chemin/prive/identite-preparee.stamp
 ```
 
 Cette étape retire les empreintes locales et révoque les sessions des comptes

@@ -10,14 +10,14 @@ destinataire ou répertoire privé réel n'est préconfiguré dans le dépôt.
 
 ## Test de restauration local
 
-`deploy/vps/restore-test.sh` contrôle le dernier dump PROD de moins de 48 heures,
+`tempo vps restore-test` contrôle le dernier dump PROD de moins de 48 heures,
 son checksum et sa restauration dans une base temporaire unique. Il extrait aussi
 les archives uploads PROD, DEV et STAGING portant **le même horodatage**, dans un
 répertoire temporaire `shared/restore-uploads-test.*` supprimé à la fin, y compris
 sur erreur ou interruption. Il ne remplace jamais les dossiers uploads actifs et
 ne stoppe aucun service applicatif.
 
-Le helper `backup_artifacts.py` contrôle les checksums liés au bon fichier, refuse
+Le helper `tempo backup-artifacts` contrôle les checksums liés au bon fichier, refuse
 les chemins absolus, remontées, mauvaises racines, doublons, liens symboliques ou
 durs et fichiers spéciaux. Le catalogue entier est validé avant extraction. Seuls
 des dossiers privés et fichiers ordinaires sont créés ; leur taille extraite est
@@ -38,7 +38,6 @@ doivent être configurées au préalable ; le script impose `BatchMode=yes` et
 Les unités peuvent être copiées pour préparation, sans `enable` ni `start` :
 
 ```bash
-chmod +x deploy/vps/backup-offsite.sh
 cp deploy/vps/tempo-backup-offsite.service deploy/vps/tempo-backup-offsite.timer \
   "$HOME/.config/systemd/user/"
 systemctl --user daemon-reload
@@ -119,8 +118,7 @@ Sur le poste de restauration, dans un nouveau dossier privé :
    dans un autre dossier jetable. Ne jamais lancer une restauration live pour
    simplement tester une sauvegarde.
 
-Le test automatisé `tests/unit/backup-offsite.test.ts` emploie exclusivement des
-données synthétiques. En l'absence d'age/flock locaux, ces outils sont simulés ; SSH
-est toujours simulé par un récepteur shell local. Ces tests valident le contrôle
-d'intégrité, les refus, la publication distante et l'absence de faux succès, mais
-ne remplacent pas le premier aller-retour réel age avec la clé privée du propriétaire.
+Les contrôles locaux dans `rust/vps/offsite.rs` et `rust/artifacts.rs` couvrent
+la configuration et l’intégrité sur des données synthétiques. Le chiffrement
+avec le destinataire réel, le transfert et la restitution avec la clé du
+propriétaire sont des opérations à valider séparément avec son accord.

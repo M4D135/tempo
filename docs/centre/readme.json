@@ -106,8 +106,8 @@
           "kind": "list",
           "ordered": true,
           "items": [
-            "Le contenu vit dans les datasets `src/docs/documents/` — un fichier par document, structuré en blocs typés (paragraphes, listes, tableaux, code, images, encadrés).",
-            "Une évolution de la mise en page touche `src/docs/` (rendu), jamais les documents eux-mêmes.",
+            "Les documents intégrés se trouvent dans `docs/centre/` — un fichier par document, structuré en blocs typés (paragraphes, listes, tableaux, code, images, encadrés).",
+            "Une évolution de la mise en page touche `rust/web/help.rs` (rendu), jamais les documents eux-mêmes.",
             "Les captures d’écran vivent dans `public/screenshots/` et s’intègrent en blocs image avec une légende.",
             "La documentation décrit le produit, pas son historique : ni dates, ni noms de personnes, ni références à des sessions de travail. Elle reste vraie tant que le produit ne change pas.",
             "Toute évolution du produit qui change un comportement décrit ici met à jour le document concerné dans le même changement."

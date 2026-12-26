@@ -14,7 +14,7 @@ que votre profil autorise, et le serveur revérifie tout.
   avec un grade.
 - La matrice **Rôles & permissions** édite les permissions de chaque rôle,
   case par case. Les permissions possibles vivent dans un catalogue central
-  (`src/server/acl/permissions.ts`) : une clé y figure, elle est disponible
+  (`rust/web/catalog.rs`) : une clé y figure, elle est disponible
   partout (moteur, matrice, surcharges).
 
 ### Surcharges individuelles (façon Active Directory)

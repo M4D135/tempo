@@ -12,7 +12,7 @@ Granularité : la demi-journée (0,5). Pour chaque jour de la période :
 - premier jour en « après-midi seulement » / dernier jour en « matin seulement » ⇒ 0,5 ;
 - sinon matin (0,5 si travaillé) + après-midi (0,5 si travaillé).
 
-Exemples vérifiés par les tests (`tests/unit/duration.test.ts`) :
+Exemples vérifiés par les tests (`rust/duration.rs`) :
 
 | Demande | Contexte | Décompté |
 |---|---|---|
