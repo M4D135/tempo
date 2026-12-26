@@ -122,7 +122,7 @@ async fn read(
     Ok((row.try_get("name")?, store::feature_snapshot(&row, team.map(String::from))?))
 }
 
-async fn save_configuration(
+pub(super) async fn save_configuration(
     tx: &mut PgConnection,
     actor: &User,
     input: &UpdateInput,

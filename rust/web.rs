@@ -14,6 +14,8 @@ use uuid::Uuid;
 mod accounts;
 mod accrual;
 mod admin;
+mod ambience;
+mod banner;
 mod featureadmin;
 mod jobalerts;
 mod planload;
@@ -430,6 +432,11 @@ pub fn router(config: Config) -> Router {
         )
         .route("/mot-de-passe-provisoire", get(pages::password).post(auth::change))
         .route("/tempo.css", get(pages::style))
+        .route("/bandeaux.css", get(banner::style))
+        .route("/ambiances.css", get(ambience::style))
+        .route("/admin/modules", get(ambience::legacy))
+        .route("/admin/ambiances", get(ambience::page).post(ambience::save))
+        .route("/admin/messages-du-jour", get(banner::page).post(banner::edit))
         .layer(middleware::from_fn_with_state(app.clone(), guard))
         .with_state(app)
 }

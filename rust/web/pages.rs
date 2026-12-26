@@ -203,6 +203,8 @@ pub(super) async fn home(
         drafts::can_create(c, &u),
         acl::permissions(c, &u)
     )?;
+    let celebration = if dashboard { Some(ambience::dashboard(c, &u).await?) } else { None };
+    let daily = if dashboard { Some(banner::dashboard(c, &u).await?) } else { None };
     let shortcut = if dashboard { punches::shortcut(c, &u).await? } else { None };
     let title = if dashboard { "Accueil" } else { "Mes congés" };
     Ok(layout(
@@ -210,6 +212,8 @@ pub(super) async fn home(
         html! {
             @if dashboard{
                 h1{"Bonjour "(u.display.as_ref().unwrap_or(&u.first))}
+                @if let Some(markup)=celebration{(markup)}
+                @if let Some(markup)=daily{(markup)}
                 p.meta{a href="/validations"{(counters.pending_approvals)" à valider"}" · "(counters.unread_notifications)" notifications non lues · "(counters.unread_messages)" messages non lus"}
             }@else{h1{(title)}}
             @if dashboard{

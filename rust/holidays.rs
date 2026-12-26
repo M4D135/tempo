@@ -74,7 +74,7 @@ const ABOLITION: [(&str, u32, u32); 7] = [
 ];
 
 // Comput grégorien de Meeus, pour le catalogue 2000–2100.
-fn easter(year: i32) -> NaiveDate {
+pub(crate) fn easter(year: i32) -> NaiveDate {
     let a = year % 19;
     let b = year / 100;
     let c = year % 100;

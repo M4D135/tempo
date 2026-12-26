@@ -3223,3 +3223,6 @@ mod teams;
 
 #[path = "http/workbooks.rs"]
 mod workbooks;
+
+#[path = "http/banner.rs"]
+mod banner;

@@ -273,3 +273,10 @@ pub(super) async fn schedule(conn: &mut PgConnection, org: &str, user: &str) -> 
     }
     Ok(days)
 }
+
+pub(super) async fn organization_features(tx: &mut PgConnection, org: &str) -> Result<features::State> {
+    let row=sqlx::query(r#"SELECT o."messagingEnabled",o."dailyMessagesEnabled",o."schoolHolidaysZone" IS NOT NULL AS school,
+           f."legacyDefaults",f."values",f."disabledAt",f.version,NULL::jsonb AS overrides,NULL::jsonb AS disabled,NULL::integer AS revision
+           FROM "Organization" o LEFT JOIN "OrganizationFeatureConfig" f ON f."organizationId"=o.id WHERE o.id=$1"#).bind(org).fetch_one(&mut *tx).await?;
+    resolve_features(&row, None)
+}

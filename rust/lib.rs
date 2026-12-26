@@ -113,3 +113,6 @@ pub mod web;
 pub mod workbook;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod working_time;
+
+#[cfg(not(target_arch = "wasm32"))]
+pub mod celebrations;

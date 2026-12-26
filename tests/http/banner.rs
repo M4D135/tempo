@@ -1,0 +1,110 @@
+use super::*;
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn daily_catalog_permissions_selection_copy_and_disabled_teams() {
+    let t = LeaveCase::new().await;
+    let c = &t.manager_cookie;
+    let path = "/admin/messages-du-jour";
+    let save = |s: &str| post(&t.app, path, c, s.to_owned());
+    let home = || get(&t.app, "/accueil", &t.cookie);
+    assert_eq!(get(&t.app, path, &t.cookie).await.status, 403);
+    let common = "action=create&text=Bonjour+du+catalogue&active=1&theme=Nature&tone=Positif";
+    assert_eq!(save(common).await.status, 403);
+    assert_eq!(save("action=toggle&enabled=1&version=0").await.status, 403);
+    assert_eq!(save(&format!("{common}&teamId={}", id())).await.status, 403);
+    let other = id();
+    sqlx::query(r#"INSERT INTO "Team"(id,"organizationId",name) VALUES($1,$2,'Support')"#)
+        .bind(&other)
+        .bind(&t.org)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    t.promote().await;
+    assert_eq!(save("action=toggle&enabled=1&version=0").await.status, 303);
+    assert_eq!(save(common).await.status, 303);
+    let message: String = sqlx::query_scalar(
+        r#"SELECT id FROM "DailyMessage" WHERE "organizationId"=$1 AND text='Bonjour du catalogue'"#,
+    )
+    .bind(&t.org)
+    .fetch_one(&t.db)
+    .await
+    .unwrap();
+    assert_eq!(save(&format!("action=broadcast&id={message}")).await.status, 303);
+    let r = home().await;
+    assert_eq!(r.status, 200);
+    assert_eq!(r.body.matches("Bonjour du catalogue").count(), 1);
+    assert!(!r.body.contains("Support"));
+    assert_eq!(save(&format!("action=update&id={message}&text=X&theme=X&tone=X")).await.status, 409);
+    assert_eq!(
+        post(
+            &t.app,
+            "/admin/fonctionnalites",
+            c,
+            format!("teamId={other}&expectedVersion=0&expectedOrganizationVersion=1&daily_messages=false")
+        )
+        .await
+        .status,
+        303
+    );
+    assert_eq!(save("action=shared&label=Les+infos&enabled=1&mode=DAILY_RANDOM&filterThemes=Nature&bgColor=%23fff&textColor=%23ffe&fontFamily=MONO&fontScale=110").await.status,303);
+    let r = home().await;
+    assert!(r.body.contains("Les infos") && r.body.contains("Bonjour du catalogue"));
+    let css = get(&t.app, "/bandeaux.css", &t.cookie).await;
+    assert!(css.body.contains("background:#ffffff;color:#000000") && css.body.contains("110%"));
+    let count = || {
+        sqlx::query_scalar::<_, i64>(
+            r#"SELECT count(*) FROM "DailyMessageConfig" WHERE "organizationId"=$1 AND label='Les infos'"#,
+        )
+        .bind(&t.org)
+        .fetch_one(&t.db)
+    };
+    assert_eq!(count().await.unwrap(), 1);
+    assert_eq!(save(&format!("action=copy&id={}", t.org)).await.status, 303);
+    assert_eq!(count().await.unwrap(), 1);
+    assert_eq!(get(&t.app, path, c).await.status, 200);
+    assert_eq!(save(&format!("action=delete&id={message}")).await.status, 303);
+    assert!(!home().await.body.contains("Bonjour du catalogue"));
+}
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn birthdays_are_private_by_default_and_seasonal_styles_are_validated() {
+    let t = LeaveCase::new().await;
+    let c = &t.manager_cookie;
+    let path = "/admin/ambiances";
+    let save = |s: &str| post(&t.app, path, c, s.to_owned());
+    let home = || get(&t.app, "/accueil", &t.cookie);
+    assert_eq!(get(&t.app, "/admin/modules", c).await.headers[header::LOCATION], path);
+    assert_eq!(get(&t.app, path, c).await.status, 200);
+    assert_eq!(get(&t.app, path, &t.cookie).await.status, 403);
+    assert_eq!(save("action=birthday").await.status, 403);
+    t.promote().await;
+    assert_eq!(save("action=birthday&birthdayEmoji=bad").await.status, 422);
+    assert_eq!(save("action=moment&id=winter&enabled=1&accent=red").await.status, 422);
+    assert_eq!(save("action=moment&id=winter&enabled=1&accent=%23abc").await.status, 303);
+    sqlx::query(r#"UPDATE "User" SET "birthDate"='2000-'||to_char(now() AT TIME ZONE 'Europe/Paris','MM-DD'),"birthdayVisible"=false,"primaryTeamId"=$1 WHERE "organizationId"=$1"#)
+       .bind(&t.org).execute(&t.db).await.unwrap();
+    let r = home().await;
+    assert_eq!(r.status, 200);
+    assert!(r.body.contains("Joyeux anniversaire") && !r.body.contains("Pensez à souhaiter"));
+    sqlx::query(r#"UPDATE "User" SET "birthdayVisible"=true WHERE id=$1"#)
+        .bind(&t.manager)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    assert!(home().await.body.contains("Pensez à souhaiter un bon anniversaire à Marie"));
+    assert_eq!(save("action=birthday&birthdayColor=%23eef").await.status, 303);
+    let r = home().await;
+    assert!(
+        !r.body.contains("Joyeux anniversaire")
+            && !r.body.contains("Pensez à souhaiter")
+            && !r.body.contains("moment-")
+    );
+    let style = get(&t.app, "/ambiances.css", &t.cookie).await;
+    assert!(
+        style.body.contains("#aabbcc")
+            && style.body.contains("#eeeeff")
+            && style.body.contains("prefers-reduced-motion")
+    );
+    assert_eq!(save("action=reset").await.status, 303);
+    assert!(!get(&t.app, "/ambiances.css", &t.cookie).await.body.contains("#aabbcc"));
+}

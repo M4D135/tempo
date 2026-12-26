@@ -1,0 +1,204 @@
+use super::{fields::Fields, *};
+use crate::celebrations as joy;
+use axum::{Form, response::Redirect};
+use chrono::{NaiveDate, Utc};
+use maud::{Markup, html};
+use sqlx::PgConnection;
+const PATH: &str = "/admin/ambiances";
+pub(super) async fn legacy() -> Redirect {
+    Redirect::temporary(PATH)
+}
+async fn read(tx: &mut PgConnection, org: &str) -> Result<Value> {
+    let s: Option<Value> = sqlx::query_scalar(r#"SELECT settings->'celebrations' FROM "Organization" WHERE id=$1"#)
+        .bind(org)
+        .fetch_one(tx)
+        .await?;
+    Ok(joy::settings(&s.unwrap_or_default()))
+}
+fn denied() -> Problem {
+    Problem::denied("Accès réservé à l’administration des ambiances.")
+}
+pub(super) async fn save(
+    State(app): State<App>,
+    Extension(u): Extension<Option<User>>,
+    Form(f): Form<Fields>,
+) -> Result<Redirect> {
+    let u = User::require(u)?;
+    store::serializable(&app.config.pool,&(u,f),|tx,(u,f)|Box::pin(async move{
+        if !acl::effective(tx,u).await?.contains("user.manage"){return Err(denied())}
+        let mut s=read(tx,&u.org).await?;
+        match f.get("action"){
+            "birthday"=>{
+                s["birthdayEmoji"]=json!(f.get("birthdayEmoji"));
+                s["birthdayColor"]=json!(f.get("birthdayColor"));
+                s["seasonDensity"]=json!(f.get("seasonDensity"));
+                for k in ["birthdaySelfCard","birthdayTeamAlert","seasonsEnabled"]{s[k]=json!(f.enabled(k))}
+            }
+            "moment"=>{
+                let id=f.get("id");
+                if !joy::CATALOG.iter().any(|m|m.id==id){return Err(denied())}
+                let glyphs=joy::glyphs(f.get("glyphs"));
+                let accent=crate::daily::normalize_hex_color(Some(f.get("accent"))).map_err(planstore::domain)?;
+                s["ambience"][id]=json!({"enabled":f.enabled("enabled"),"accent":accent,"glyphs":glyphs});
+            }
+            "reset"=>{s["ambience"]=json!({});}
+            _=>return Err(denied())
+        }
+        let after=joy::normalize(&s).map_err(planstore::domain)?;
+        sqlx::query(r#"UPDATE "Organization" SET settings=jsonb_set(settings,'{celebrations}',$2::jsonb,true),"updatedAt"=now() WHERE id=$1"#)
+           .bind(&u.org).bind(&after).execute(&mut *tx).await?;
+        notify::audit(tx,&u.org,Some(&u.id),"celebrations.update","organization",&u.org,json!({"after":after})).await
+    })).await?;
+    Ok(Redirect::to(PATH))
+}
+pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<User>>) -> Result<Response> {
+    let u = match pages::signed(u) {
+        Ok(u) => u,
+        Err(r) => return Ok(r.into_response()),
+    };
+    let mut tx = app.config.pool.acquire().await?;
+    let p = acl::effective(&mut tx, &u).await?;
+    let admin = p.contains("user.manage");
+    let daily = p.contains("daily-message.manage.team") || p.contains("daily-message.manage.all");
+    if !admin && !daily {
+        return Err(denied());
+    }
+    let s = read(&mut tx, &u.org).await?;
+    let features = store::organization_features(&mut tx, &u.org).await?;
+    Ok(pages::layout(
+        "Modules et ambiances",
+        html! {
+            a href="/admin"{"Administration"}h1{"Modules et ambiances"}
+            @if daily{p{a href="/admin/messages-du-jour"{"Messages du jour"}@if features.enabled["daily_messages"]{" · activés"}@else{" · désactivés"}}}
+            @if p.contains("holiday.manage"){p{a href="/admin/feries"{"Jours fériés et vacances scolaires"}}}
+            @if admin{
+                link rel="stylesheet" href="/ambiances.css";
+                p{"Messagerie "@if features.enabled["messaging"]{"activée"}@else{"désactivée"}" · " a href="/admin/fonctionnalites"{"Gérer les fonctionnalités"}}
+                h2{"Célébrations"}
+                (card(&s,&u.first))
+                form.form method="post" action=(PATH){
+                    label{"Emoji d’anniversaire" input name="birthdayEmoji" value=(s["birthdayEmoji"].as_str().unwrap_or_default());}
+                    label{"Couleur (facultative)" input name="birthdayColor" value=(s["birthdayColor"].as_str().unwrap_or_default()) placeholder="#ffaa22";}
+                    @for (k,label) in [("birthdaySelfCard","Souhaiter son anniversaire à la personne"),("birthdayTeamAlert","Informer ses équipes avec son accord"),("seasonsEnabled","Décorer l’accueil")]{
+                        label{input type="checkbox" name=(k) checked[s[k]==true];(label)}
+                    }
+                    label{"Intensité" select name="seasonDensity"{option value="normal"{"Normale"}option value="subtle" selected[s["seasonDensity"]=="subtle"]{"Discrète"}}}
+                    button name="action" value="birthday"{"Enregistrer les célébrations"}
+                }
+                h2{"Laboratoire des ambiances"}
+                p{"Désactiver une fête conserve le décor de la saison. Désactiver la saison retire ce décor."}
+                @for m in joy::CATALOG.iter(){
+                    @let o=&s["ambience"][&m.id];
+                    details{summary{(&m.motif)" "(&m.label) @if o["enabled"]==false{" · désactivé"}}
+                        (sample(m,&s))
+                        form.form method="post" action=(PATH){
+                            input type="hidden" name="id" value=(&m.id);
+                            label{input type="checkbox" name="enabled" checked[o["enabled"]!=false];"Activer"}
+                            label{"Jusqu’à quatre emojis" input name="glyphs" placeholder=(m.glyphs.join(" ")) value=(glyphs(o).join(" "));}
+                            label{"Couleur d’accent" input name="accent" placeholder=(&m.palette.accent) value=(o["accent"].as_str().unwrap_or_default());}
+                            button name="action" value="moment"{"Enregistrer cette ambiance"}
+                        }
+                    }
+                }
+                details{summary{"Réinitialiser les décors"}form method="post" action=(PATH){button name="action" value="reset"{"Rétablir les 26 ambiances d’origine"}}}
+            }
+        },
+        true,
+    ))
+}
+fn glyphs(o: &Value) -> Vec<&str> {
+    o["glyphs"].as_array().into_iter().flatten().filter_map(Value::as_str).collect()
+}
+fn card(s: &Value, first: &str) -> Markup {
+    html! {section.birthday{strong{(s["birthdayEmoji"].as_str().unwrap_or("🎂"))" Joyeux anniversaire, "(first)" !"}}}
+}
+fn sample(m: &joy::Moment, s: &Value) -> Markup {
+    let mut chars = glyphs(&s["ambience"][&m.id]);
+    if chars.is_empty() {
+        chars = m.glyphs.iter().map(String::as_str).collect()
+    }
+    html! {section.moment class=(format!("moment-{}",m.id)){
+        strong{(&m.motif)" "(&m.label)}
+        @if m.particles{span aria-hidden="true"{@for ch in chars{i{(ch)}}}}
+    }}
+}
+pub(super) async fn dashboard(c: &Config, u: &User) -> Result<Markup> {
+    let mut tx = c.pool.begin().await?;
+    sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY").execute(&mut *tx).await?;
+    let features = store::organization_features(&mut tx, &u.org).await?;
+    let s = read(&mut tx, &u.org).await?;
+    let day: NaiveDate = Utc::now().with_timezone(&u.zone).date_naive();
+    let school = if features.enabled["school_holidays"] {
+        sqlx::query_scalar::<_,String>(r#"SELECT p.name FROM "SchoolHolidayPeriod" p JOIN "Organization" o ON o.id=p."organizationId" AND p.zone=o."schoolHolidaysZone"
+            WHERE p."organizationId"=$1 AND p."startDate"<=$2 AND p."endDate">=$2 ORDER BY p."startDate",p.id LIMIT 1"#)
+            .bind(&u.org).bind(day.to_string()).fetch_optional(&mut *tx).await?
+    } else {
+        None
+    };
+    let moment = if features.enabled["seasonal_ambience"] && s["seasonsEnabled"] == true {
+        joy::today(day, school.as_deref(), &s["ambience"])
+    } else {
+        None
+    };
+    let birthday = features.enabled["birthdays"];
+    let own= birthday && s["birthdaySelfCard"]==true && sqlx::query_scalar::<_,bool>(r#"SELECT EXISTS(SELECT FROM "User" WHERE "organizationId"=$1 AND id=$2 AND right("birthDate",5)=to_char($3::date,'MM-DD'))"#)
+        .bind(&u.org).bind(&u.id).bind(day).fetch_one(&mut *tx).await?;
+    let others = if birthday && s["birthdayTeamAlert"] == true {
+        sqlx::query_scalar::<_,String>(r#"WITH members AS (
+           SELECT a.id AS person,t.id AS team FROM "User" a JOIN "Team" t ON a."primaryTeamId"=t.id AND t.active AND t."organizationId"=$1 WHERE a."organizationId"=$1
+           UNION SELECT m."userId",t.id FROM "TeamMembership" m JOIN "Team" t ON t.id=m."teamId" AND t."organizationId"=$1 AND t.active
+           WHERE (m."startDate" IS NULL OR m."startDate"::date<=$3) AND (m."endDate" IS NULL OR m."endDate"::date>=$3)
+        ) SELECT coalesce(nullif(a."displayName",''),a."firstName") FROM "User" a WHERE a."organizationId"=$1 AND a.status='ACTIVE' AND a."deletedAt" IS NULL AND a.id<>$2
+          AND a."birthdayVisible" AND right(a."birthDate",5)=to_char($3::date,'MM-DD') AND EXISTS(
+          SELECT FROM members m JOIN members n USING(team) WHERE m.person=$2 AND n.person=a.id) ORDER BY a."firstName",a."lastName",a.id"#)
+          .bind(&u.org).bind(&u.id).bind(day).fetch_all(&mut *tx).await?
+    } else {
+        vec![]
+    };
+    tx.commit().await?;
+    Ok(html! {
+        @if own || moment.is_some(){link rel="stylesheet" href="/ambiances.css";}
+        @if let Some(m)=moment{(sample(m,&s))}
+        @if own{(card(&s,&u.first))}
+        @if !others.is_empty(){p{(s["birthdayEmoji"].as_str().unwrap_or("🎂"))" Pensez à souhaiter un bon anniversaire à "(others.join(", "))" !"}}
+    })
+}
+pub(super) async fn style(State(app): State<App>, Extension(u): Extension<Option<User>>) -> Result<Response> {
+    let u = User::require(u)?;
+    let s = read(&mut *app.config.pool.acquire().await?, &u.org).await?;
+    let mut css = String::from(
+        ".birthday,.moment{padding:1rem 1.3rem;margin-block:1rem;position:relative;overflow:hidden;border-radius:.9rem}.moment span{float:right}.moment i{display:inline-block;font-style:normal;margin-inline:.4rem}.moment i:nth-child(even){animation-delay:-3s;animation-direction:alternate-reverse}.moment i:nth-child(3){animation-delay:-5s}",
+    );
+    let card = s["birthdayColor"].as_str().unwrap_or("#eeb651");
+    css += &format!(".birthday{{border-left:6px solid {card};background:{card}18}}");
+    for m in joy::CATALOG.iter() {
+        let o = &s["ambience"][&m.id];
+        let id = &m.id;
+        let [a, b] = &m.palette.wash;
+        let bg = if let Some(accent) = o["accent"].as_str() {
+            format!(
+                "linear-gradient(90deg,{accent}30,{accent}55,{accent}30) top/100% 2px no-repeat,linear-gradient(105deg,{accent}15,{accent}07)"
+            )
+        } else {
+            format!("{} top/100% 2px no-repeat,linear-gradient(105deg,{a},{b})", m.palette.hairline)
+        };
+        let opacity = if s["seasonDensity"] == "subtle" { 0.4 } else { 0.85 };
+        css +=
+            &format!(".moment-{id}{{background:{bg}}}.moment-{id} span{{opacity:{}}}", (m.intensity * opacity).min(1.));
+        if m.particles {
+            let duration = m.motion.duration.iter().sum::<f64>() / 2.;
+            let spin = m.motion.spin;
+            let x = m.motion.sway;
+            let y = match m.motion.direction.as_str() {
+                "rise" => -1.6,
+                "fall" => 1.6,
+                _ => 0.4,
+            };
+            css += &format!(
+                "@media(prefers-reduced-motion:no-preference){{.moment-{id} i{{animation:drift-{id} {duration}s ease-in-out infinite alternate}}}}@keyframes drift-{id}{{from{{transform:translate(0,{}rem) rotate({}deg)}}to{{transform:translate({x}rem,{y}rem) rotate({spin}deg)}}}}",
+                -y, -spin
+            );
+        }
+    }
+    Ok(([(header::CONTENT_TYPE, "text/css; charset=utf-8")], css).into_response())
+}
