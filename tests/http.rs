@@ -2336,7 +2336,17 @@ async fn assistance_simulates_without_writes_and_submit_keeps_draft() {
     let r = send("backups").await;
     assert_eq!(r.status, 200);
     assert!(r.body.contains("2 demi-journées disponibles sur 2"));
-    assert!(send(&format!("person:{}", t.manager)).await.body.contains(&format!("value=\"{}\" selected", t.manager)));
+    let chosen = send(&format!("person:{}", t.manager)).await;
+    assert_eq!(chosen.status, 200);
+    let list = chosen.body.split_once("<select name=\"backupUserId\">").unwrap().1.split_once("</select>").unwrap().0;
+    let selected = list
+        .split("<option ")
+        .skip(1)
+        .map(|opt| opt.split_once('>').unwrap().0)
+        .filter(|attrs| attrs.split_whitespace().any(|a| a == "selected"))
+        .collect::<Vec<_>>();
+    assert_eq!(selected.len(), 1);
+    assert!(selected[0].split_whitespace().any(|a| a == format!("value=\"{}\"", t.manager)));
     assert_eq!(count().await.unwrap(), 1);
     let r = send("submit").await;
     assert_eq!(r.status, 200);
