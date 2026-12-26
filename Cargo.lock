@@ -2611,6 +2611,7 @@ name = "tempo-ui"
 version = "0.1.0"
 dependencies = [
  "js-sys",
+ "serde_json",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",

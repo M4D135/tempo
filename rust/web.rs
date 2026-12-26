@@ -438,6 +438,7 @@ pub fn router(config: Config) -> Router {
         .route("/demandes/{id}", get(detail::page))
         .route("/demandes/{id}/modifier", get(drafts::changes::edit).post(drafts::changes::update))
         .route("/demandes/{id}/rouvrir", post(drafts::changes::reopen))
+        .route("/api/v1/leave-assistance", post(drafts::help))
         .route("/poser", get(drafts::form).post(drafts::create_form))
         .route("/premiere-installation", get(onboarding::page).post(onboarding::complete))
         .route("/admin/periode-conges", get(financial::page).post(financial::save_period))

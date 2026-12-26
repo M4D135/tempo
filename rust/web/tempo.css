@@ -153,3 +153,9 @@ html[data-theme] .error{color:var(--danger)}
 #range-row{touch-action:pan-y;user-select:none}#range-row [data-point]{padding:.3rem;min-width:2.1rem;background:var(--paper);color:var(--ink);touch-action:none}
 #range-row [aria-pressed=true]{background:var(--button);color:var(--on-button)}#range-status{display:block;color:var(--accent);margin-bottom:.55rem}
 #calendrier-surface [data-today]{outline:2px solid var(--accent);outline-offset:.25rem;scroll-margin:20vh}
+#wizard{max-width:54rem;margin:1.75rem auto}#wizard h2{margin-top:0}#wizard [hidden]{display:none}
+#wizard .choice{display:flex;align-items:center;gap:.8rem;margin:0;padding:1rem;border-radius:.75rem;border:1px solid var(--edge);cursor:pointer}#wizard .choice input{margin:0;width:auto;accent-color:var(--button)}
+#wizard .choice:has(:checked),#steps [aria-current=step]{background:var(--soft);border-color:var(--button);color:var(--accent)}
+#wizard h2:focus{outline:none}#steps:not([hidden]){display:flex;gap:.4rem;flex-wrap:wrap;margin-bottom:1rem}#steps button{padding:.68rem}
+#wizard .actions{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap;margin-top:1.2rem}#save-later{margin-left:auto}
+#estimate{font-weight:650}#summary p,#impact p{max-width:56ch;overflow-wrap:anywhere}#wizard button:disabled{opacity:.55;cursor:default}

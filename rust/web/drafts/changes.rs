@@ -183,6 +183,9 @@ pub(in crate::web) async fn update(
         Box::pin(change(tx, u, id, *v, Some(d)))
     })
     .await?;
+    if d.command.as_deref() == Some("save") {
+        return Ok(saved(&id));
+    }
     if d.command.as_deref() == Some("submit") {
         return prepare::send(&app.config, &u, &id, version.checked_add(1).ok_or_else(stale)?).await;
     }

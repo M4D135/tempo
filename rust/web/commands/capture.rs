@@ -246,6 +246,27 @@ impl Demo {
                 chrome.click("#range-row [data-point='2031-02-02/A']")?;
                 chrome.wait_for("[data-point='2031-02-03/M'][aria-pressed=true]")?;
                 chrome.wait_for("[data-point='2031-02-04/A'][aria-pressed=false]")?;
+                let at = self.date + Days::new(98);
+                chrome.open(&format!("/poser?start={at}&end={at}"), None)?;
+                chrome.wait_for("html[data-tempo=ready] #wizard")?;
+                chrome.click("#wizard [name=leaveTypeId]")?;
+                chrome.wait_for("[data-step='2'] h2:focus")?;
+                chrome.wait_for("#estimate[data-ready]")?;
+                chrome.click("#next")?;
+                chrome.wait_for("#impact p")?;
+                chrome.click("#next")?;
+                chrome.wait_for("[data-step='4'] h2:focus")?;
+                chrome.click("[data-go='3']")?;
+                chrome.click("#next")?;
+                chrome.wait_for("[data-step='4'] h2:focus")?;
+                chrome.click("#next")?;
+                chrome.wait_for("#summary p")?;
+                chrome.follow("#save-later")?;
+                chrome.wait_for("a[href^='/poser?reprise=']")?;
+                chrome.follow("a[href^='/poser?reprise=']")?;
+                chrome.wait_for("html[data-tempo=ready] #wizard input[name=leaveTypeId]:checked")?;
+                chrome.click("#next")?;
+                chrome.wait_for(&format!("input[name=startDate][value='{at}']"))?;
             }
         }
         Ok(json!({"files":files}))

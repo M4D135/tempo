@@ -11,6 +11,7 @@ use sqlx::PgConnection;
 #[derive(Clone, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct Draft {
+    exclude: Option<String>,
     version: Option<i32>,
     command: Option<String>,
     pub leave_type_id: String,
@@ -174,6 +175,7 @@ pub(super) async fn can_create(c: &Config, u: &User) -> Result<bool> {
 #[derive(Deserialize, Default)]
 #[serde(default, rename_all = "camelCase")]
 pub(super) struct Initial {
+    reprise: Option<String>,
     start: String,
     end: String,
     start_part: Part,
@@ -189,6 +191,9 @@ pub(super) async fn form(
         Ok(u) => u,
         Err(r) => return Ok(r.into_response()),
     };
+    if let Some(id) = q.reprise {
+        return changes::edit(State(app), Extension(Some(u)), axum::extract::Path(id)).await;
+    }
     let mut d = Draft::default();
     if let (Ok(start_date), Ok(end_date)) = (date(&q.start), date(&q.end)) {
         let period = Period { start_date, end_date, start_part: q.start_part, end_part: q.end_part };
@@ -236,7 +241,7 @@ async fn editor(
             }
         }
     };
-    let title = if edit.is_some() { "Modifier la demande" } else { "Poser un congé" };
+    let title = if edit.is_some() { "Reprendre la demande" } else { "Poser un congé" };
     let action = edit.map_or_else(|| "/poser".into(), |(id, _, _)| format!("/demandes/{id}/modifier"));
     Ok(pages::layout(
         title,
@@ -245,35 +250,67 @@ async fn editor(
             h1{(title)}
             @if let Some(detail)=error{p.error role="alert"{(detail)}}
             @if types.is_empty(){p{"Aucun type d’absence actif."}}@else{
-                form method="post" action=(action){
+                form id="wizard" data-exclude=(edit.map(|e|e.0).unwrap_or_default()) data-initial=(if error.is_some(){2}else if d.command.is_some(){3}else{1}) method="post" action=(action){
                     @if let Some((_,version,transferred))=edit{
                      input type="hidden" name="version" value=(version);
                      @if transferred{p{"Demande transférée. Les textes de l’auteur restent masqués. Les champs laissés vides seront conservés."}}
                     }
-                    section{
-                        label{"Type d’absence" select name="leaveTypeId" required{
-                            @for (id,name) in types{option value=(id) selected[id==d.leave_type_id]{(name)}}
-                        }}
+                    div id="steps" hidden aria-label="Progression de la demande"{
+                        @for (i,label) in ["Type","Dates","Équipe","Détails","Envoi"].into_iter().enumerate(){
+                            button.secondary type="button" data-go=(i+1){(label)}
+                        }
+                    }
+                    section data-step="1"{
+                        h2 tabindex="-1"{"Étape 1 sur 5 · Type d’absence"}
                         div.cards{
-                            label{"Début" input required type="date" name="startDate" value=(d.start_date); (parts("startPart",d.start_part))}
-                            label{"Fin" input required type="date" name="endDate" value=(d.end_date); (parts("endPart",d.end_part))}
+                            @for (id,name) in types{label.choice{input type="radio" name="leaveTypeId" value=(id) checked[id==d.leave_type_id] required;span{(name)}}}
+                        }
+                    }
+                    section data-step="2"{
+                        h2 tabindex="-1"{"Étape 2 sur 5 · Dates"}
+                        div.cards{
+                            div{label{"Premier jour" input required type="date" name="startDate" value=(d.start_date);}
+                                label{"Début de l’absence" (parts("startPart",d.start_part))}}
+                            div{label{"Dernier jour" input required type="date" name="endDate" value=(d.end_date);}
+                                label{"Fin de l’absence" (parts("endPart",d.end_part))}}
                         }
                         p.meta{"Pour une demi-journée, sélectionnez la même date et la même demi-journée des deux côtés."}
-                        div.actions{button type="submit" name="command" value="preview"{"Simuler le décompte"}
+                        button.fallback type="submit" name="command" value="preview"{"Simuler le décompte"}
+                        p id="estimate" aria-live="polite"{}
+                    }
+                    section data-step="3"{
+                        h2 tabindex="-1"{"Étape 3 sur 5 · Équipe"}
+                        h3{"Impact sur l’équipe"}
+                        div id="impact"{}
                         @if assist{
                             button.secondary type="submit" name="command" value="alternatives"{"Chercher d’autres dates"}
-                            button.secondary type="submit" name="command" value="backups"{"Vérifier les disponibilités de relais"}
+                            div id="alternatives" aria-live="polite"{}
                         }
-                        }(panel)
-                        label{"Commentaire public" textarea maxlength="2000" name="publicComment"{(d.public_comment.as_deref().unwrap_or_default())}}
-                        @if !edit.is_some_and(|e|e.2){label{"Motif privé" textarea maxlength="2000" name="privateReason"{(d.private_reason.as_deref().unwrap_or_default())}}}
+                        (panel)
+                    }
+                    section data-step="4"{
+                        h2 tabindex="-1"{"Étape 4 sur 5 · Détails"}
                         label{"Personne de relais" select name="backupUserId"{
                             option value=""{"Aucune"}
-                            @for (id,name) in people{option value=(id) selected[Some(&id)==d.backup_user_id.as_ref()]{(name)}}
+                            @for (id,name) in people{option value=(id) data-name=(&name) selected[Some(&id)==d.backup_user_id.as_ref()]{(name)}}
                         }}
+                        @if assist{
+                            button.secondary.fallback type="submit" name="command" value="backups"{"Vérifier les disponibilités de relais"}
+                            p id="availability" aria-live="polite"{}
+                        }
                         label{"Consignes de relais" textarea maxlength="4000" name="handoverNote"{(d.handover_note.as_deref().unwrap_or_default())}}
-                        button type="submit"{"Enregistrer le brouillon"}
-                        button type="submit" name="command" value="submit"{"Enregistrer et soumettre"}
+                        label{"Commentaire pour le responsable" textarea maxlength="2000" name="publicComment"{(d.public_comment.as_deref().unwrap_or_default())}}
+                        @if !edit.is_some_and(|e|e.2){label{"Motif privé" textarea maxlength="2000" name="privateReason"{(d.private_reason.as_deref().unwrap_or_default())}}}
+                    }
+                    section data-step="5"{
+                        h2 tabindex="-1"{"Étape 5 sur 5 · Envoi"}
+                        div id="summary"{}
+                        button type="submit" name="command" value="submit"{"Envoyer en pré-validation"}
+                    }
+                    div.actions{
+                        button.secondary type="button" id="prev" hidden{"Retour"}
+                        button type="button" id="next" hidden{"Continuer"}
+                        button.secondary type="submit" name="command" value="save" id="save-later"{"Enregistrer et reprendre plus tard"}
                     }
                 }
             }
@@ -293,8 +330,60 @@ pub(super) async fn create_form(
     }
     match save(&app.config, u.clone(), d.clone()).await {
         Ok(id) if d.command.as_deref() == Some("submit") => prepare::send(&app.config, &u, &id, 1).await,
+        Ok(id) if d.command.as_deref() == Some("save") => Ok(saved(&id)),
         Ok(_) => Ok(Redirect::to("/mes-conges").into_response()),
         Err(problem) if problem.0.is_client_error() => editor(&app.config, &u, &d, Some(&problem.2), None).await,
         Err(problem) => Err(problem),
     }
+}
+
+fn saved(id: &str) -> Response {
+    pages::layout(
+        "Brouillon enregistré",
+        html! {
+            section{
+                h1{"Brouillon enregistré"}
+                p{"La demande n’a pas été envoyée. Vous pouvez la retrouver dans Mes congés."}
+                div.actions{a href={"/poser?reprise="(clocking::url_encode(id))}{"Reprendre la demande"}
+                a href={"/demandes/"(clocking::url_encode(id))}{"Voir le brouillon"} a href="/mes-conges"{"Mes congés"}}
+            }
+        },
+        true,
+    )
+}
+
+pub(super) async fn help(
+    State(app): State<App>,
+    Extension(u): Extension<Option<User>>,
+    Form(d): Form<Draft>,
+) -> Result<Json<Value>> {
+    let u = User::require(u)?;
+    let c = &app.config;
+    let period = d.period()?;
+    let exclude = d.exclude.as_deref().filter(|s| !s.is_empty());
+    let mut tx = c.pool.begin().await?;
+    sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY").execute(&mut *tx).await?;
+    if store::personal_features(&mut tx, &u, false).await?.enabled.get("leave_requests") != Some(&true) {
+        return Err(Problem::denied("La préparation des demandes de congés est désactivée."));
+    }
+    if let Some(id) = exclude {
+        if !acl::effective(&mut tx,&u).await?.contains("request.edit.self")||!sqlx::query_scalar::<_,bool>(r#"SELECT EXISTS(SELECT FROM "LeaveRequest" WHERE id=$1 AND "organizationId"=$2 AND "userId"=$3 AND version=$4 AND status IN ('DRAFT','CHANGES_REQUESTED'))"#)
+           .bind(id).bind(&u.org).bind(&u.id).bind(d.version.ok_or_else(invalid)?).fetch_one(&mut *tx).await?{
+              return Err(Problem::rule(StatusCode::CONFLICT,"request_changed","La demande a changé. Actualisez la page."))
+        }
+    }
+    let params = suggestions::Input { period, leave_type_id: &d.leave_type_id, exclude };
+    let data = match d.command.as_deref() {
+        Some("preview") => {
+            tx.commit().await?;
+            return preview::simulate(c, &u, &d, period, exclude).await.map(Json);
+        }
+        Some("alternatives") => {
+            json!(suggestions::suggest_alternatives(&mut tx, &u, &params, chrono::Utc::now()).await?)
+        }
+        Some("backups") => json!(suggestions::backup_suggestions(&mut tx, &u, &params).await?),
+        _ => return Err(invalid()),
+    };
+    tx.commit().await?;
+    Ok(Json(data))
 }

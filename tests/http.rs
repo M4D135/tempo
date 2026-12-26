@@ -3310,3 +3310,36 @@ async fn navigation_scopes_preferences_and_disabled_history() {
     assert!(r.body.contains("Conversations enregistrées"));
     assert!(!r.body.contains("href=\"/messagerie\">Messagerie"));
 }
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable"]
+async fn wizard_resumes_draft_without_side_effects_and_rejects_stale_assistance() {
+    let t = LeaveCase::new().await;
+    t.fund().await;
+    let payload = format!("leaveTypeId={}&startDate=2031-02-13&endDate=2031-02-13&startPart=FULL&endPart=FULL", t.org);
+    let assist = "/api/v1/leave-assistance";
+    let c = &t.cookie;
+    let send = |command: &str| post(&t.app, assist, c, format!("{payload}&command={command}"));
+    let preview = send("preview").await;
+    assert_eq!(preview.status, 200);
+    assert_eq!(preview.json()["duration"]["chargedDays"], 1.);
+    assert_eq!(send("backups").await.status, 200);
+    assert_eq!(send("alternatives").await.status, 200);
+    assert_eq!(send("submit").await.status, 400);
+    let saved = post(&t.app, "/poser", c, format!("{payload}&command=save")).await;
+    assert_eq!(saved.status, 200);
+    let id = saved.body.split_once("/poser?reprise=").unwrap().1.split('"').next().unwrap();
+    let path = format!("/poser?reprise={id}");
+    let resume = get(&t.app, &path, c).await;
+    assert!(resume.body.contains("Reprendre la demande") && resume.body.contains("value=\"2031-02-13\""));
+    assert_eq!(get(&t.app, &path, &t.manager_cookie).await.status, 403);
+    let edited = format!("{payload}&exclude={id}&version=1&command=preview");
+    assert_eq!(post(&t.app, assist, c, edited.clone()).await.status, 200);
+    let update = format!("{payload}&version=1&command=save").replace("endDate=2031-02-13", "endDate=2031-02-14");
+    let result = post(&t.app, &format!("/demandes/{id}/modifier"), c, update).await;
+    assert!(result.body.contains(&path));
+    assert_eq!(post(&t.app, assist, c, edited).await.status, 409);
+    let state=sqlx::query_as::<_,(String,i32,String,f64,bool)>(r#"SELECT status::text,version,"endDate","chargedQuantity"::float8,"submittedAt" IS NULL FROM "LeaveRequest" WHERE id=$1"#).bind(id).fetch_one(&t.db).await.unwrap();
+    assert_eq!(state, ("DRAFT".into(), 2, "2031-02-14".into(), 2., true));
+    assert_eq!(t.balance().await, (4., 0., 0.));
+}

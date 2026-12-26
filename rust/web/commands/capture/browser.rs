@@ -190,11 +190,17 @@ impl Browser {
             Request::builder().uri(path).header(header::HOST, "tempo.invalid").header(header::COOKIE, &self.cookie);
         let post = self.override_request.take_if(|(route, _)| route == path).map(|(_, body)| body);
         let post = match req["method"].as_str() {
-            Some("POST") if path == "/api/v1/me/search" => {
+            Some("POST")
+                if matches!(path, "/api/v1/me/search" | "/api/v1/leave-assistance")
+                    || path == "/poser"
+                        && req["postData"].as_str().is_some_and(|s| s.split('&').any(|p| p == "command=save")) =>
+            {
                 Some(req["postData"].as_str().ok_or_else(failure)?.to_string())
             }
             Some("GET") => post,
-            _ => return Err(failure()),
+            _ => {
+                return Err(failure());
+            }
         };
         let body = if let Some(form) = post {
             request = request
@@ -254,6 +260,15 @@ impl Browser {
         self.loaded = false;
         self.status = 0;
         self.call("Page.navigate", json!({"url":format!("{ROOT}{path}")}))?;
+        self.wait_loaded()
+    }
+    pub(super) fn follow(&mut self, selector: &str) -> Result<()> {
+        self.loaded = false;
+        self.status = 0;
+        self.click(selector)?;
+        self.wait_loaded()
+    }
+    fn wait_loaded(&mut self) -> Result<()> {
         let start = Instant::now();
         while !self.loaded && start.elapsed() < Duration::from_secs(35) {
             self.receive()?;
@@ -276,6 +291,7 @@ impl Browser {
                 return Ok(id);
             }
             if start.elapsed() > Duration::from_secs(5) {
+                eprintln!("Contrôle navigateur incomplet · {selector}");
                 return Err(Problem::rule(
                     StatusCode::UNPROCESSABLE_ENTITY,
                     "capture_wait",

@@ -6,7 +6,7 @@ use maud::Markup;
 pub(super) fn apply(d: &mut Draft) -> Result<bool> {
     let Some(command) = d.command.as_deref() else { return Ok(false) };
     match command {
-        "submit" => return Ok(false),
+        "submit" | "save" => return Ok(false),
         "preview" | "alternatives" | "backups" => (),
         _ if command.starts_with("range:") => {
             let (start, end) = command[6..].split_once(':').ok_or_else(invalid)?;
