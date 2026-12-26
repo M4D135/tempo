@@ -1864,3 +1864,67 @@ async fn current_team_scope_clock_and_search() {
     sqlx::query(r#"UPDATE "Team" SET active=false WHERE id=$1"#).bind(&t.org).execute(&t.db).await.unwrap();
     assert_eq!(get(&t.app, path, &t.manager_cookie).await.status, 403);
 }
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable"]
+async fn mail_link_requires_confirm_and_validates_once() {
+    use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as B64};
+    use hmac::{Hmac, Mac};
+    let t = LeaveCase::new().await;
+    t.fund().await;
+    assert_eq!(t.act(false, "submit", 1).await.status, 200);
+    let db = test_url();
+    let test_key = B64.encode(rand::random::<[u8; 32]>());
+    let config = tempo::web::Config::from_values(|name| {
+        match name {
+            "DATABASE_URL" => &db,
+            "TEMPO_ENV" => "dev",
+            "APP_BASE_URL" => "http://localhost:3000",
+            "MAIL_ACTION_SECRET" => &test_key,
+            _ => "",
+        }
+        .into()
+    })
+    .unwrap();
+    let app = router(config);
+    let token = |action: &str, approver: &str| {
+        let raw = serde_json::json!({"requestId":t.owner,"approverId":approver,"env":"dev","version":2,"action":action,"exp":chrono::Utc::now().timestamp_millis()+60000});
+        let body = B64.encode(serde_json::to_vec(&raw).unwrap());
+        let mut mac = Hmac::<Sha256>::new_from_slice(test_key.as_bytes()).unwrap();
+        mac.update(body.as_bytes());
+        format!("{body}.{}", B64.encode(mac.finalize().into_bytes()))
+    };
+    let path = "/api/v1/decisions/one-click";
+    let approve = token("approve", &t.manager);
+    let refuse = token("reject", &t.manager);
+    let sign_in = get(&app, &format!("{path}?token={refuse}"), "").await;
+    assert_eq!(sign_in.status, 303);
+    let destination = sign_in.headers[header::LOCATION].to_str().unwrap();
+    assert!(destination.starts_with("/login?next="));
+    let redirect = get(&app, destination, &t.manager_cookie).await;
+    assert_eq!(redirect.headers[header::LOCATION], format!("/validations/{}?refus=1", t.owner));
+    for _ in 0..2 {
+        let scan = get(&app, &format!("{path}?token={approve}"), "").await;
+        assert_eq!(scan.status, 303);
+        let form = get(&app, scan.headers[header::LOCATION].to_str().unwrap(), "").await;
+        assert_eq!(form.headers["referrer-policy"], "no-referrer");
+        assert!(form.body.contains("Confirmer la pré-validation"));
+    }
+    let body = || format!("token={approve}");
+    let failed = send(&app, path, "", Some(body()), Some("https://elsewhere.invalid")).await;
+    assert_eq!(failed.status, 403);
+    let wrong = post(&app, path, "", format!("token={}", token("approve", &t.owner))).await;
+    assert!(wrong.headers[header::LOCATION].to_str().unwrap().contains("lien-expire"));
+    assert_eq!(t.balance().await, (3., -1., 0.));
+    let (a, b) = tokio::join!(post(&app, path, "", body()), post(&app, path, "", body()));
+    let outcomes = [&a, &b].map(|r| r.headers[header::LOCATION].to_str().unwrap());
+    for name in ["approuvee", "lien-expire"] {
+        assert_eq!(outcomes.iter().filter(|s| s.contains(name)).count(), 1)
+    }
+    assert_eq!(t.balance().await, (3., 0., -1.));
+    for _ in 0..30 {
+        let _ = get(&app, path, "").await;
+    }
+    let denied = post(&app, path, "", body()).await;
+    assert!(denied.headers[header::LOCATION].to_str().unwrap().contains("trop-de-tentatives"));
+}

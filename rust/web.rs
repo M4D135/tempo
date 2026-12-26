@@ -47,6 +47,7 @@ mod help;
 mod impact;
 mod inbox;
 mod limit;
+mod mail_decision;
 mod notify;
 mod onboarding;
 mod punches;
@@ -160,6 +161,20 @@ async fn inspect(app: &App, mut req: Request, next: Next) -> Result<Response> {
     if matches!(route, "/api/health" | "/api/ready") {
         return Ok(next.run(req).await);
     }
+    if matches!(route, "/api/v1/decisions/one-click" | "/decision-email") {
+        let key = limit::key("public", &limit::ip(req.headers()), route);
+        let budget = if route == "/decision-email" { 90 } else { 30 };
+        if let Err(seconds) = app.limits.take(key, budget, std::time::Duration::from_secs(60)) {
+            return Ok(if route == "/decision-email" {
+                limited(seconds)
+            } else {
+                axum::response::Redirect::to("/decision-email?result=trop-de-tentatives").into_response()
+            });
+        }
+        let mut res = next.run(req).await;
+        res.headers_mut().insert("x-robots-tag", "noindex, nofollow".parse().unwrap());
+        return Ok(res);
+    }
     let ip_key = limit::key("api-ip", &limit::ip(req.headers()), route);
     let account = if app.limits.count(ip_key) >= app.config.limit {
         None
@@ -180,7 +195,10 @@ async fn guard(State(app): State<App>, req: Request, next: Next) -> Response {
     h.entry(header::CACHE_CONTROL).or_insert("no-store".parse().unwrap());
     h.insert("x-content-type-options", "nosniff".parse().unwrap());
     h.insert("x-frame-options", "DENY".parse().unwrap());
-    h.insert("referrer-policy", "same-origin".parse().unwrap());
+    h.insert(
+        "referrer-policy",
+        if h.contains_key("x-robots-tag") { "no-referrer" } else { "same-origin" }.parse().unwrap(),
+    );
     h.insert(
         "content-security-policy",
         "default-src 'self'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
@@ -210,6 +228,8 @@ pub fn router(config: Config) -> Router {
         .route("/api/v1/exports/demandes", get(download::download))
         .route("/api/v1/exports/provision", get(download::download))
         .route("/api/v1/exports/soldes", get(download::download))
+        .route("/api/v1/decisions/one-click", get(mail_decision::visit).post(mail_decision::decide))
+        .route("/decision-email", get(mail_decision::page))
         .route("/api/v1/approvals", get(validations::api))
         .route("/api/v1/coverage/simulation", get(preview::api))
         .route("/api/docs", get(help::index))

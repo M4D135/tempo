@@ -1827,6 +1827,7 @@ dependencies = [
  "bcrypt",
  "chrono",
  "chrono-tz",
+ "hmac",
  "indexmap",
  "maud",
  "percent-encoding",

@@ -50,16 +50,46 @@ pub(super) async fn root(State(app): State<App>, Extension(u): Extension<Option<
     }
     Redirect::to(if u.is_some() { "/accueil" } else { "/login" })
 }
-pub(super) async fn login(State(app): State<App>, Extension(u): Extension<Option<User>>) -> Response {
-    if u.is_some() {
-        return Redirect::to("/accueil").into_response();
+pub(super) fn local_path(s: &str) -> Option<&str> {
+    if s.len() > 2048
+        || !s.is_ascii()
+        || !s.starts_with('/')
+        || s.starts_with("//")
+        || s.contains('\\')
+        || s.bytes().any(|b| b.is_ascii_control() || b.is_ascii_whitespace())
+    {
+        return None;
+    }
+    let path = s.split(['?', '#']).next()?;
+    if path.split('/').any(|p| matches!(p, "." | "..")) || path.contains('%') {
+        return None;
+    }
+    Some(s)
+}
+#[derive(serde::Deserialize)]
+pub(super) struct LoginQuery {
+    next: Option<String>,
+}
+pub(super) async fn login(
+    State(app): State<App>,
+    Extension(u): Extension<Option<User>>,
+    axum::extract::Query(query): axum::extract::Query<LoginQuery>,
+) -> Response {
+    let next = query.next.as_deref().and_then(local_path);
+    if let Some(u) = u {
+        return Redirect::to(if u.must_change {
+            "/mot-de-passe-provisoire"
+        } else {
+            next.filter(|p| p.split('?').next() != Some("/login")).unwrap_or("/accueil")
+        })
+        .into_response();
     }
     if onboarding::pending(&app.config).await {
         return Redirect::to("/premiere-installation").into_response();
     }
-    login_error("")
+    login_error("", next)
 }
-pub(super) fn login_error(error: &str) -> Response {
+pub(super) fn login_error(error: &str, next: Option<&str>) -> Response {
     layout(
         "Connexion",
         html! {
@@ -67,6 +97,7 @@ pub(super) fn login_error(error: &str) -> Response {
                 h1{"Se connecter"}
                 @if !error.is_empty(){p.error role="alert"{(error)}}
                 form method="post" action="/login"{
+                    @if let Some(path)=next {input type="hidden" name="next" value=(path);}
                     label{"Adresse e-mail ou identifiant" input type="text" name="email" autocomplete="username" autocapitalize="none" maxlength="320" required;}
                     label{"Mot de passe" input type="password" name="password" autocomplete="current-password" maxlength="200" required;}
                     button type="submit"{"Se connecter"}

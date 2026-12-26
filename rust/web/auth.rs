@@ -110,7 +110,11 @@ pub(super) async fn resolve(c: &Config, h: &HeaderMap) -> Result<Option<User>> {
         sqlx::query(r#"DELETE FROM "Session" WHERE "userId"=$1"#).bind(id).execute(&c.pool).await?;
         return Ok(None);
     }
-    Ok(Some(User {
+    Ok(Some(actor(&r, id, org, email)?))
+}
+
+pub(super) fn actor(r: &sqlx::postgres::PgRow, id: String, org: String, email: String) -> Result<User> {
+    Ok(User {
         id,
         org,
         email,
@@ -129,7 +133,7 @@ pub(super) async fn resolve(c: &Config, h: &HeaderMap) -> Result<Option<User>> {
             &r.try_get::<Option<Value>, _>("legacyDefaults")?.unwrap_or_default(),
             r.try_get("messagingEnabled")?,
         ),
-    }))
+    })
 }
 
 #[derive(Deserialize)]
@@ -137,11 +141,13 @@ pub(super) struct Credentials {
     #[serde(alias = "login")]
     email: String,
     password: String,
+    next: Option<String>,
 }
 pub(super) use crate::people::is_acceptable_login as acceptable;
 pub(super) async fn login(State(app): State<App>, h: HeaderMap, Form(form): Form<Credentials>) -> Result<Response> {
     let c = &app.config;
-    let invalid = || pages::login_error("Identifiants incorrects.");
+    let target = form.next.as_deref().and_then(pages::local_path);
+    let invalid = || pages::login_error("Identifiants incorrects.", target);
     let email = form.email.trim().to_lowercase();
     if form.email.encode_utf16().count() > 320
         || !acceptable(&email)
@@ -153,7 +159,7 @@ pub(super) async fn login(State(app): State<App>, h: HeaderMap, Form(form): Form
     let account = limit::key("login", &email, "");
     let addr = limit::key("login-ip", &limit::ip(&h), "");
     if app.limits.count(account) >= 10 || app.limits.count(addr) >= 10 {
-        return Ok(pages::login_error("Trop de tentatives. Réessayez dans quelques minutes."));
+        return Ok(pages::login_error("Trop de tentatives. Réessayez dans quelques minutes.", target));
     }
     let fail = || {
         let window = Duration::from_secs(900);
@@ -217,7 +223,7 @@ pub(super) async fn login(State(app): State<App>, h: HeaderMap, Form(form): Form
         .bind(Uuid::new_v4().simple().to_string()).bind(org).bind(id).bind(action).execute(&mut *tx).await?;
     tx.commit().await?;
     app.limits.clear(account);
-    let next = if fresh.try_get("mustChangePassword")? { "/mot-de-passe-provisoire" } else { "/" };
+    let next = if fresh.try_get("mustChangePassword")? { "/mot-de-passe-provisoire" } else { target.unwrap_or("/") };
     Ok(([(header::SET_COOKIE, session)], Redirect::to(next)).into_response())
 }
 pub(super) async fn logout(State(app): State<App>, h: HeaderMap) -> Result<Response> {

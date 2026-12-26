@@ -20,6 +20,7 @@ pub struct Config {
     pub authority: Authority,
     pub admin_org: String,
     pub admin_login: String,
+    pub(super) action_key: Option<super::mail_decision::Key>,
     pub uploads: std::path::PathBuf,
     pub limit: u32,
     pub window: Duration,
@@ -98,6 +99,7 @@ impl Config {
             .map_err(|_| "Connexion PostgreSQL invalide.")?;
         Ok(Self {
             pool,
+            action_key: super::mail_decision::key(environment, &get("MAIL_ACTION_SECRET")),
             uploads: match get("UPLOADS_DIR") {
                 s if s.is_empty() => "var/uploads".into(),
                 path => path.into(),
