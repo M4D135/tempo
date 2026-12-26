@@ -37,6 +37,7 @@ mod clock_tag;
 mod clocking;
 mod closeout;
 mod config;
+mod current_team;
 mod detail;
 mod download;
 mod drafts;
@@ -251,6 +252,7 @@ pub fn router(config: Config) -> Router {
         .route("/login", get(pages::login).post(auth::login))
         .route("/logout", post(auth::logout))
         .route("/", get(pages::root))
+        .route("/equipe-maintenant", get(current_team::page))
         .route("/pointage/bilan", get(clock_period::page))
         .route("/pointage", get(punches::page).post(punches::save))
         .route("/admin/badgeuses", get(punches::settings).post(punches::save))

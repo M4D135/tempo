@@ -1835,3 +1835,32 @@ async fn delegation_validates_scope_and_serializes_overlaps() {
     assert_eq!(count, 1);
     assert_eq!(post(&t.app, path, &t.manager_cookie, form(&other, "06")).await.status, 303);
 }
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable"]
+async fn current_team_scope_clock_and_search() {
+    let t = LeaveCase::new().await;
+    t.clock_policy().await;
+    let path = "/equipe-maintenant";
+    assert_eq!(get(&t.app, path, &t.cookie).await.status, 403);
+    assert_eq!(get(&t.app, &format!("{path}?teamId={}", id()), &t.manager_cookie).await.status, 403);
+    sqlx::query(r#"UPDATE "User" SET "displayName"='Hélène Test' WHERE id=$1"#)
+        .bind(&t.owner)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    let first = get(&t.app, path, &t.manager_cookie).await;
+    assert_eq!(first.status, 200);
+    assert!(first.body.contains("Hélène Test"));
+    let p = get(&t.app, "/pointage", &t.cookie).await;
+    let form =
+        format!("operation=clock&kind=IN&teamId={}&eventId=a&snapshotToken={}", t.org, hidden(&p, "snapshotToken"));
+    assert_eq!(post(&t.app, "/pointage", &t.cookie, form).await.status, 303);
+    let r = get(&t.app, "/equipe-maintenant?filter=WORKING&query=helene", &t.manager_cookie).await;
+    assert_eq!(r.status, 200);
+    assert!(r.body.contains("Hélène Test") && r.body.contains("Entrée le") && r.body.contains("En service · 1"));
+    let r = get(&t.app, "/equipe-maintenant?filter=OUT", &t.manager_cookie).await;
+    assert!(!r.body.contains("Hélène Test"));
+    sqlx::query(r#"UPDATE "Team" SET active=false WHERE id=$1"#).bind(&t.org).execute(&t.db).await.unwrap();
+    assert_eq!(get(&t.app, path, &t.manager_cookie).await.status, 403);
+}

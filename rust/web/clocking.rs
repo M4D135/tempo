@@ -52,7 +52,7 @@ pub(super) fn kind_str(k: AttendanceKind) -> &'static str {
         AttendanceKind::Out => "OUT",
     }
 }
-fn kind_from_str(s: &str) -> Result<AttendanceKind> {
+pub(super) fn kind_from_str(s: &str) -> Result<AttendanceKind> {
     match s {
         "IN" => Ok(AttendanceKind::In),
         "BREAK_START" => Ok(AttendanceKind::BreakStart),

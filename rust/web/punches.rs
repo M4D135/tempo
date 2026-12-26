@@ -387,7 +387,7 @@ pub(super) async fn page(
                     @if manage{button.secondary name="vue" value="equipe"{"Vue équipe"}}
                 }
                 p{a href=(format!("/pointage/bilan?teamId={}&date={}",url_encode(team),date)){"Bilan du pointage"}}
-            @if manage {p{a href=(format!("/admin/badgeuses?teamId={}",url_encode(team))){"Régler la badgeuse"}}}
+            @if manage {p{a href=(format!("/equipe-maintenant?teamId={}",url_encode(team))){"Suivi d’équipe"}}p{a href=(format!("/admin/badgeuses?teamId={}",url_encode(team))){"Régler la badgeuse"}}}
                 @if team_view{
                     h2{"Présences du "(pages::date_fr(date))}
                     table{
