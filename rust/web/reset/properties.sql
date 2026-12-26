@@ -1,0 +1,1 @@
+SELECT pg_get_userbyid(datdba) AS owner,pg_encoding_to_char(encoding) AS encoding,datcollate AS collate,datctype AS ctype,datlocprovider AS provider,coalesce(to_jsonb(d)->>'datlocale',to_jsonb(d)->>'daticulocale') AS locale FROM pg_database d WHERE datname=current_database()

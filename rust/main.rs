@@ -6,6 +6,10 @@ async fn main() -> Result<(), &'static str> {
         println!("{}", tempo::artifacts::run(&env::args().skip(2).collect::<Vec<_>>())?);
         return Ok(());
     }
+    if env::args().nth(1).as_deref() == Some("reset-environment") {
+        println!("{}", tempo::web::reset_environment(&env::args().skip(2).collect::<Vec<_>>()).await?);
+        return Ok(());
+    }
     let conf = Config::load()?;
     match env::args().nth(1).as_deref() {
         Some("sync-school-holidays") => {

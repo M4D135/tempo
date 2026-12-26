@@ -140,7 +140,7 @@ pub(super) async fn verify_first_run_code(tx: &mut sqlx::PgConnection, code: &st
     is_virgin(&mut *tx).await
 }
 
-async fn initialize_tenant_configuration(
+pub(super) async fn initialize_tenant_configuration(
     tx: &mut sqlx::PgConnection,
     organization_id: &str,
     year: i32,

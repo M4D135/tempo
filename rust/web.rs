@@ -27,6 +27,7 @@ mod recharges;
 mod reconcile;
 mod reports;
 mod reset;
+pub use reset::reset_environment;
 mod teamadmin;
 mod userload;
 mod users;
