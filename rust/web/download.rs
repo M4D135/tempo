@@ -124,7 +124,7 @@ async fn requests(tx: &mut PgConnection, u: &User, q: &str, can_export: bool) ->
     let mut legacy = vec![];
     let mut inputs = vec![];
     for r in rows {
-        let submitted: Option<NaiveDateTime> = r.try_get("submittedAt")?;
+        let submitted: Option<NaiveDateTime> = r.optional_civil("submittedAt")?;
         let status: String = r.try_get("status")?;
         let days: f64 = r.try_get("chargedQuantity")?;
         let first: String = r.try_get("firstName")?;
@@ -148,7 +148,7 @@ async fn requests(tx: &mut PgConnection, u: &User, q: &str, can_export: bool) ->
                 status,
                 version: i64::from(r.try_get::<i32, _>("version")?),
                 submitted_at_utc: submitted.map(utc).unwrap_or_default(),
-                updated_at_utc: utc(r.try_get("updatedAt")?),
+                updated_at_utc: utc(r.civil("updatedAt")?),
             });
         } else {
             let zone: chrono_tz::Tz = r.try_get::<&str, _>("timezone")?.parse().map_err(|_| Problem::internal())?;
@@ -215,7 +215,7 @@ async fn audit(tx: &mut PgConnection, u: &User, q: &str) -> Result<File> {
     let mut output = vec![];
     for r in rows {
         output.push(vec![
-            utc(r.try_get("createdAt")?),
+            utc(r.civil("createdAt")?),
             r.try_get("actor")?,
             r.try_get("action")?,
             r.try_get("subjectType")?,

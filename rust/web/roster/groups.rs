@@ -163,7 +163,7 @@ async fn apply(tx: &mut PgConnection, u: &User, team: &str, f: &Fields) -> Resul
         let (_, periods) = coverage.entry(row.try_get("id")?).or_insert((row.try_get("primaryTeamId")?, vec![]));
         if row.try_get::<Option<&str>, _>("membership")?.is_some() {
             periods.push((
-                TeamMembershipPeriod { start_date: row.try_get("a")?, end_date: row.try_get("b")? },
+                TeamMembershipPeriod { start_date: row.optional_civil("a")?, end_date: row.optional_civil("b")? },
                 team.to_owned(),
             ))
         }

@@ -350,7 +350,7 @@ async fn process(tx: &mut PgConnection, u: &User, input: &Input) -> Result<Ret> 
            FROM "User" t JOIN "LeaveType" l ON l.id=$4 AND l."organizationId"=$2 WHERE t.id=$3 AND t."organizationId"=$2"#,
     )
     .bind(&id).bind(&u.org).bind(&subject.target_id).bind(&lt.id).bind(policy.as_ref().map(|p| p.id.as_str())).bind(&input.start_date).bind(&input.end_date)
-    .bind(period.start_part.as_str()).bind(period.end_part.as_str()).bind(duration.charged_days).bind("APPROVED").bind(now)
+    .bind(period.start_part.as_str()).bind(period.end_part.as_str()).bind(duration.charged_days).bind("APPROVED").bind(PgCivil(now))
     .execute(&mut *tx).await?;
     for part in &parts {
         ledger

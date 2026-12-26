@@ -244,7 +244,7 @@ async fn load_case(tx: &mut sqlx::PgConnection, org: &str, id: &str) -> Result<C
         .ok_or_else(|| not_found("Dossier de droits"))?;
     let mut person = person_row(&row, "p")?;
     person.status = row.try_get("p_status")?;
-    person.deleted_at = row.try_get("p_deleted")?;
+    person.deleted_at = row.optional_civil("p_deleted")?;
     let decided_by =
         if row.try_get::<Option<String>, _>("d_id")?.is_some() { Some(person_row(&row, "d")?) } else { None };
     let cancelled_by =
@@ -270,12 +270,12 @@ async fn load_case(tx: &mut sqlx::PgConnection, org: &str, id: &str) -> Result<C
         credited_period_start: row.try_get("creditedPeriodStart")?,
         created_by_id: row.try_get("createdById")?,
         decided_by_id: row.try_get("decidedById")?,
-        decided_at: row.try_get("decidedAt")?,
+        decided_at: row.optional_civil("decidedAt")?,
         decision_comment: row.try_get("decisionComment")?,
         cancelled_by_id: row.try_get("cancelledById")?,
-        cancelled_at: row.try_get("cancelledAt")?,
-        created_at: row.try_get("createdAt")?,
-        updated_at: row.try_get("updatedAt")?,
+        cancelled_at: row.optional_civil("cancelledAt")?,
+        created_at: row.civil("createdAt")?,
+        updated_at: row.civil("updatedAt")?,
         leave_type: LeaveTypeInfo {
             id: row.try_get("lt_id")?,
             code: row.try_get("code")?,
@@ -428,7 +428,7 @@ pub(super) async fn cancel_case(
         return Err(conflict("not_open", "Seul un dossier ouvert peut être annulé."));
     }
     let n = sqlx::query(r#"UPDATE "LeaveEntitlementCase" SET status='CANCELLED'::"LeaveEntitlementStatus",version=version+1,"cancelledById"=$3,"cancelledAt"=$4,"updatedAt"=now() WHERE id=$1 AND "organizationId"=$2 AND status='OPEN' AND version=$5"#)
-        .bind(&c.id).bind(&u.org).bind(&u.id).bind(now.naive_utc()).bind(expected_version).execute(&mut *tx).await?.rows_affected();
+        .bind(&c.id).bind(&u.org).bind(&u.id).bind(PgCivil(now.naive_utc())).bind(expected_version).execute(&mut *tx).await?.rows_affected();
     if n != 1 {
         return Err(conflict("stale_version", "Le dossier a changé depuis son affichage. Rechargez la page."));
     }
@@ -624,7 +624,7 @@ pub(super) async fn decide_case(
         }
         let source_key = format!("leave-entitlement:{}:credit", c.id);
         let n = sqlx::query(r#"UPDATE "LeaveEntitlementCase" SET status='CREDITED'::"LeaveEntitlementStatus",version=version+1,"decidedById"=$3,"decidedAt"=$4,"decisionComment"=$5,"rightsAlreadyCarried"=$6,"rulesSnapshot"=$7::jsonb,"creditSourceKey"=$8,"creditedPeriodStart"=$9,"updatedAt"=now() WHERE id=$1 AND "organizationId"=$2 AND status='OPEN' AND version=$10"#)
-            .bind(&c.id).bind(&u.org).bind(&u.id).bind(now.naive_utc()).bind(if decision.comment.is_empty() { None } else { Some(decision.comment) }).bind(if kind == crate::rights::Kind::SickCarryover { decision.rights_already_carried } else { None }).bind(snapshot).bind(&source_key).bind(target_start.to_string()).bind(expected_version).execute(&mut *tx).await?.rows_affected();
+            .bind(&c.id).bind(&u.org).bind(&u.id).bind(PgCivil(now.naive_utc())).bind(if decision.comment.is_empty() { None } else { Some(decision.comment) }).bind(if kind == crate::rights::Kind::SickCarryover { decision.rights_already_carried } else { None }).bind(snapshot).bind(&source_key).bind(target_start.to_string()).bind(expected_version).execute(&mut *tx).await?.rows_affected();
         if n != 1 {
             return Err(conflict("stale_version", "La décision a changé depuis son affichage. Rechargez la page."));
         }
@@ -650,7 +650,7 @@ pub(super) async fn decide_case(
         return load_case(tx, &u.org, &c.id).await;
     }
     let n = sqlx::query(r#"UPDATE "LeaveEntitlementCase" SET status='NO_CREDIT'::"LeaveEntitlementStatus",version=version+1,"decidedById"=$3,"decidedAt"=$4,"decisionComment"=$5,"rightsAlreadyCarried"=$6,"rulesSnapshot"=$7::jsonb,"updatedAt"=now() WHERE id=$1 AND "organizationId"=$2 AND status='OPEN' AND version=$8"#)
-        .bind(&c.id).bind(&u.org).bind(&u.id).bind(now.naive_utc()).bind(if decision.comment.is_empty() { None } else { Some(decision.comment) }).bind(if kind == crate::rights::Kind::SickCarryover { decision.rights_already_carried } else { None }).bind(snapshot).bind(expected_version).execute(&mut *tx).await?.rows_affected();
+        .bind(&c.id).bind(&u.org).bind(&u.id).bind(PgCivil(now.naive_utc())).bind(if decision.comment.is_empty() { None } else { Some(decision.comment) }).bind(if kind == crate::rights::Kind::SickCarryover { decision.rights_already_carried } else { None }).bind(snapshot).bind(expected_version).execute(&mut *tx).await?.rows_affected();
     if n != 1 {
         return Err(conflict("stale_version", "La décision a changé depuis son affichage. Rechargez la page."));
     }
@@ -687,7 +687,7 @@ pub(super) async fn list_cases(tx: &mut sqlx::PgConnection, u: &User) -> Result<
             source_period_start: r.try_get("sourcePeriodStart")?,
             quantity: r.try_get("quantity")?,
             status: r.try_get("status")?,
-            created_at: r.try_get("createdAt")?,
+            created_at: r.civil("createdAt")?,
         });
     }
     Ok(out)

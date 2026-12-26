@@ -222,7 +222,7 @@ async fn prepare(c: &Config, a: &Actor, f: &Fields) -> Result<Response> {
     verify(c, &mut tx, a, &snap.row, &proof, false).await?;
     sqlx::query(r#"UPDATE public."EnvironmentResetRequest" SET status='cancelled' WHERE "organizationId"=$1 AND "actorId"=$2 AND status='prepared'"#)
         .bind(&a.org).bind(&a.id).execute(&mut *tx).await?;
-    let expires=sqlx::query_scalar::<_,NaiveDateTime>(r#"INSERT INTO public."EnvironmentResetRequest"(id,"actorId","organizationId",target,"planDigest","schemaDigest",release,"identityEffect","authProof","nonceHash","expiresAt")
+    let PgCivil(expires)=sqlx::query_scalar::<_,PgCivil<NaiveDateTime>>(r#"INSERT INTO public."EnvironmentResetRequest"(id,"actorId","organizationId",target,"planDigest","schemaDigest",release,"identityEffect","authProof","nonceHash","expiresAt")
        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,(now() AT TIME ZONE 'UTC')+$11*interval '1 second') RETURNING "expiresAt""#)
        .bind(&id).bind(&a.id).bind(&a.org).bind(json!(snap.physical)).bind(expected).bind(snap.schema).bind(&c.reset.release)
        .bind(json!(snap.view.identity_effect).as_str().ok_or_else(Problem::internal)?).bind(json!(proof)).bind(reset_digest(&nonce)).bind(RESET_VALIDITY_SECONDS as f64)

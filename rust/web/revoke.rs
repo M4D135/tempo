@@ -392,7 +392,7 @@ pub(super) async fn assign(
     )
     .bind(&u.org)
     .bind(&approver_id)
-    .bind(now)
+    .bind(PgCivil(now))
     .fetch_optional(&mut *tx)
     .await?;
     if let Some(delegation) = delegation {

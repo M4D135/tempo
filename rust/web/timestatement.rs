@@ -461,8 +461,8 @@ pub(super) async fn get_review_queue(
         if !batch.history(&key) {
             let member = p.try_get::<bool, _>("main")?
                 || p.try_get::<bool, _>("secondary")?
-                    && p.try_get::<Option<NaiveDate>, _>("since")?.is_none_or(|d| d <= date)
-                    && p.try_get::<Option<NaiveDate>, _>("until")?.is_none_or(|d| d >= date);
+                    && p.optional_civil::<NaiveDate>("since")?.is_none_or(|d| d <= date)
+                    && p.optional_civil::<NaiveDate>("until")?.is_none_or(|d| d >= date);
             if !web || !member || !p.try_get::<bool, _>("active")? {
                 continue;
             }

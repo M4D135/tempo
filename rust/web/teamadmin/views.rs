@@ -145,8 +145,8 @@ pub(in crate::web) async fn members(
             }
             @for row in rows{
                 @let kind=row.try_get::<&str,_>("kind")?;
-                @let a=row.try_get::<Option<NaiveDate>,_>("a")?;
-                @let b=row.try_get::<Option<NaiveDate>,_>("b")?;
+                @let a=row.optional_civil::<NaiveDate>("a")?;
+                @let b=row.optional_civil::<NaiveDate>("b")?;
                 @let active=row.try_get::<&str,_>("status")?=="ACTIVE";
                 @let current=active&&(kind=="PRIMARY"||kind=="SECONDARY"&&a.is_none_or(|d|d<=day)&&b.is_none_or(|d|d>=day));
                 @if q.statut.is_empty()||q.statut==kind||q.statut=="ACTIVE"&&current{

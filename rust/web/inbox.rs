@@ -28,7 +28,7 @@ pub(super) async fn notifications(State(app): State<App>, Extension(u): Extensio
         Ok(u) => u,
         Err(r) => return Ok(r.into_response()),
     };
-    let rows = sqlx::query_as::<_, (String, String, Option<String>, bool, NaiveDateTime, bool)>(
+    let rows = sqlx::query_as::<_, (String, String, Option<String>, bool, PgCivil<NaiveDateTime>, bool)>(
         r#"
         SELECT n.id,n.title,n.body,n."actionUrl" IS NOT NULL,n."createdAt",n."readAt" IS NULL
         FROM "Notification" n JOIN "User" u ON n."userId"=u.id WHERE u.id=$1 AND u."organizationId"=$2
@@ -46,7 +46,7 @@ pub(super) async fn notifications(State(app): State<App>, Extension(u): Extensio
             section{
                 @if rows.is_empty(){p{"Aucune notification."}}
                 @for (id,title,body,link,at,unread) in rows{
-                    article{div{h3{(title)}small{(when(at,&u))@if unread{" · Non lue"}}@if let Some(body)=body{p{(body)}}}
+                    article{div{h3{(title)}small{(when(at.0,&u))@if unread{" · Non lue"}}@if let Some(body)=body{p{(body)}}}
                         form method="post" action="/notifications"{
                             input type="hidden" name="id" value=(id);
                             @if link{button name="action" value="open"{"Ouvrir"}}
@@ -108,7 +108,7 @@ async fn can_send(c: &Config, u: &User) -> Result<bool> {
     Ok(u.messaging && acl::permissions(c, u).await?.contains("message.send"))
 }
 
-type Thread = (String, String, String, Option<NaiveDateTime>, i64);
+type Thread = (String, String, String, Option<PgCivil<NaiveDateTime>>, i64);
 pub(super) async fn threads(tx: &mut sqlx::PgConnection, u: &User) -> Result<Vec<Thread>> {
     let rows=sqlx::query_as::<_,Thread>(r#"WITH conversations AS (
         SELECT DISTINCT ON (p.id) p.id,coalesce(p."displayName",p."firstName"||' '||p."lastName") AS name,
@@ -138,7 +138,7 @@ pub(super) async fn conversations(State(app): State<App>, Extension(u): Extensio
             section{
                 @if rows.is_empty(){p{"Aucun message."}}
                 @for (other,name,preview,at,count) in rows{
-                    article{div{a href=(thread(&other)){(name)} @if let Some(at)=at{small{(when(at,&u))}} p{(preview)}}
+                    article{div{a href=(thread(&other)){(name)} @if let Some(at)=at{small{(when(at.0,&u))}} p{(preview)}}
                     @if count>0{b{(count)" non lu(s)"}}}
                 }
             }
@@ -192,7 +192,7 @@ pub(super) async fn conversation(
     let c = &app.config;
     let (name,active)=sqlx::query_as::<_,(String,bool)>(r#"SELECT coalesce("displayName","firstName"||' '||"lastName"),status='ACTIVE' AND "deletedAt" IS NULL FROM "User" WHERE id=$1 AND "organizationId"=$2"#)
         .bind(&other).bind(&u.org).fetch_optional(&c.pool).await?.ok_or_else(missing)?;
-    let rows = sqlx::query_as::<_, (String, String, String, String, Option<NaiveDateTime>, bool)>(
+    let rows = sqlx::query_as::<_, (String, String, String, String, Option<PgCivil<NaiveDateTime>>, bool)>(
         r#"
         SELECT id,"senderId",subject,body,"sentAt","readAt" IS NULL FROM "Message"
         WHERE "organizationId"=$1 AND (("senderId"=$2 AND "recipientId"=$3) OR ("senderId"=$3 AND "recipientId"=$2))
@@ -222,7 +222,7 @@ pub(super) async fn conversation(
                 @if rows.is_empty(){p{"Aucun message."}}
                 @for (id,sender,subject,body,at,unread) in rows{
                     article{div{
-                        small{(if sender==u.id{"Moi"}else{&name}) @if let Some(at)=at{" · "(when(at,&u))} @if unread && sender!=u.id {" · Non lu"}}
+                        small{(if sender==u.id{"Moi"}else{&name}) @if let Some(at)=at{" · "(when(at.0,&u))} @if unread && sender!=u.id {" · Non lu"}}
                         @if !subject.is_empty(){h3{(subject)}}
                         p.message{(body)}
                     }

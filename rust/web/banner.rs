@@ -83,7 +83,7 @@ impl Library {
             OR EXISTS(SELECT FROM "TeamMembership" m WHERE m."teamId"=t.id AND m."userId"=$2 AND (m."startDate" IS NULL OR m."startDate"::date<=$4) AND (m."endDate" IS NULL OR m."endDate"::date>=$4))
             OR ($5 AND (t."managerId"=$2 OR EXISTS(SELECT FROM "TeamRuleEditor" e WHERE e."teamId"=t.id AND e."userId"=$2 AND e.role IN ('OWNER','DEPUTY')))))
           ORDER BY t.name,t.id"#)
-          .bind(&u.org).bind(&u.id).bind(all).bind(today).bind(manage).fetch_all(&mut *tx).await?;
+          .bind(&u.org).bind(&u.id).bind(all).bind(PgCivil(today)).bind(manage).fetch_all(&mut *tx).await?;
         let ids = rows.iter().map(|r| r.0.clone()).collect::<Vec<_>>();
         let states = store::features_by_team(tx, &u.org, &ids).await?;
         for (id, name, color, config) in rows {

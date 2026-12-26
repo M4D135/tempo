@@ -84,7 +84,7 @@ impl Job {
             WHERE e."organizationId"=$1 AND e.id=$2 AND (u."primaryTeamId"=t.id OR EXISTS(
               SELECT FROM "TeamMembership" m WHERE m."teamId"=t.id AND m."userId"=u.id
                 AND (m."startDate" IS NULL OR m."startDate"::date<=$4) AND (m."endDate" IS NULL OR m."endDate"::date>=$4)))"#)
-            .bind(&self.org).bind(id).bind(&self.user).bind(date).fetch_optional(&mut *tx).await? else{return Ok(false)};
+            .bind(&self.org).bind(id).bind(&self.user).bind(PgCivil(date)).fetch_optional(&mut *tx).await? else{return Ok(false)};
         if (date - today).num_days() != i64::from(r.try_get::<i32, _>("daysBefore")?) {
             return Ok(false);
         }
@@ -192,8 +192,8 @@ impl Job {
         .bind(&self.lease)
         .bind(status)
         .bind(error)
-        .bind(now)
-        .bind(next)
+        .bind(PgCivil(now))
+        .bind(PgCivil(next))
         .execute(&c.pool)
         .await?
         .rows_affected();
@@ -208,7 +208,7 @@ async fn claim(c: &Config, scope: Option<&str>) -> Result<Option<Job>> {
         AND ((c.status='PENDING' AND c."availableAt"<=$1) OR (c.status='PROCESSING' AND c."lockedUntil"<=$1)) AND c."expiresAt">$1 AND c.attempts<$5
         ORDER BY c."availableAt",c.id FOR UPDATE SKIP LOCKED LIMIT 1)
         RETURNING e.*"#)
-        .bind(now).bind(scope).bind(Uuid::new_v4().to_string()).bind(now+Duration::milliseconds(EMAIL_LEASE_MS)).bind(EMAIL_MAX_ATTEMPTS as i32)
+        .bind(PgCivil(now)).bind(scope).bind(Uuid::new_v4().to_string()).bind(PgCivil(now+Duration::milliseconds(EMAIL_LEASE_MS))).bind(EMAIL_MAX_ATTEMPTS as i32)
         .fetch_optional(&c.pool).await?.map(Job::from_row).transpose()
 }
 
@@ -230,11 +230,11 @@ where
         let count=sqlx::query(r#"UPDATE "EmailOutbox" SET status=$3::text::"EmailOutboxStatus","completedAt"=$1,"leaseToken"=NULL,"lockedUntil"=NULL,"lastErrorCode"=$4,"updatedAt"=$1
             WHERE ($2::text IS NULL OR "organizationId"=$2) AND (status='PENDING' OR (status='PROCESSING' AND "lockedUntil"<=$1))
             AND (($3='EXPIRED' AND "expiresAt"<=$1) OR ($3='FAILED' AND attempts>=$5) OR $3='SKIPPED')"#)
-            .bind(now).bind(scope).bind(status).bind(error).bind(EMAIL_MAX_ATTEMPTS as i32).execute(&c.pool).await?.rows_affected();
+            .bind(PgCivil(now)).bind(scope).bind(status).bind(error).bind(EMAIL_MAX_ATTEMPTS as i32).execute(&c.pool).await?.rows_affected();
         result[field] = json!(count);
     }
     sqlx::query(r#"DELETE FROM "EmailOutbox" WHERE ($2::text IS NULL OR "organizationId"=$2) AND status IN ('SENT','EXPIRED','FAILED','SKIPPED') AND "completedAt"<$1"#)
-        .bind(now-Duration::milliseconds(EMAIL_RETENTION_MS)).bind(scope).execute(&c.pool).await?;
+        .bind(PgCivil(now-Duration::milliseconds(EMAIL_RETENTION_MS))).bind(scope).execute(&c.pool).await?;
     let Some(deliver) = deliver else { return Ok(result) };
     for _ in 0..EMAIL_BATCH_SIZE {
         let Some(job) = claim(c, scope).await? else { break };
@@ -337,7 +337,7 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
             }}}
             h2{"Derniers événements de livraison"}
             @if latest.is_empty(){p{"Aucun échec ni envoi ignoré enregistré."}}
-            @for (attempts,error,date,_) in latest{article{strong{(detail(&error))}p{(attempts)" tentative(s) · "(date.and_utc().with_timezone(&u.zone).format("%d/%m/%Y à %H:%M"))}}}
+            @for (attempts,error,PgCivil(date),_) in latest{article{strong{(detail(&error))}p{(attempts)" tentative(s) · "(date.and_utc().with_timezone(&u.zone).format("%d/%m/%Y à %H:%M"))}}}
             p{"Les messages expirent après 24 heures. La remise confirme leur acceptation par le serveur e-mail."}
             a href="/admin/notifications"{"Actualiser le suivi"}
         },
@@ -345,7 +345,7 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
     ))
 }
 
-type Overview = (Vec<(String, i64)>, Vec<(i32, String, NaiveDateTime, String)>);
+type Overview = (Vec<(String, i64)>, Vec<(i32, String, PgCivil<NaiveDateTime>, String)>);
 async fn overview(tx: &mut PgConnection, org: &str) -> Result<Overview> {
     let totals = sqlx::query_as::<_, (String, i64)>(
         r#"SELECT status::text,count(*) FROM "EmailOutbox" WHERE "organizationId"=$1 GROUP BY status"#,
@@ -353,7 +353,7 @@ async fn overview(tx: &mut PgConnection, org: &str) -> Result<Overview> {
     .bind(org)
     .fetch_all(&mut *tx)
     .await?;
-    let latest=sqlx::query_as::<_,(i32,String,NaiveDateTime,String)>(r#"SELECT attempts,"lastErrorCode","updatedAt",status::text FROM "EmailOutbox" WHERE "organizationId"=$1 AND "lastErrorCode" IS NOT NULL ORDER BY "updatedAt" DESC,id LIMIT 10"#)
+    let latest=sqlx::query_as::<_,(i32,String,PgCivil<NaiveDateTime>,String)>(r#"SELECT attempts,"lastErrorCode","updatedAt",status::text FROM "EmailOutbox" WHERE "organizationId"=$1 AND "lastErrorCode" IS NOT NULL ORDER BY "updatedAt" DESC,id LIMIT 10"#)
         .bind(org).fetch_all(&mut *tx).await?;
 
     Ok((totals, latest))
@@ -368,7 +368,7 @@ pub(super) async fn status(c: &Config) -> Result<Value> {
         let (totals, errors) = overview(&mut tx, &org).await?;
         let counts =
             totals.into_iter().map(|(status, count)| json!({"status":status,"count":count})).collect::<Vec<_>>();
-        let errors=errors.into_iter().map(|(attempts,code,time,status)|json!({"status":status,"attempts":attempts,"lastErrorCode":code,"updatedAt":time.and_utc().to_rfc3339_opts(chrono::SecondsFormat::Millis,true)})).collect::<Vec<_>>();
+        let errors=errors.into_iter().map(|(attempts,code,PgCivil(time),status)|json!({"status":status,"attempts":attempts,"lastErrorCode":code,"updatedAt":time.and_utc().to_rfc3339_opts(chrono::SecondsFormat::Millis,true)})).collect::<Vec<_>>();
         lines.push(json!({"organizationId":org,"counts":counts,"latestErrors":errors,"smtpConfigured":config::smtp_configured()}));
     }
     tx.commit().await?;

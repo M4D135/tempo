@@ -53,7 +53,7 @@ async fn is_virgin(tx: &mut sqlx::PgConnection) -> Result<bool> {
 }
 
 pub(super) async fn get_first_run_state(tx: &mut sqlx::PgConnection) -> Result<FirstRunState> {
-    let completed_at: Option<Option<NaiveDateTime>> =
+    let completed_at: Option<Option<PgCivil<NaiveDateTime>>> =
         sqlx::query_scalar(r#"SELECT "completedAt" FROM "FirstRunSetup" WHERE id = $1"#)
             .bind(FIRST_RUN_SETUP_ID)
             .fetch_optional(&mut *tx)
@@ -93,7 +93,7 @@ pub(super) async fn arm_first_run_setup(
     .fetch_optional(&mut *tx)
     .await?;
     if let Some(row) = &existing {
-        let completed: Option<NaiveDateTime> = row.try_get("completedAt")?;
+        let completed: Option<NaiveDateTime> = row.optional_civil("completedAt")?;
         if completed.is_some() {
             return Ok(ArmOutcome::AlreadyCompleted);
         }
@@ -112,7 +112,7 @@ pub(super) async fn arm_first_run_setup(
         .bind(FIRST_RUN_SETUP_ID)
         .bind(code_hash)
         .bind(organization_slug)
-        .bind(now_ts())
+        .bind(PgCivil(now_ts()))
         .execute(&mut *tx)
         .await?;
         return Ok(ArmOutcome::Armed);
@@ -126,7 +126,7 @@ pub(super) async fn arm_first_run_setup(
         .bind(FIRST_RUN_SETUP_ID)
         .bind(code_hash)
         .bind(organization_slug)
-        .bind(now_ts())
+        .bind(PgCivil(now_ts()))
         .execute(&mut *tx)
         .await?;
     Ok(ArmOutcome::Rearmed)
@@ -140,7 +140,7 @@ pub(super) async fn verify_first_run_code(tx: &mut sqlx::PgConnection, code: &st
     let Some(row) = row else {
         return Ok(false);
     };
-    let completed: Option<NaiveDateTime> = row.try_get("completedAt")?;
+    let completed: Option<NaiveDateTime> = row.optional_civil("completedAt")?;
     if completed.is_some() {
         return Ok(false);
     }
@@ -172,7 +172,7 @@ pub(super) async fn initialize_tenant_configuration(
         .bind(message.tone)
         .bind(message.author)
         .bind(message.source)
-        .bind(now_ts())
+        .bind(PgCivil(now_ts()))
         .execute(&mut *tx)
         .await?;
     }
@@ -353,7 +353,7 @@ pub(super) async fn ensure_roles(
         .bind(kind)
         .bind(level)
         .bind(sort_order(legacy_role))
-        .bind(ts)
+        .bind(PgCivil(ts))
         .execute(&mut *tx)
         .await?;
         if migration {
@@ -369,7 +369,7 @@ pub(super) async fn ensure_roles(
             )
             .bind(organization_id)
             .bind(&role_id)
-            .bind(ts)
+            .bind(PgCivil(ts))
             .bind(legacy_role)
             .execute(&mut *tx)
             .await?;
@@ -379,7 +379,7 @@ pub(super) async fn ensure_roles(
                 .bind(assignment_id)
                 .bind(admin_id)
                 .bind(&role_id)
-                .bind(ts)
+                .bind(PgCivil(ts))
                 .execute(&mut *tx)
                 .await?;
         }
@@ -411,7 +411,7 @@ pub(super) async fn complete_first_run_setup(
     let Some(setup_row) = setup_row else {
         return Ok(CompleteOutcome::Refused { reason: "closed" });
     };
-    let completed: Option<NaiveDateTime> = setup_row.try_get("completedAt")?;
+    let completed: Option<NaiveDateTime> = setup_row.optional_civil("completedAt")?;
     if completed.is_some() || !is_virgin(&mut *tx).await? {
         return Ok(CompleteOutcome::Refused { reason: "closed" });
     }
@@ -439,7 +439,7 @@ pub(super) async fn complete_first_run_setup(
     .bind("INTERNAL")
     .bind(json!({"productName": "Tempo", "signature": "Les congés, sans le tableur."}))
     .bind(zone)
-    .bind(ts)
+    .bind(PgCivil(ts))
     .execute(&mut *tx)
     .await?;
     let year = Utc::now().with_timezone(&chrono_tz::Europe::Paris).year();
@@ -449,12 +449,12 @@ pub(super) async fn complete_first_run_setup(
     sqlx::query(r#"INSERT INTO "User" (id,"organizationId",email,"firstName","lastName","displayName",role,status,"passwordHash","mustChangePassword","isSuperAdmin","siteId","workScheduleId","createdAt","updatedAt")
     VALUES ($1,$2,$3,$4,$5,$6,'ADMIN','ACTIVE',$7,false,false,$8,$9,$10,$10)"#)
     .bind(&admin_id).bind(&organization_id).bind(&input.email).bind(&input.first_name).bind(&input.last_name)
-    .bind(display_name).bind(password_hash).bind(&site_id).bind(&work_schedule_id).bind(ts)
+    .bind(display_name).bind(password_hash).bind(&site_id).bind(&work_schedule_id).bind(PgCivil(ts))
     .execute(&mut *tx).await?;
     initialize_roles(&mut *tx, &organization_id, Some(&admin_id)).await?;
     sqlx::query(r#"UPDATE "FirstRunSetup" SET "completedAt" = $2 WHERE id = $1"#)
         .bind(FIRST_RUN_SETUP_ID)
-        .bind(ts)
+        .bind(PgCivil(ts))
         .execute(&mut *tx)
         .await?;
     notify::audit(

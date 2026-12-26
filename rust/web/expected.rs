@@ -21,7 +21,7 @@ pub(super) fn window(row: &PgRow) -> Result<Value> {
         "id":row.try_get::<String,_>("id")?, "version":row.try_get::<i32,_>("version")?,
         "startDate":row.try_get::<String,_>("startDate")?, "endDate":row.try_get::<String,_>("endDate")?,
         "configVersion":row.try_get::<i32,_>("configVersion")?, "settingsSnapshot":row.try_get::<Value,_>("settingsSnapshot")?,
-        "publishedAt":row.try_get::<Option<NaiveDateTime>,_>("publishedAt")?.map(iso)
+        "publishedAt":row.optional_civil::<NaiveDateTime>("publishedAt")?.map(iso)
     }))
 }
 
@@ -30,8 +30,8 @@ pub(super) struct Shift {
     source: Value,
 }
 pub(super) fn shift(row: &PgRow) -> Result<Shift> {
-    let starts: NaiveDateTime = row.try_get("startsAt")?;
-    let ends: NaiveDateTime = row.try_get("endsAt")?;
+    let starts: NaiveDateTime = row.civil("startsAt")?;
+    let ends: NaiveDateTime = row.civil("endsAt")?;
     let pauses = map_domain(parse_planned_breaks(&row.try_get("plannedBreaks")?))?;
     let timing = ShiftBreakTiming {
         starts_at: starts.and_utc().timestamp_millis(),

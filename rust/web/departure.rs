@@ -368,7 +368,7 @@ pub(super) async fn detail(
                 h2{"Critères retenus"} p{(row.try_get::<&str,_>("criteria")?)}
                 @if let Some(reference)=row.try_get::<Option<&str>,_>("consultationReference")?{p{"Consultation · "(reference)}}
                 @for (key,label) in [("publishedAt","Publication"),("archivedAt","Archivage")]{
-                    @if let Some(d)=row.try_get::<Option<chrono::NaiveDateTime>,_>(key)?{p{(label)" · "(d.date())}}
+                    @if let Some(d)=row.optional_civil::<chrono::NaiveDateTime>(key)?{p{(label)" · "(d.date())}}
                 }
                 @if let Some(snapshot)=row.try_get::<Option<Value>,_>("rulesSnapshot")?{details{summary{"Règles à la publication"}pre{(snapshot)}}}
             }

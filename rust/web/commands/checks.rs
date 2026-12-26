@@ -129,7 +129,7 @@ async fn capture(c: &Config, key: &[u8; 32], since: Option<&str>) -> Result<Valu
         && names.iter().any(|s| s == "AuditEvent")
     {
         for (action,count) in sqlx::query_as::<_,(String,String)>(r#"SELECT action,count(*)::text FROM public."AuditEvent" WHERE "createdAt">=$1 AND action ~ '^[a-z][a-z0-9_.:-]{0,119}$' GROUP BY action ORDER BY action"#)
-            .bind(from).fetch_all(&mut *tx).await?{actions.push(json!({"action":action,"count":count}));}
+            .bind(PgCivil(from)).fetch_all(&mut *tx).await?{actions.push(json!({"action":action,"count":count}));}
     }
     tx.commit().await?;
     Ok(

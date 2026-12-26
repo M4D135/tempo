@@ -129,7 +129,7 @@ async fn history(tx: &mut PgConnection, s: &Sample) -> Result<()> {
         let decided = (start - Days::new(18)).and_hms_opt(9, 0, 0).ok_or_else(invalid)?;
         sqlx::query(r#"INSERT INTO "LeaveRequest"(id,"organizationId","userId","leaveTypeId","startDate","endDate","chargedQuantity",status,"submittedAt","decidedAt",version,"updatedAt")
             VALUES($1,$2,$3,$4,$5,$6,$7::float8,'APPROVED',$8,$9,2,now())"#).bind(&request).bind(&s.org).bind(owner).bind(lt)
-            .bind(&date).bind((start+Days::new(span-1)).to_string()).bind(qty).bind(submitted).bind(decided).execute(&mut *tx).await?;
+            .bind(&date).bind((start+Days::new(span-1)).to_string()).bind(qty).bind(PgCivil(submitted)).bind(PgCivil(decided)).execute(&mut *tx).await?;
         if start.year() == s.today.year() {
             let account = ledger.ensure_account(tx, owner, lt, start.year()).await?;
             ledger
@@ -151,7 +151,7 @@ async fn history(tx: &mut PgConnection, s: &Sample) -> Result<()> {
                 .await?;
         }
         sqlx::query(r#"INSERT INTO "ApprovalStep"(id,"leaveRequestId",sequence,"approverUserId",status,"actedById","actedAt","requestVersion")
-            VALUES($1,$2,1,$3,'APPROVED',$3,$4,1)"#).bind(id()).bind(&request).bind(by).bind(decided).execute(&mut *tx).await?;
+            VALUES($1,$2,1,$3,'APPROVED',$3,$4,1)"#).bind(id()).bind(&request).bind(by).bind(PgCivil(decided)).execute(&mut *tx).await?;
         sqlx::query(
             r#"INSERT INTO "LeaveRequestEvent"(id,"requestId",type,"actorId","createdAt")
             VALUES($1,$2,'submitted',$3,$4),($5,$2,'approved',$6,$7)"#,
@@ -159,10 +159,10 @@ async fn history(tx: &mut PgConnection, s: &Sample) -> Result<()> {
         .bind(id())
         .bind(&request)
         .bind(owner)
-        .bind(submitted)
+        .bind(PgCivil(submitted))
         .bind(id())
         .bind(by)
-        .bind(decided)
+        .bind(PgCivil(decided))
         .execute(&mut *tx)
         .await?;
     }

@@ -170,7 +170,7 @@ impl Ledger {
             SELECT $1,u.id,l.id,$4,$5,$6,$7 FROM "User" u JOIN "LeaveType" l ON l."organizationId"=u."organizationId"
             WHERE u.id=$2 AND l.id=$3 AND u."organizationId"=$8 ON CONFLICT ("userId","leaveTypeId","periodStart") DO NOTHING"#)
             .bind(&id).bind(user_id).bind(leave_type_id).bind(start.to_string()).bind(end.to_string()).bind(closed)
-            .bind(closed.then(|| Utc::now().naive_utc())).bind(&self.organization_id).execute(&mut *tx).await?;
+            .bind(closed.then(|| PgCivil(Utc::now().naive_utc()))).bind(&self.organization_id).execute(&mut *tx).await?;
         if created.rows_affected() != 1 {
             return Err(Problem::rule(StatusCode::CONFLICT, "concurrent_update", "Ce compte vient de changer."));
         }

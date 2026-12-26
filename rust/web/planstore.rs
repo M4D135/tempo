@@ -51,7 +51,7 @@ pub(super) async fn teams(tx: &mut PgConnection, u: &User, id: Option<&str>, all
       LEFT JOIN "TeamRuleEditor" e ON e."teamId"=t.id AND e."userId"=$2 AND e.role IN ('OWNER','DEPUTY')
       LEFT JOIN "TeamMembership" a ON a."teamId"=t.id AND a."userId"=$2 AND (a."startDate" IS NULL OR a."startDate"::date<=($3::date + 61)) AND (a."endDate" IS NULL OR a."endDate"::date>=$3)
       WHERE t."organizationId"=$1 AND t.active AND ($4::text IS NULL OR t.id=$4) ORDER BY t.name,t.id"#)
-      .bind(&u.org).bind(&u.id).bind(day).bind(id).fetch_all(&mut *tx).await?;
+      .bind(&u.org).bind(&u.id).bind(PgCivil(day)).bind(id).fetch_all(&mut *tx).await?;
     if id.is_some() && rows.is_empty() {
         return Err(missing());
     }
@@ -65,7 +65,7 @@ pub(super) async fn teams(tx: &mut PgConnection, u: &User, id: Option<&str>, all
         }
         let view = manage || view_all || (member && permissions.contains("calendar.view.team"));
         let window = if view && !manage && !view_all && !primary {
-            Some((r.try_get("starts")?, r.try_get("ends")?))
+            Some((r.optional_civil("starts")?, r.optional_civil("ends")?))
         } else {
             None
         };

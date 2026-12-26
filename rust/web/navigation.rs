@@ -153,7 +153,7 @@ async fn load(c: &Config, u: &User) -> Result<Access> {
           AND (m."startDate" IS NULL OR m."startDate"::date<=$4) AND (m."endDate" IS NULL OR m."endDate"::date>=$4)) AS personal
           FROM "Team" t JOIN "User" u ON u."organizationId"=t."organizationId" AND u.id=$2
           WHERE t."organizationId"=$1 AND t.active) scope WHERE $3 OR personal OR responsible"#)
-        .bind(&u.org).bind(&u.id).bind(all||p.contains("team.manage")).bind(today).fetch_all(&mut *tx).await?;
+        .bind(&u.org).bind(&u.id).bind(all||p.contains("team.manage")).bind(PgCivil(today)).fetch_all(&mut *tx).await?;
     let managed = teams
         .iter()
         .filter(|(_, responsible, _)| {
@@ -501,7 +501,7 @@ pub(super) async fn search(
     .bind(&u.id)
     .bind(permissions.contains("calendar.view.all"))
     .bind(permissions.contains("calendar.view.team"))
-    .bind(today)
+    .bind(PgCivil(today))
     .bind(q)
     .fetch_all(&mut *tx)
     .await?;

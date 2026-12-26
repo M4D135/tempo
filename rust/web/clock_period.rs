@@ -123,8 +123,8 @@ async fn report(
         let active: bool = p.try_get("active")?;
         let main: bool = p.try_get("main")?;
         let secondary: bool = p.try_get("secondary")?;
-        let since: Option<NaiveDate> = p.try_get("since")?;
-        let until: Option<NaiveDate> = p.try_get("until")?;
+        let since: Option<NaiveDate> = p.optional_civil("since")?;
+        let until: Option<NaiveDate> = p.optional_civil("until")?;
         for &date in &period.dates {
             let member =
                 active && (main || secondary && since.is_none_or(|a| date >= a) && until.is_none_or(|b| date <= b));

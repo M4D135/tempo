@@ -13,7 +13,7 @@ pub(super) async fn track(pool: &PgPool, job: JobName, work: impl Future<Output 
     let inserted = sqlx::query(r#"INSERT INTO "JobRun"(id,job,"startedAt") VALUES($1,$2,$3)"#)
         .bind(&id)
         .bind(name)
-        .bind(started)
+        .bind(PgCivil(started))
         .execute(pool)
         .await
         .is_ok();
@@ -42,8 +42,8 @@ pub(super) async fn track(pool: &PgPool, job: JobName, work: impl Future<Output 
     )
     .bind(&id)
     .bind(name)
-    .bind(started)
-    .bind(Utc::now().naive_utc())
+    .bind(PgCivil(started))
+    .bind(PgCivil(Utc::now().naive_utc()))
     .bind(status)
     .bind(&summary)
     .bind(&error)

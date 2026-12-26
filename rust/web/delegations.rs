@@ -28,7 +28,7 @@ pub(super) async fn panel(tx: &mut PgConnection, u: &User, f: &Edit, error: &str
     } else {
         Vec::new()
     };
-    let history=sqlx::query_as::<_,(String,String,NaiveDateTime,NaiveDateTime,bool)>(r#"SELECT d.id,COALESCE(v."displayName",concat_ws(' ',v."firstName",v."lastName")),d."startsAt",d."endsAt",d.active
+    let history=sqlx::query_as::<_,(String,String,PgCivil<NaiveDateTime>,PgCivil<NaiveDateTime>,bool)>(r#"SELECT d.id,COALESCE(v."displayName",concat_ws(' ',v."firstName",v."lastName")),d."startsAt",d."endsAt",d.active
         FROM "Delegation" d JOIN "User" v ON v.id=d."delegateId" AND v."organizationId"=$1 JOIN "User" a ON a.id=d."delegatorId" AND a."organizationId"=$1 WHERE d."delegatorId"=$2 ORDER BY d."startsAt" DESC,d.id"#)
         .bind(&u.org).bind(&u.id).fetch_all(&mut *tx).await?;
     if !allowed && history.is_empty() {
@@ -52,7 +52,7 @@ pub(super) async fn panel(tx: &mut PgConnection, u: &User, f: &Edit, error: &str
         }
         @for (id,name,start,end,active) in history{
             article{
-                p{strong{(name)}" · du "(date(start))" au "(date(end))}
+                p{strong{(name)}" · du "(date(start.0))" au "(date(end.0))}
                 @if active {
                     form method="post" action="/profil/delegations"{
                         input type="hidden" name="id" value=(id);
@@ -102,14 +102,14 @@ async fn apply(tx: &mut PgConnection, u: &User, f: &Edit) -> Result<()> {
                 return Err(invalid(INVALID));
             }
             let overlaps:bool=sqlx::query_scalar(r#"SELECT EXISTS(SELECT FROM "Delegation" d WHERE d."delegatorId"=$1 AND active AND "startsAt"<=$3 AND "endsAt">=$2)"#)
-                .bind(&u.id).bind(start).bind(end).fetch_one(&mut *tx).await?;
+                .bind(&u.id).bind(PgCivil(start)).bind(PgCivil(end)).fetch_one(&mut *tx).await?;
             if overlaps {
                 return Err(invalid(
                     "Une délégation active couvre déjà cette période. Désactivez-la ou choisissez d’autres dates.",
                 ));
             }
             let id = Uuid::new_v4().simple().to_string();
-            sqlx::query(r#"INSERT INTO "Delegation" (id,"delegatorId","delegateId","startsAt","endsAt") VALUES ($1,$2,$3,$4,$5)"#).bind(&id).bind(&u.id).bind(&f.delegate_id).bind(start).bind(end).execute(&mut *tx).await?;
+            sqlx::query(r#"INSERT INTO "Delegation" (id,"delegatorId","delegateId","startsAt","endsAt") VALUES ($1,$2,$3,$4,$5)"#).bind(&id).bind(&u.id).bind(&f.delegate_id).bind(PgCivil(start)).bind(PgCivil(end)).execute(&mut *tx).await?;
             ("delegation.create", id)
         }
         _ => return Err(invalid(INVALID)),

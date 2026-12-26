@@ -93,7 +93,7 @@ impl Context<'_> {
         .fetch_optional(&mut *tx)
         .await?
         .ok_or_else(invalid)?;
-        let rows=sqlx::query_as::<_,(String,NaiveDateTime,String,i32)>(r#"SELECT u.id,u."createdAt",s.id,s.version FROM "User" u JOIN "IdentitySubject" s ON s.id=u."identitySubjectId"
+        let rows=sqlx::query_as::<_,(String,PgCivil<NaiveDateTime>,String,i32)>(r#"SELECT u.id,u."createdAt",s.id,s.version FROM "User" u JOIN "IdentitySubject" s ON s.id=u."identitySubjectId"
           WHERE u."organizationId"=$1 AND u.id=ANY($2) AND u."identitySource"='shared' AND u.status='ACTIVE' AND u."deletedAt" IS NULL AND s.status='ACTIVE' ORDER BY u.id"#)
           .bind(self.org).bind(&ids).fetch_all(&mut *tx).await?;
         if rows.len() != ids.len() {
@@ -103,7 +103,7 @@ impl Context<'_> {
             .into_iter()
             .map(|(user_id, date, subject_id, subject_version)| Entry {
                 user_id,
-                user_created_at: iso(date),
+                user_created_at: iso(date.0),
                 subject_id,
                 subject_version,
             })
@@ -193,11 +193,11 @@ impl Context<'_> {
            FROM "User" WHERE id=$1 AND "organizationId"=$2"#).bind(id).bind(self.org).fetch_optional(&mut *tx).await?else{return Ok(Reject("provenance_absente"))};
         let u = Subject {
             id: id.clone(),
-            created_at: iso(r.try_get("createdAt")?),
-            updated_at: iso(r.try_get("updatedAt")?),
+            created_at: iso(r.civil("createdAt")?),
+            updated_at: iso(r.civil("updatedAt")?),
             role: r.try_get("role")?,
             status: r.try_get("status")?,
-            deleted_at: r.try_get::<Option<NaiveDateTime>, _>("deletedAt")?.map(iso),
+            deleted_at: r.optional_civil::<NaiveDateTime>("deletedAt")?.map(iso),
             identity_source: r.try_get("identitySource")?,
             identity_subject_id: r.try_get("identitySubjectId")?,
             is_super_admin: r.try_get("isSuperAdmin")?,

@@ -30,7 +30,7 @@ pub(super) async fn resolve(tx: &mut PgConnection, org: &str, d: &Draft, day: Na
          SELECT FROM "Team" t WHERE t.id=$6 AND t."organizationId"=$1 AND (t.id=u."primaryTeamId" OR EXISTS(
          SELECT FROM "TeamMembership" m WHERE m."teamId"=t.id AND m."userId"=u.id AND (m."startDate" IS NULL OR m."startDate"::date<=$7)
          AND (m."endDate" IS NULL OR m."endDate"::date>=$7)))))) ORDER BY u.id"#)
-         .bind(org).bind(&d.leave_type_id).bind(start.to_string()).bind(json!(d.scope).as_str()).bind(users).bind(&d.team_id).bind(day).fetch_all(tx).await?;
+         .bind(org).bind(&d.leave_type_id).bind(start.to_string()).bind(json!(d.scope).as_str()).bind(users).bind(&d.team_id).bind(PgCivil(day)).fetch_all(tx).await?;
     let mut recipients = vec![];
     let mut inactive = vec![];
     for (id, name, active, frozen, locked) in rows {

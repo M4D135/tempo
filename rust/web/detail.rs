@@ -152,11 +152,11 @@ async fn read(c: &Config, u: &User, id: &str, channel: PrivateReasonChannel) -> 
         WHERE r.id=$1 AND r."organizationId"=$2 ORDER BY a.sequence,a.id"#).bind(id).bind(&u.org).fetch_all(&mut *tx).await?{
         approval_steps.push(Step{sequence:step.try_get("sequence")?,status:step.try_get("status")?,
             approver:Person{id:step.try_get("id")?,first_name:step.try_get("firstName")?,last_name:step.try_get("lastName")?},
-            assigned:step.try_get::<Option<&str>,_>("delegatedFromUserId")?==Some(&u.id),version:step.try_get("requestVersion")?,delegated:step.try_get("delegated")?,comment:step.try_get("comment")?,acted_at:step.try_get::<Option<NaiveDateTime>,_>("actedAt")?.map(instant)});
+            assigned:step.try_get::<Option<&str>,_>("delegatedFromUserId")?==Some(&u.id),version:step.try_get("requestVersion")?,delegated:step.try_get("delegated")?,comment:step.try_get("comment")?,acted_at:step.optional_civil::<NaiveDateTime>("actedAt")?.map(instant)});
     }
     let mut events = Vec::new();
     let mut history = Vec::new();
-    for (event_type,at,source) in sqlx::query_as::<_,(String,NaiveDateTime,Option<String>)>(
+    for (event_type,PgCivil(at),source) in sqlx::query_as::<_,(String,PgCivil<NaiveDateTime>,Option<String>)>(
         r#"SELECT e.type,e."createdAt",CASE WHEN jsonb_typeof(e.data->'fromUserId')='string' THEN e.data->>'fromUserId' END
         FROM "LeaveRequestEvent" e JOIN "LeaveRequest" r ON r.id=e."requestId"
         WHERE r.id=$1 AND r."organizationId"=$2 ORDER BY e."createdAt",e.id"#).bind(id).bind(&u.org).fetch_all(&mut *tx).await?{

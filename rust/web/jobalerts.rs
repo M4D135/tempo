@@ -59,7 +59,7 @@ async fn latest_run(
         r#"SELECT status::text, "startedAt", "errorCode" FROM "JobRun" WHERE job=$1 AND "startedAt" <= $2 ORDER BY "startedAt" DESC LIMIT 1"#,
     )
     .bind(jobs::job_name_str(job))
-    .bind(now.naive_utc())
+    .bind(PgCivil(now.naive_utc()))
     .fetch_optional(pool)
     .await?;
     let Some(row) = row else { return Ok(None) };
@@ -69,7 +69,7 @@ async fn latest_run(
         "FAILED" => jobs::JobRunState::Failed,
         _ => return Err(Problem::internal()),
     };
-    let started_at: chrono::NaiveDateTime = row.try_get("startedAt")?;
+    let started_at: chrono::NaiveDateTime = row.civil("startedAt")?;
     Ok(Some(jobs::JobRunLatest {
         status,
         started_at: started_at.and_utc().timestamp_millis(),
@@ -88,25 +88,25 @@ async fn snapshot_for(
     if latest.status != jobs::JobRunState::Failed {
         return Ok(Some(jobs::JobRunSnapshot { latest: Some(latest), failing_since: None }));
     }
-    let last_success = sqlx::query_scalar::<_, chrono::NaiveDateTime>(
+    let last_success = sqlx::query_scalar::<_, PgCivil<chrono::NaiveDateTime>>(
         r#"SELECT "startedAt" FROM "JobRun" WHERE job=$1 AND status='SUCCEEDED' AND "startedAt" <= $2 ORDER BY "startedAt" DESC LIMIT 1"#,
     )
     .bind(jobs::job_name_str(job))
-    .bind(now.naive_utc())
+    .bind(PgCivil(now.naive_utc()))
     .fetch_optional(pool)
     .await?;
-    let since_bound = last_success.unwrap_or(chrono::DateTime::UNIX_EPOCH.naive_utc());
-    let first_failure = sqlx::query_scalar::<_, chrono::NaiveDateTime>(
+    let since_bound = last_success.unwrap_or(PgCivil(chrono::DateTime::UNIX_EPOCH.naive_utc()));
+    let first_failure = sqlx::query_scalar::<_, PgCivil<chrono::NaiveDateTime>>(
         r#"SELECT "startedAt" FROM "JobRun" WHERE job=$1 AND status='FAILED' AND "startedAt" > $2 AND "startedAt" <= $3 ORDER BY "startedAt" ASC LIMIT 1"#,
     )
     .bind(jobs::job_name_str(job))
     .bind(since_bound)
-    .bind(chrono::DateTime::from_timestamp_millis(latest.started_at).map(|d| d.naive_utc()).ok_or_else(Problem::internal)?)
+    .bind(PgCivil(chrono::DateTime::from_timestamp_millis(latest.started_at).map(|d| d.naive_utc()).ok_or_else(Problem::internal)?))
     .fetch_optional(pool)
     .await?;
     Ok(Some(jobs::JobRunSnapshot {
         latest: Some(latest),
-        failing_since: first_failure.map(|d| d.and_utc().timestamp_millis()),
+        failing_since: first_failure.map(|PgCivil(d)| d.and_utc().timestamp_millis()),
     }))
 }
 
@@ -147,12 +147,12 @@ pub async fn load_job_health_banner(
         v.dedup();
         v
     };
-    let oldest = sqlx::query_scalar::<_, chrono::NaiveDateTime>(
+    let oldest = sqlx::query_scalar::<_, PgCivil<chrono::NaiveDateTime>>(
         r#"SELECT "startedAt" FROM "JobRun" ORDER BY "startedAt" ASC LIMIT 1"#,
     )
     .fetch_optional(pool)
     .await?;
-    let Some(oldest) = oldest else {
+    let Some(PgCivil(oldest)) = oldest else {
         return Ok(Some(JobHealthBanner { alerts: Vec::new(), unavailable: false }));
     };
     let mut runs: BTreeMap<JobName, jobs::JobRunSnapshot> = BTreeMap::new();

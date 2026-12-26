@@ -33,7 +33,7 @@ pub(super) async fn people(
     Ok(sqlx::query_as(r#"SELECT u.id,coalesce(u."displayName",concat_ws(' ',u."firstName",u."lastName")) FROM "User" u WHERE u."organizationId"=$1 AND u.status='ACTIVE' AND u."deletedAt" IS NULL
       AND (u."primaryTeamId"=$2 OR EXISTS(SELECT FROM "TeamMembership" m WHERE m."teamId"=$2 AND m."userId"=u.id AND (m."startDate" IS NULL OR m."startDate"::date<=$4::date+1)
       AND (m."endDate" IS NULL OR m."endDate"::date>=$3))) ORDER BY u."firstName",u."lastName",u.id LIMIT 501"#)
-      .bind(org).bind(team).bind(start).bind(end).fetch_all(tx).await?)
+      .bind(org).bind(team).bind(PgCivil(start)).bind(PgCivil(end)).fetch_all(tx).await?)
 }
 async fn history(tx: &mut PgConnection, u: &User, team: &db::Team) -> Result<Markup> {
     let rows=sqlx::query_as::<_,(Value,String,String)>(r#"SELECT to_jsonb(s),coalesce(a."displayName",concat_ws(' ',a."firstName",a."lastName")),coalesce(b."displayName",concat_ws(' ',b."firstName",b."lastName"))

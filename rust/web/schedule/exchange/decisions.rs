@@ -229,7 +229,7 @@ pub(in crate::web) async fn expire(pool: &PgPool, at: chrono::DateTime<Utc>) -> 
             WHERE s."organizationId"=$1 AND s.status IN ('PEER_PENDING','MANAGER_PENDING')
             AND (a."startsAt"<=$2 OR b."startsAt"<=$2 OR NOT a.active OR NOT b.active OR x.status<>'PUBLISHED' OR y.status<>'PUBLISHED'
               OR a.version<>s."offeredShiftVersion" OR b.version<>s."requestedShiftVersion" OR a."userId"<>s."requesterId" OR b."userId"<>s."recipientId")
-            ORDER BY s."createdAt",s.id LIMIT 200"#).bind(&org).bind(at.naive_utc()).fetch_all(pool).await?;
+            ORDER BY s."createdAt",s.id LIMIT 200"#).bind(&org).bind(PgCivil(at.naive_utc())).fetch_all(pool).await?;
         examined += ids.len();
         for id in ids {
             let r = store::serializable(pool, &(&org, id, at.timestamp_millis()), |tx, (org, id, now)| {

@@ -86,8 +86,8 @@ async fn snapshot(
         .bind(&u.org)
         .bind(&u.id)
         .bind(scope.as_str())
-        .bind(from)
-        .bind(to)
+        .bind(PgCivil(from))
+        .bind(PgCivil(to))
         .fetch_all(&mut *tx)
         .await?
         .into_iter()

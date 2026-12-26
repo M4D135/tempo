@@ -35,7 +35,7 @@ struct Board {
     state: TeamNowResult,
 }
 fn ms(row: &PgRow, key: &str) -> Result<i64> {
-    Ok(row.try_get::<NaiveDateTime, _>(key)?.and_utc().timestamp_millis())
+    Ok(row.civil::<NaiveDateTime>(key)?.and_utc().timestamp_millis())
 }
 async fn load(tx: &mut PgConnection, u: &User, id: Option<&str>, now: DateTime<Utc>) -> Result<Board> {
     let teams = list_attendance_managed_teams(tx, u).await?;
@@ -88,14 +88,17 @@ async fn load(tx: &mut PgConnection, u: &User, id: Option<&str>, now: DateTime<U
         WHERE u."organizationId"=$1 AND u.status='ACTIVE' AND u."deletedAt" IS NULL AND (u."primaryTeamId"=$2 OR (m.id IS NOT NULL
         AND (m."startDate" IS NULL OR m."startDate"::date<=$4) AND (m."endDate" IS NULL OR m."endDate"::date>=$3)))
         ORDER BY u."lastName",u."firstName",u.id LIMIT 501"#)
-        .bind(org).bind(&team.id).bind(from).bind(to).fetch_all(&mut *tx).await?;
+        .bind(org).bind(&team.id).bind(PgCivil(from)).bind(PgCivil(to)).fetch_all(&mut *tx).await?;
     let mut people = Vec::new();
     for row in bounded(members, 500, "personnes")? {
         let mut memberships = vec![];
         if row.try_get("secondary")? {
             memberships.push(TeamNowMembership {
                 team_id: team.id.clone(),
-                period: TeamMembershipPeriod { start_date: row.try_get("since")?, end_date: row.try_get("until")? },
+                period: TeamMembershipPeriod {
+                    start_date: row.optional_civil("since")?,
+                    end_date: row.optional_civil("until")?,
+                },
             });
         }
         people.push(TeamNowPerson {
@@ -154,7 +157,7 @@ async fn load(tx: &mut PgConnection, u: &User, id: Option<&str>, now: DateTime<U
           (SELECT "teamId","workDate" FROM "AttendancePunch" WHERE "organizationId"=$1 AND "userId"=p.id AND "occurredAt"<=$4 ORDER BY "occurredAt" DESC,id DESC LIMIT 1)
           UNION (SELECT "teamId","workDate" FROM "AttendancePunch" WHERE "organizationId"=$1 AND "userId"=p.id AND "teamId"=$3 AND "occurredAt"<=$4 ORDER BY "occurredAt" DESC,id DESC LIMIT 1)
           UNION (SELECT "teamId","workDate" FROM "AttendanceCorrection" WHERE "organizationId"=$1 AND "userId"=p.id AND status='APPROVED' ORDER BY "workDate" DESC,"reviewedAt" DESC,"createdAt" DESC,id DESC LIMIT 1)
-        ) t"#).bind(org).bind(&ids).bind(&team.id).bind(now.naive_utc()).fetch_all(&mut *tx).await?;
+        ) t"#).bind(org).bind(&ids).bind(&team.id).bind(PgCivil(now.naive_utc())).fetch_all(&mut *tx).await?;
     days.extend(
         pending
             .iter()
@@ -210,7 +213,7 @@ async fn load(tx: &mut PgConnection, u: &User, id: Option<&str>, now: DateTime<U
             time_zone: r.try_get("timeZone")?,
             status,
             created_at: ms(&r, "createdAt")?,
-            reviewed_at: r.try_get::<Option<NaiveDateTime>, _>("reviewedAt")?.map(|t| t.and_utc().timestamp_millis()),
+            reviewed_at: r.optional_civil::<NaiveDateTime>("reviewedAt")?.map(|t| t.and_utc().timestamp_millis()),
             proposed_punches: r.try_get("proposedPunches")?,
         });
     }

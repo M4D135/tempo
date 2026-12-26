@@ -151,7 +151,7 @@ pub(super) async fn check(c: &Config, args: &[String]) -> Result<Value> {
             .bind(org).bind(&closed).fetch_all(&mut *tx).await?;
         for r in rows {
             let locked_at = r
-                .try_get::<Option<chrono::NaiveDateTime>, _>("lockedAt")?
+                .optional_civil::<chrono::NaiveDateTime>("lockedAt")?
                 .map(|t| t.and_utc().to_rfc3339_opts(chrono::SecondsFormat::Millis, true));
             findings.push(json!({"organization":name,"userId":r.try_get::<&str,_>("id")?,"userName":r.try_get::<&str,_>("name")?,"leaveType":r.try_get::<&str,_>("code")?,
             "year":r.try_get::<i32,_>("year")?,"sum":r.try_get::<f64,_>("total")?,"locked":r.try_get::<bool,_>("locked")?,"lockedAt":locked_at,

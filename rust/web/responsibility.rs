@@ -39,7 +39,7 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
         LEFT JOIN "TeamRuleEditor" e ON e."teamId"=t.id AND e."userId"=$2 AND e.role IN ('OWNER','DEPUTY')
         WHERE t."organizationId"=$1 AND t.active AND (t."managerId"=$2 OR t."managerId" IS NULL OR e.id IS NOT NULL
           OR EXISTS(SELECT FROM "TeamMembership" a WHERE a."userId"=$2 AND a."teamId"=t.id AND (a."startDate" IS NULL OR a."startDate"::date<=$3) AND (a."endDate" IS NULL OR a."endDate"::date>=$3)))
-        ORDER BY category,t.name,t.id"#).bind(&u.org).bind(&u.id).bind(today).fetch_all(&mut *tx).await?;
+        ORDER BY category,t.name,t.id"#).bind(&u.org).bind(&u.id).bind(PgCivil(today)).fetch_all(&mut *tx).await?;
     let pending=sqlx::query(r#"SELECT r.id,t.name,r.message,r."toManagerId"=$2 AS incoming,concat_ws(' ',p."firstName",p."lastName") AS person,to_char(r."createdAt" AT TIME ZONE 'UTC' AT TIME ZONE $3,'DD/MM/YYYY HH24:MI') AS created
         FROM "TeamResponsibilityRequest" r JOIN "Team" t ON r."teamId"=t.id AND t."organizationId"=r."organizationId" AND t.active
         JOIN "User" p ON p."organizationId"=r."organizationId" AND p.id=CASE WHEN r."toManagerId"=$2 THEN r."fromManagerId" ELSE r."toManagerId" END

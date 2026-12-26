@@ -207,7 +207,7 @@ async fn resolve(tx: &mut PgConnection, u: &User, a: &Allocation) -> Result<Dist
        WHERE p."organizationId"=$1 AND p.status='ACTIVE' AND p."deletedAt" IS NULL AND (cardinality($4::text[])=0 OR p.id=ANY($4))
        AND ($5::text IS NULL OR p."primaryTeamId"=$5 OR EXISTS(SELECT FROM "TeamMembership" m WHERE m."userId"=p.id AND m."teamId"=$5
          AND (m."startDate" IS NULL OR m."startDate"::date<=$6) AND (m."endDate" IS NULL OR m."endDate"::date>=$6)))
-       ORDER BY p.id"#).bind(&u.org).bind(&a.lt).bind(period_start.to_string()).bind(&a.users).bind(&a.team).bind(effective).fetch_all(tx).await?;
+       ORDER BY p.id"#).bind(&u.org).bind(&a.lt).bind(period_start.to_string()).bind(&a.users).bind(&a.team).bind(PgCivil(effective)).fetch_all(tx).await?;
     if rows.is_empty() || !a.users.is_empty() && rows.len() != a.users.len() {
         return Err(invalid("Sélection vide, inactive ou extérieure à votre organisation."));
     }

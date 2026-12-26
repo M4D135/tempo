@@ -9,7 +9,7 @@ path = "rust/lib.rs"
 crate-type = ["rlib", "cdylib"]
 
 [dependencies]
-chrono = { version = "0.4", default-features = false, features = ["std", "serde"] }
+chrono = { package = "sad-chrono", version = "0.5.2", default-features = false, features = ["std", "serde"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 unicode-normalization = "0.1"
@@ -28,8 +28,8 @@ unicode-segmentation = "1"
 subtle = "2"
 base64 = "0.22"
 bcrypt = "0.17"
-chrono = { version = "0.4", features = ["clock"] }
-chrono-tz = "0.10"
+chrono = { package = "sad-chrono", version = "0.5.2", features = ["clock"] }
+chrono-tz = { package = "sad-chrono-tz", version = "0.11.1" }
 maud = "0.27"
 rand = "0.9"
 sha2 = "0.10"
@@ -41,7 +41,7 @@ lettre = { version = "0.11", default-features = false, features = ["smtp-transpo
 sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio-rustls", "postgres"] }
 # Activer les types sur le seul pilote utilisé pour ne pas inclure les moteurs
 # MySQL et SQLite et leurs dépendances optionnelles dans le verrou.
-sqlx-postgres = { version = "0.8", default-features = false, features = ["chrono","json"] }
+sqlx-postgres = { version = "0.8", default-features = false, features = ["json"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "net", "process", "io-util"] }
 tower = { version = "0.5", features = ["util"] }
 url = "2"

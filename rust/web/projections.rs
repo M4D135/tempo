@@ -86,7 +86,7 @@ async fn load(tx: &mut PgConnection, org: &str, scope: Scope<'_>, now: DateTime<
        WHERE u."organizationId"=$1 AND u.status='ACTIVE' AND u."deletedAt" IS NULL
           AND ($3::text IS NULL OR u.id=$3) AND ($4::text IS NULL OR g.managed)
        ORDER BY u."firstName",u."lastName",u.id"#)
-       .bind(org).bind(today).bind(owner).bind(manager).bind(today.to_string()).bind(cutoff.to_string()).fetch_all(&mut *tx).await?;
+       .bind(org).bind(PgCivil(today)).bind(owner).bind(manager).bind(today.to_string()).bind(cutoff.to_string()).fetch_all(&mut *tx).await?;
     let teams = members.iter().filter_map(|m| m.2.clone()).collect::<std::collections::BTreeSet<_>>();
     let states = store::features_by_team(tx, org, &teams.into_iter().collect::<Vec<_>>()).await?;
     let global = store::organization_features(tx, org).await?;

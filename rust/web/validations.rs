@@ -65,7 +65,7 @@ pub(super) async fn inbox(c: &Config, u: &User, filters: Filters) -> Result<(usi
                 kind,
                 date: row.try_get("start")?,
                 end_date: row.try_get("finish")?,
-                requested_at: row.try_get::<NaiveDateTime, _>("requested")?.and_utc().to_rfc3339(),
+                requested_at: row.civil::<NaiveDateTime>("requested")?.and_utc().to_rfc3339(),
             },
             name: row.try_get("name")?,
             label: row.try_get("label")?,

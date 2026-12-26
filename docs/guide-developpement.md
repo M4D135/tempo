@@ -48,3 +48,9 @@ Injecter les variables du processus au moyen du gestionnaire local de secrets. L
 Partir d’un cas observable. Écrire le test de règle au voisinage de la fonction pure. Ajouter un scénario à `tests/http.rs` ou à son module thématique pour les contrats HTTP, permissions, transactions et rejouabilité. Réutiliser les méthodes de `tests/support`. Pour une interaction, intégrer une vérification dans le navigateur de `rust/web/commands/capture`. Le fichier [validation-rust.md](validation-rust.md) relie les anciens scénarios aux contrôles de la branche.
 
 Les scripts de migration sont numérotés et leurs sommes sont vérifiées. Tester chaque évolution sur une base locale jetable suffixée `_test`. Le contrôle du journal rejette les migrations inconnues, interrompues, dupliquées, modifiées ou appliquées en désordre. Toute remise à zéro est une opération distincte et destructive. Ne jamais la faire sur une base partagée.
+
+## Maintenir les dépendances
+
+Le verrou Cargo fixe les versions du serveur, du moteur et de l’interface. Après une mise à jour, exécuter `cargo audit --deny warnings` avec une base RustSec récente et rejouer la vérification complète. Le pilote PostgreSQL de SQLx active uniquement le support JSON. Les noms d’import `chrono` et `chrono_tz` désignent les paquets `sad-chrono` et `sad-chrono-tz` déclarés dans le manifeste.
+
+Le module `rust/web/civil.rs` conserve le type natif des colonnes. Une date SQL compte les jours depuis le 1er janvier 2000, un horodatage sans fuseau compte les microsecondes depuis minuit à cette date. Le métier fixe le fuseau avant toute écriture. Les conversions contrôlent les bornes, les valeurs absentes et la distinction des deux types. Le test `postgres_civil_dates_and_microseconds` compare le résultat au texte produit par PostgreSQL.

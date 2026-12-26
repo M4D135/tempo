@@ -11,6 +11,8 @@ use serde_json::{Value, json};
 use std::{sync::Arc, time::Instant};
 use url::Url;
 use uuid::Uuid;
+mod civil;
+use civil::{CivilRow, PgCivil};
 mod accounts;
 mod commands;
 mod navigation;

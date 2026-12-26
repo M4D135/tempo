@@ -301,7 +301,7 @@ pub(super) fn row_policy(r: &sqlx::postgres::PgRow) -> Result<PolicyRow> {
         reminder_quiet_end_minutes: r.try_get("reminderQuietEndMinutes")?,
         reminder_manager_escalation_minutes: r.try_get("reminderManagerEscalationMinutes")?,
         created_by_id: r.try_get("createdById")?,
-        created_at: r.try_get("createdAt")?,
+        created_at: r.civil("createdAt")?,
     })
 }
 pub(super) fn row_punch(r: &sqlx::postgres::PgRow) -> Result<PunchRow> {
@@ -311,8 +311,8 @@ pub(super) fn row_punch(r: &sqlx::postgres::PgRow) -> Result<PunchRow> {
         team_id: r.try_get("teamId")?,
         user_id: r.try_get("userId")?,
         kind: r.try_get("kind")?,
-        occurred_at: r.try_get("occurredAt")?,
-        recorded_at: r.try_get("recordedAt")?,
+        occurred_at: r.civil("occurredAt")?,
+        recorded_at: r.civil("recordedAt")?,
         work_date: r.try_get("workDate")?,
         time_zone: r.try_get("timeZone")?,
         source: r.try_get("source")?,
@@ -336,9 +336,9 @@ pub(super) fn row_correction(r: &sqlx::postgres::PgRow) -> Result<CorrectionRow>
         requested_by_id: r.try_get("requestedById")?,
         reviewed_by_id: r.try_get("reviewedById")?,
         review_comment: r.try_get("reviewComment")?,
-        reviewed_at: r.try_get("reviewedAt")?,
+        reviewed_at: r.optional_civil("reviewedAt")?,
         version: r.try_get("version")?,
-        created_at: r.try_get("createdAt")?,
+        created_at: r.civil("createdAt")?,
         source_fingerprint: r.try_get("sourceFingerprint")?,
     })
 }
@@ -352,7 +352,7 @@ pub(super) fn row_approval(r: &sqlx::postgres::PgRow) -> Result<ApprovalRow> {
         source_fingerprint: r.try_get("sourceFingerprint")?,
         approved_milliseconds: r.try_get("approvedMilliseconds")?,
         approved_by_id: r.try_get("approvedById")?,
-        approved_at: r.try_get("approvedAt")?,
+        approved_at: r.civil("approvedAt")?,
         version: r.try_get("version")?,
     })
 }
@@ -407,13 +407,13 @@ async fn entry_context(
     occurred_at_ms: i64,
 ) -> Result<Option<(NaiveDate, Option<NaiveDate>, Option<PolicyRow>)>> {
     let rows = sqlx::query(r#"SELECT date, "startsAt", "endsAt" FROM "TeamShift" JOIN "TeamPlanningDraft" d ON d.id="TeamShift"."draftId" WHERE "TeamShift"."organizationId"=$1 AND "TeamShift"."teamId"=$2 AND "TeamShift"."userId"=$3 AND "TeamShift".active AND d."organizationId"=$1 AND d."teamId"=$2 AND d.status='PUBLISHED' AND "TeamShift"."startsAt"<=$4 AND "TeamShift"."endsAt">$4 ORDER BY "TeamShift"."startsAt" ASC LIMIT 2"#)
-        .bind(org).bind(team_id).bind(user_id).bind(ms_to_naive(occurred_at_ms)?).fetch_all(&mut *tx).await?;
+        .bind(org).bind(team_id).bind(user_id).bind(PgCivil(ms_to_naive(occurred_at_ms)?)).fetch_all(&mut *tx).await?;
     let mut shifts = Vec::new();
     for r in rows {
         shifts.push(PublishedShift {
             date: parse_iso_date(&r.try_get::<String, _>("date")?)?,
-            starts_at: naive_to_ms(r.try_get("startsAt")?),
-            ends_at: naive_to_ms(r.try_get("endsAt")?),
+            starts_at: naive_to_ms(r.civil("startsAt")?),
+            ends_at: naive_to_ms(r.civil("endsAt")?),
         });
     }
     if let Some(wd) = published_attendance_service_date(&shifts, occurred_at_ms) {
@@ -430,7 +430,7 @@ async fn current_published_member_teams(tx: PgTx<'_>, org: &str, user_id: &str, 
         WHERE m."userId"=u.id AND m."teamId"=t.id AND (m."startDate" IS NULL OR m."startDate"::date<=s.date::date)
         AND (m."endDate" IS NULL OR m."endDate"::date>=s.date::date)))
         FROM shifts s JOIN "Team" t ON t.id=s."teamId" AND t."organizationId"=$1 JOIN "User" u ON u.id=$2 AND u."organizationId"=$1
-        ORDER BY t.name,t.id"#).bind(org).bind(user_id).bind(ms_to_naive(now)?).fetch_all(tx).await?;
+        ORDER BY t.name,t.id"#).bind(org).bind(user_id).bind(PgCivil(ms_to_naive(now)?)).fetch_all(tx).await?;
     if rows.len() > 100 {
         return Err(Problem::rule(
             StatusCode::BAD_REQUEST,
@@ -726,7 +726,7 @@ async fn attendance_feature_actions(
         && let Ok(cutoff) = DateTime::parse_from_rfc3339(disabled_since)
     {
         let cutoff_ms = cutoff.timestamp_millis();
-        let exists = sqlx::query_scalar::<_, bool>(r#"SELECT EXISTS(SELECT 1 FROM "TeamShift" s JOIN "TeamPlanningDraft" d ON d.id=s."draftId" WHERE s."organizationId"=$1 AND s."teamId"=$2 AND s."userId"=$3 AND s.date=$4 AND s.active AND s."startsAt"<$5 AND s."endsAt"<=$6 AND d."organizationId"=$1 AND d."teamId"=$2 AND d.status='PUBLISHED' AND d."publishedAt"<=$5)"#).bind(org).bind(team_id).bind(user_id).bind(work_date).bind(ms_to_naive(cutoff_ms)?).bind(ms_to_naive(now)?).fetch_one(&mut *tx).await?;
+        let exists = sqlx::query_scalar::<_, bool>(r#"SELECT EXISTS(SELECT 1 FROM "TeamShift" s JOIN "TeamPlanningDraft" d ON d.id=s."draftId" WHERE s."organizationId"=$1 AND s."teamId"=$2 AND s."userId"=$3 AND s.date=$4 AND s.active AND s."startsAt"<$5 AND s."endsAt"<=$6 AND d."organizationId"=$1 AND d."teamId"=$2 AND d.status='PUBLISHED' AND d."publishedAt"<=$5)"#).bind(org).bind(team_id).bind(user_id).bind(work_date).bind(PgCivil(ms_to_naive(cutoff_ms)?)).bind(PgCivil(ms_to_naive(now)?)).fetch_one(&mut *tx).await?;
         historical_published = exists;
     }
     let historical = !day.raw.is_empty() || !day.corrections.is_empty() || historical_published;
@@ -1350,7 +1350,7 @@ pub(super) async fn record_attendance_punch(
     }
     let id = Uuid::new_v4().simple().to_string();
     sqlx::query(r#"INSERT INTO "AttendancePunch" ("id","organizationId","teamId","userId","kind","occurredAt","recordedAt","workDate","timeZone","source","sourceKey","payloadHash","policyId","deviceId") VALUES ($1,$2,$3,$4,$5::text::"AttendancePunchKind",$6,now(),$7,$8,'WEB',$9,$10,$11,NULL)"#)
-        .bind(&id).bind(org).bind(team_id).bind(user_id).bind(kind_str(kind)).bind(ms_to_naive(occurred_at_ms)?).bind(&work_date).bind(open.as_ref().map(|(p, _)| p.time_zone.as_str()).unwrap_or(&policy.time_zone)).bind(source_key).bind(payload_hash).bind(&policy.id)
+        .bind(&id).bind(org).bind(team_id).bind(user_id).bind(kind_str(kind)).bind(PgCivil(ms_to_naive(occurred_at_ms)?)).bind(&work_date).bind(open.as_ref().map(|(p, _)| p.time_zone.as_str()).unwrap_or(&policy.time_zone)).bind(source_key).bind(payload_hash).bind(&policy.id)
         .execute(&mut *tx).await?;
     notify::audit(
         tx,

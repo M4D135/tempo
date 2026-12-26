@@ -38,7 +38,7 @@ async fn load(tx: &mut PgConnection, u: &User, team: &str, date: NaiveDate) -> R
     let members=sqlx::query_as::<_,(String,bool)>(r#"SELECT p.id,w.id IS NOT NULL FROM "User" p LEFT JOIN "WorkSchedule" w ON w.id=p."workScheduleId" AND w."organizationId"=p."organizationId"
         WHERE p."organizationId"=$1 AND p.status='ACTIVE' AND p."deletedAt" IS NULL AND (p."primaryTeamId"=$2 OR EXISTS(SELECT FROM "TeamMembership" m
         WHERE m."userId"=p.id AND m."teamId"=$2 AND (m."startDate" IS NULL OR m."startDate"::date<=$3) AND (m."endDate" IS NULL OR m."endDate"::date>=$3)))"#)
-        .bind(&u.org).bind(team).bind(date).fetch_all(&mut *tx).await?.into_iter().map(|(id,has_work_schedule)|SetupMember{id,has_work_schedule}).collect();
+        .bind(&u.org).bind(team).bind(PgCivil(date)).fetch_all(&mut *tx).await?.into_iter().map(|(id,has_work_schedule)|SetupMember{id,has_work_schedule}).collect();
     let revisions = db::revisions(tx, &u.org, team).await?;
     let assignments = db::assignments(tx, &u.org, team, Some(date), Some(date))
         .await?

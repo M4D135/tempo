@@ -387,7 +387,7 @@ pub(super) async fn visible_teams(
  ($4 OR t.id=u."primaryTeamId" OR t."managerId"=u.id OR EXISTS(SELECT FROM "TeamRuleEditor" e WHERE e."teamId"=t.id AND e."userId"=u.id)
  OR EXISTS(SELECT FROM "TeamMembership" m WHERE m."teamId"=t.id AND m."userId"=u.id
  AND (m."startDate" IS NULL OR m."startDate"::date<=$6) AND (m."endDate" IS NULL OR m."endDate"::date>=$5))) ORDER BY t.name,t.id"#)
- .bind(&u.org).bind(&u.id).bind(requested).bind(all).bind(start).bind(end).fetch_all(tx).await?)
+ .bind(&u.org).bind(&u.id).bind(requested).bind(all).bind(PgCivil(start)).bind(PgCivil(end)).fetch_all(tx).await?)
 }
 pub(super) async fn visible(
     tx: &mut sqlx::PgConnection,

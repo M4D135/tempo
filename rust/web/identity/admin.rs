@@ -18,7 +18,7 @@ async fn display(c: &Config, u: &User, message: Option<&str>) -> Result<Response
     let founder = require(&mut tx, u).await?;
     let (total,linked)=sqlx::query_as::<_,(i64,i64)>(r#"SELECT count(*),count(*) FILTER(WHERE "identitySource"='shared') FROM "User" WHERE "organizationId"=$1 AND "deletedAt" IS NULL"#)
         .bind(&u.org).fetch_one(&mut *tx).await?;
-    let sample=sqlx::query_as::<_,(String,String,chrono::NaiveDateTime)>(r#"SELECT id,coalesce("displayName",'—'),"updatedAt" FROM "User" WHERE "organizationId"=$1 AND "identitySource"<>'shared' AND "deletedAt" IS NULL ORDER BY "createdAt",id LIMIT 10"#)
+    let sample=sqlx::query_as::<_,(String,String,PgCivil<chrono::NaiveDateTime>)>(r#"SELECT id,coalesce("displayName",'—'),"updatedAt" FROM "User" WHERE "organizationId"=$1 AND "identitySource"<>'shared' AND "deletedAt" IS NULL ORDER BY "createdAt",id LIMIT 10"#)
         .bind(&u.org).fetch_all(&mut *tx).await?;
     tx.commit().await?;
     let status = match c.authority {
@@ -41,7 +41,7 @@ async fn display(c: &Config, u: &User, message: Option<&str>) -> Result<Response
             h2{"Comptes de cette organisation"}
             p{(total)" compte(s) · "(linked)" rattaché(s) · "(total-linked)" non rattaché(s)"}
             @if !sample.is_empty(){
-                ul{@for (id,name,updated) in &sample{li{a href=(format!("/admin/utilisateurs?personne={id}")){(name)}" · mise à jour le "(updated.and_utc().with_timezone(&u.zone).format("%d/%m/%Y"))}}}
+                ul{@for (id,name,updated) in &sample{li{a href=(format!("/admin/utilisateurs?personne={id}")){(name)}" · mise à jour le "(updated.0.and_utc().with_timezone(&u.zone).format("%d/%m/%Y"))}}}
                 @if total-linked>10{p{(total-linked-10)" autre(s) compte(s) non rattaché(s)."}}
             }
             @if c.environment=="dev"&&!c.identity.host&&founder{

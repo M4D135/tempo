@@ -124,10 +124,10 @@ async fn approval_reminders(ctx: &mut Ctx<'_>) -> Result<()> {
     let req_ids = rows.iter().map(|r| r.try_get::<String, _>("req_id")).collect::<std::result::Result<Vec<_>, _>>()?;
     let mut events: HashMap<String, Vec<DecisionEvent>> = HashMap::new();
     let mut approved: HashMap<String, Vec<ApprovedStep>> = HashMap::new();
-    for (rid,kind,at) in sqlx::query_as::<_,(String,String,NaiveDateTime)>(r#"SELECT "requestId",type,"createdAt" FROM "LeaveRequestEvent" WHERE "requestId"=ANY($1) AND type IN ('cancellation_requested','shorten_requested')"#).bind(&req_ids).fetch_all(&mut *ctx.tx).await? {
+    for (rid,kind,PgCivil(at)) in sqlx::query_as::<_,(String,String,PgCivil<NaiveDateTime>)>(r#"SELECT "requestId",type,"createdAt" FROM "LeaveRequestEvent" WHERE "requestId"=ANY($1) AND type IN ('cancellation_requested','shorten_requested')"#).bind(&req_ids).fetch_all(&mut *ctx.tx).await? {
         events.entry(rid).or_default().push(DecisionEvent{r#type:kind,created_at:dt_ms(&at)});
     }
-    for (rid,sequence,at) in sqlx::query_as::<_,(String,i32,NaiveDateTime)>(r#"SELECT "leaveRequestId",sequence,"actedAt" FROM "ApprovalStep" WHERE "leaveRequestId"=ANY($1) AND status='APPROVED' AND "actedAt" IS NOT NULL"#).bind(&req_ids).fetch_all(&mut *ctx.tx).await?{
+    for (rid,sequence,PgCivil(at)) in sqlx::query_as::<_,(String,i32,PgCivil<NaiveDateTime>)>(r#"SELECT "leaveRequestId",sequence,"actedAt" FROM "ApprovalStep" WHERE "leaveRequestId"=ANY($1) AND status='APPROVED' AND "actedAt" IS NOT NULL"#).bind(&req_ids).fetch_all(&mut *ctx.tx).await?{
         approved.entry(rid).or_default().push(ApprovedStep{sequence:sequence.into(),acted_at:Some(dt_ms(&at))});
     }
     let mut current: HashMap<String, i32> = HashMap::new();
@@ -160,7 +160,7 @@ async fn approval_reminders(ctx: &mut Ctx<'_>) -> Result<()> {
         let rid = r.try_get::<String, _>("req_id")?;
         let waiting = decision_waiting_since(&crate::decisions::DecisionWaitingInput {
             status: status_str.clone(),
-            submitted_at: ts_to_ms_opt(r.try_get::<Option<NaiveDateTime>, _>("submittedAt")?),
+            submitted_at: ts_to_ms_opt(r.optional_civil::<NaiveDateTime>("submittedAt")?),
             sequence: seq as i64,
             events: events.get(&rid).cloned().unwrap_or_default(),
             approved_steps: approved.get(&rid).cloned().unwrap_or_default(),
@@ -305,7 +305,7 @@ async fn team_event_reminders(ctx: &mut Ctx<'_>) -> Result<()> {
             continue;
         };
         // Recipients: primary team OR membership overlapping occurrence date (startDate <= occ <= endDate, null bounds open)
-        let recipients = sqlx::query_as::<_, (String, bool)>(r#"SELECT DISTINCT u.id,u."notifyReminders" FROM "User" u WHERE u."organizationId"=$1 AND u.status='ACTIVE' AND u."deletedAt" IS NULL AND (u."primaryTeamId"=$2 OR EXISTS(SELECT FROM "TeamMembership" m WHERE m."userId"=u.id AND m."teamId"=$2 AND (m."startDate" IS NULL OR m."startDate" < $3::date + INTERVAL '1 day') AND (m."endDate" IS NULL OR m."endDate" >= $3::date)))"#).bind(ctx.org).bind(&team_id).bind(occ.start_date).fetch_all(&mut *ctx.tx).await?;
+        let recipients = sqlx::query_as::<_, (String, bool)>(r#"SELECT DISTINCT u.id,u."notifyReminders" FROM "User" u WHERE u."organizationId"=$1 AND u.status='ACTIVE' AND u."deletedAt" IS NULL AND (u."primaryTeamId"=$2 OR EXISTS(SELECT FROM "TeamMembership" m WHERE m."userId"=u.id AND m."teamId"=$2 AND (m."startDate" IS NULL OR m."startDate" < $3::date + INTERVAL '1 day') AND (m."endDate" IS NULL OR m."endDate" >= $3::date)))"#).bind(ctx.org).bind(&team_id).bind(PgCivil(occ.start_date)).fetch_all(&mut *ctx.tx).await?;
         let event_id: String = r.try_get("id")?;
         let url = format!(
             "/calendrier?{}",

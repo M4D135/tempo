@@ -142,7 +142,7 @@ pub(super) async fn dashboard(c: &Config, u: &User) -> Result<Markup> {
     };
     let birthday = features.enabled["birthdays"];
     let own= birthday && s["birthdaySelfCard"]==true && sqlx::query_scalar::<_,bool>(r#"SELECT EXISTS(SELECT FROM "User" WHERE "organizationId"=$1 AND id=$2 AND right("birthDate",5)=to_char($3::date,'MM-DD'))"#)
-        .bind(&u.org).bind(&u.id).bind(day).fetch_one(&mut *tx).await?;
+        .bind(&u.org).bind(&u.id).bind(PgCivil(day)).fetch_one(&mut *tx).await?;
     let others = if birthday && s["birthdayTeamAlert"] == true {
         sqlx::query_scalar::<_,String>(r#"WITH members AS (
            SELECT a.id AS person,t.id AS team FROM "User" a JOIN "Team" t ON a."primaryTeamId"=t.id AND t.active AND t."organizationId"=$1 WHERE a."organizationId"=$1
@@ -151,7 +151,7 @@ pub(super) async fn dashboard(c: &Config, u: &User) -> Result<Markup> {
         ) SELECT coalesce(nullif(a."displayName",''),a."firstName") FROM "User" a WHERE a."organizationId"=$1 AND a.status='ACTIVE' AND a."deletedAt" IS NULL AND a.id<>$2
           AND a."birthdayVisible" AND right(a."birthDate",5)=to_char($3::date,'MM-DD') AND EXISTS(
           SELECT FROM members m JOIN members n USING(team) WHERE m.person=$2 AND n.person=a.id) ORDER BY a."firstName",a."lastName",a.id"#)
-          .bind(&u.org).bind(&u.id).bind(day).fetch_all(&mut *tx).await?
+          .bind(&u.org).bind(&u.id).bind(PgCivil(day)).fetch_all(&mut *tx).await?
     } else {
         vec![]
     };

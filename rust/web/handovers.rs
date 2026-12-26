@@ -187,7 +187,7 @@ async fn edit(tx: &mut PgConnection, u: &User, id: &str, c: &Change) -> Result<(
         let version = c.version;
         let now = Utc::now().naive_utc();
         let request = &r.data;
-        let res = sqlx::query(r#"UPDATE "LeaveRequest" SET "backupUserId"=$1,"handoverNote"=$2,version=$3,"updatedAt"=$4 WHERE id=$5 AND "organizationId"=$6 AND "userId"=$7 AND version=$8"#).bind(backup).bind(next_note).bind(version + 1).bind(now).bind(id).bind(&u.org).bind(&u.id).bind(version).execute(&mut *tx).await?;
+        let res = sqlx::query(r#"UPDATE "LeaveRequest" SET "backupUserId"=$1,"handoverNote"=$2,version=$3,"updatedAt"=$4 WHERE id=$5 AND "organizationId"=$6 AND "userId"=$7 AND version=$8"#).bind(backup).bind(next_note).bind(version + 1).bind(PgCivil(now)).bind(id).bind(&u.org).bind(&u.id).bind(version).execute(&mut *tx).await?;
         if res.rows_affected() != 1 {
             return Err(Problem::rule(
                 StatusCode::CONFLICT,
@@ -236,7 +236,7 @@ async fn edit(tx: &mut PgConnection, u: &User, id: &str, c: &Change) -> Result<(
     let new_version = previous.as_ref().map_or(1, |p| p.version + 1);
     let now = Utc::now().naive_utc();
     let handover_id = if let Some(prev) = &previous {
-        let res = sqlx::query(r#"UPDATE "LeaveHandover" SET "backupUserId"=$1,"startDate"=$2,"endDate"=$3,"startPart"=$4::text::"DayPart","endPart"=$5::text::"DayPart","handoverNote"=$6,status='REQUESTED'::text::"LeaveHandoverStatus","requestedAt"=$7,"respondedAt"=NULL,version=$8,"updatedAt"=$7 WHERE id=$9 AND "organizationId"=$10 AND version=$11"#).bind(backup_id).bind(s.period.start_date.to_string()).bind(s.period.end_date.to_string()).bind(s.period.start_part.as_str()).bind(s.period.end_part.as_str()).bind(&s.handover_note).bind(now).bind(new_version).bind(&prev.id).bind(&u.org).bind(prev.version).execute(&mut *tx).await?;
+        let res = sqlx::query(r#"UPDATE "LeaveHandover" SET "backupUserId"=$1,"startDate"=$2,"endDate"=$3,"startPart"=$4::text::"DayPart","endPart"=$5::text::"DayPart","handoverNote"=$6,status='REQUESTED'::text::"LeaveHandoverStatus","requestedAt"=$7,"respondedAt"=NULL,version=$8,"updatedAt"=$7 WHERE id=$9 AND "organizationId"=$10 AND version=$11"#).bind(backup_id).bind(s.period.start_date.to_string()).bind(s.period.end_date.to_string()).bind(s.period.start_part.as_str()).bind(s.period.end_part.as_str()).bind(&s.handover_note).bind(PgCivil(now)).bind(new_version).bind(&prev.id).bind(&u.org).bind(prev.version).execute(&mut *tx).await?;
         if res.rows_affected() != 1 {
             return Err(Problem::rule(
                 StatusCode::CONFLICT,
@@ -247,7 +247,7 @@ async fn edit(tx: &mut PgConnection, u: &User, id: &str, c: &Change) -> Result<(
         prev.id.clone()
     } else {
         let nid = Uuid::new_v4().simple().to_string();
-        sqlx::query(r#"INSERT INTO "LeaveHandover"(id,"organizationId","requestId","backupUserId",status,version,"startDate","endDate","startPart","endPart","handoverNote","requestedAt","respondedAt","createdAt","updatedAt") VALUES ($1,$2,$3,$4,'REQUESTED'::text::"LeaveHandoverStatus",$5,$6,$7,$8::text::"DayPart",$9::text::"DayPart",$10,$11,NULL,$11,$11)"#).bind(&nid).bind(&u.org).bind(id).bind(backup_id).bind(new_version).bind(s.period.start_date.to_string()).bind(s.period.end_date.to_string()).bind(s.period.start_part.as_str()).bind(s.period.end_part.as_str()).bind(&s.handover_note).bind(now).execute(&mut *tx).await?;
+        sqlx::query(r#"INSERT INTO "LeaveHandover"(id,"organizationId","requestId","backupUserId",status,version,"startDate","endDate","startPart","endPart","handoverNote","requestedAt","respondedAt","createdAt","updatedAt") VALUES ($1,$2,$3,$4,'REQUESTED'::text::"LeaveHandoverStatus",$5,$6,$7,$8::text::"DayPart",$9::text::"DayPart",$10,$11,NULL,$11,$11)"#).bind(&nid).bind(&u.org).bind(id).bind(backup_id).bind(new_version).bind(s.period.start_date.to_string()).bind(s.period.end_date.to_string()).bind(s.period.start_part.as_str()).bind(s.period.end_part.as_str()).bind(&s.handover_note).bind(PgCivil(now)).execute(&mut *tx).await?;
         nid
     };
 
@@ -316,7 +316,7 @@ async fn respond(tx: &mut PgConnection, u: &User, handover_id: &str, c: &Change)
     let status = if accept { "ACCEPTED" } else { "DECLINED" };
     let new_version = version + 1;
     let now = chrono::Utc::now().naive_utc();
-    let res = sqlx::query(r#"UPDATE "LeaveHandover" SET status=$1::text::"LeaveHandoverStatus",version=$2,"respondedAt"=$3,"updatedAt"=$3 WHERE id=$4 AND "organizationId"=$5 AND "backupUserId"=$6 AND status='REQUESTED'::text::"LeaveHandoverStatus" AND version=$7"#).bind(status).bind(new_version).bind(now).bind(handover_id).bind(&u.org).bind(&u.id).bind(version).execute(&mut *tx).await?;
+    let res = sqlx::query(r#"UPDATE "LeaveHandover" SET status=$1::text::"LeaveHandoverStatus",version=$2,"respondedAt"=$3,"updatedAt"=$3 WHERE id=$4 AND "organizationId"=$5 AND "backupUserId"=$6 AND status='REQUESTED'::text::"LeaveHandoverStatus" AND version=$7"#).bind(status).bind(new_version).bind(PgCivil(now)).bind(handover_id).bind(&u.org).bind(&u.id).bind(version).execute(&mut *tx).await?;
     if res.rows_affected() != 1 {
         return Err(Problem::rule(
             StatusCode::CONFLICT,
@@ -469,7 +469,7 @@ pub(super) async fn inbox(State(app): State<App>, Extension(u): Extension<Option
         items.push((
             !respond,
             period.start_date,
-            row.try_get::<NaiveDateTime, _>("requestedAt")?,
+            row.civil::<NaiveDateTime>("requestedAt")?,
             recent,
             html! {
               section id=(h.id){

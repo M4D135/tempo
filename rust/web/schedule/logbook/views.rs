@@ -56,11 +56,11 @@ async fn load(
        WHERE h."organizationId"=$1 AND h."teamId"=$2 AND h."workDate"=$3 AND ($4 OR EXISTS(SELECT FROM "ShiftHandoverRevision" r WHERE r."handoverId"=h.id AND r."withdrawnAt" IS NULL))
        ORDER BY h."createdAt" DESC,h.id LIMIT 100"#).bind(&u.org).bind(team).bind(day).bind(manage).fetch_all(&mut *tx).await?;
     let ids = raw.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>();
-    let rows=sqlx::query_as::<_,(String,Value,NaiveDateTime,bool)>(r#"SELECT h.id,to_jsonb(r),r."publishedAt",r."withdrawnAt" IS NOT NULL
+    let rows=sqlx::query_as::<_,(String,Value,PgCivil<NaiveDateTime>,bool)>(r#"SELECT h.id,to_jsonb(r),r."publishedAt",r."withdrawnAt" IS NOT NULL
        FROM "ShiftHandoverRevision" r JOIN "ShiftHandover" h ON h.id=r."handoverId" WHERE h.id=ANY($1) AND h."organizationId"=$2 AND h."teamId"=$3
        AND ($4 OR r."withdrawnAt" IS NULL) ORDER BY h.id,r.version DESC"#)
        .bind(&ids).bind(&u.org).bind(team).bind(manage).fetch_all(&mut *tx).await?;
-    let reads=sqlx::query_as::<_,(String,String,String,NaiveDateTime)>(r#"SELECT r.id,p.id,coalesce(p."displayName",concat_ws(' ',p."firstName",p."lastName")),a."readAt"
+    let reads=sqlx::query_as::<_,(String,String,String,PgCivil<NaiveDateTime>)>(r#"SELECT r.id,p.id,coalesce(p."displayName",concat_ws(' ',p."firstName",p."lastName")),a."readAt"
       FROM "ShiftHandoverRead" a JOIN "ShiftHandoverRevision" r ON r.id=a."revisionId" JOIN "ShiftHandover" h ON h.id=r."handoverId"
       JOIN "User" p ON p.id=a."userId" AND p."organizationId"=h."organizationId"
       WHERE h.id=ANY($1) AND h."organizationId"=$2 AND h."teamId"=$3 AND ($4 OR (p.id=$5 AND r."withdrawnAt" IS NULL)) ORDER BY a."readAt",p.id"#)
@@ -68,7 +68,7 @@ async fn load(
     let time = |t: NaiveDateTime| t.and_utc().with_timezone(&u.zone).format("%d/%m/%Y à %H:%M").to_string();
     let mut by_revision = BTreeMap::<String, Vec<(String, String)>>::new();
     let mut mine = BTreeMap::new();
-    for (rid, person, name, at) in reads {
+    for (rid, person, name, PgCivil(at)) in reads {
         if person == u.id {
             mine.insert(rid.clone(), time(at));
         }
@@ -77,7 +77,7 @@ async fn load(
         }
     }
     let mut revisions = BTreeMap::<String, Vec<RevisionView>>::new();
-    for (id, v, published, withdrawn) in rows {
+    for (id, v, PgCivil(published), withdrawn) in rows {
         let note: Note = serde_json::from_value(v).map_err(|_| Problem::internal())?;
         let read = mine.remove(&note.id);
         let readers = by_revision.remove(&note.id).unwrap_or_default();

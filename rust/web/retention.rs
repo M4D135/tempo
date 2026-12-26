@@ -150,30 +150,36 @@ async fn purge(tx: &mut PgConnection, org: &str, dry: bool, now: DateTime<Utc>) 
             dry,
             r#""Notification" n WHERE n."createdAt"<$2 AND EXISTS(SELECT FROM "User" u WHERE u.id=n."userId" AND u."organizationId"=$1)"#,
             org,
-            notifications
+            PgCivil(notifications)
         ),
-        audit_events: affected!(tx, dry, r#""AuditEvent" WHERE "organizationId"=$1 AND "createdAt"<$2"#, org, audit),
+        audit_events: affected!(
+            tx,
+            dry,
+            r#""AuditEvent" WHERE "organizationId"=$1 AND "createdAt"<$2"#,
+            org,
+            PgCivil(audit)
+        ),
         requests: affected!(
             tx,
             dry,
             r#""LeaveRequest" WHERE "organizationId"=$1 AND status IN ('DRAFT','CANCELLED','REJECTED') AND "updatedAt"<$2"#,
             org,
-            requests
+            PgCivil(requests)
         ),
-        messages: affected!(tx, dry, r#""Message" WHERE "organizationId"=$1 AND "sentAt"<$2"#, org, messages),
+        messages: affected!(tx, dry, r#""Message" WHERE "organizationId"=$1 AND "sentAt"<$2"#, org, PgCivil(messages)),
         sessions: affected!(
             tx,
             dry,
             r#""Session" s WHERE s."expiresAt"<$2 AND EXISTS(SELECT FROM "User" u WHERE u.id=s."userId" AND u."organizationId"=$1)"#,
             org,
-            now.naive_utc()
+            PgCivil(now.naive_utc())
         ),
         account_requests: affected!(
             tx,
             dry,
             r#""AccountRequest" WHERE "organizationId"=$1 AND status IN ('APPROVED','REJECTED') AND coalesce("decidedAt","createdAt")<$2"#,
             org,
-            accounts
+            PgCivil(accounts)
         ),
         shift_swaps: affected!(
             tx,
@@ -248,8 +254,9 @@ async fn global(tx: &mut PgConnection, dry: bool, now: DateTime<Utc>) -> Result<
     };
     let audit = before(GLOBAL_AUDIT_DAYS)?;
     let runs = before(JOB_RUN_RETENTION_DAYS)?;
-    let audit_events = affected!(tx, dry, r#""AuditEvent" WHERE "organizationId" IS NULL AND "createdAt"<$1"#, audit);
-    let job_runs = affected!(tx, dry, r#""JobRun" WHERE "startedAt"<$1"#, runs);
+    let audit_events =
+        affected!(tx, dry, r#""AuditEvent" WHERE "organizationId" IS NULL AND "createdAt"<$1"#, PgCivil(audit));
+    let job_runs = affected!(tx, dry, r#""JobRun" WHERE "startedAt"<$1"#, PgCivil(runs));
     Ok(GlobalRetentionPurgeResult {
         purged: GlobalRetentionPurged { audit_events, job_runs },
         audit_before: iso(audit),

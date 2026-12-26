@@ -50,7 +50,7 @@ fn digest(s: &str) -> String {
 
 pub(super) async fn active(tx: &mut PgConnection, u: &User) -> Result<Option<Value>> {
     let row=sqlx::query(r#"SELECT id,"createdAt","lastSeenAt" FROM "CalendarSubscription" WHERE "organizationId"=$1 AND "userId"=$2 AND "revokedAt" IS NULL ORDER BY "createdAt" DESC,id LIMIT 1"#).bind(&u.org).bind(&u.id).fetch_optional(tx).await?;
-    row.map(|r|Ok(json!({"id":r.try_get::<String,_>("id")?,"createdAt":stamp(r.try_get("createdAt")?),"lastSeenAt":r.try_get::<Option<NaiveDateTime>,_>("lastSeenAt")?.map(stamp),"revokedAt":null}))).transpose()
+    row.map(|r|Ok(json!({"id":r.try_get::<String,_>("id")?,"createdAt":stamp(r.civil("createdAt")?),"lastSeenAt":r.optional_civil::<NaiveDateTime>("lastSeenAt")?.map(stamp),"revokedAt":null}))).transpose()
 }
 pub(super) async fn status(State(app): State<App>, Extension(u): Extension<Option<User>>) -> Result<Response> {
     let u = User::require(u)?;
@@ -80,7 +80,7 @@ pub(super) async fn issue(tx: &mut PgConnection, u: &User) -> Result<Value> {
     let token = URL_SAFE_NO_PAD.encode(rand::random::<[u8; 32]>());
     let id = Uuid::new_v4().simple().to_string();
     invalidate(tx, u).await?;
-    let created:NaiveDateTime=sqlx::query_scalar(r#"INSERT INTO "CalendarSubscription"(id,"organizationId","userId","tokenHash",scope) VALUES($1,$2,$3,$4,$5::text::"CalendarSubscriptionScope") RETURNING "createdAt""#)
+    let PgCivil(created):PgCivil<NaiveDateTime>=sqlx::query_scalar(r#"INSERT INTO "CalendarSubscription"(id,"organizationId","userId","tokenHash",scope) VALUES($1,$2,$3,$4,$5::text::"CalendarSubscriptionScope") RETURNING "createdAt""#)
  .bind(&id).bind(&u.org).bind(&u.id).bind(digest(&token)).bind(scope).fetch_one(&mut *tx).await?;
     notify::audit(
         tx,
@@ -136,8 +136,8 @@ async fn absences(
     .bind(&u.org)
     .bind(&u.id)
     .bind(scope.as_str())
-    .bind(w.start)
-    .bind(w.end)
+    .bind(PgCivil(w.start))
+    .bind(PgCivil(w.end))
     .fetch_all(tx)
     .await?;
     rows.into_iter()

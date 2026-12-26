@@ -241,8 +241,8 @@ pub(super) async fn load(
     )
     .bind(&u.org)
     .bind(&scope.ids)
-    .bind(w.start)
-    .bind(w.end)
+    .bind(PgCivil(w.start))
+    .bind(PgCivil(w.end))
     .bind(own)
     .bind(&u.id)
     .bind(birthdays)
@@ -303,8 +303,8 @@ pub(super) async fn load(
         }
         let m = members.last_mut().ok_or_else(Problem::internal)?;
         if let Some(team_id) = row.try_get::<Option<String>, _>("teamId")? {
-            let a: Option<NaiveDate> = row.try_get("a")?;
-            let b: Option<NaiveDate> = row.try_get("b")?;
+            let a: Option<NaiveDate> = row.optional_civil("a")?;
+            let b: Option<NaiveDate> = row.optional_civil("b")?;
             let span = Span { start: a.unwrap_or(w.start), end: b.unwrap_or(w.end) };
             if let Some(p) = span.overlap(w) {
                 m.teams.entry(team_id.clone()).or_insert(p);

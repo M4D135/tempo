@@ -360,7 +360,7 @@ async fn closing(
         .await?;
     let today = Utc::now().with_timezone(&zone.parse::<chrono_tz::Tz>().map_err(|_| Problem::internal())?).date_naive();
     let year = Period::parse(&data).year(today) - 1;
-    let history = sqlx::query_as::<_, (i32, String, chrono::NaiveDateTime)>(
+    let history = sqlx::query_as::<_, (i32, String, PgCivil<chrono::NaiveDateTime>)>(
         r#"SELECT year,status::text,"startedAt" FROM "CloseoutRun" WHERE "organizationId"=$1 ORDER BY year DESC"#,
     )
     .bind(&u.org)
@@ -378,7 +378,7 @@ async fn closing(
             @if !history.is_empty(){
                 section{h2{"Historique"}
                     @for (year,status,date) in history{
-                        article{b{(year)}(date.and_utc().with_timezone(&u.zone).format("%d/%m/%Y à %H h %M").to_string())
+                        article{b{(year)}(date.0.and_utc().with_timezone(&u.zone).format("%d/%m/%Y à %H h %M").to_string())
                             (match status.as_str(){"COMPLETED"=>"Terminé","PENDING"=>"En cours",_=>"Échec"})}
                     }
                 }

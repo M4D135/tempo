@@ -340,7 +340,7 @@ async fn claim_run(pool: &PgPool, organization_id: &str, year: i32, actor_id: &s
             .bind(&run_id)
             .bind(organization_id)
             .bind(year)
-            .bind(claimed_at)
+            .bind(PgCivil(claimed_at))
             .bind(&lease_token)
             .bind(actor_id)
             .execute(&mut *tx)
@@ -368,8 +368,8 @@ async fn claim_run(pool: &PgPool, organization_id: &str, year: i32, actor_id: &s
         }
         let run_id: String = existing.try_get("id")?;
         if status == "PENDING" {
-            let heartbeat: Option<chrono::NaiveDateTime> = existing.try_get("heartbeatAt")?;
-            let started: chrono::NaiveDateTime = existing.try_get("startedAt")?;
+            let heartbeat: Option<chrono::NaiveDateTime> = existing.optional_civil("heartbeatAt")?;
+            let started: chrono::NaiveDateTime = existing.civil("startedAt")?;
             let last = heartbeat.unwrap_or(started);
             if last >= stale_before {
                 return Err(domain_problem(
@@ -383,8 +383,8 @@ async fn claim_run(pool: &PgPool, organization_id: &str, year: i32, actor_id: &s
                      AND ("heartbeatAt" IS NOT NULL AND "heartbeatAt"<=$2 OR "heartbeatAt" IS NULL AND "startedAt"<=$2)"#,
             )
             .bind(&run_id)
-            .bind(stale_before)
-            .bind(claimed_at)
+            .bind(PgCivil(stale_before))
+            .bind(PgCivil(claimed_at))
             .bind(&lease_token)
             .bind(actor_id)
             .execute(&mut *tx)
@@ -419,7 +419,7 @@ async fn claim_run(pool: &PgPool, organization_id: &str, year: i32, actor_id: &s
                    WHERE id=$1 AND status::text='FAILED'"#,
             )
             .bind(&run_id)
-            .bind(claimed_at)
+            .bind(PgCivil(claimed_at))
             .bind(&lease_token)
             .bind(actor_id)
             .execute(&mut *tx)

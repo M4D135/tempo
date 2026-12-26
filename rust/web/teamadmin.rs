@@ -53,7 +53,7 @@ async fn load(tx: &mut PgConnection, u: &User, id: Option<&str>) -> Result<Vec<T
         EXISTS(SELECT FROM "TeamMembership" a WHERE a."userId"=m.id AND a."teamId"=t.id AND (a."startDate" IS NULL OR a."startDate"::date<=$3) AND (a."endDate" IS NULL OR a."endDate"::date>=$3)))))
        FROM "Team" t LEFT JOIN "User" p ON p.id=t."managerId" AND p."organizationId"=t."organizationId"
        WHERE t."organizationId"=$1 AND ($2::text IS NULL OR t.id=$2) ORDER BY t.name,t.id"#)
-       .bind(&u.org).bind(id).bind(today).fetch_all(tx).await?;
+       .bind(&u.org).bind(id).bind(PgCivil(today)).fetch_all(tx).await?;
     rows.into_iter().map(|r| serde_json::from_value(r).map_err(|_| Problem::internal())).collect()
 }
 /// Le choix d'un responsable dépend de son grade et de ses rôles applicatifs.
@@ -216,7 +216,7 @@ async fn assign(tx: &mut PgConnection, u: &User, team: &str, f: &Fields) -> Resu
     }
     if kind == Kind::Secondary {
         sqlx::query(r#"INSERT INTO "TeamMembership"(id,"teamId","userId","startDate","endDate") VALUES($1,$2,$3,$4::date,$5::date)
-          ON CONFLICT ("teamId","userId") DO UPDATE SET "startDate"=EXCLUDED."startDate","endDate"=EXCLUDED."endDate""#).bind(Uuid::new_v4().simple().to_string()).bind(team).bind(person).bind(period.start_date).bind(period.end_date).execute(&mut *tx).await?;
+          ON CONFLICT ("teamId","userId") DO UPDATE SET "startDate"=EXCLUDED."startDate","endDate"=EXCLUDED."endDate""#).bind(Uuid::new_v4().simple().to_string()).bind(team).bind(person).bind(period.start_date.map(PgCivil)).bind(period.end_date.map(PgCivil)).execute(&mut *tx).await?;
     } else {
         sqlx::query(r#"DELETE FROM "TeamMembership" WHERE "teamId"=$1 AND "userId"=$2"#)
             .bind(team)
@@ -225,7 +225,7 @@ async fn assign(tx: &mut PgConnection, u: &User, team: &str, f: &Fields) -> Resu
             .await?;
     }
     notify::audit(tx,&u.org,Some(&u.id),"team.membership.update","user",person,
-         json!({"teamId":team,"before":stamp(before,row.try_get("a")?,row.try_get("b")?),"after":stamp(kind,period.start_date,period.end_date)})).await?;
+         json!({"teamId":team,"before":stamp(before,row.optional_civil("a")?,row.optional_civil("b")?),"after":stamp(kind,period.start_date,period.end_date)})).await?;
     Ok(Redirect::to(&format!("{BASE}/{team}")).into_response())
 }
 pub(super) async fn membership(

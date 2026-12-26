@@ -178,7 +178,7 @@ pub(super) async fn inspect_monthly_accrual(
     .fetch_optional(&mut *tx)
     .await?;
     let active = user.try_get::<String, _>("status")? == "ACTIVE"
-        && user.try_get::<Option<chrono::NaiveDateTime>, _>("deletedAt")?.is_none()
+        && user.optional_civil::<chrono::NaiveDateTime>("deletedAt")?.is_none()
         && type_row.try_get::<bool, _>("active")?;
     let (locked, frozen, end) = match &account {
         Some(a) => {

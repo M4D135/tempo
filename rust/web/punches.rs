@@ -484,7 +484,7 @@ pub(in crate::web) async fn content(
         ));
     }
     let revisions = rows.iter().map(row_policy).collect::<Result<Vec<_>>>()?;
-    let reminder=sqlx::query_scalar::<_,chrono::NaiveDateTime>(r#"SELECT "createdAt" FROM "AuditEvent" WHERE "organizationId"=$1 AND action='attendance.reminder.sent' AND "subjectType"='Team' AND "subjectId"=$2 ORDER BY "createdAt" DESC LIMIT 1"#).bind(&u.org).bind(&team.id).fetch_optional(&mut *tx).await?;
+    let reminder=sqlx::query_scalar::<_,PgCivil<chrono::NaiveDateTime>>(r#"SELECT "createdAt" FROM "AuditEvent" WHERE "organizationId"=$1 AND action='attendance.reminder.sent' AND "subjectType"='Team' AND "subjectId"=$2 ORDER BY "createdAt" DESC LIMIT 1"#).bind(&u.org).bind(&team.id).fetch_optional(&mut *tx).await?;
     tx.commit().await?;
     let now = Utc::now();
     let head = revisions.iter().max_by_key(|r| r.version);
@@ -517,7 +517,7 @@ pub(in crate::web) async fn content(
             button{"Afficher"}
         }
         h2{(team.name)}
-        @if let Some(last)=reminder{p{"Dernier rappel le "(last.and_utc().with_timezone(&u.zone).format("%d/%m/%Y à %Hh%M"))}}
+        @if let Some(last)=reminder{p{"Dernier rappel le "(last.0.and_utc().with_timezone(&u.zone).format("%d/%m/%Y à %Hh%M"))}}
         form method="post" action="/admin/badgeuses"{
             input type="hidden" name="operation" value="policy";
             input type="hidden" name="teamId" value=(team.id);

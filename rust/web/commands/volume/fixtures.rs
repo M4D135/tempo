@@ -97,7 +97,7 @@ pub(super) async fn make(c: &Config, scenario: &str, size: &Size, slug: &str) ->
         INSERT INTO "LeaveRequest"(id,"organizationId","userId","leaveTypeId","startDate","endDate","chargedQuantity",status,"updatedAt")
         SELECT gen_random_uuid()::text,$1,person,$3,first::text,(first+i%2)::text,1+i%2,
         (CASE WHEN i%10<7 THEN 'APPROVED' WHEN i%10<9 THEN 'PENDING' ELSE 'CANCELLED' END)::"LeaveRequestStatus",now() FROM rows"#)
-        .bind(&org).bind(&users).bind(&lt).bind(start).bind((size.requests/size.people) as i32).execute(&mut *tx).await?;
+        .bind(&org).bind(&users).bind(&lt).bind(PgCivil(start)).bind((size.requests/size.people) as i32).execute(&mut *tx).await?;
     for (team, staff) in teams.iter().zip(users.chunks(per)) {
         shifts(&mut tx, &manager, team, staff, start, end).await?;
     }

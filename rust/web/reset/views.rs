@@ -38,7 +38,7 @@ pub(super) async fn status(c: &Config, a: &Actor, id: &str, cancel: bool) -> Res
         sqlx::query(r#"UPDATE public."EnvironmentResetRequest" SET status='cancelled' WHERE "organizationId"=$1 AND "actorId"=$2 AND id=$3 AND status='prepared'"#)
             .bind(&a.org).bind(&a.id).bind(id).execute(&mut *tx).await?;
     }
-    let (state,expires,completed)=sqlx::query_as::<_,(String,NaiveDateTime,Option<NaiveDateTime>)>(r#"SELECT status,"expiresAt","completedAt" FROM public."EnvironmentResetRequest" WHERE "organizationId"=$1 AND "actorId"=$2 AND id=$3"#)
+    let (state,PgCivil(expires),completed)=sqlx::query_as::<_,(String,PgCivil<NaiveDateTime>,Option<PgCivil<NaiveDateTime>>)>(r#"SELECT status,"expiresAt","completedAt" FROM public."EnvironmentResetRequest" WHERE "organizationId"=$1 AND "actorId"=$2 AND id=$3"#)
         .bind(&a.org).bind(&a.id).bind(id).fetch_optional(&mut *tx).await?.ok_or_else(||Problem::rule(StatusCode::NOT_FOUND,"reset_not_found","Autorisation introuvable."))?;
     tx.commit().await?;
     let pending = state == "prepared" && expires > Utc::now().naive_utc();
@@ -56,7 +56,7 @@ pub(super) async fn status(c: &Config, a: &Actor, id: &str, cancel: bool) -> Res
             h1{(label)}
             p{"Référence "(id)}
             p{"Expiration le "(expires.format("%d/%m/%Y à %Hh%M UTC"))}
-            @if let Some(date)=completed{p{"Fin le "(date.format("%d/%m/%Y à %Hh%M UTC"))}}
+            @if let Some(PgCivil(date))=completed{p{"Fin le "(date.format("%d/%m/%Y à %Hh%M UTC"))}}
             (controls(id,pending))
         },
         true,

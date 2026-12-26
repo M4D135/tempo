@@ -194,8 +194,8 @@ pub(super) async fn sauge(
     .bind(&u.org)
     .bind(&u.id)
     .bind(scope)
-    .bind(a)
-    .bind(b)
+    .bind(PgCivil(a))
+    .bind(PgCivil(b))
     .fetch_all(&mut *tx)
     .await?;
     let mut ids = Vec::new();

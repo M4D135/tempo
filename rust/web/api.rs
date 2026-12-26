@@ -169,7 +169,7 @@ pub(super) async fn own_requests(c: &Config, u: &User, q: Filters) -> Result<Req
         .bind(&status)
         .fetch_one(&c.pool)
         .await?;
-    let rows=sqlx::query_as::<_,(String,String,String,String,String,String,String,f64,String,i32,Option<NaiveDateTime>)>(&format!(r#"
+    let rows=sqlx::query_as::<_,(String,String,String,String,String,String,String,f64,String,i32,Option<PgCivil<NaiveDateTime>>)>(&format!(r#"
         SELECT r.id,t.code,t.label,r."startDate",r."endDate",r."startPart"::text,r."endPart"::text,r."chargedQuantity"::float8,r.status::text,r.version,r."submittedAt"
         {scope} ORDER BY r."startDate" DESC,r.id LIMIT $4 OFFSET $5"#))
         .bind(&u.id).bind(&u.org).bind(&status).bind(page_size).bind((page-1).saturating_mul(page_size)).fetch_all(&c.pool).await?;
@@ -198,7 +198,7 @@ pub(super) async fn own_requests(c: &Config, u: &User, q: Filters) -> Result<Req
                 charged_quantity,
                 status,
                 version,
-                submitted_at: submitted.map(|d| d.and_utc().to_rfc3339_opts(SecondsFormat::Millis, true)),
+                submitted_at: submitted.map(|PgCivil(d)| d.and_utc().to_rfc3339_opts(SecondsFormat::Millis, true)),
             },
         )
         .collect();

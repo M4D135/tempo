@@ -102,7 +102,7 @@ async fn run_team(tx: &mut PgConnection, org: &str, team_id: &str, now: chrono::
         AND d."organizationId"=$1 AND d."teamId"=$2 AND d.status='PUBLISHED' WHERE s."organizationId"=$1 AND s."teamId"=$2
         AND s.active AND (s."userId",s.date) IN (SELECT * FROM unnest($3::text[],$4::text[])) LIMIT 50001"#
     ) {
-        let end = row.try_get::<chrono::NaiveDateTime, _>("endsAt")?.and_utc().timestamp_millis();
+        let end = row.civil::<chrono::NaiveDateTime>("endsAt")?.and_utc().timestamp_millis();
         ends.entry((row.try_get("userId")?, row.try_get("date")?)).and_modify(|v| *v = (*v).max(end)).or_insert(end);
     }
     let mut manager_candidates: Vec<String> = Vec::new();

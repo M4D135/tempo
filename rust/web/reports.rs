@@ -66,7 +66,7 @@ pub(super) async fn audit(
                 tbody{@for row in rows{
                     @let data=row.try_get::<Value,_>("data")?;
                     tr{
-                        td{(row.try_get::<NaiveDateTime,_>("createdAt")?.and_utc().with_timezone(&chrono_tz::Europe::Paris).format("%d/%m/%y %H:%M:%S"))}
+                        td{(row.civil::<NaiveDateTime>("createdAt")?.and_utc().with_timezone(&chrono_tz::Europe::Paris).format("%d/%m/%y %H:%M:%S"))}
                         td{(row.try_get::<&str,_>("actor")?)}td{code{(row.try_get::<&str,_>("action")?)}}
                         td{(row.try_get::<&str,_>("subjectType")?)}
                         td{@if data==json!({}){"—"}@else{details{summary{"Afficher"}pre.multiline{(data)}}}}
