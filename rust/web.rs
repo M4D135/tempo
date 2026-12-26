@@ -370,6 +370,7 @@ pub fn router(config: Config) -> Router {
         .route("/admin/periodes", get(periodadmin::page).post(periodadmin::save))
         .route("/admin/competences", get(qualifications::page).post(qualifications::save))
         .route("/mes-equipes", get(responsibility::page).post(responsibility::save))
+        .route("/admin/equipes/{teamId}/rotations", get(roster::groups::page).post(roster::groups::save))
         .route("/admin/equipes/{teamId}/organisation", get(roster::page).post(roster::save))
         .route("/planning-equipe/echanges", get(schedule::exchange::page).post(schedule::exchange::save))
         .route("/releve", get(schedule::logbook::page).post(schedule::logbook::save))

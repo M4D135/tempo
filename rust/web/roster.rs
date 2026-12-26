@@ -11,6 +11,7 @@ use chrono::{NaiveDate, Utc};
 use sqlx::PgConnection;
 use std::collections::BTreeSet;
 pub(super) mod editor;
+pub(super) mod groups;
 mod views;
 pub(super) use views::page;
 fn invalid(s: impl Into<String>) -> Problem {

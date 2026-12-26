@@ -546,3 +546,56 @@ async fn logbook_versions_require_team_readers_and_survive_deactivation() {
     let (count,leak):(i64,bool)=sqlx::query_as(r#"SELECT count(*) FILTER(WHERE action='shift_handover.read'),bool_or(data::text LIKE '%matinale%') FROM "AuditEvent" WHERE "organizationId"=$1 AND "subjectId"=$2"#).bind(&t.org).bind(id).fetch_one(&t.db).await.unwrap();
     assert_eq!((count, leak), (1, false));
 }
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn rotation_group_all_or_none_and_dated_secondary_member() {
+    let t = LeaveCase::new().await;
+    assert_eq!(t.save_schedule("2031-02-03", 0).await.status, 303);
+    assert_eq!(t.assign("2031-02-10").await.status, 303);
+    let path = format!("/admin/equipes/{}/rotations", t.org);
+    let call = |data: &str| post(&t.app, &path, &t.manager_cookie, data.to_owned());
+    let (other, _) = t.other_manager().await;
+    let save = format!("action=save&name=Garde&active=on&userIds={}&userIds={other}", t.owner);
+    assert_eq!(get(&t.app, &path, &t.cookie).await.status, 403);
+    assert_eq!(call(&save).await.status, 403);
+    sqlx::query(r#"INSERT INTO "TeamMembership"(id,"teamId","userId","startDate","endDate") VALUES($2,$1,$2,'2031-02-03','2031-02-09')"#).bind(&t.org).bind(&other).execute(&t.db).await.unwrap();
+    assert_eq!(call(&save).await.status, 303);
+    assert_eq!(call(&save.replace("Garde", "GARDE")).await.status, 409);
+    let group: String = sqlx::query_scalar(r#"SELECT id FROM "TeamRotationGroup" WHERE "organizationId"=$1"#)
+        .bind(&t.org)
+        .fetch_one(&t.db)
+        .await
+        .unwrap();
+    let apply = format!(
+        "action=apply&groupId={group}&expectedVersion=1&configVersion=1&startDate=2031-02-03&firstCycleDay=2&positionCode=GENERAL"
+    );
+    assert_eq!(call(&apply).await.status, 403);
+    sqlx::query(r#"UPDATE "TeamMembership" SET "endDate"='2031-02-10' WHERE id=$1"#)
+        .bind(&other)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    assert_eq!(call(&format!("{apply}&endDate=2031-02-10")).await.status, 409);
+    let assigned = || {
+        sqlx::query_scalar::<_,i64>(r#"SELECT count(*) FROM "TeamCycleAssignment" WHERE "organizationId"=$1 AND "rotationApplicationId" IS NOT NULL AND "offset"=1"#).bind(&t.org).fetch_one(&t.db)
+    };
+    assert_eq!(assigned().await.unwrap(), 0);
+    let ok = format!("{apply}&endDate=2031-02-09");
+    let (a, b) = tokio::join!(call(&ok), call(&ok));
+    let mut codes = [a.status, b.status];
+    codes.sort();
+    assert_eq!(codes, [303, 409]);
+    assert_eq!(assigned().await.unwrap(), 2);
+    sqlx::query(r#"DELETE FROM "TeamMembership" WHERE id=$1"#).bind(&other).execute(&t.db).await.unwrap();
+    assert_eq!(call(&format!("{save}&id={group}&expectedVersion=2")).await.status, 403);
+    assert_eq!(
+        call(&format!("{}&id={group}&expectedVersion=2", save.replace("active=on&", "").replace("Garde", "Archive")))
+            .await
+            .status,
+        303
+    );
+    let report = get(&t.app, &path, &t.manager_cookie).await;
+    assert_eq!(report.status, 200);
+    assert!(report.body.contains("Ancien membre") && report.body.contains("Garde") && report.body.contains("Archive"));
+}

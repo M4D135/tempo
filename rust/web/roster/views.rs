@@ -99,6 +99,7 @@ pub(in crate::web) async fn page(
         "Organisation de l’équipe",
         html! {
             a href="/admin"{"Administration"} h1{"Organisation · "(&access.name)}
+            p{a href=(format!("/admin/equipes/{team}/rotations")){"Groupes de rotation"}}
             p{a href=(format!("/admin/badgeuses?teamId={team}")){"Paramètres de la badgeuse"}}
             section{
                 h2{"Horaires et couverture"}
