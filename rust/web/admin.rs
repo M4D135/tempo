@@ -44,7 +44,7 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
         "Administration",
         html! {
             h1{"Administration"}
-            @if p.contains("user.manage") && p.contains("role.manage"){p{a href="/admin/utilisateurs"{"Utilisateurs"}}p{a href="/admin/import-utilisateurs"{"Importer des utilisateurs"}}}
+            @if p.contains("user.manage") && p.contains("role.manage"){p{a href="/admin/utilisateurs"{"Utilisateurs"}}p{a href="/admin/identite"{"Identité commune"}}p{a href="/admin/import-utilisateurs"{"Importer des utilisateurs"}}}
             @if p.contains("user.manage") && p.contains("role.manage") && p.contains("request.approve.any"){p{a href="/admin/import-planning"{"Reprendre un planning Excel"}}}
             @if p.contains("daily-message.manage.all") || p.contains("daily-message.manage.team"){p{a href="/admin/messages-du-jour"{"Messages du jour"}}}
             @if p.contains("user.manage") || p.contains("daily-message.manage.all") || p.contains("daily-message.manage.team"){p{a href="/admin/ambiances"{"Modules et ambiances"}}}

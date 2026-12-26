@@ -155,4 +155,51 @@ async fn single_first_admin_and_configuration() {
             .await
             .unwrap()
     );
+
+    host_preparation(&url, &conf).await;
+}
+async fn host_preparation(url: &str, conf: &tempo::web::Config) {
+    use tempo::web::migrate_identity_host;
+    let db = &conf.pool;
+    assert!(migrate_identity_host(conf, true).await.is_err());
+    let host = tempo::web::Config::from_values(|key| {
+        match key {
+            "DATABASE_URL" => url,
+            "TEMPO_ENV" => "dev",
+            "APP_BASE_URL" => "http://localhost:3000",
+            "TEMPO_IDENTITY_AUTHORITY" => "shared",
+            "TEMPO_IDENTITY_AUTHORITY_HOST" => "true",
+            _ => "",
+        }
+        .into()
+    })
+    .unwrap();
+    let linked = id();
+    let conflict = id();
+    for person in [&linked, &conflict] {
+        sqlx::query(r#"INSERT INTO "User"(id,"organizationId",email,"firstName","lastName","passwordHash","updatedAt")
+           SELECT $1,"organizationId",$1,'Migration','Test',"passwordHash",now() FROM "User" WHERE email='admin@example.invalid'"#)
+            .bind(person).execute(db).await.unwrap();
+        sqlx::query(
+            r#"INSERT INTO "IdentitySubject"(id,email,"passwordHash","updatedAt")
+         SELECT id,email,CASE WHEN $2 THEN "passwordHash" ELSE NULL END,now() FROM "User" WHERE id=$1"#,
+        )
+        .bind(person)
+        .bind(person == &linked)
+        .execute(db)
+        .await
+        .unwrap();
+    }
+    let count = || {
+        sqlx::query_scalar::<_, i64>(r#"SELECT count(*) FROM "User" WHERE "identitySubjectId" IS NOT NULL"#)
+            .fetch_one(db)
+    };
+    let preview = migrate_identity_host(&host, true).await.unwrap();
+    assert_eq!((preview.scanned, preview.migrated, preview.already_linked, preview.conflicts), (3, 1, 1, 1));
+    assert_eq!(count().await.unwrap(), 0);
+    let written = migrate_identity_host(&host, false).await.unwrap();
+    assert_eq!((written.migrated, written.already_linked, written.failed, written.conflicts), (1, 1, 0, 1));
+    assert_eq!(count().await.unwrap(), 2);
+    let retry = migrate_identity_host(&host, false).await.unwrap();
+    assert_eq!((retry.scanned, retry.conflicts), (1, 1));
 }

@@ -33,11 +33,15 @@ pub(super) fn routes() -> Router<App> {
     OPERATIONS.iter().fold(Router::new(), |r, (path, _)| r.route(path, post(handle)))
 }
 
+pub(super) mod admin;
+pub(super) mod migrate;
 type DigestKey = [u8; 32];
 fn digest(s: &str) -> DigestKey {
     Sha256::digest(s).into()
 }
 pub(super) struct Settings {
+    host: bool,
+    dev_password: Option<String>,
     read: Option<DigestKey>,
     write: Option<DigestKey>,
     body: usize,
@@ -53,7 +57,7 @@ struct Failures {
 }
 
 impl Settings {
-    pub(super) fn load(get: &impl Fn(&str) -> String) -> Self {
+    pub(super) fn load(get: &impl Fn(&str) -> String, dev: bool, host: bool) -> Self {
         let token = |k| {
             let v = get(k);
             let v = v.trim();
@@ -61,6 +65,10 @@ impl Settings {
         };
         let int = |k, n| get(k).trim().parse::<u32>().unwrap_or(n);
         Self {
+            host,
+            dev_password: (dev && !host)
+                .then(|| get("TEMPO_DEV_ADMIN_PASSWORD").trim().to_owned())
+                .filter(|v| !v.is_empty()),
             read: token("TEMPO_IDENTITY_AUTHORITY_TOKEN"),
             write: token("TEMPO_IDENTITY_HOST_TOKEN"),
             body: int("TEMPO_IDENTITY_MAX_BODY_BYTES", 8192) as usize,

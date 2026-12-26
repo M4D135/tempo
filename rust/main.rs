@@ -12,6 +12,28 @@ async fn main() -> Result<(), &'static str> {
             println!("{result}");
             return Ok(());
         }
+        Some("migrate-identity-host") => {
+            let dry = match env::args().skip(2).collect::<Vec<_>>().as_slice() {
+                [] => false,
+                [option] if option == "--dry-run" => true,
+                _ => return Err("Option inconnue pour migrate-identity-host."),
+            };
+            let report = tempo::web::migrate_identity_host(&conf, dry).await?;
+            println!(
+                "{} · {} examinés, {} préparés, {} rattachés, {} ignorés, {} conflits, {} échecs.",
+                if dry { "Simulation" } else { "Préparation" },
+                report.scanned,
+                report.migrated,
+                report.already_linked,
+                report.skipped,
+                report.conflicts,
+                report.failed
+            );
+            if report.conflicts + report.failed > 0 {
+                return Err("Préparation incomplète.");
+            }
+            return Ok(());
+        }
         Some("migrate") => {
             let count = tempo::migrations::apply(&conf.pool).await?;
             println!("{count} migration(s) appliquée(s).");
@@ -122,7 +144,7 @@ async fn main() -> Result<(), &'static str> {
         None | Some("serve") => (),
         _ => {
             return Err(
-                "Commande attendue, serve, migrate, sync-school-holidays, notify-job-failure, email-outbox, offboarding-sweep, shift-swap-expiry, attendance-reminders, reminders, retention, recharge, accrual ou arm-setup.",
+                "Commande attendue, serve, migrate, migrate-identity-host, sync-school-holidays, notify-job-failure, email-outbox, offboarding-sweep, shift-swap-expiry, attendance-reminders, reminders, retention, recharge, accrual ou arm-setup.",
             );
         }
     }

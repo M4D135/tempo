@@ -146,6 +146,9 @@ impl Client {
         }
         Ok(Some(p))
     }
+    pub(super) async fn reachable(&self) -> bool {
+        self.state("probe-unavailable").await.is_ok()
+    }
     async fn state(&self, subject: &str) -> Result<Option<StateValue>> {
         let (status, body) = self.request("identities/get-status", json!({"subjectId":subject})).await?;
         if status == StatusCode::NOT_FOUND {

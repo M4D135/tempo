@@ -220,7 +220,9 @@ pub(super) async fn login(State(app): State<App>, h: HeaderMap, Form(form): Form
                     }
                 }
                 ("local", None) if unchanged => {
-                    version = migrate_local(&mut tx, &id, &org, &email, &hash).await?;
+                    version = identity::migrate::attach(&mut tx, &id, &org, &email, &hash, false)
+                        .await?
+                        .map(|link| link.version);
                     if version.is_none() {
                         return Ok(fail());
                     }
@@ -238,23 +240,6 @@ pub(super) async fn login(State(app): State<App>, h: HeaderMap, Form(form): Form
     app.limits.clear(account);
     let next = if must_change { "/mot-de-passe-provisoire" } else { target.unwrap_or("/") };
     Ok(([(header::SET_COOKIE, session)], Redirect::to(next)).into_response())
-}
-
-async fn migrate_local(
-    tx: &mut sqlx::PgConnection,
-    id: &str,
-    org: &str,
-    email: &str,
-    hash: &str,
-) -> Result<Option<i32>> {
-    let added=sqlx::query(r#"INSERT INTO "IdentitySubject"(id,email,"passwordHash","passwordChangedAt","updatedAt") VALUES($1,$2,$3,now(),now()) ON CONFLICT(email) DO NOTHING"#)
-        .bind(Uuid::new_v4().simple().to_string()).bind(email).bind(hash).execute(&mut *tx).await?.rows_affected();
-    let Some((subject,version))=sqlx::query_as::<_,(String,i32)>(r#"SELECT id,version FROM "IdentitySubject" s WHERE email=$1 AND "passwordHash"=$2 AND status='ACTIVE' AND NOT EXISTS (SELECT FROM "User" WHERE "identitySubjectId"=s.id) FOR UPDATE"#)
-        .bind(email).bind(hash).fetch_optional(&mut *tx).await? else{return Ok(None)};
-    sqlx::query(r#"UPDATE "User" SET "identitySubjectId"=$1,"identitySource"='shared',"updatedAt"=now() WHERE id=$2 AND "organizationId"=$3"#).bind(subject).bind(id).bind(org).execute(&mut *tx).await?;
-    let action = if added == 1 { "identity.subject_migrated" } else { "identity.subject_linked" };
-    notify::audit(tx, org, Some(id), action, "user", id, json!({})).await?;
-    Ok(Some(version))
 }
 
 pub(super) async fn create_session(

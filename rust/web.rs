@@ -89,6 +89,7 @@ mod sites;
 mod visualdata;
 pub use holidayadmin::sync_school_catalogs;
 mod identity;
+pub use identity::migrate::{HostReport, migrate_identity_host};
 mod impact;
 mod inbox;
 mod limit;
@@ -444,6 +445,7 @@ pub fn router(config: Config) -> Router {
         .route("/admin/modules", get(ambience::legacy))
         .route("/admin/types", get(leave_types::page).post(leave_types::save))
         .route("/admin/utilisateurs", get(users::page).post(users::save))
+        .route("/admin/identite", get(identity::admin::page).post(identity::admin::save))
         .route("/admin/roles", get(acl::manage::page).post(acl::manage::save))
         .route("/admin/utilisateurs/{userId}/permissions", get(acl::manage::overrides).post(acl::manage::override_key))
         .route("/admin/soldes", get(allocation::page).post(allocation::save))

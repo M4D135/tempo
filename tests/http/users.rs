@@ -212,3 +212,50 @@ async fn offboarding_preserves_ongoing_requests_and_does_not_disclose_drafts() {
         "APPROVED"
     );
 }
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn dev_identity_management_requires_founder_and_matching_configuration() {
+    let t = LeaveCase::new().await;
+    let path = "/admin/identite";
+    let c = &t.manager_cookie;
+    assert_eq!(get(&t.app, path, c).await.status, 403);
+    t.promote().await;
+    let secret = id();
+    let login = format!("admin{}", &id()[..8]);
+    let db = test_url();
+    let configured = |org: &str, handle: &str| {
+        router(
+            tempo::web::Config::from_values(|name| {
+                match name {
+                    "DATABASE_URL" => &db,
+                    "TEMPO_ENV" => "dev",
+                    "APP_BASE_URL" => "http://localhost:3000",
+                    "TEMPO_DEV_ADMIN_PASSWORD" => &secret,
+                    "TEMPO_DEV_ADMIN_LOGIN" => handle,
+                    "TEMPO_DEV_ADMIN_ORG" => org,
+                    _ => "",
+                }
+                .into()
+            })
+            .unwrap(),
+        )
+    };
+    let dev = configured(&t.org, &login);
+    assert_eq!(get(&dev, path, c).await.status, 200);
+    let form = || "action=provision".to_owned();
+    assert_eq!(post(&dev, path, c, form()).await.status, 403);
+    sqlx::query(r#"UPDATE "User" SET "isSuperAdmin"=true WHERE id=$1"#).bind(&t.manager).execute(&t.db).await.unwrap();
+    assert_eq!(post(&configured("elsewhere", &login), path, c, form()).await.status, 403);
+    let created = post(&dev, path, c, form()).await;
+    assert_eq!(created.status, 200);
+    assert!(!created.body.contains(&secret));
+    let signed = post(&dev, "/login", "", format!("email={login}&password={secret}")).await.cookie();
+    assert_eq!(get(&dev, "/api/v1/me", &signed).await.status, 200);
+    assert_eq!(post(&dev, path, c, form()).await.status, 200);
+    assert_eq!(get(&dev, "/api/v1/me", &signed).await.status, 401);
+    sqlx::query(r#"UPDATE "User" SET "isSuperAdmin"=false WHERE "organizationId"=$1"#)
+        .bind(&t.org)
+        .execute(&t.db)
+        .await
+        .unwrap();
+}

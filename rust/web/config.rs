@@ -114,7 +114,7 @@ impl Config {
             authority,
             remote: if authority == Authority::Client { Some(super::remote::Client::load(&get)?) } else { None },
             oidc: super::oidc::Settings::load(&get)?,
-            identity: super::identity::Settings::load(&get),
+            identity: super::identity::Settings::load(&get, environment == "dev", host),
             admin_org: get("TEMPO_DEV_ADMIN_ORG").trim().into(),
             admin_login: if admin_login.is_empty() { "admin".into() } else { admin_login.trim().to_lowercase() },
             ttl: positive(&get("SESSION_TTL_HOURS"), 168)
