@@ -1,10 +1,37 @@
 //! Embarque les migrations historiques telles quelles dans la commande native.
 use std::{env, fs, path::PathBuf};
+#[path = "rust/source.rs"]
+mod source;
+fn stamp() {
+    use sha2::{Digest, Sha256};
+    use std::{collections::BTreeMap, path::Path};
+    fn visit(path: &Path, entries: &mut BTreeMap<String, String>) {
+        assert!(!path.is_symlink(), "Lien dans les sources");
+        if path.is_dir() {
+            for e in fs::read_dir(path).expect("Dossier") {
+                visit(&e.expect("Source").path(), entries);
+            }
+        } else {
+            let key = path.to_str().expect("Nom de source").replace('\\', "/");
+            if source::included(&key) {
+                let bytes = fs::read(path).expect("Lecture d’une source");
+                entries.insert(key, format!("{:x}", Sha256::digest(bytes)));
+            }
+        }
+    }
+    let mut entries = BTreeMap::new();
+    for name in source::INPUTS {
+        println!("cargo:rerun-if-changed={name}");
+        visit(Path::new(name), &mut entries);
+    }
+    println!("cargo:rustc-env=TEMPO_SOURCE_STAMP={}", source::stamp(&entries));
+}
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     if env::var("CARGO_CFG_TARGET_ARCH").as_deref() == Ok("wasm32") {
         return;
     }
+    stamp();
     let root = PathBuf::from("prisma/migrations");
     println!("cargo:rerun-if-changed={}", root.display());
     let mut names: Vec<_> = fs::read_dir(root)

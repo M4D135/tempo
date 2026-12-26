@@ -1,0 +1,75 @@
+use super::*;
+fn sample() -> (Files, Vec<u8>) {
+    let mut files = Files::new();
+    for k in [
+        "Cargo.toml",
+        "Cargo.lock",
+        "build.rs",
+        "rust/main.rs",
+        "rust/lib.rs",
+        ".dockerignore",
+        "deploy/linux/compose/docker-compose.yml",
+    ] {
+        files.insert(k.into(), k.as_bytes().to_vec());
+    }
+    files.insert("deploy/linux/images.lock".into(), include_bytes!("../../../deploy/linux/images.lock").to_vec());
+    files.insert("deploy/linux/Dockerfile".into(), include_bytes!("../../../deploy/linux/Dockerfile").to_vec());
+    let mut tool = vec![0; 64];
+    tool[..7].copy_from_slice(b"\x7fELF\x02\x01\x01");
+    tool[16] = 3;
+    tool[18] = 62;
+    tool.extend_from_slice(source::stamp(&sums(&files)).as_bytes());
+    (files, tool)
+}
+#[test]
+fn reproducible_source_and_elf() {
+    let (mut files, tool) = sample();
+    let time = DateTime::from_timestamp(1798300000, 0).unwrap();
+    let make = |f| assemble(f, &"a".repeat(40), time, &tool);
+    let (version, mut data) = make(files.clone()).unwrap();
+    assert_eq!(make(files.clone()).unwrap().1, data);
+    assert_eq!(validated(&data).unwrap().1["version"], version);
+    files.insert("rust/lib.rs".into(), vec![1]);
+    assert!(make(files).is_err());
+    data.push(0);
+    assert!(validated(&data).is_err());
+    for name in [
+        ".env",
+        "rust/.env.rs",
+        "deploy/linux/secrets/env.app.example",
+        "x/../../file",
+        "rust/../lib.rs",
+        "server.js",
+        "deploy/linux/bin/tempo.sh",
+        "deploy/linux/foo.sh.in",
+    ] {
+        assert!(!allowed(name));
+    }
+}
+#[test]
+fn no_partial_publication_or_replacement() {
+    let (files, tool) = sample();
+    let (_, data) = assemble(files, &"b".repeat(40), DateTime::from_timestamp(1798300000, 0).unwrap(), &tool).unwrap();
+    let dir = std::env::temp_dir().join(format!("tempo-bundle-{}", Uuid::new_v4().simple()));
+    let name = "tempo.tar.gz";
+    output(&dir, name, &data, 0o644).unwrap();
+    output(&dir, name, &data, 0o644).unwrap();
+    assert!(output(&dir, name, b"altered", 0o644).is_err());
+    assert_eq!(load(&dir.join(name)).unwrap(), data);
+    let binary = dir.join("installer");
+    let mut single = launcher(&tool, &data);
+    fs::write(&binary, &single).unwrap();
+    assert_eq!(embedded(&binary).unwrap().unwrap(), data);
+    single[50] ^= 1;
+    fs::write(&binary, &single).unwrap();
+    assert!(embedded(&binary).is_err());
+    single[50] ^= 1;
+    single[tool.len() + 1] ^= 1;
+    fs::write(&binary, &single).unwrap();
+    assert!(embedded(&binary).is_err());
+    let dest = dir.join("new");
+    assert!(unpack(b"invalid", &dest).is_err() && !dest.exists());
+    unpack(&data, &dest).unwrap();
+    assert!(unpack(&data, &dest).is_err());
+    fs::remove_dir_all(dir).unwrap();
+}

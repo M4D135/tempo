@@ -2,6 +2,10 @@ use std::{env, net::SocketAddr};
 use tempo::web::{Config, router};
 #[tokio::main]
 async fn main() -> Result<(), &'static str> {
+    #[cfg(target_os = "linux")]
+    if tempo::linux::launch_installer(&env::args().skip(1).collect::<Vec<_>>())? {
+        return Ok(());
+    }
     if env::args().nth(1).as_deref() == Some("linux") {
         if env::args().nth(2).as_deref() == Some("relay") {
             return tempo::linux::relay(&env::args().skip(3).collect::<Vec<_>>(), shutdown()).await;

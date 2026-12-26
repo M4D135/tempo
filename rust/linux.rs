@@ -10,8 +10,11 @@ use std::{
 };
 use uuid::Uuid;
 mod backup;
+mod package;
 mod relay;
 mod release;
+#[path = "source.rs"]
+mod source;
 pub use relay::relay;
 mod state;
 type Result<T> = std::result::Result<T, &'static str>;
@@ -73,6 +76,9 @@ fn scalar(value: &Value) -> Result<String> {
         _ => Err(INVALID),
     }
 }
+pub fn launch_installer(args: &[String]) -> Result<bool> {
+    package::start(&std::env::current_exe().map_err(|_| READ)?, args)
+}
 pub fn run(args: &[String]) -> Result<()> {
     let (cmd, rest) = args.split_first().ok_or(INVALID)?;
     let output = match cmd.as_str() {
@@ -80,6 +86,8 @@ pub fn run(args: &[String]) -> Result<()> {
             let target = rest.first().map(|t| t.parse().map_err(|_| INVALID)).transpose()?;
             relay::host(target)?.into_iter().map(|a| format!("{a}\n")).collect()
         }
+        "source" if rest.is_empty() => format!("{}\n", env!("TEMPO_SOURCE_STAMP")),
+        "package" => package::run(rest)?,
         "state" => state::run(rest)?,
         "backup" => backup::run(rest)?,
         "release" => release::run(rest)?,
