@@ -10,7 +10,9 @@ use std::{
 };
 use uuid::Uuid;
 mod backup;
+mod relay;
 mod release;
+pub use relay::relay;
 mod state;
 type Result<T> = std::result::Result<T, &'static str>;
 const READ: &str = "Fichier absent, non conforme ou illisible.";
@@ -74,6 +76,10 @@ fn scalar(value: &Value) -> Result<String> {
 pub fn run(args: &[String]) -> Result<()> {
     let (cmd, rest) = args.split_first().ok_or(INVALID)?;
     let output = match cmd.as_str() {
+        "host-addresses" if rest.len() <= 1 => {
+            let target = rest.first().map(|t| t.parse().map_err(|_| INVALID)).transpose()?;
+            relay::host(target)?.into_iter().map(|a| format!("{a}\n")).collect()
+        }
         "state" => state::run(rest)?,
         "backup" => backup::run(rest)?,
         "release" => release::run(rest)?,

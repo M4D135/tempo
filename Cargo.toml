@@ -62,3 +62,5 @@ path = "rust/main.rs"
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "1", features = ["process", "fs", "termios"] }
 libc = "0.2"
+if-addrs = "0.14"
+socket2 = "0.6"

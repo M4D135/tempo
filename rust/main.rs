@@ -3,6 +3,9 @@ use tempo::web::{Config, router};
 #[tokio::main]
 async fn main() -> Result<(), &'static str> {
     if env::args().nth(1).as_deref() == Some("linux") {
+        if env::args().nth(2).as_deref() == Some("relay") {
+            return tempo::linux::relay(&env::args().skip(3).collect::<Vec<_>>(), shutdown()).await;
+        }
         return tempo::linux::run(&env::args().skip(2).collect::<Vec<_>>());
     }
     if env::args().nth(1).as_deref() == Some("devdb") {
