@@ -10,5 +10,5 @@ StandardOutput=append:%h/apps/tempo/shared/log/tempo-attendance-reminders.log
 StandardError=inherit
 EnvironmentFile=%h/apps/tempo/shared/env.prod
 Type=oneshot
-ExecStart=%h/apps/tempo/current/deploy/vps/attendance-reminders.sh
+ExecStart=%h/apps/tempo/current/prod/tempo vps task attendance-reminders
 TimeoutStartSec=4min

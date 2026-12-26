@@ -10,5 +10,5 @@ StandardOutput=append:%h/apps/tempo/shared/log/tempo-shift-swap-expiry.log
 StandardError=inherit
 EnvironmentFile=%h/apps/tempo/shared/env.prod
 Type=oneshot
-ExecStart=%h/apps/tempo/current/deploy/vps/shift-swap-expiry.sh
+ExecStart=%h/apps/tempo/current/prod/tempo vps task shift-swap-expiry
 TimeoutStartSec=4min

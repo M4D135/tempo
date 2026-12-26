@@ -67,17 +67,7 @@ fn input(id: &str, stream: impl Read) -> Result<ResetExecutionInput> {
     Ok(ResetExecutionInput { request_id: id.into(), nonce, confirmation })
 }
 fn config(raw: &str) -> Result<BTreeMap<String, String>> {
-    // dotenv d'origine ne substitue pas les variables du processus appelant.
-    let marker = format!("__TEMPO_{}__", Uuid::new_v4().simple());
-    let literal = raw.replace('$', &marker);
-    let mut map = BTreeMap::new();
-    for row in dotenvy::from_read_iter(literal.as_bytes()) {
-        let (key, value) = row.checked()?;
-        if map.insert(key, value.replace(&marker, "$")).is_some() {
-            return Err(invalid());
-        }
-    }
-    Ok(map)
+    crate::vps::config(raw).map_err(|_| invalid())
 }
 struct Installation {
     shared: PathBuf,

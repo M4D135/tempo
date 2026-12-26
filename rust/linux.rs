@@ -25,13 +25,13 @@ type Result<T> = std::result::Result<T, &'static str>;
 const READ: &str = "Fichier absent, non conforme ou illisible.";
 const WRITE: &str = "Écriture du fichier refusée.";
 const INVALID: &str = "Paramètres d’administration incorrects.";
-fn timestamp() -> String {
+pub(crate) fn timestamp() -> String {
     chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
 }
 fn parent(path: &Path) -> &Path {
     path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or_else(|| Path::new("."))
 }
-fn read(path: &Path, private: bool, limit: u64) -> Result<Vec<u8>> {
+pub(crate) fn read(path: &Path, private: bool, limit: u64) -> Result<Vec<u8>> {
     let f = regular(path).map_err(|_| READ)?;
     let meta = f.metadata().map_err(|_| READ)?;
     if meta.len() > limit || private && (meta.mode() & 0o077 != 0 || meta.nlink() != 1) {
@@ -47,7 +47,7 @@ fn read(path: &Path, private: bool, limit: u64) -> Result<Vec<u8>> {
 fn parse(path: &Path, private: bool) -> Result<Value> {
     serde_json::from_slice(&read(path, private, 65_536)?).map_err(|_| READ)
 }
-fn atomic(path: &Path, data: &[u8], create: bool) -> Result<()> {
+pub(crate) fn atomic(path: &Path, data: &[u8], create: bool) -> Result<()> {
     let dir = parent(path);
     let temp = dir.join(format!(".tempo-{}.tmp", Uuid::new_v4().simple()));
     let mut out = OpenOptions::new().create_new(true).write(true).mode(0o600).open(&temp).map_err(|_| WRITE)?;
@@ -68,7 +68,7 @@ fn atomic(path: &Path, data: &[u8], create: bool) -> Result<()> {
     }
     Ok(())
 }
-fn save(path: &Path, value: &Value, create: bool) -> Result<()> {
+pub(crate) fn save(path: &Path, value: &Value, create: bool) -> Result<()> {
     let mut data = serde_json::to_vec_pretty(value).map_err(|_| WRITE)?;
     data.push(b'\n');
     atomic(path, &data, create)
@@ -115,7 +115,7 @@ fn safe(name: &str) -> bool {
         && !name.chars().any(char::is_control)
         && name.split('/').all(|segment| !matches!(segment, "" | "." | ".."))
 }
-fn inventory(root: &Path) -> Result<Vec<String>> {
+pub(crate) fn inventory(root: &Path) -> Result<Vec<String>> {
     fn add(dir: &Path, base: &str, paths: &mut Vec<String>, depth: u8) -> Result<()> {
         if depth > 64 {
             return Err(READ);
