@@ -36,13 +36,6 @@ fn date(s: &str) -> Result<NaiveDate> {
         Problem(StatusCode::BAD_REQUEST, "Requête invalide", "Date invalide (YYYY-MM-DD).".into(), Some("validation"))
     })
 }
-fn part(p: Part) -> &'static str {
-    match p {
-        Part::Full => "FULL",
-        Part::Morning => "MORNING",
-        Part::Afternoon => "AFTERNOON",
-    }
-}
 impl Draft {
     fn normalize(&mut self) {
         for s in [&mut self.public_comment, &mut self.private_reason, &mut self.handover_note, &mut self.backup_user_id]
@@ -118,8 +111,8 @@ async fn create(tx: &mut PgConnection, u: &User, d: &Draft) -> Result<String> {
     .bind(&d.leave_type_id)
     .bind(&d.start_date)
     .bind(&d.end_date)
-    .bind(part(d.start_part))
-    .bind(part(d.end_part))
+    .bind(d.start_part.as_str())
+    .bind(d.end_part.as_str())
     .bind(days.charged_days)
     .bind(&d.public_comment)
     .bind(&d.private_reason)
@@ -212,7 +205,7 @@ async fn editor(
         html! {
             select name=(name){
                 @for (p,label) in [(Part::Full,"Journée entière"),(Part::Morning,"Matin"),(Part::Afternoon,"Après-midi")]{
-                    option value=(part(p)) selected[p==current]{(label)}
+                    option value=(p.as_str()) selected[p==current]{(label)}
                 }
             }
         }

@@ -126,7 +126,7 @@ async fn change(tx: &mut PgConnection, u: &User, id: &str, version: i32, update:
     let changed=sqlx::query(r#"UPDATE "LeaveRequest" SET "leaveTypeId"=$1,"startDate"=$2,"endDate"=$3,"startPart"=$4::"DayPart","endPart"=$5::"DayPart",
  "chargedQuantity"=$6::float8,"publicComment"=$7,"privateReason"=$8,"backupUserId"=$9,"handoverNote"=$10,version=version+1,"updatedAt"=now() AT TIME ZONE 'UTC'
  WHERE id=$11 AND "organizationId"=$12 AND "userId"=$13 AND version=$14"#)
- .bind(&d.leave_type_id).bind(&d.start_date).bind(&d.end_date).bind(part(d.start_part)).bind(part(d.end_part)).bind(days.charged_days)
+ .bind(&d.leave_type_id).bind(&d.start_date).bind(&d.end_date).bind(d.start_part.as_str()).bind(d.end_part.as_str()).bind(days.charged_days)
  .bind(texts.public_comment).bind(texts.private_reason).bind(&d.backup_user_id).bind(texts.handover_note)
  .bind(id).bind(&u.org).bind(&u.id).bind(version).execute(&mut *tx).await?;
     if changed.rows_affected() != 1 {

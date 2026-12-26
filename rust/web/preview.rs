@@ -34,19 +34,20 @@ async fn target(
     Ok((year, Target { account: None, frozen: false, quantity: 0. }))
 }
 
-struct Projection<'a> {
-    cfg: period::Period,
-    today: NaiveDate,
-    policy: Option<&'a calculation::Policy>,
-    years: &'a BTreeMap<i32, (f64, NaiveDate)>,
-    charged: f64,
+pub(super) struct Projection<'a> {
+    pub(super) cfg: period::Period,
+    pub(super) today: NaiveDate,
+    pub(super) policy: Option<&'a calculation::Policy>,
+    pub(super) years: &'a BTreeMap<i32, (f64, NaiveDate)>,
+    pub(super) charged: f64,
 }
 impl Projection<'_> {
-    async fn balance(
+    pub(super) async fn balance(
         &self,
         tx: &mut PgConnection,
         input: &calculation::Input<'_>,
         notices: &mut Vec<String>,
+        subject: Option<&str>,
     ) -> Result<Value> {
         let mut targets = IndexMap::new();
         if self.years.is_empty() {
@@ -92,7 +93,7 @@ impl Projection<'_> {
                 check.code
             };
             if let Some(kind) = kind {
-                message.get_or_insert_with(|| calculation::debit_problem_message(kind, year, None));
+                message.get_or_insert_with(|| calculation::debit_problem_message(kind, year, subject));
             }
         }
         Ok(
@@ -151,7 +152,7 @@ pub(super) async fn api(
     let mut notices = Vec::new();
     let balance = if needs {
         Projection { cfg, today, policy: policy.as_ref(), years: &years, charged: duration.charged_days }
-            .balance(&mut tx, &input, &mut notices)
+            .balance(&mut tx, &input, &mut notices, None)
             .await?
     } else {
         Value::Null

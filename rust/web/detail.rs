@@ -219,6 +219,11 @@ pub(super) async fn page(
     let d = read(&app.config, &u, &id, PrivateReasonChannel::Page).await?;
     let handover = handovers::panel(&app.config, &u, &id, d.version).await?;
     let perms = acl::permissions(&app.config, &u).await?;
+    let team_cancel = if d.user.id != u.id && d.status == "APPROVED" && perms.contains("request.record.team") {
+        teamrecord::cancel_panel(&app.config, &u, &id, d.version).await?
+    } else {
+        html! {}
+    };
     let may_change = d.user.id == u.id && perms.contains("request.edit.self");
     let before_start = chrono::Utc::now().with_timezone(&u.zone).date_naive().to_string() < d.start_date;
     let can_decide = d.user.id != u.id
@@ -264,6 +269,7 @@ pub(super) async fn page(
                 @if let Some(person)=d.backup_user {p{"Relais proposé "(person.first_name)}}
             }
             (handover)
+            (team_cancel)
             @if may_change && before_start && d.status=="APPROVED"{
                 form method="post" action=(format!("/demandes/{id}/action")){
                     input type="hidden" name="version" value=(d.version);

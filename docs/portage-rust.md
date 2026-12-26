@@ -130,6 +130,13 @@ Le serveur conserve les plafonds de report, protège les traitements actifs
 et reprend les clôtures abandonnées. Les tests suivent les soldes sur les
 deux exercices et vérifient le rejeu, les dettes et les expirations.
 
+La page `/equipe/absences` permet au responsable de vérifier puis
+d’enregistrer une absence. Les droits de consultation des soldes, de
+saisie et de pré-validation sont distincts. Chaque validation relit le
+périmètre sur les dates de l’absence. Le détail propose l’annulation
+motivée lorsque les droits le permettent. Les tests incluent les
+demi-journées, la concurrence et les absences sans débit.
+
 Le suivi des passations passe par le détail de la demande et par `/relais`.
 Les tests vérifient la sollicitation explicite, le refus, la mise à jour des
 étapes en cours, la protection des motifs privés et l’invalidation après

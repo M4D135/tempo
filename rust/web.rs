@@ -43,6 +43,7 @@ mod revoke;
 mod shorten;
 mod store;
 mod submission;
+mod teamrecord;
 mod validations;
 use auth::User;
 pub use config::{Authority, Config, check_database};
@@ -218,6 +219,8 @@ pub fn router(config: Config) -> Router {
         .route("/admin/periode-conges/taux", post(financial::save_rate))
         .route("/admin/periode-conges/rattrapage", post(financial::catchup))
         .route("/admin/cloture", get(financial::closing_page).post(financial::close))
+        .route("/equipe/absences", get(teamrecord::page).post(teamrecord::submit))
+        .route("/equipe/absences/{id}/annuler", post(teamrecord::revoke))
         .route("/login", get(pages::login).post(auth::login))
         .route("/logout", post(auth::logout))
         .route("/", get(pages::root))

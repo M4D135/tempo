@@ -25,16 +25,6 @@ pub const REQUEST_INTERCHANGE_COLUMNS: &[&str] = &[
 ];
 
 pub use crate::duration::Part as DayPart;
-impl DayPart {
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            Self::Full => "FULL",
-            Self::Morning => "MORNING",
-            Self::Afternoon => "AFTERNOON",
-        }
-    }
-}
-
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RequestInterchangeInput {

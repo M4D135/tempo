@@ -34,15 +34,21 @@ pub(super) async fn serializable<A: Sync, T: Send>(
 }
 
 pub(super) async fn personal_features(conn: &mut PgConnection, u: &User, lock: bool) -> Result<features::State> {
+    user_features(conn, &u.org, &u.id, lock, true).await
+}
+pub(super) async fn user_features(
+    conn: &mut PgConnection,
+    org: &str,
+    id: &str,
+    lock: bool,
+    actor: bool,
+) -> Result<features::State> {
     if lock {
         sqlx::query("SELECT pg_advisory_xact_lock_shared(hashtextextended($1,0))")
-            .bind(format!("tempo:features:{}", u.org))
+            .bind(format!("tempo:features:{}", org))
             .execute(&mut *conn)
             .await?;
-        sqlx::query(r#"SELECT id FROM "Organization" WHERE id=$1 FOR SHARE"#)
-            .bind(&u.org)
-            .fetch_one(&mut *conn)
-            .await?;
+        sqlx::query(r#"SELECT id FROM "Organization" WHERE id=$1 FOR SHARE"#).bind(org).fetch_one(&mut *conn).await?;
     }
     let row = sqlx::query(
         r#"SELECT u."primaryTeamId", t.id AS team, o."messagingEnabled",o."dailyMessagesEnabled",
@@ -52,10 +58,10 @@ pub(super) async fn personal_features(conn: &mut PgConnection, u: &User, lock: b
         LEFT JOIN "OrganizationFeatureConfig" f ON f."organizationId"=o.id
         LEFT JOIN "Team" t ON t.id=u."primaryTeamId" AND t."organizationId"=o.id
         LEFT JOIN "TeamFeatureConfig" g ON g."teamId"=t.id AND g."organizationId"=o.id
-        WHERE u.id=$1 AND o.id=$2 AND u.status='ACTIVE' AND u."deletedAt" IS NULL AND NOT u."mustChangePassword""#,
+        WHERE u.id=$1 AND o.id=$2 AND u.status='ACTIVE' AND u."deletedAt" IS NULL AND (NOT $3 OR NOT u."mustChangePassword")"#,
     )
-    .bind(&u.id)
-    .bind(&u.org)
+    .bind(id)
+    .bind(org).bind(actor)
     .fetch_optional(&mut *conn)
     .await?
     .ok_or_else(|| Problem::denied("Ce compte ne permet plus de nouvelle action."))?;

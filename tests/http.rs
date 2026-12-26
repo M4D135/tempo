@@ -1198,3 +1198,91 @@ async fn closeout_carries_debt_expires_credit_and_replays() {
         ]
     );
 }
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn manager_recording_preview_privacy_and_cancellation() {
+    let t = LeaveCase::new().await;
+    t.fund().await;
+    let base = "/equipe/absences";
+    let manager = &t.manager_cookie;
+    assert_eq!(get(&t.app, base, &t.cookie).await.status, 403);
+    assert_eq!(get(&t.app, base, manager).await.status, 200);
+    let form = format!(
+        "targetUserId={}&leaveTypeId={}&startDate=2031-02-12&endDate=2031-02-12&dayPart=MORNING",
+        t.owner, t.org
+    );
+    let preview = || post(&t.app, base, manager, format!("{form}&intent=preview"));
+    let p = preview().await;
+    assert_eq!(p.status, 200);
+    assert!(p.body.contains("Solde disponible") && p.body.contains("0,5 jour"));
+    assert_eq!(t.balance().await, (4., 0., 0.));
+    let (_, other) = t.other_manager().await;
+    assert_eq!(post(&t.app, base, &other, format!("{form}&intent=preview")).await.status, 403);
+    sqlx::query(r#"INSERT INTO "UserPermissionOverride"(id,"userId",permission,effect,"updatedAt") VALUES($1,$1,'balance.view.team','DENY',now())"#).bind(&t.manager).execute(&t.db).await.unwrap();
+    let p = preview().await;
+    assert!(!p.body.contains("Solde disponible"));
+    let key = p.body.split("name=\"previewKey\" value=\"").nth(1).unwrap().split('"').next().unwrap();
+    let save = format!("{form}&intent=record&previewKey={key}");
+    assert_eq!(
+        post(&t.app, base, manager, save.replace("dayPart=MORNING", "dayPart=FULL")).await.json()["code"],
+        "stale_preview"
+    );
+    let (a, b) = tokio::join!(post(&t.app, base, manager, save.clone()), post(&t.app, base, manager, save));
+    let (success, refused) = if a.status == 303 { (a, b) } else { (b, a) };
+    assert_eq!(success.status, 303);
+    assert!((400..500).contains(&refused.status));
+    let record = success.headers[header::LOCATION].to_str().unwrap().split_once('#').unwrap().1;
+    assert_eq!(t.balance().await, (3.5, 0., -0.5));
+    let view = get(&t.app, &format!("/demandes/{record}"), manager).await;
+    assert!(view.body.contains("Annuler cette absence pour la personne"));
+    let recent = get(&t.app, base, manager).await;
+    assert!(recent.body.contains(record));
+    let path = format!("{base}/{record}/annuler");
+    let cancel = |v| post(&t.app, &path, manager, format!("version={v}&reason=Erreur"));
+    assert_eq!(post(&t.app, &path, &other, "version=1&reason=Erreur".into()).await.status, 403);
+    assert_eq!(cancel(2).await.json()["code"], "stale_version");
+    assert_eq!(post(&t.app, &path, manager, "version=1&reason=".into()).await.json()["code"], "comment_required");
+    assert_eq!(cancel(1).await.status, 303);
+    assert_eq!(cancel(1).await.json()["code"], "not_cancellable");
+    assert_eq!(t.balance().await, (4., 0., 0.));
+    let counts:(i64,i64)=sqlx::query_as(r#"SELECT (SELECT count(*) FROM "Notification" WHERE "userId"=$1 AND type IN ('team_absence_recorded','team_absence_cancelled')),(SELECT count(*) FROM "LeaveRequestEvent" WHERE "requestId"=$2 AND type IN ('recorded_by_manager','cancelled'))"#).bind(&t.owner).bind(record).fetch_one(&t.db).await.unwrap();
+    assert_eq!(counts, (2, 2));
+}
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn observing_an_absence_does_not_grant_balance_rights() {
+    let t = LeaveCase::new().await;
+    let base = "/equipe/absences";
+    let admin = &t.manager_cookie;
+    let mal = id();
+    sqlx::query(r#"INSERT INTO "LeaveType"(id,"organizationId",code,label,"requiresBalance") VALUES($1,$2,'MAL','Maladie',false)"#)
+        .bind(&mal).bind(&t.org).execute(&t.db).await.unwrap();
+    sqlx::query(r#"INSERT INTO "UserPermissionOverride"(id,"userId",permission,effect,"updatedAt") VALUES($1,$1,'request.approve.team','DENY',now())"#).bind(&t.manager).execute(&t.db).await.unwrap();
+    let form =
+        |kind: &str| format!("targetUserId={}&leaveTypeId={kind}&startDate=2033-06-13&endDate=2033-06-13", t.owner);
+    let preview = |kind: &str| post(&t.app, base, admin, format!("intent=preview&{}", form(kind)));
+    assert_eq!(preview(&t.org).await.json()["code"], "approval_right_required");
+    assert_eq!(preview(&mal).await.json()["code"], "holiday_year_missing");
+    sqlx::query(r#"INSERT INTO "Holiday"(id,"holidayCalendarId",date,name) VALUES($1,$2,'2033-01-01','Jour de test')"#)
+        .bind(id())
+        .bind(&t.org)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    let p = preview(&mal).await;
+    assert_eq!(p.status, 200);
+    assert!(p.body.contains("sans incidence"));
+    let key = p.body.split("name=\"previewKey\" value=\"").nth(1).unwrap().split('"').next().unwrap();
+    let result = post(&t.app, base, admin, format!("intent=record&previewKey={key}&{}", form(&mal))).await;
+    assert_eq!(result.status, 303);
+    let n: i64 = sqlx::query_scalar(
+        r#"SELECT count(*) FROM "LeaveBalanceAccount" WHERE "userId"=$1 AND "periodStart"='2033-01-01'"#,
+    )
+    .bind(&t.owner)
+    .fetch_one(&t.db)
+    .await
+    .unwrap();
+    assert_eq!(n, 0);
+}

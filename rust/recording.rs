@@ -97,14 +97,14 @@ pub enum ExtraApprovalOutcome {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ExtraApprovalInput {
-    pub threshold_days: Option<i64>,
+    pub threshold_days: Option<f64>,
     pub block_days: f64,
     pub can_approve_any: bool,
 }
 
 pub fn extra_approval_outcome(input: &ExtraApprovalInput) -> ExtraApprovalOutcome {
     let Some(threshold) = input.threshold_days else { return ExtraApprovalOutcome::None };
-    if threshold <= 0 || input.block_days <= threshold as f64 {
+    if threshold <= 0. || input.block_days <= threshold {
         return ExtraApprovalOutcome::None;
     }
     if input.can_approve_any { ExtraApprovalOutcome::Bypassed } else { ExtraApprovalOutcome::Refused }
@@ -114,10 +114,10 @@ pub fn format_days_fr(quantity: f64) -> String {
     format!("{} jour{}", quantity.to_string().replace('.', ","), if quantity >= 2.0 { "s" } else { "" })
 }
 
-pub fn extra_approval_refusal(threshold_days: i64, subject_name: &str) -> String {
+pub fn extra_approval_refusal(threshold_days: f64, subject_name: &str) -> String {
     format!(
         "Au-delà de {} consécutifs, la politique de ce type prévoit une pré-validation supplémentaire. Seule une personne habilitée à pré-valider toutes les demandes (administration) peut enregistrer directement cette absence : proposez à {subject_name} de poser sa demande depuis « Poser un congé », ou demandez à l’administration de l’enregistrer.",
-        format_days_fr(threshold_days as f64)
+        format_days_fr(threshold_days)
     )
 }
 
@@ -142,8 +142,8 @@ pub struct RecordingPolicyFacts {
     pub charged_days: f64,
     pub block_days: f64,
     pub minimum_notice_days: Option<i64>,
-    pub maximum_consecutive_days: Option<i64>,
-    pub extra_approval_threshold_days: Option<i64>,
+    pub maximum_consecutive_days: Option<f64>,
+    pub extra_approval_threshold_days: Option<f64>,
     pub coverage_block_messages: Vec<String>,
     pub can_approve_any: bool,
     pub subject_name: String,
@@ -189,12 +189,12 @@ pub fn assess_recording_policy(facts: &RecordingPolicyFacts) -> RecordingPolicyA
         warnings.push(recording_notice_warning(shortfall));
     }
     if let Some(maximum) = facts.maximum_consecutive_days
-        && maximum != 0
-        && facts.block_days > maximum as f64
+        && maximum != 0.
+        && facts.block_days > maximum
     {
         blockers.push(RecordingBlocker {
             code: RecordingBlockerCode::TooLong,
-            message: consecutive_limit_message(maximum as f64, facts.charged_days, facts.block_days),
+            message: consecutive_limit_message(maximum, facts.charged_days, facts.block_days),
         });
     }
     let extra_approval = extra_approval_outcome(&ExtraApprovalInput {
@@ -205,9 +205,9 @@ pub fn assess_recording_policy(facts: &RecordingPolicyFacts) -> RecordingPolicyA
     match extra_approval {
         ExtraApprovalOutcome::Refused => blockers.push(RecordingBlocker {
             code: RecordingBlockerCode::ExtraApprovalRequired,
-            message: extra_approval_refusal(facts.extra_approval_threshold_days.unwrap_or(0), &facts.subject_name),
+            message: extra_approval_refusal(facts.extra_approval_threshold_days.unwrap_or(0.), &facts.subject_name),
         }),
-        ExtraApprovalOutcome::Bypassed => warnings.push(format!("Au-delà de {} consécutifs, cette politique prévoit une pré-validation supplémentaire : votre droit de pré-valider toutes les demandes permet de l’enregistrer directement, et c’est tracé dans le journal d’audit.", format_days_fr(facts.extra_approval_threshold_days.unwrap_or(0) as f64))),
+        ExtraApprovalOutcome::Bypassed => warnings.push(format!("Au-delà de {} consécutifs, cette politique prévoit une pré-validation supplémentaire : votre droit de pré-valider toutes les demandes permet de l’enregistrer directement, et c’est tracé dans le journal d’audit.", format_days_fr(facts.extra_approval_threshold_days.unwrap_or(0.)))),
         ExtraApprovalOutcome::None => {}
     }
     if !facts.coverage_block_messages.is_empty() {
@@ -409,6 +409,18 @@ mod tests {
     }
 
     #[test]
+    fn half_day_policy_thresholds() {
+        let mut f = facts();
+        f.maximum_consecutive_days = Some(1.5);
+        f.extra_approval_threshold_days = Some(1.5);
+        f.block_days = 1.5;
+        assert!(assess_recording_policy(&f).blockers.is_empty());
+        f.block_days = 2.;
+        let result = assess_recording_policy(&f);
+        assert_eq!(result.blockers.len(), 2);
+        assert!(result.blockers.iter().all(|b| b.message.contains("1,5")));
+    }
+    #[test]
     fn observed_types() {
         assert!(is_observed_leave_type(&RecordableLeaveType { code: "MAL".into(), requires_balance: false }));
         assert!(is_observed_leave_type(&RecordableLeaveType { code: "FORM".into(), requires_balance: false }));
@@ -475,7 +487,7 @@ mod tests {
         );
         assert_eq!(
             extra_approval_outcome(&ExtraApprovalInput {
-                threshold_days: Some(3),
+                threshold_days: Some(3.),
                 block_days: 3.0,
                 can_approve_any: false
             }),
@@ -483,7 +495,7 @@ mod tests {
         );
         assert_eq!(
             extra_approval_outcome(&ExtraApprovalInput {
-                threshold_days: Some(1),
+                threshold_days: Some(1.),
                 block_days: 2.0,
                 can_approve_any: false
             }),
@@ -491,13 +503,13 @@ mod tests {
         );
         assert_eq!(
             extra_approval_outcome(&ExtraApprovalInput {
-                threshold_days: Some(1),
+                threshold_days: Some(1.),
                 block_days: 2.0,
                 can_approve_any: true
             }),
             ExtraApprovalOutcome::Bypassed
         );
-        assert!(extra_approval_refusal(2, "Marie").contains("proposez à Marie"));
+        assert!(extra_approval_refusal(2., "Marie").contains("proposez à Marie"));
     }
 
     #[test]
@@ -518,7 +530,7 @@ mod tests {
         };
         let mut f = facts();
         f.observed = true;
-        f.maximum_consecutive_days = Some(1);
+        f.maximum_consecutive_days = Some(1.);
         f.coverage_block_messages = vec!["bloque".into()];
         assert_eq!(assess_recording_policy(&f), observed);
         let mut f = facts();
@@ -528,7 +540,7 @@ mod tests {
         assert!(r.blockers.is_empty());
         assert_eq!(r.notice_waived, Some(NoticeShortfall { required: 5, given: 3 }));
         let mut f = facts();
-        f.maximum_consecutive_days = Some(1);
+        f.maximum_consecutive_days = Some(1.);
         f.coverage_block_messages = vec!["il manque du monde".into()];
         let r = assess_recording_policy(&f);
         assert_eq!(
@@ -537,7 +549,7 @@ mod tests {
         );
         assert_eq!(r.blockers[1].message, "il manque du monde");
         let mut f = facts();
-        f.extra_approval_threshold_days = Some(1);
+        f.extra_approval_threshold_days = Some(1.);
         let r = assess_recording_policy(&f);
         assert_eq!(r.extra_approval, ExtraApprovalOutcome::Refused);
         assert_eq!(r.blockers[0].code, RecordingBlockerCode::ExtraApprovalRequired);

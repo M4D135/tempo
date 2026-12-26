@@ -12,6 +12,16 @@ pub enum Part {
     Afternoon,
 }
 
+impl Part {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Full => "FULL",
+            Self::Morning => "MORNING",
+            Self::Afternoon => "AFTERNOON",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ScheduleDay {
