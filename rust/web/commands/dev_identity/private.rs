@@ -6,7 +6,7 @@ use std::{
     os::unix::fs::{MetadataExt, OpenOptionsExt},
     path::Path,
 };
-pub(super) fn read(file: &str) -> Result<String> {
+pub(in crate::web::commands) fn read(file: &str) -> Result<String> {
     let f = OpenOptions::new()
         .read(true)
         .custom_flags((OFlags::NOFOLLOW | OFlags::NONBLOCK).bits() as i32)
@@ -22,7 +22,7 @@ pub(super) fn read(file: &str) -> Result<String> {
     }
     Ok(value)
 }
-pub(super) struct Output {
+pub(in crate::web::commands) struct Output {
     folder: File,
     file: File,
     name: String,

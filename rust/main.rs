@@ -19,6 +19,12 @@ async fn main() -> Result<(), &'static str> {
         }
         return tempo::web::check_school().await;
     }
+    if let Some(name @ ("prepare-e2e-project-db" | "teardown-e2e-project-dbs")) = env::args().nth(1).as_deref() {
+        if env::args().nth(2).is_some() {
+            return Err("Options de base de projet invalides.");
+        }
+        return tempo::web::project_database(name == "prepare-e2e-project-db").await;
+    }
     let conf = Config::load()?;
     match env::args().nth(1).as_deref() {
         Some("sync-school-holidays") => {

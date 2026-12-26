@@ -10,6 +10,7 @@ mod benchmark;
 mod bootstrap;
 mod checks;
 mod dev_identity;
+mod e2e;
 mod finance;
 mod maintenance;
 mod repair;
@@ -139,6 +140,14 @@ pub async fn command(c: &Config, name: &str, args: &[String]) -> std::result::Re
     }
     Ok(())
 }
+pub async fn project_database(create: bool) -> std::result::Result<(), &'static str> {
+    let value = e2e::execute(create)
+        .await
+        .map_err(|_| "Opération de test refusée. Vérifiez la cible locale, la propriété et les connexions ouvertes.")?;
+    println!("{value}");
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

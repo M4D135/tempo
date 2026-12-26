@@ -6,7 +6,7 @@ use chrono::NaiveDateTime;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, HashSet};
 mod prepare;
-mod private;
+pub(super) mod private;
 const FORMAT: &str = "tempo-dev-identity-mapping-v1";
 fn iso(t: NaiveDateTime) -> String {
     t.and_utc().to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
