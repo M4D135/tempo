@@ -14,6 +14,7 @@ mod offsite;
 mod refresh;
 mod restore;
 mod tasks;
+mod transition;
 const ROOT: &str = "/home/ddd/apps/tempo";
 const INVALID: &str = "Commande ou paramètre VPS invalide.";
 const FILE: &str = "Fichier ou répertoire de l’installation absent ou non conforme.";
@@ -158,6 +159,7 @@ pub async fn run(args: &[String]) -> Result<()> {
     match args {
         [op] if op == "backup-offsite" => offsite::run(&site),
         [op] if op == "refresh-dev-from-prod" => refresh::run(&site),
+        [op, opts @ ..] if op == "check-identity-transition" => transition::check(&site, opts).await,
         [op] if op == "assert-active-source" => site.source(),
         [op] if op == "sync-jobs-checkout" => {
             let _lease = lock(&site.shared, "maintenance.lock", false)?;

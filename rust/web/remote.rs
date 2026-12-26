@@ -158,7 +158,7 @@ impl Client {
     async fn state(&self, subject: &str) -> Result<Option<StateValue>> {
         let (status, body) = self.request("identities/get-status", json!({"subjectId":subject})).await?;
         if status == StatusCode::NOT_FOUND {
-            if serde_json::from_slice::<Value>(&body).ok().is_none_or(|v| v["error"] != "unknown_subject") {
+            if serde_json::from_slice::<Value>(&body).ok().is_none_or(|v| v != json!({"error":"unknown_subject"})) {
                 return Err(Problem::unavailable());
             }
             return Ok(None);
@@ -220,6 +220,10 @@ impl Config {
             client.transport = Transport::Local(app)
         }
         self
+    }
+    pub(crate) async fn verify_absent_subject(&self, subject: &str) -> bool {
+        let Ok(client) = self.client() else { return false };
+        matches!(client.state(subject).await, Ok(None))
     }
     pub(super) fn client(&self) -> Result<&Client> {
         self.remote.as_ref().ok_or_else(Problem::unavailable)
