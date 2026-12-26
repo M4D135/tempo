@@ -50,6 +50,7 @@ mod inbox;
 mod limit;
 mod mail_decision;
 mod outbox;
+mod remote;
 pub use outbox::{Mail, deliver_for};
 mod notify;
 mod onboarding;
@@ -290,6 +291,7 @@ pub fn router(config: Config) -> Router {
         .route("/messagerie", get(inbox::conversations).post(inbox::manage))
         .route("/messagerie/envoyer", get(inbox::compose).post(inbox::send))
         .route("/messagerie/{id}", get(inbox::conversation))
+        .route("/profil/identite", post(remote::attach))
         .route("/profil/delegations", post(delegations::save))
         .route("/profil", get(profile::page).post(profile::save))
         .route("/avatars/{id}", get(pictures::image))

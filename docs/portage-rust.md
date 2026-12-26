@@ -145,8 +145,15 @@ modification du contenu confirmé.
 Le serveur gère la connexion locale, la révocation de session, le renouvellement du
 mot de passe provisoire, les notifications et la messagerie. Les contrôles
 d’accès relisent le compte, les rôles et les surcharges de son organisation.
-L’identité partagée distante reste fermée en l’absence du client d’autorité.
-Le serveur natif ne peut donc pas encore remplacer la version déployée.
+L’autorité d’identité accepte huit opérations sous `/api/internal/identity`.
+Les mutations exigent une habilitation distincte, verrouillent le compte et
+son identité et mettent à jour les deux empreintes dans la même transaction.
+Le client ne lit que l’authentification et l’état. Le mode partagé refuse les
+connexions locales de secours, sauf pour le compte d’administration de
+développement configuré à cet effet. Les tests exercent les deux routeurs en
+mémoire, la révocation, la migration sur preuve et la création d’un compte
+employé si le nom court de l’organisation d’origine concorde.
+La communication avec une autorité en réseau et le SSO restent à valider.
 
 Les modules Rust de pointage, de présence, de temps de travail, de périodes,
 de rattachement, de génération et de simulation des plannings ont des tests

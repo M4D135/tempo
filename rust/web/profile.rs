@@ -59,8 +59,16 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
         Err(r) => return Ok(r.into_response()),
     };
     let mut tx = app.config.pool.begin().await?;
-    let row=sqlx::query(r#"SELECT id,'Mon avatar' AS name,"avatarColor" as color,CASE WHEN "avatarImage" IS NULL THEN 'EMOJI' ELSE 'IMAGE' END AS kind,"avatarEmoji" AS value,
+    let row=sqlx::query(r#"SELECT id,"identitySource","identitySubjectId","isSuperAdmin",'Mon avatar' AS name,"avatarColor" as color,CASE WHEN "avatarImage" IS NULL THEN 'EMOJI' ELSE 'IMAGE' END AS kind,"avatarEmoji" AS value,
         "avatarZoom","avatarOffsetX","avatarOffsetY","notifyDecisions","notifyApprovals","notifyReminders" FROM "User" WHERE id=$1 AND "organizationId"=$2"#).bind(&u.id).bind(&u.org).fetch_one(&mut *tx).await?;
+    let client = app.config.environment == "dev" && app.config.authority == Authority::Client;
+    let shared = client
+        && row.try_get::<&str, _>("identitySource")? == "shared"
+        && row.try_get::<Option<&str>, _>("identitySubjectId")?.is_some();
+    let local = client
+        && row.try_get::<&str, _>("identitySource")? == "local"
+        && row.try_get::<Option<&str>, _>("identitySubjectId")?.is_none()
+        && !row.try_get::<bool, _>("isSuperAdmin")?;
     let scope = pictures::Scope::load(&mut tx, &u).await?;
     let teams = scope.teams(&mut tx, &u, None).await?;
     let delegations = delegations::panel(&mut tx, &u, &Default::default(), "").await?;
@@ -74,7 +82,18 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
         "Mon profil",
         html! {
             h1{"Mon profil"}
-            section{h2{(&u.first)" "(&u.last)} p{(&u.email)} a href="/mot-de-passe-provisoire"{"Changer mon mot de passe"}
+            section{h2{(&u.first)" "(&u.last)} p{(&u.email)} @if shared{
+                    p{"Votre mot de passe se change dans l’environnement principal."}
+                    form action="/__tempo/environment/prod" method="post"{button{"Aller dans l’environnement principal"}}
+                }@else{a href="/mot-de-passe-provisoire"{"Changer mon mot de passe"}}
+                @if local{
+                    h3{"Rattacher mon identité de l’environnement principal"}
+                    form action="/profil/identite" method="post"{
+                        label{"Identifiant" input type="text" name="login" maxlength="320" minlength="3" required autocomplete="username";}
+                        label{"Mot de passe" input type="password" name="password" maxlength="200" required autocomplete="current-password";}
+                        button{"Rattacher mon compte"}
+                    }
+                }
                 (avatar(&row,false)?)
             }
             section{

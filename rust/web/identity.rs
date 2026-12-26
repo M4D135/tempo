@@ -213,7 +213,7 @@ async fn hash(password: String) -> Result<String> {
         .map_err(|_| Problem::internal())?
         .map_err(|_| Problem::internal())
 }
-async fn matches_password(password: String, proof: Option<String>) -> Result<bool> {
+pub(super) async fn matches_password(password: String, proof: Option<String>) -> Result<bool> {
     tokio::task::spawn_blocking(move || match proof {
         Some(h) => bcrypt::verify(password, &h).unwrap_or(false),
         None => {

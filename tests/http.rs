@@ -2114,3 +2114,96 @@ async fn identity_proof_serializes_and_revokes_sessions() {
     let n=sqlx::query_scalar::<_,i64>(r#"SELECT count(*) FROM "AuditEvent" WHERE "organizationId"=$1 AND "subjectId"=$2 AND "subjectType"='identity_subject'"#).bind(&t.org).bind(subject).fetch_one(&t.db).await.unwrap();
     assert_eq!(n, 6);
 }
+
+fn identity_client(db: &str, reader: &str, org: &str, authority: Router) -> Router {
+    router(
+        tempo::web::Config::from_values(|name| {
+            match name {
+                "DATABASE_URL" => db,
+                "TEMPO_ENV" => "dev",
+                "APP_BASE_URL" => "http://localhost:3000",
+                "TEMPO_IDENTITY_AUTHORITY_URL" => "https://identity.invalid/api/internal/identity/",
+                "TEMPO_IDENTITY_AUTHORITY_TOKEN" => reader,
+                "TEMPO_DEV_SELF_PROVISION_ORG" => org,
+                "TEMPO_IDENTITY_REVOCATION_TTL_MS" | "TEMPO_IDENTITY_REVOCATION_GRACE_MS" => "0",
+                _ => "",
+            }
+            .into()
+        })
+        .unwrap()
+        .with_identity_router(authority),
+    )
+}
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable"]
+async fn host_migrates_on_proof_client_honors_revocation_and_outages() {
+    let db = test_url();
+    let pool = config(&db, "300").pool;
+    let (reader, writer, owner, org, pw) = (id(), id(), id(), id(), id());
+    fixture(&pool, &owner, &org, &pw).await;
+    let host = identity_host(&db, &reader, &writer);
+    let form = || format!("email={owner}&password={pw}");
+    let opened = post(&host, "/login", "", form()).await;
+    assert_eq!(opened.status, 303);
+    let subject = sqlx::query_scalar::<_, String>(
+        r#"SELECT "identitySubjectId" FROM "User" WHERE id=$1 AND "identitySource"='shared'"#,
+    )
+    .bind(&owner)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let client = identity_client(&db, &reader, &org, host.clone());
+    let session = post(&client, "/login", "", form()).await.cookie();
+    assert_eq!(get(&client, "/api/v1/me", &session).await.status, 200);
+    let outage = identity_client(
+        &db,
+        &reader,
+        &org,
+        Router::new().fallback(|| async { axum::http::StatusCode::SERVICE_UNAVAILABLE }),
+    );
+    let refused = post(&outage, "/login", "", form()).await;
+    assert_eq!(refused.status, 503);
+    assert!(!refused.headers.contains_key(header::SET_COOKIE));
+    assert_eq!(
+        identity_request(
+            &host,
+            &writer,
+            "identities/set-password",
+            serde_json::json!({"subjectId":subject,"password":id()})
+        )
+        .await
+        .0,
+        200
+    );
+    assert_eq!(get(&client, "/api/v1/me", &session).await.status, 401);
+}
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable"]
+async fn dev_provision_requires_authority_origin_and_never_grants_admin() {
+    use axum::{Json, routing::post as endpoint};
+    use serde_json::json;
+    let t = LeaveCase::new().await;
+    let (reader, subject, email, pw) = (id(), id(), id(), id());
+    let source = |slug: &str| {
+        let response = json!({"email":email,"subjectId":subject,"version":3,"organizationSlug":slug,"role":"ADMIN","isSuperAdmin":true});
+        Router::new()
+            .route("/api/internal/identity/authenticate", endpoint(move || async move { Json(response) }))
+            .route(
+                "/api/internal/identity/identities/get-status",
+                endpoint(|| async { Json(json!({"status":"ACTIVE","version":3})) }),
+            )
+    };
+    let form = || format!("email={email}&password={pw}");
+    let invalid = identity_client(&test_url(), &reader, &t.org, source(&id()));
+    assert!(!post(&invalid, "/login", "", form()).await.headers.contains_key(header::SET_COOKIE));
+    let client = identity_client(&test_url(), &reader, &t.org, source(&t.org));
+    let (a, b) = tokio::join!(post(&client, "/login", "", form()), post(&client, "/login", "", form()));
+    assert_eq!((a.status, b.status), (303, 303));
+    let active=sqlx::query_scalar::<_,bool>(r#"SELECT role='EMPLOYEE' AND NOT "isSuperAdmin" AND "passwordHash" IS NULL AND "identitySource"='shared' FROM "User" WHERE "organizationId"=$1 AND "identitySubjectId"=$2"#)
+        .bind(&t.org).bind(subject).fetch_one(&t.db).await.unwrap();
+    assert!(active);
+    assert_eq!(get(&client, "/api/v1/me", &a.cookie()).await.status, 200);
+    assert_eq!(get(&client, "/admin", &b.cookie()).await.status, 403);
+}
