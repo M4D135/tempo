@@ -28,6 +28,8 @@ impl DomainError {
 #[cfg(not(target_arch = "wasm32"))]
 pub mod agenda;
 #[cfg(not(target_arch = "wasm32"))]
+pub mod artifacts;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod attendance;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod attendance_review;

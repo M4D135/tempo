@@ -2,6 +2,10 @@ use std::{env, net::SocketAddr};
 use tempo::web::{Config, router};
 #[tokio::main]
 async fn main() -> Result<(), &'static str> {
+    if env::args().nth(1).as_deref() == Some("backup-artifacts") {
+        println!("{}", tempo::artifacts::run(&env::args().skip(2).collect::<Vec<_>>())?);
+        return Ok(());
+    }
     let conf = Config::load()?;
     match env::args().nth(1).as_deref() {
         Some("sync-school-holidays") => {

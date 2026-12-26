@@ -50,6 +50,8 @@ roxmltree = "0.20"
 resvg = { version = "0.45", default-features = false, features = ["text", "system-fonts"] }
 pdf-writer = "0.12"
 flate2 = "1"
+tar = { version = "0.4.47", default-features = false }
+dotenvy = "0.15.7"
 
 [[bin]]
 name = "tempo"
