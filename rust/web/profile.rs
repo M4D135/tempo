@@ -82,6 +82,7 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
         "Mon profil",
         html! {
             h1{"Mon profil"}
+            p{a href="/api/v1/me/export" download{"Télécharger mes données personnelles (.json)"}}
             section{h2{(&u.first)" "(&u.last)} p{(&u.email)} @if shared{
                     p{"Votre mot de passe se change dans l’environnement principal."}
                     form action="/__tempo/environment/prod" method="post"{button{"Aller dans l’environnement principal"}}

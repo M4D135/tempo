@@ -1562,6 +1562,12 @@ async fn clock_correction_decision_and_approved_time() {
             .await
             .unwrap();
     assert_eq!(value, 465 * 60000);
+    let own = get(&t.app, "/api/v1/me/export", &t.cookie).await;
+    assert_eq!(own.status, 200);
+    let history = own.json();
+    assert_eq!(history["attendance"]["dayApprovals"][0]["approvedMinutes"], 465.0);
+    assert_eq!(history["counts"]["attendanceCorrections"], 2);
+
     let managed = format!("/api/v1/exports/pointage?teamId={}&from={date}&to={date}", t.org);
     let personal = format!("/api/v1/me/attendance-statement?from={date}&to={date}&userId={}", t.manager);
     assert_eq!(get(&t.app, &managed, &t.cookie).await.status, 403);
@@ -2474,4 +2480,58 @@ async fn holiday_catalogs_preserve_manual_days_and_switch_school_zone() {
     let r = get(&t.app, path, &t.manager_cookie).await;
     assert_eq!(r.status, 200);
     assert!(r.body.contains("Exception"));
+}
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn personal_export_owns_data_hides_transfers_and_limits_frequency() {
+    let t = LeaveCase::new().await;
+    t.fund().await;
+    assert_eq!(t.act(false, "submit", 1).await.status, 200);
+    let path = format!("/api/v1/me/export?userId={}", t.manager);
+    let export = || get(&t.app, &path, &t.cookie);
+    let r = export().await;
+    assert_eq!(r.status, 200);
+    assert!(
+        r.headers["content-disposition"].to_str().unwrap().starts_with("attachment; filename=\"tempo-mes-donnees-")
+    );
+    let v = r.json();
+    assert_eq!(v["format"], "tempo.personal-export.v1");
+    assert_eq!(v["person"]["id"], t.owner);
+    assert_eq!(v["person"]["manager"], "Marie Test");
+    assert_eq!(v["counts"]["balanceAccounts"], 2);
+    assert_eq!(v["counts"]["balanceTransactions"], 4);
+    assert_eq!(v["leaveRequests"][0]["privateReason"], "raison confidentielle");
+    assert!(v["generatedAt"].as_str().unwrap().ends_with('Z'));
+    for excluded in ["passwordHash", "identitySubjectId", "sourceKey", "sessionToken", t.manager.as_str()] {
+        assert!(!r.body.contains(excluded));
+    }
+    sqlx::query(r#"INSERT INTO "LeaveRequestEvent"(id,"requestId",type) VALUES ($1,$1,'transferred_on_offboard')"#)
+        .bind(&t.owner)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    let r = export().await;
+    assert!(!r.body.contains("raison confidentielle"));
+    assert_eq!(r.json()["leaveRequests"][0]["transferredOnOffboarding"], true);
+    sqlx::query(r#"INSERT INTO "LeaveRequestEvent"(id,"requestId",type) VALUES ($1,$2,'transfer_reverted')"#)
+        .bind(id())
+        .bind(&t.owner)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    assert!(export().await.body.contains("raison confidentielle"));
+    for _ in 0..2 {
+        assert_eq!(export().await.status, 200)
+    }
+    assert_eq!(export().await.status, 429);
+    let audit = sqlx::query_scalar::<_, Value>(
+        r#"SELECT data FROM "AuditEvent" WHERE "organizationId"=$1 AND action='export.personal'"#,
+    )
+    .bind(&t.org)
+    .fetch_all(&t.db)
+    .await
+    .unwrap();
+    assert_eq!(audit.len(), 5);
+    assert!(audit.iter().all(|v| v["counts"]["balanceTransactions"] == 4 && !v.to_string().contains("confidentielle")));
 }

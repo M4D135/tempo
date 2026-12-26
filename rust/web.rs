@@ -48,6 +48,7 @@ mod expected;
 mod handovers;
 mod help;
 mod holidayadmin;
+mod mydata;
 pub use holidayadmin::sync_school_catalogs;
 mod identity;
 mod impact;
@@ -256,6 +257,7 @@ pub fn router(config: Config) -> Router {
         .route("/admin/documentation", get(help::page))
         .route("/api/v1/prefs", post(prefs::save))
         .route("/api/v1/me", get(api::me))
+        .route("/api/v1/me/export", get(mydata::download))
         .route("/api/v1/me/balances", get(api::balances))
         .route("/api/v1/me/counters", get(api::counters))
         .route("/api/v1/leave-requests", get(api::requests).post(drafts::create_json))
