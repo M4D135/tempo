@@ -1,5 +1,7 @@
 //! Historique commun aux installations existantes et au binaire Rust.
 //! Aucun rejeu implicite au démarrage du serveur.
+mod review;
+pub use review::check;
 use sha2::{Digest, Sha256};
 use sqlx::{Connection, PgPool};
 use std::collections::BTreeMap;

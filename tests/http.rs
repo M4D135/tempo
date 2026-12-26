@@ -3234,3 +3234,6 @@ mod finance;
 mod permissions;
 #[path = "http/users.rs"]
 mod users;
+
+#[path = "http/commands.rs"]
+mod commands;

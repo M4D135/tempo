@@ -10,6 +10,15 @@ async fn main() -> Result<(), &'static str> {
         println!("{}", tempo::web::reset_environment(&env::args().skip(2).collect::<Vec<_>>()).await?);
         return Ok(());
     }
+    if env::args().nth(1).as_deref() == Some("check-migrations") {
+        return tempo::migrations::check(&env::args().skip(2).collect::<Vec<_>>());
+    }
+    if env::args().nth(1).as_deref() == Some("check-school-holidays") {
+        if env::args().nth(2).is_some() {
+            return Err("Option inconnue pour check-school-holidays.");
+        }
+        return tempo::web::check_school().await;
+    }
     let conf = Config::load()?;
     match env::args().nth(1).as_deref() {
         Some("sync-school-holidays") => {
@@ -158,11 +167,7 @@ async fn main() -> Result<(), &'static str> {
             return Ok(());
         }
         None | Some("serve") => (),
-        _ => {
-            return Err(
-                "Commande attendue, serve, migrate, migrate-identity-host, sync-school-holidays, notify-job-failure, email-outbox, projection, offboarding-sweep, shift-swap-expiry, attendance-reminders, reminders, retention, recharge, accrual ou arm-setup.",
-            );
-        }
+        Some(name) => return tempo::web::command(&conf, name, &env::args().skip(2).collect::<Vec<_>>()).await,
     }
     let address: SocketAddr = format!(
         "{}:{}",

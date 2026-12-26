@@ -12,6 +12,8 @@ use std::{sync::Arc, time::Instant};
 use url::Url;
 use uuid::Uuid;
 mod accounts;
+mod commands;
+pub use commands::{check_school, command};
 mod accrual;
 mod admin;
 mod allocation;

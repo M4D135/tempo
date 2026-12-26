@@ -1,0 +1,92 @@
+//! Commandes locales. Les arguments et les erreurs SQL restent privés.
+use super::*;
+use chrono::Utc;
+use sqlx::{PgConnection, Row};
+use std::collections::BTreeMap;
+
+mod checks;
+mod finance;
+mod school;
+pub use school::check as check_school;
+
+fn invalid() -> Problem {
+    Problem::rule(StatusCode::BAD_REQUEST, "invalid_options", "Vérifiez les options et la cible de la commande.")
+}
+struct Options<'a>(BTreeMap<&'a str, &'a str>);
+impl<'a> Options<'a> {
+    fn parse(args: &'a [String], values: &[&str], flags: &[&str]) -> Result<Self> {
+        let mut map = BTreeMap::new();
+        let mut iter = args.iter().map(String::as_str);
+        while let Some(k) = iter.next() {
+            let v = if flags.contains(&k) {
+                ""
+            } else if values.contains(&k) {
+                iter.next().filter(|v| !v.is_empty() && !v.starts_with("--")).ok_or_else(invalid)?
+            } else {
+                return Err(invalid());
+            };
+            if map.insert(k, v).is_some() {
+                return Err(invalid());
+            }
+        }
+        Ok(Self(map))
+    }
+    fn get(&self, key: &str) -> Option<&'a str> {
+        self.0.get(key).copied()
+    }
+    fn require(&self, key: &str) -> Result<&'a str> {
+        self.get(key).ok_or_else(invalid)
+    }
+    fn has(&self, key: &str) -> bool {
+        self.0.contains_key(key)
+    }
+}
+async fn actor(tx: &mut PgConnection, org: &str, id: &str) -> Result<User> {
+    let row=sqlx::query(r#"SELECT u.role::text,u."mustChangePassword",u."firstName",u."lastName",u."displayName",u.email,u."birthDate",u."birthdayVisible",
+        t.id AS team,o.timezone,o.settings,o."messagingEnabled",f."values" AS flags,f."legacyDefaults"
+        FROM "User" u JOIN "Organization" o ON o.id=u."organizationId"
+        LEFT JOIN "OrganizationFeatureConfig" f ON f."organizationId"=o.id LEFT JOIN "Team" t ON t.id=u."primaryTeamId" AND t."organizationId"=o.id
+        WHERE u.id=$1 AND o.id=$2 AND u.status='ACTIVE' AND u."deletedAt" IS NULL"#).bind(id).bind(org).fetch_optional(tx).await?.ok_or_else(invalid)?;
+    auth::actor(&row, id.into(), org.into(), row.try_get("email")?)
+}
+async fn run(c: &Config, name: &str, args: &[String]) -> Result<Value> {
+    match name {
+        "accrual-catchup" => finance::catchup(c, args).await,
+        "close-year" => finance::close(c, args).await,
+        "check-closed-accounts" => finance::check(c, args).await,
+        "check-production-state" => checks::production(c, args).await,
+        "fingerprint-business-data" => checks::proof(c, args).await,
+        "preflight-t4-integrity" if args.is_empty() => checks::integrity(c).await,
+        "email-outbox-status" if args.is_empty() => outbox::status(c).await,
+        _ => Err(invalid()),
+    }
+}
+pub async fn command(c: &Config, name: &str, args: &[String]) -> std::result::Result<(), &'static str> {
+    let data = run(c, name, args).await.map_err(|problem| match problem.3 {
+        Some("invalid_options") => "Commande ou options invalides. Vérifiez la cible et les confirmations.",
+        Some("not_empty") => "Base déjà utilisée. Aucune initialisation autorisée.",
+        Some("not_initialized") => "Base non initialisée.",
+        _ => "Commande interrompue. Vérifiez les autorisations, les options et la cible.",
+    })?;
+    if !data.is_null() {
+        println!("{data}");
+    }
+    if data["ok"] == false {
+        return Err("Des violations ont été détectées.");
+    }
+    if data["failed"].as_u64().unwrap_or_default() > 0 {
+        return Err("Traitement partiel. Vérifiez les lignes en échec.");
+    }
+    Ok(())
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn options_are_not_silently_discarded() {
+        for value in ["--from", "--from 2027 --from 2028", "--start 2027", "--from --apply", "--apply --apply"] {
+            let args = value.split(' ').map(str::to_owned).collect::<Vec<_>>();
+            assert!(Options::parse(&args, &["--from"], &["--apply"]).is_err());
+        }
+    }
+}

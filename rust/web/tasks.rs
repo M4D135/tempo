@@ -6,7 +6,7 @@ use sqlx::PgPool;
 
 type Outcome<T> = std::result::Result<T, &'static str>;
 
-async fn track(pool: &PgPool, job: JobName, work: impl Future<Output = Result<Value>>) -> Outcome<Value> {
+pub(super) async fn track(pool: &PgPool, job: JobName, work: impl Future<Output = Result<Value>>) -> Outcome<Value> {
     let name = jobs::job_name_str(job);
     let id = Uuid::new_v4().simple().to_string();
     let started = Utc::now().naive_utc();

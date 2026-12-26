@@ -307,14 +307,7 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
     if !acl::effective(&mut tx, &u).await?.contains("user.manage") {
         return Err(Problem::denied("Accès réservé à l’administration."));
     }
-    let totals = sqlx::query_as::<_, (String, i64)>(
-        r#"SELECT status::text,count(*) FROM "EmailOutbox" WHERE "organizationId"=$1 GROUP BY status"#,
-    )
-    .bind(&u.org)
-    .fetch_all(&mut *tx)
-    .await?;
-    let latest=sqlx::query_as::<_,(i32,String,NaiveDateTime)>(r#"SELECT attempts,"lastErrorCode","updatedAt" FROM "EmailOutbox" WHERE "organizationId"=$1 AND "lastErrorCode" IS NOT NULL ORDER BY "updatedAt" DESC,id LIMIT 10"#)
-        .bind(&u.org).fetch_all(&mut *tx).await?;
+    let (totals, latest) = overview(&mut tx, &u.org).await?;
     tx.commit().await?;
     let labels = [
         ("PENDING", "À envoyer"),
@@ -344,10 +337,43 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
             }}}
             h2{"Derniers événements de livraison"}
             @if latest.is_empty(){p{"Aucun échec ni envoi ignoré enregistré."}}
-            @for (attempts,error,date) in latest{article{strong{(detail(&error))}p{(attempts)" tentative(s) · "(date.and_utc().with_timezone(&u.zone).format("%d/%m/%Y à %H:%M"))}}}
+            @for (attempts,error,date,_) in latest{article{strong{(detail(&error))}p{(attempts)" tentative(s) · "(date.and_utc().with_timezone(&u.zone).format("%d/%m/%Y à %H:%M"))}}}
             p{"Les messages expirent après 24 heures. La remise confirme leur acceptation par le serveur e-mail."}
             a href="/admin/notifications"{"Actualiser le suivi"}
         },
         true,
     ))
+}
+
+type Overview = (Vec<(String, i64)>, Vec<(i32, String, NaiveDateTime, String)>);
+async fn overview(tx: &mut PgConnection, org: &str) -> Result<Overview> {
+    let totals = sqlx::query_as::<_, (String, i64)>(
+        r#"SELECT status::text,count(*) FROM "EmailOutbox" WHERE "organizationId"=$1 GROUP BY status"#,
+    )
+    .bind(org)
+    .fetch_all(&mut *tx)
+    .await?;
+    let latest=sqlx::query_as::<_,(i32,String,NaiveDateTime,String)>(r#"SELECT attempts,"lastErrorCode","updatedAt",status::text FROM "EmailOutbox" WHERE "organizationId"=$1 AND "lastErrorCode" IS NOT NULL ORDER BY "updatedAt" DESC,id LIMIT 10"#)
+        .bind(org).fetch_all(&mut *tx).await?;
+
+    Ok((totals, latest))
+}
+pub(super) async fn status(c: &Config) -> Result<Value> {
+    let mut tx = c.pool.begin().await?;
+    sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY").execute(&mut *tx).await?;
+    let orgs =
+        sqlx::query_scalar::<_, String>(r#"SELECT id FROM "Organization" ORDER BY id"#).fetch_all(&mut *tx).await?;
+    let mut lines = Vec::new();
+    for org in orgs {
+        let (totals, errors) = overview(&mut tx, &org).await?;
+        let counts =
+            totals.into_iter().map(|(status, count)| json!({"status":status,"count":count})).collect::<Vec<_>>();
+        let errors=errors.into_iter().map(|(attempts,code,time,status)|json!({"status":status,"attempts":attempts,"lastErrorCode":code,"updatedAt":time.and_utc().to_rfc3339_opts(chrono::SecondsFormat::Millis,true)})).collect::<Vec<_>>();
+        lines.push(json!({"organizationId":org,"counts":counts,"latestErrors":errors,"smtpConfigured":config::smtp_configured()}));
+    }
+    tx.commit().await?;
+    for line in lines {
+        println!("{line}");
+    }
+    Ok(Value::Null)
 }

@@ -20,7 +20,7 @@ pub(super) use views::page;
 const PATH: &str = "/admin/systeme";
 
 pub(super) struct Settings {
-    target: Option<ResetUrlTarget>,
+    pub(super) target: Option<ResetUrlTarget>,
     enabled: bool,
     release: String,
 }
