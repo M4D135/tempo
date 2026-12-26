@@ -366,12 +366,11 @@ pub(super) async fn help(
     if store::personal_features(&mut tx, &u, false).await?.enabled.get("leave_requests") != Some(&true) {
         return Err(Problem::denied("La préparation des demandes de congés est désactivée."));
     }
-    if let Some(id) = exclude {
-        if !acl::effective(&mut tx,&u).await?.contains("request.edit.self")||!sqlx::query_scalar::<_,bool>(r#"SELECT EXISTS(SELECT FROM "LeaveRequest" WHERE id=$1 AND "organizationId"=$2 AND "userId"=$3 AND version=$4 AND status IN ('DRAFT','CHANGES_REQUESTED'))"#)
-           .bind(id).bind(&u.org).bind(&u.id).bind(d.version.ok_or_else(invalid)?).fetch_one(&mut *tx).await?{
+    if let Some(id) = exclude
+        && (!acl::effective(&mut tx,&u).await?.contains("request.edit.self")||!sqlx::query_scalar::<_,bool>(r#"SELECT EXISTS(SELECT FROM "LeaveRequest" WHERE id=$1 AND "organizationId"=$2 AND "userId"=$3 AND version=$4 AND status IN ('DRAFT','CHANGES_REQUESTED'))"#)
+           .bind(id).bind(&u.org).bind(&u.id).bind(d.version.ok_or_else(invalid)?).fetch_one(&mut *tx).await?){
               return Err(Problem::rule(StatusCode::CONFLICT,"request_changed","La demande a changé. Actualisez la page."))
         }
-    }
     let params = suggestions::Input { period, leave_type_id: &d.leave_type_id, exclude };
     let data = match d.command.as_deref() {
         Some("preview") => {
