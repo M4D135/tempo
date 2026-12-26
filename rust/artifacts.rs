@@ -30,7 +30,7 @@ fn digest(f: &mut File) -> io::Result<String> {
     io::copy(f, &mut sha)?;
     Ok(format!("{:x}", sha.finalize()))
 }
-fn checked(p: &Path) -> io::Result<File> {
+pub(crate) fn checked(p: &Path) -> io::Result<File> {
     let mut f = regular(p)?;
     if f.metadata()?.len() == 0 {
         return Err(bad());
