@@ -47,6 +47,8 @@ mod drafts;
 mod expected;
 mod handovers;
 mod help;
+mod holidayadmin;
+pub use holidayadmin::sync_school_catalogs;
 mod identity;
 mod impact;
 mod inbox;
@@ -282,6 +284,7 @@ pub fn router(config: Config) -> Router {
         .route("/equipe/absences", get(teamrecord::page).post(teamrecord::submit))
         .route("/equipe/absences/{id}/annuler", post(teamrecord::revoke))
         .route("/admin", get(admin::page))
+        .route("/admin/feries", get(holidayadmin::page).post(holidayadmin::save))
         .route("/admin/fonctionnalites", get(featureadmin::page).post(featureadmin::update))
         .route("/admin/taches", get(jobalerts::page).post(jobalerts::save))
         .route("/admin/retention", get(retention::page).post(retention::save))

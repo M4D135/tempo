@@ -2409,3 +2409,69 @@ async fn feature_settings_scope_mirrors_concurrency_and_inheritance() {
     .unwrap();
     assert_eq!(audit, 4);
 }
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn holiday_catalogs_preserve_manual_days_and_switch_school_zone() {
+    let t = LeaveCase::new().await;
+    t.promote().await;
+    let path = "/admin/feries";
+    let save = |s: &str| post(&t.app, path, &t.manager_cookie, s.to_string());
+    let add = format!("operation=add&calendarId={}&date=2028-07-14&name=Exception", t.org);
+    assert_eq!(post(&t.app, path, &t.cookie, add.clone()).await.status, 403);
+    assert_eq!(save(&add).await.status, 303);
+    let generate =
+        || save(&format!("operation=generate&calendarId={}&startYear=2028&endYear=2028&zone=metropole", t.org));
+    assert_eq!(generate().await.status, 409);
+    let count = || {
+        sqlx::query_scalar::<_, i64>(
+            r#"SELECT count(*) FROM "Holiday" WHERE "holidayCalendarId"=$1 AND date LIKE '2028-%'"#,
+        )
+        .bind(&t.org)
+        .fetch_one(&t.db)
+    };
+    assert_eq!(count().await.unwrap(), 1);
+    let key: String =
+        sqlx::query_scalar(r#"SELECT id FROM "Holiday" WHERE "holidayCalendarId"=$1 AND name='Exception'"#)
+            .bind(&t.org)
+            .fetch_one(&t.db)
+            .await
+            .unwrap();
+    let foreign = LeaveCase::new().await;
+    foreign.promote().await;
+    assert_eq!(
+        post(&foreign.app, path, &foreign.manager_cookie, format!("operation=remove&id={key}")).await.status,
+        404
+    );
+    assert_eq!(save(&format!("operation=remove&id={key}")).await.status, 303);
+    assert_eq!(generate().await.status, 303);
+    assert_eq!(generate().await.status, 303);
+    assert_eq!(count().await.unwrap(), 11);
+    assert_eq!(save("operation=school-zone&zone=CORSE").await.status, 303);
+    assert_eq!(save("operation=school-zone&zone=A").await.status, 303);
+    assert_eq!(save("operation=school-add&name=Exception&startDate=2028-07-14&endDate=2028-07-16").await.status, 303);
+    assert_eq!(save("operation=school-generate&schoolYear=2031").await.status, 400);
+    assert_eq!(save("operation=school-generate&schoolYear=2026").await.status, 303);
+    assert_eq!(save("operation=school-zone&zone=B").await.status, 303);
+    let c = config(&test_url(), "300");
+    // La première passe équipe aussi les organisations issues de la première installation.
+    tempo::web::sync_school_catalogs(&c).await.unwrap();
+    let summary = tempo::web::sync_school_catalogs(&c).await.unwrap();
+    assert_eq!(summary["created"], 0);
+    assert_eq!(summary["removed"], 0);
+    let rows = sqlx::query_as::<_, (i64, i64, i64)>(
+        r#"SELECT count(*) FILTER(WHERE zone='A' AND source='manual'),
+      count(*) FILTER(WHERE zone<>'B' AND source='official_fr'),count(*) FILTER(WHERE zone='B' AND source='official_fr')
+      FROM "SchoolHolidayPeriod" WHERE "organizationId"=$1"#,
+    )
+    .bind(&t.org)
+    .fetch_one(&t.db)
+    .await
+    .unwrap();
+    assert_eq!((rows.0, rows.1), (1, 0));
+    assert!(rows.2 > 0);
+    assert_eq!(save("operation=school-zone&zone=A").await.status, 303);
+    let r = get(&t.app, path, &t.manager_cookie).await;
+    assert_eq!(r.status, 200);
+    assert!(r.body.contains("Exception"));
+}

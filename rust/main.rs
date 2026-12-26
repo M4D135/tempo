@@ -4,6 +4,14 @@ use tempo::web::{Config, router};
 async fn main() -> Result<(), &'static str> {
     let conf = Config::load()?;
     match env::args().nth(1).as_deref() {
+        Some("sync-school-holidays") => {
+            if env::args().nth(2).is_some() {
+                return Err("Option inconnue pour sync-school-holidays.");
+            }
+            let result = tempo::web::sync_school_catalogs(&conf).await?;
+            println!("{result}");
+            return Ok(());
+        }
         Some("migrate") => {
             let count = tempo::migrations::apply(&conf.pool).await?;
             println!("{count} migration(s) appliquée(s).");
@@ -87,7 +95,7 @@ async fn main() -> Result<(), &'static str> {
         None | Some("serve") => (),
         _ => {
             return Err(
-                "Commande attendue, serve, migrate, notify-job-failure, email-outbox, attendance-reminders, reminders, retention, accrual ou arm-setup.",
+                "Commande attendue, serve, migrate, sync-school-holidays, notify-job-failure, email-outbox, attendance-reminders, reminders, retention, accrual ou arm-setup.",
             );
         }
     }
