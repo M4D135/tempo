@@ -58,6 +58,39 @@ l’appelant reste en TypeScript. Les règles de validité des compétences
 utilisées par le navigateur et les autres écrans ont toujours leur propre
 implémentation. Les tests historiques de Tempo restent en place.
 
+## Serveur natif en cours de portage
+
+Le binaire `tempo` compile avec Cargo seul. Il utilise Axum, SQLx et Maud
+pour les réponses HTTP et les pages HTML. Les tests exercent le même routeur
+en mémoire. Le serveur ne se lance ni pendant la compilation ni pendant les
+tests. La pile historique reste la référence pour les parcours en attente.
+
+`cargo build --locked --bin tempo` embarque les migrations SQL du dépôt.
+La commande explicite `tempo migrate` applique les migrations manquantes
+à la base configurée et inscrit leurs sommes SHA-256 dans le journal Prisma.
+Elle refuse un historique modifié, inconnu ou incomplet. Elle n’est jamais
+exécutée automatiquement au démarrage. Sur une installation existante, tester
+d’abord la reprise sur une copie avec le journal de l’installation.
+
+Les tests d’intégration de `tests/http.rs` attendent une base jetable déjà
+migrée, nommée `tempo_rust_test`, sur un port local dédié de `127.0.0.1`.
+Ils ajoutent des données fictives. Les exécuter avec
+`cargo test --locked --test http -- --ignored --test-threads=1` dans cet
+environnement, puis détruire la base de test. Les autres tests Rust se
+lancent avec `cargo test --locked` sans configuration de base.
+
+Les lectures natives disponibles couvrent les sondes, le profil, les
+compteurs, les soldes et la liste personnelle des demandes. Le serveur
+gère la connexion locale, la révocation de session, le renouvellement du
+mot de passe provisoire, les notifications et la messagerie. Les contrôles
+d’accès relisent le compte, les rôles et les surcharges de son organisation.
+L’identité partagée distante reste fermée en l’absence du client d’autorité.
+Le serveur natif ne peut donc pas encore remplacer la version déployée.
+
+Les modules Rust de pointage, de présence, de temps de travail, de périodes,
+de rattachement et d’enregistrement des absences ont des tests natifs.
+Les parcours historiques qui les consomment restent à raccorder et à comparer.
+
 ## Suite du portage
 
 1. Terminer les règles partagées avec le navigateur, les périodes comptables,

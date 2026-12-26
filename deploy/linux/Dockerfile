@@ -16,7 +16,7 @@ WORKDIR /engine
 RUN rustup target add wasm32-unknown-unknown
 COPY Cargo.toml Cargo.lock ./
 COPY rust ./rust
-RUN cargo build --locked --release --target wasm32-unknown-unknown
+RUN cargo build --locked --lib --release --target wasm32-unknown-unknown
 
 # ── 1. Dépendances ───────────────────────────────────────────────────────────
 # pnpm-workspace.yaml est indispensable : il porte les overrides de sécurité et

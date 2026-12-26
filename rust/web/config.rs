@@ -1,0 +1,142 @@
+use percent_encoding::percent_decode_str;
+use sqlx::{PgPool, postgres::PgPoolOptions};
+use std::{env, time::Duration};
+use url::Url;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Authority {
+    Local,
+    Host,
+    Client,
+}
+
+pub struct Config {
+    pub pool: PgPool,
+    pub environment: &'static str,
+    pub base: Url,
+    pub secure: bool,
+    pub cookie: String,
+    pub ttl: u64,
+    pub authority: Authority,
+    pub admin_org: String,
+    pub admin_login: String,
+    pub limit: u32,
+    pub window: Duration,
+}
+
+fn positive(value: &str, default: u64) -> u64 {
+    value.parse().ok().filter(|x| *x > 0).unwrap_or(default)
+}
+
+pub fn check_database(database: &str, environment: &str) -> Result<&'static str, &'static str> {
+    let url = Url::parse(database).map_err(|_| "DATABASE_URL est invalide.")?;
+    if !matches!(url.scheme(), "postgresql" | "postgres") || url.host().is_none() {
+        return Err("DATABASE_URL doit cibler PostgreSQL.");
+    }
+    // Ne jamais valider un nom puis laisser un paramètre de connexion changer de cible.
+    if url.query_pairs().any(|(key, _)| matches!(key.as_ref(), "host" | "hostaddr" | "dbname" | "database" | "port")) {
+        return Err("Cible PostgreSQL ambiguë.");
+    }
+    let name =
+        percent_decode_str(url.path().trim_start_matches('/')).decode_utf8().map_err(|_| "Nom de base invalide.")?;
+    match environment.trim().to_ascii_lowercase().as_str() {
+        "" | "dev" if matches!(name.as_ref(), "tempo" | "tempo_dev") || name.ends_with("_test") => Ok("dev"),
+        "staging" if name == "tempo_staging" => Ok("staging"),
+        "prod" if name == "tempo_prod" => Ok("prod"),
+        _ => Err("Cible PostgreSQL incompatible avec TEMPO_ENV."),
+    }
+}
+
+impl Config {
+    pub fn load() -> Result<Self, &'static str> {
+        Self::from_values(|k| env::var(k).unwrap_or_default())
+    }
+    pub fn from_values(get: impl Fn(&str) -> String) -> Result<Self, &'static str> {
+        let database = get("DATABASE_URL");
+        let raw_env = get("TEMPO_ENV");
+        let environment = check_database(&database, &raw_env)?;
+        let base = get("APP_BASE_URL");
+        let base = Url::parse(if base.is_empty() { "http://localhost:3000" } else { &base })
+            .map_err(|_| "APP_BASE_URL est invalide.")?;
+        if !matches!(base.scheme(), "http" | "https") || base.host().is_none() {
+            return Err("APP_BASE_URL est invalide.");
+        }
+        let secure = !(raw_env == "dev"
+            && base.username().is_empty()
+            && base.password().is_none()
+            && base.scheme() == "http"
+            && matches!(base.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"))
+            && !get("APP_BASE_URL").is_empty());
+        let mut cookie = get("SESSION_COOKIE_NAME");
+        if cookie.is_empty() {
+            cookie = "tempo_session".into()
+        }
+        if !cookie.bytes().all(|c| c.is_ascii_alphanumeric() || b"_-.".contains(&c)) {
+            return Err("Nom de cookie invalide.");
+        }
+        let shared = match get("TEMPO_IDENTITY_AUTHORITY").trim().to_ascii_lowercase().as_str() {
+            "local" => false,
+            "shared" => true,
+            _ => !get("TEMPO_IDENTITY_AUTHORITY_URL").trim().is_empty(),
+        };
+        let host = matches!(
+            get("TEMPO_IDENTITY_AUTHORITY_HOST").trim().to_ascii_lowercase().as_str(),
+            "1" | "true" | "yes" | "on"
+        );
+        let authority = if !shared {
+            Authority::Local
+        } else if host {
+            Authority::Host
+        } else {
+            Authority::Client
+        };
+        let admin_login = get("TEMPO_DEV_ADMIN_LOGIN");
+        let pool = PgPoolOptions::new()
+            .max_connections(12)
+            .connect_lazy(&database)
+            .map_err(|_| "Connexion PostgreSQL invalide.")?;
+        Ok(Self {
+            pool,
+            environment,
+            base,
+            secure,
+            cookie,
+            authority,
+            admin_org: get("TEMPO_DEV_ADMIN_ORG").trim().into(),
+            admin_login: if admin_login.is_empty() { "admin".into() } else { admin_login.trim().to_lowercase() },
+            ttl: positive(&get("SESSION_TTL_HOURS"), 168)
+                .checked_mul(3600)
+                .filter(|n| i64::try_from(*n).is_ok())
+                .ok_or("Durée de session invalide.")?,
+            limit: positive(&get("API_RATE_LIMIT_MAX"), 300).try_into().map_err(|_| "Limite API invalide.")?,
+            window: Duration::from_millis(positive(&get("API_RATE_LIMIT_WINDOW_MS"), 60_000)),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn database_guard() {
+        for (db, mode) in [
+            ("tempo", ""),
+            ("tempo_dev", "dev"),
+            ("tempo_rust_test", "Dev"),
+            ("tempo_staging", "staging"),
+            ("tempo_prod", "prod"),
+        ] {
+            let url = format!("postgresql://localhost/{db}");
+            assert!(check_database(&url, mode).is_ok());
+            assert!(check_database(&url, if mode == "prod" { "dev" } else { "prod" }).is_err());
+        }
+        for bad in [
+            "file:tempo",
+            "postgres://localhost/",
+            "postgres://localhost/%74empo_prod",
+            "postgres://localhost/tempo?dbname=tempo_prod",
+        ] {
+            assert!(check_database(bad, "dev").is_err());
+        }
+    }
+}

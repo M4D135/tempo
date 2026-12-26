@@ -1,0 +1,186 @@
+use super::*;
+use axum::response::{Html, Redirect};
+use maud::{DOCTYPE, Markup, html};
+pub(super) async fn style() -> impl IntoResponse {
+    ([(header::CONTENT_TYPE, "text/css; charset=utf-8")], include_str!("tempo.css"))
+}
+
+pub(super) fn layout(title: &str, content: Markup, signed_in: bool) -> Response {
+    Html(html!{
+        (DOCTYPE)
+        html lang="fr"{
+            head{
+                meta charset="utf-8";
+                meta name="viewport" content="width=device-width, initial-scale=1";
+                title{(title)" · Tempo"}
+                link rel="stylesheet" href="/tempo.css";
+            }
+            body{
+                header{nav aria-label="Navigation principale"{
+                    a.brand href="/" {
+                        svg width="42" height="42" viewBox="0 0 48 48" fill="none" aria-hidden="true" {
+                            defs {linearGradient id="tempo-bg" x1="0" y1="0" x2="48" y2="48" gradientUnits="userSpaceOnUse"{stop stop-color="#5457D6" {} stop offset="1" stop-color="#7A5CE0" {}}}
+                            rect x="2" y="2" width="44" height="44" rx="13" fill="url(#tempo-bg)"{}
+                            rect x="12" y="13" width="20" height="22" rx="5" fill="#ffffff" opacity="0.35"{}
+                            rect x="16" y="16" width="20" height="22" rx="5" fill="#ffffff"{}
+                            path d="M22.3 14.8v3.4m7.4-3.4v3.4M21.5 28.5l3.2 3.2 6-6.4" stroke="#5457D6" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"{}
+                            circle cx="36" cy="12" r="5" fill="#F5A623"{}
+                        }
+                        span{"Tempo" small{"Congés · Présences"}}
+                    }
+                    @if signed_in {
+                        a href="/accueil" {"Accueil"}
+                        a href="/mes-conges" {"Mes congés"}
+                        a href="/messagerie" {"Messagerie"}
+                        a href="/notifications" {"Notifications"}
+                        a href="/profil" {"Mon profil"}
+                        form action="/logout" method="post"{button.secondary type="submit"{"Déconnexion"}}
+                    }
+                }}
+                main{(content)}
+            }
+        }
+    }.into_string()).into_response()
+}
+pub(super) async fn root(Extension(u): Extension<Option<User>>) -> Redirect {
+    Redirect::to(if u.is_some() { "/accueil" } else { "/login" })
+}
+pub(super) async fn login(Extension(u): Extension<Option<User>>) -> Response {
+    if u.is_some() {
+        return Redirect::to("/accueil").into_response();
+    }
+    login_error("")
+}
+pub(super) fn login_error(error: &str) -> Response {
+    layout(
+        "Connexion",
+        html! {
+            section.form{
+                h1{"Se connecter"}
+                @if !error.is_empty(){p.error role="alert"{(error)}}
+                form method="post" action="/login"{
+                    label{"Adresse e-mail ou identifiant" input type="text" name="email" autocomplete="username" autocapitalize="none" maxlength="320" required;}
+                    label{"Mot de passe" input type="password" name="password" autocomplete="current-password" maxlength="200" required;}
+                    button type="submit"{"Se connecter"}
+                }
+            }
+        },
+        false,
+    )
+}
+pub(super) fn password_form(error: &str) -> Response {
+    layout(
+        "Changer mon mot de passe",
+        html! {
+            section.form{
+                h1{"Changer mon mot de passe"}
+                @if !error.is_empty(){p.error role="alert"{(error)}}
+                form method="post" action="/mot-de-passe-provisoire"{
+                    label{"Mot de passe actuel" input type="password" name="current" autocomplete="current-password" required;}
+                    label{"Nouveau mot de passe" input type="password" name="next" autocomplete="new-password" minlength="10" maxlength="200" required;}
+                    p{"Au moins 10 caractères."}
+                    label{"Confirmation" input type="password" name="confirm" autocomplete="new-password" required;}
+                    button type="submit"{"Enregistrer"}
+                }
+                form method="post" action="/logout" {button.secondary type="submit"{"Déconnexion"}}
+            }
+        },
+        false,
+    )
+}
+pub(super) async fn password(Extension(u): Extension<Option<User>>) -> Response {
+    if u.is_none() {
+        return Redirect::to("/login").into_response();
+    }
+    password_form("")
+}
+pub(super) fn signed(u: Option<User>) -> std::result::Result<User, Redirect> {
+    match u {
+        None => Err(Redirect::to("/login")),
+        Some(u) if u.must_change => Err(Redirect::to("/mot-de-passe-provisoire")),
+        Some(u) => Ok(u),
+    }
+}
+pub(super) async fn profile(Extension(u): Extension<Option<User>>) -> Response {
+    let u = match signed(u) {
+        Ok(u) => u,
+        Err(r) => return r.into_response(),
+    };
+    layout(
+        "Mon profil",
+        html! {
+            h1{"Mon profil"}
+            section{h2{(u.first)" "(u.last)} p{(u.email)} a href="/mot-de-passe-provisoire"{"Changer mon mot de passe"}}
+        },
+        true,
+    )
+}
+fn date_fr(s: &str) -> String {
+    chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d").map(|d| d.format("%d/%m/%Y").to_string()).unwrap_or_default()
+}
+fn status(s: &str) -> &str {
+    match s {
+        "DRAFT" => "Brouillon",
+        "PENDING" => "En attente",
+        "APPROVED" => "Approuvée",
+        "REJECTED" => "Refusée",
+        "CANCELLED" => "Annulée",
+        "CANCELLATION_PENDING" => "Annulation demandée",
+        "SHORTEN_PENDING" => "Réduction demandée",
+        _ => s,
+    }
+}
+pub(super) async fn home(
+    State(app): State<App>,
+    Extension(u): Extension<Option<User>>,
+    path: MatchedPath,
+    axum::extract::Query(q): axum::extract::Query<api::Filters>,
+) -> Result<Response> {
+    let u = match signed(u) {
+        Ok(u) => u,
+        Err(r) => return Ok(r.into_response()),
+    };
+    let dashboard = path.as_str() == "/accueil";
+    let c = &app.config;
+    let (accounts, list, counters) = tokio::try_join!(
+        api::account_balances(c, &u),
+        api::own_requests(
+            c,
+            &u,
+            api::Filters { page: q.page, page_size: Some(if dashboard { "5" } else { "25" }.into()), status: None }
+        ),
+        api::shell(c, &u)
+    )?;
+    let title = if dashboard { "Accueil" } else { "Mes congés" };
+    Ok(layout(
+        title,
+        html! {
+            @if dashboard{
+                h1{"Bonjour "(u.display.as_ref().unwrap_or(&u.first))}
+                p.meta{(counters.pending_approvals)" à valider · "(counters.unread_notifications)" notifications non lues · "(counters.unread_messages)" messages non lus"}
+            }@else{h1{(title)}}
+            h2{"Mes soldes"}
+            div.cards{
+                @for a in &accounts{
+                    section{
+                        h3{(a.leave_type.label)}
+                        strong{(a.summary.available.to_string().replace('.',","))" "(if a.leave_type.unit=="DAYS"{"j"}else{"h"})}
+                        p{"Du "(date_fr(&a.period.start))" au "(date_fr(&a.period.end))}
+                    }
+                }@if accounts.is_empty(){p{"Aucun solde pour la période en cours."}}
+            }
+            h2{"Mes demandes"}
+            section{
+                @for item in &list.items{
+                    article{div{h3{(item.leave_type.label)}span{(date_fr(&item.start_date))" – "(date_fr(&item.end_date))}} b{(status(&item.status))}}
+                }@if list.items.is_empty(){p{"Aucune demande à afficher."}}
+                @if dashboard {a href="/mes-conges"{"Toutes mes demandes"}}
+                @else {
+                    @if list.page>1 {a href={"/mes-conges?page="(list.page-1)} {"Page précédente"}}
+                    @if list.page.saturating_mul(list.page_size)<list.total {a href={"/mes-conges?page="(list.page+1)} {"Page suivante"}}
+                }
+            }
+        },
+        true,
+    ))
+}

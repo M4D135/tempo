@@ -1,0 +1,162 @@
+//! Serveur HTTP natif. Le routeur est également utilisable sans écoute réseau.
+use axum::{
+    Extension, Json, Router,
+    extract::{MatchedPath, Request, State},
+    http::{HeaderMap, Method, StatusCode, header},
+    middleware::{self, Next},
+    response::{IntoResponse, Response},
+    routing::{get, post},
+};
+use serde_json::{Value, json};
+use std::{sync::Arc, time::Instant};
+use url::Url;
+use uuid::Uuid;
+mod acl;
+mod api;
+mod auth;
+mod catalog;
+mod config;
+mod inbox;
+mod limit;
+mod pages;
+use auth::User;
+pub use config::{Authority, Config, check_database};
+
+struct Server {
+    config: Config,
+    start: Instant,
+    limits: limit::Limits,
+}
+type App = Arc<Server>;
+type Result<T> = std::result::Result<T, Problem>;
+struct Problem(StatusCode, &'static str, &'static str, Option<&'static str>);
+impl Problem {
+    fn internal() -> Self {
+        Self(StatusCode::INTERNAL_SERVER_ERROR, "Erreur interne", "Une erreur inattendue est survenue.", None)
+    }
+    fn denied(detail: &'static str) -> Self {
+        Self(StatusCode::FORBIDDEN, "Accès refusé", detail, None)
+    }
+    fn unavailable() -> Self {
+        Self(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "Connexion indisponible",
+            "Service de connexion indisponible. Réessayez dans un instant ou contactez votre administrateur.",
+            None,
+        )
+    }
+}
+impl From<sqlx::Error> for Problem {
+    fn from(_: sqlx::Error) -> Self {
+        Self::internal()
+    }
+}
+impl IntoResponse for Problem {
+    fn into_response(self) -> Response {
+        let Self(status, title, detail, code) = self;
+        let mut payload = json!({"type":"about:blank","status":status.as_u16(),"title":title,"detail":detail});
+        if let Some(code) = code {
+            payload["code"] = json!(code)
+        }
+        (status, [(header::CONTENT_TYPE, "application/problem+json; charset=utf-8")], Json(payload)).into_response()
+    }
+}
+
+fn origin_ok(h: &HeaderMap, base: &Url) -> bool {
+    let Some(origin) = h.get(header::ORIGIN).or_else(|| h.get(header::REFERER)) else { return true };
+    let Some(url) = origin.to_str().ok().and_then(|v| Url::parse(v).ok()) else { return false };
+    if !matches!(url.scheme(), "http" | "https") || !url.has_host() {
+        return false;
+    }
+    let host = &url[url::Position::BeforeHost..url::Position::AfterPort];
+    host == &base[url::Position::BeforeHost..url::Position::AfterPort]
+        || h.get(header::HOST).and_then(|v| v.to_str().ok()) == Some(host)
+}
+
+fn limited(seconds: u64) -> Response {
+    let mut res = Problem(
+        StatusCode::TOO_MANY_REQUESTS,
+        "Trop de requêtes",
+        "Trop de requêtes en peu de temps. Réessayez dans un instant.",
+        Some("rate_limited"),
+    )
+    .into_response();
+    res.headers_mut().insert(header::RETRY_AFTER, seconds.into());
+    res
+}
+
+async fn inspect(app: &App, mut req: Request, next: Next) -> Result<Response> {
+    if !matches!(*req.method(), Method::GET | Method::HEAD | Method::OPTIONS)
+        && !origin_ok(req.headers(), &app.config.base)
+    {
+        return Err(Problem(StatusCode::FORBIDDEN, "Origine refusée", "Cette requête provient d’un autre site.", None));
+    }
+    let route = req.extensions().get::<MatchedPath>().map(|p| p.as_str()).unwrap_or("");
+    if matches!(route, "/api/health" | "/api/ready") {
+        return Ok(next.run(req).await);
+    }
+    let ip_key = limit::key("api-ip", &limit::ip(req.headers()), route);
+    let account = if app.limits.count(ip_key) >= app.config.limit {
+        None
+    } else {
+        auth::resolve(&app.config, req.headers()).await?
+    };
+    let scope = account.as_ref().map_or(ip_key, |u| limit::key("api-user", &u.id, route));
+    if let Err(seconds) = app.limits.take(scope, app.config.limit, app.config.window) {
+        return Ok(limited(seconds));
+    }
+    req.extensions_mut().insert(account);
+    Ok(next.run(req).await)
+}
+async fn guard(State(app): State<App>, req: Request, next: Next) -> Response {
+    let mut res = inspect(&app, req, next).await.unwrap_or_else(IntoResponse::into_response);
+    let h = res.headers_mut();
+    h.insert("x-request-id", format!("{:024x}", rand::random::<u128>() >> 32).parse().expect("hex ASCII"));
+    h.insert(header::CACHE_CONTROL, "no-store".parse().unwrap());
+    h.insert("x-content-type-options", "nosniff".parse().unwrap());
+    h.insert("x-frame-options", "DENY".parse().unwrap());
+    h.insert("referrer-policy", "same-origin".parse().unwrap());
+    h.insert(
+        "content-security-policy",
+        "default-src 'self'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+            .parse()
+            .unwrap(),
+    );
+    res
+}
+
+async fn probe(State(app): State<App>, route: MatchedPath) -> Response {
+    let env = app.config.environment;
+    let (status, payload) = if route.as_str() == "/api/ready" {
+        (StatusCode::OK, json!({"environment":env,"status":"ready","uptime":app.start.elapsed().as_secs_f64()}))
+    } else if sqlx::query("SELECT 1").execute(&app.config.pool).await.is_ok() {
+        (StatusCode::OK, json!({"environment":env,"status":"ok"}))
+    } else {
+        (StatusCode::SERVICE_UNAVAILABLE, json!({"environment":env,"status":"unavailable"}))
+    };
+    (status, [("x-tempo-environment", env)], Json(payload)).into_response()
+}
+pub fn router(config: Config) -> Router {
+    let app = Arc::new(Server { config, start: Instant::now(), limits: Default::default() });
+    Router::new()
+        .route("/api/ready", get(probe))
+        .route("/api/health", get(probe))
+        .route("/api/v1/me", get(api::me))
+        .route("/api/v1/me/balances", get(api::balances))
+        .route("/api/v1/me/counters", get(api::counters))
+        .route("/api/v1/leave-requests", get(api::requests))
+        .route("/login", get(pages::login).post(auth::login))
+        .route("/logout", post(auth::logout))
+        .route("/", get(pages::root))
+        .route("/accueil", get(pages::home))
+        .route("/mes-conges", get(pages::home))
+        .route("/notifications", get(inbox::notifications).post(inbox::read_notification))
+        .route("/messagerie", get(inbox::conversations).post(inbox::manage))
+        .route("/messagerie/envoyer", get(inbox::compose).post(inbox::send))
+        .route("/messagerie/{id}", get(inbox::conversation))
+        .route("/profil", get(pages::profile))
+        .route("/mot-de-passe-provisoire", get(pages::password).post(auth::change))
+        .route("/tempo.css", get(pages::style))
+        .layer(middleware::from_fn_with_state(app.clone(), guard))
+        .with_state(app)
+}

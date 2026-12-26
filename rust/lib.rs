@@ -24,3 +24,27 @@ impl DomainError {
         Self { code, message: message.into() }
     }
 }
+
+#[cfg(not(target_arch = "wasm32"))]
+pub mod attendance;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod attendance_review;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod attendance_time;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod membership;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod migrations;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod notice;
+pub mod period;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod presence;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod recording;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod shift_time;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod web;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod working_time;

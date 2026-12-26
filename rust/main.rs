@@ -1,0 +1,33 @@
+use std::{env, net::SocketAddr};
+use tempo::web::{Config, router};
+#[tokio::main]
+async fn main() -> Result<(), &'static str> {
+    let conf = Config::load()?;
+    match env::args().nth(1).as_deref() {
+        Some("migrate") => {
+            let count = tempo::migrations::apply(&conf.pool).await?;
+            println!("{count} migration(s) appliquée(s).");
+            return Ok(());
+        }
+        None | Some("serve") => (),
+        _ => return Err("Commande attendue, serve ou migrate."),
+    }
+    let address: SocketAddr = format!(
+        "{}:{}",
+        env::var("HOSTNAME_TEMPO").unwrap_or_else(|_| "127.0.0.1".into()),
+        env::var("PORT").unwrap_or_else(|_| "3000".into())
+    )
+    .parse()
+    .map_err(|_| "Adresse d’écoute incorrecte.")?;
+    let app = router(conf);
+    let listener = tokio::net::TcpListener::bind(address).await.map_err(|_| "Adresse indisponible.")?;
+    axum::serve(listener, app).with_graceful_shutdown(shutdown()).await.map_err(|_| "Arrêt inattendu du serveur.")
+}
+async fn shutdown() {
+    #[cfg(unix)]
+    if let Ok(mut term) = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+        tokio::select! { _=term.recv()=>{}, _=tokio::signal::ctrl_c()=>{} }
+        return;
+    }
+    let _ = tokio::signal::ctrl_c().await;
+}

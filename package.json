@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "rust:build": "cargo build --locked --release --target wasm32-unknown-unknown --target-dir target && node -e \"require('node:fs').copyFileSync('target/wasm32-unknown-unknown/release/tempo.wasm', 'src/generated/tempo.wasm')\"",
+    "rust:build": "cargo build --locked --lib --release --target wasm32-unknown-unknown --target-dir target && node -e \"require('node:fs').copyFileSync('target/wasm32-unknown-unknown/release/tempo.wasm', 'src/generated/tempo.wasm')\"",
     "predev": "pnpm rust:build",
     "prebuild": "pnpm rust:build",
     "pretest": "pnpm rust:build",

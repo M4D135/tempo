@@ -1,0 +1,286 @@
+//! Les requêtes traversent le routeur de production en mémoire, sans socket HTTP.
+use axum::{
+    Router,
+    body::{Body, to_bytes},
+    http::{HeaderMap, Request, header},
+};
+use serde_json::Value;
+use sha2::{Digest, Sha256};
+use sqlx::PgPool;
+use tempo::web::{Config, router};
+use tower::ServiceExt;
+use url::Url;
+use uuid::Uuid;
+
+fn config(db: &str, limit: &str) -> Config {
+    Config::from_values(|key| {
+        match key {
+            "DATABASE_URL" => db,
+            "TEMPO_ENV" => "dev",
+            "APP_BASE_URL" => "http://localhost:3000",
+            "API_RATE_LIMIT_MAX" => limit,
+            _ => "",
+        }
+        .into()
+    })
+    .unwrap()
+}
+struct Reply {
+    status: u16,
+    headers: HeaderMap,
+    body: String,
+}
+impl Reply {
+    fn json(&self) -> Value {
+        serde_json::from_str(&self.body).expect("Réponse JSON")
+    }
+    fn cookie(&self) -> String {
+        self.headers[header::SET_COOKIE].to_str().unwrap().split(';').next().unwrap().to_string()
+    }
+}
+async fn send(app: &Router, uri: &str, cookie: &str, form: Option<String>, origin: Option<&str>) -> Reply {
+    let mut req = Request::builder().uri(uri).header("host", "localhost:3000");
+    if let Some(origin) = origin {
+        req = req.header(header::ORIGIN, origin)
+    }
+    if !cookie.is_empty() {
+        req = req.header(header::COOKIE, cookie)
+    }
+    if form.is_some() {
+        req = req.method("POST").header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+    }
+    let response = app.clone().oneshot(req.body(Body::from(form.unwrap_or_default())).unwrap()).await.unwrap();
+    let (meta, body) = response.into_parts();
+    assert_eq!(meta.headers["x-request-id"].len(), 24);
+    assert_eq!(meta.headers[header::CACHE_CONTROL], "no-store");
+    let bytes = to_bytes(body, 1024 * 1024).await.unwrap();
+    Reply { status: meta.status.as_u16(), headers: meta.headers, body: String::from_utf8(bytes.to_vec()).unwrap() }
+}
+async fn get(app: &Router, path: &str, cookie: &str) -> Reply {
+    send(app, path, cookie, None, None).await
+}
+async fn post(app: &Router, path: &str, cookie: &str, form: String) -> Reply {
+    send(app, path, cookie, Some(form), Some("http://localhost:3000")).await
+}
+
+#[tokio::test]
+async fn readiness_csrf_and_anonymous_budgets() {
+    let app = router(config("postgres://127.0.0.1/tempo_rust_test", "1"));
+    for _ in 0..3 {
+        let r = get(&app, "/api/ready", "").await;
+        assert_eq!(r.json()["status"], "ready");
+        assert_eq!(r.headers["x-tempo-environment"], "dev");
+    }
+    let r = get(&app, "/api/v1/me", "").await;
+    assert_eq!(r.status, 401);
+    assert_eq!(r.headers[header::CONTENT_TYPE], "application/problem+json; charset=utf-8");
+    assert_eq!(r.json()["detail"], "Authentification requise.");
+    let limited = get(&app, "/api/v1/me", "tempo_session=invented").await;
+    assert_eq!(limited.status, 429);
+    assert!(limited.headers.contains_key(header::RETRY_AFTER));
+    assert_eq!(get(&app, "/api/v1/me/balances", "").await.status, 401);
+    for origin in ["https://example.invalid", "null", "file:///"] {
+        let r = send(&app, "/logout", "", Some(String::new()), Some(origin)).await;
+        assert_eq!(r.status, 403);
+    }
+    assert_eq!(get(&app, "/accueil", "").await.headers[header::LOCATION], "/login");
+    let page = get(&app, "/login", "").await;
+    assert!(page.body.contains("autocomplete=\"current-password\""));
+    assert!(!page.body.contains("<script"));
+}
+fn id() -> String {
+    Uuid::new_v4().simple().to_string()
+}
+async fn fixture(db: &PgPool, user: &str, org: &str, password: &str) {
+    let hash = bcrypt::hash(password, 4).unwrap();
+    sqlx::query(r#"INSERT INTO "Organization"(id,slug,name,"updatedAt") VALUES($1,$1,'Équipe',now())"#)
+        .bind(org)
+        .execute(db)
+        .await
+        .unwrap();
+    sqlx::query(r#"INSERT INTO "User"(id,"organizationId",email,"firstName","lastName","passwordHash","updatedAt") VALUES ($1,$2,$1,'<script>test</script>','Paris',$3,now())"#)
+        .bind(user).bind(org).bind(hash).execute(db).await.unwrap();
+    sqlx::query(r#"INSERT INTO "LeaveType"(id,"organizationId",code,label) VALUES($1,$1,'CP','Congés payés')"#)
+        .bind(org)
+        .execute(db)
+        .await
+        .unwrap();
+    let period = chrono::Utc::now().with_timezone(&chrono_tz::Europe::Paris).format("%Y").to_string();
+    sqlx::query(r#"INSERT INTO "LeaveBalanceAccount"(id,"userId","leaveTypeId","periodStart","periodEnd") VALUES($1,$1,$2,$3,$4)"#)
+        .bind(user).bind(org).bind(format!("{period}-01-01")).bind(format!("{period}-12-31")).execute(db).await.unwrap();
+    sqlx::query(r#"INSERT INTO "LeaveBalanceTransaction"(id,"accountId",type,quantity,"effectiveDate") VALUES($1,$2,'ALLOCATION',12.5,$3),($4,$2,'RESERVATION',-1,$3)"#)
+        .bind(id()).bind(user).bind(format!("{period}-01-01")).bind(id()).execute(db).await.unwrap();
+    sqlx::query(r#"INSERT INTO "LeaveRequest"(id,"organizationId","userId","leaveTypeId","startDate","endDate","chargedQuantity","updatedAt","privateReason") VALUES($1,$2,$1,$2,'2031-02-11','2031-02-11',1,now(),'raison confidentielle')"#)
+        .bind(user).bind(org).execute(db).await.unwrap();
+    sqlx::query(r#"INSERT INTO "Notification"(id,"userId",type,title) VALUES($1,$1,'INFO','Test')"#)
+        .bind(user)
+        .execute(db)
+        .await
+        .unwrap();
+}
+fn test_url() -> String {
+    let url = std::env::var("DATABASE_URL").expect("Base jetable locale requise");
+    let parsed = Url::parse(&url).unwrap();
+    assert!(
+        parsed.host_str() == Some("127.0.0.1")
+            && parsed.path() == "/tempo_rust_test"
+            && parsed.port().is_some_and(|p| p != 5432)
+            && parsed.query().is_none()
+    );
+    url
+}
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn postgres_http() {
+    let url = test_url();
+    let c = config(&url, "300");
+    let db = c.pool.clone();
+    assert_eq!(tempo::migrations::apply(&db).await.unwrap(), 0);
+    let app = router(c);
+    assert_eq!(get(&app, "/api/health", "").await.json()["status"], "ok");
+    let (a, b, org, foreign, pw) = (id(), id(), id(), id(), id());
+    fixture(&db, &a, &org, &pw).await;
+    fixture(&db, &b, &foreign, &pw).await;
+    for o in [&org, &foreign] {
+        sqlx::query(r#"INSERT INTO "AclRole"(id,"organizationId",name,"updatedAt") VALUES($1,$1,$1,now())"#)
+            .bind(o)
+            .execute(&db)
+            .await
+            .unwrap();
+        sqlx::query(r#"INSERT INTO "UserAclRole"(id,"userId","roleId") VALUES($1,$2,$1)"#)
+            .bind(o)
+            .bind(&a)
+            .execute(&db)
+            .await
+            .unwrap();
+    }
+    let login = || post(&app, "/login", "", format!("email={a}&password={pw}"));
+    let first = login().await;
+    assert_eq!(first.status, 303);
+    let value = first.headers[header::SET_COOKIE].to_str().unwrap();
+    assert!(value.contains("HttpOnly") && value.contains("SameSite=Lax") && !value.contains("; Secure"));
+    let cookie = first.cookie();
+    let token = cookie.split_once('=').unwrap().1;
+    let stored: String =
+        sqlx::query_scalar(r#"SELECT id FROM "Session" WHERE "userId"=$1"#).bind(&a).fetch_one(&db).await.unwrap();
+    assert!(stored == format!("{:x}", Sha256::digest(token)));
+    let me = get(&app, "/api/v1/me", &cookie).await;
+    assert_eq!(me.status, 200);
+    assert!(!me.body.contains("password") && !me.body.contains(&foreign));
+    assert_eq!(me.json()["roles"].as_array().unwrap().len(), 1);
+    let balances = get(&app, &format!("/api/v1/me/balances?userId={b}"), &cookie).await;
+    assert_eq!(balances.status, 200);
+    let item = &balances.json()["items"][0];
+    assert_eq!(item["leaveType"]["id"], org);
+    assert_eq!(item["available"], 11.5);
+    assert_eq!(item["reserved"], 1.0);
+    let inbox = get(&app, "/api/v1/me/counters", &cookie).await;
+    assert_eq!(inbox.status, 200);
+    assert_eq!(inbox.json()["unreadNotifications"], 1);
+    let list = get(&app, &format!("/api/v1/leave-requests?organizationId={foreign}&pageSize=999"), &cookie).await;
+    assert_eq!(list.status, 200);
+    assert!(!list.body.contains("confidentielle"));
+    assert_eq!(list.json()["total"], 1);
+    assert_eq!(list.json()["items"][0]["id"], a);
+    assert_eq!(list.json()["pageSize"], 100);
+    assert_eq!(get(&app, "/api/v1/leave-requests?status=APPROVED", &cookie).await.json()["total"], 0);
+    let home = get(&app, "/accueil", &cookie).await;
+    assert_eq!(home.status, 200);
+    assert!(home.body.contains("&lt;script&gt;") && !home.body.contains("<script>"));
+    let other = login().await.cookie();
+    sqlx::query(r#"UPDATE "User" SET "mustChangePassword"=true WHERE id=$1"#).bind(&a).execute(&db).await.unwrap();
+    assert_eq!(get(&app, "/api/v1/me", &cookie).await.status, 403);
+    assert_eq!(get(&app, "/accueil", &cookie).await.headers[header::LOCATION], "/mot-de-passe-provisoire");
+    let new_pw = id();
+    assert_eq!(
+        post(&app, "/mot-de-passe-provisoire", &cookie, format!("current={pw}&next={new_pw}&confirm={new_pw}"))
+            .await
+            .status,
+        303
+    );
+    assert_eq!(get(&app, "/api/v1/me", &other).await.status, 401);
+    assert_eq!(get(&app, "/api/v1/me", &cookie).await.status, 200);
+    assert_eq!(post(&app, "/logout", &cookie, String::new()).await.status, 303);
+    assert_eq!(get(&app, "/api/v1/me", &cookie).await.status, 401);
+    assert!(!login().await.headers.contains_key(header::SET_COOKIE));
+    let active = post(&app, "/login", "", format!("email={a}&password={new_pw}")).await.cookie();
+    sqlx::query(r#"UPDATE "User" SET "deletedAt"=now() WHERE id=$1"#).bind(&a).execute(&db).await.unwrap();
+    assert_eq!(get(&app, "/api/v1/me", &active).await.status, 401);
+    let n: i64 = sqlx::query_scalar(r#"SELECT count(*) FROM "Session" WHERE "userId"=$1"#)
+        .bind(&a)
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(n, 0);
+}
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn messaging_and_notifications() {
+    let c = config(&test_url(), "300");
+    let db = c.pool.clone();
+    let app = router(c);
+    let (a, b, peer, org, foreign, pw) = (id(), id(), id(), id(), id(), id());
+    fixture(&db, &a, &org, &pw).await;
+    fixture(&db, &b, &foreign, &pw).await;
+    sqlx::query(
+        r#"INSERT INTO "User"(id,"organizationId",email,"firstName","lastName","passwordHash","updatedAt")
+        SELECT $1,"organizationId",$1,'Marie','Durand',"passwordHash",now() FROM "User" WHERE id=$2"#,
+    )
+    .bind(&peer)
+    .bind(&a)
+    .execute(&db)
+    .await
+    .unwrap();
+    let login = |user: &str| post(&app, "/login", "", format!("email={user}&password={pw}"));
+    let ca = login(&a).await.cookie();
+    let cb = login(&b).await.cookie();
+    let cp = login(&peer).await.cookie();
+    let form = |recipient: &str| format!("recipientId={recipient}&subject=Rappel&body=Confidentiel");
+    let compose = "/messagerie/envoyer";
+    assert!(!get(&app, compose, &ca).await.body.contains(&b));
+    assert_eq!(post(&app, compose, &ca, form(&b)).await.status, 404);
+    assert_eq!(post(&app, compose, &ca, form(&peer)).await.status, 303);
+    let message: String = sqlx::query_scalar(
+        r#"SELECT id FROM "Message" WHERE "organizationId"=$1 AND "senderId"=$2 AND "recipientId"=$3"#,
+    )
+    .bind(&org)
+    .bind(&a)
+    .bind(&peer)
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    let audit: Value =
+        sqlx::query_scalar(r#"SELECT data FROM "AuditEvent" WHERE "subjectId"=$1 AND action='message.send'"#)
+            .bind(&message)
+            .fetch_one(&db)
+            .await
+            .unwrap();
+    assert_eq!(audit, serde_json::json!({"recipientId":peer,"hasSubject":true}));
+    let notification: String =
+        sqlx::query_scalar(r#"SELECT id FROM "Notification" WHERE "sourceKey"=$1 AND "userId"=$2"#)
+            .bind(format!("message:{message}"))
+            .bind(&peer)
+            .fetch_one(&db)
+            .await
+            .unwrap();
+    assert!(get(&app, "/messagerie", &cp).await.body.contains("Confidentiel"));
+    assert!(get(&app, "/notifications", &cp).await.body.contains("Confidentiel"));
+    assert_eq!(get(&app, &format!("/messagerie/{a}"), &cb).await.status, 404);
+    assert_eq!(post(&app, "/messagerie", &cb, format!("action=delete&id={message}")).await.status, 404);
+    let counters = "/api/v1/me/counters";
+    assert_eq!(get(&app, counters, &cp).await.json()["unreadMessages"], 1);
+    let open = format!("action=open&id={notification}");
+    assert_eq!(post(&app, "/notifications", &cb, open.clone()).await.headers[header::LOCATION], "/notifications");
+    assert_eq!(get(&app, counters, &cp).await.json()["unreadNotifications"], 1);
+    assert_eq!(post(&app, "/notifications", &cp, open).await.headers[header::LOCATION], "/messagerie");
+    assert_eq!(post(&app, "/messagerie", &cp, format!("action=thread&id={a}")).await.status, 303);
+    assert_eq!(get(&app, counters, &cp).await.json()["unreadMessages"], 0);
+    sqlx::query(r#"INSERT INTO "UserPermissionOverride"(id,"userId",permission,effect,"updatedAt") VALUES($1,$1,'message.send','DENY',now())"#).bind(&a).execute(&db).await.unwrap();
+    assert_eq!(post(&app, compose, &ca, form(&peer)).await.status, 403);
+    sqlx::query(r#"INSERT INTO "OrganizationFeatureConfig"(id,"organizationId","values","updatedAt") VALUES($1,$1,'{"messaging":false}',now())"#).bind(&org).execute(&db).await.unwrap();
+    assert_eq!(post(&app, compose, &cp, form(&a)).await.status, 403);
+    assert!(get(&app, &format!("/messagerie/{a}"), &cp).await.body.contains("Confidentiel"));
+    assert_eq!(post(&app, "/messagerie", &cp, format!("action=delete&id={message}")).await.status, 303);
+    assert!(!get(&app, "/messagerie", &cp).await.body.contains("Confidentiel"));
+}
