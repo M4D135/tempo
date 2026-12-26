@@ -10,7 +10,7 @@ L’import d’une image OCI dans un conteneur LXC ne déploie pas les dépendan
 
 ## 1. Réception et configuration
 
-Sur un poste d’administration disposant de Python 3.9 ou plus récent et du client du moteur retenu, vérifiez l’archive avec l’empreinte reçue par un canal de confiance. Après extraction, vérifiez les fichiers.
+Sur un poste d’administration disposant du client du moteur retenu, sous Linux amd64, vérifiez l’archive avec l’empreinte reçue par un canal de confiance. Après extraction, vérifiez les fichiers.
 
 ```sh
 sha256sum -c SHA256SUMS
@@ -24,16 +24,16 @@ Le résultat doit se terminer par `linux/amd64`. Comparez l’ID complet aux deu
 REG=registre.exemple.fr/equipe/tempo:be430f5628a2
 docker tag tempo-bundle/app:be430f5628a2 "$REG"
 docker push "$REG"
-python3 configurer.py --url https://tempo.exemple.fr --image "$REG"
+./tempo services configure --url https://tempo.exemple.fr --image "$REG"
 ```
 
 Pour Compose sur le moteur où vous avez chargé l’image, omettez la copie vers le registre et lancez uniquement la commande suivante.
 
 ```sh
-python3 configurer.py --url https://tempo.exemple.fr
+./tempo services configure --url https://tempo.exemple.fr
 ```
 
-Le dossier `site/outils/` est monté en lecture seule et ne doit accueillir que les modules livrés. Le dossier neuf `site/` contient les fichiers d’intervention. Le générateur ne contacte aucun serveur et refuse d’écraser un dossier existant. `--dossier site-v2` permet de préparer une mise à jour. Pour une instance de recette isolée, ajoutez `--env staging --dossier recette` ou `--env dev --dossier dev` et changez l’URL. Utilisez obligatoirement des ressources distinctes, un espace Kubernetes ou projet Compose dédié, un frontal à accès restreint et des données de test. L’identité est locale à chaque instance. Le sélecteur intégré à la page de connexion ne change pas de serveur dans ce mode. Utilisez l’URL de chaque site. Aucune tâche automatique hors production.
+Les commandes de contrôle et de planification sont incluses dans le binaire Rust de l’image. Le dossier neuf `site/` contient les fichiers d’intervention. Le générateur ne contacte aucun serveur et refuse d’écraser un dossier existant. `--dossier site-v2` permet de préparer une mise à jour. Pour une instance de recette isolée, ajoutez `--env staging --dossier recette` ou `--env dev --dossier dev` et changez l’URL. Utilisez obligatoirement des ressources distinctes, un espace Kubernetes ou projet Compose dédié, un frontal à accès restreint et des données de test. L’identité est locale à chaque instance. Le sélecteur intégré à la page de connexion ne change pas de serveur dans ce mode. Utilisez l’URL de chaque site. Aucune tâche automatique hors production.
 
 ## 2. Base et coffre
 
@@ -50,7 +50,6 @@ La connexion de maintenance doit être sélectionnée au préalable par le DBA. 
 | tempo-migration | TEMPO_OPERATOR_URL | URL PostgreSQL du propriétaire tempo_operator_prod, base tempo_prod |
 | tempo-app | DATABASE_URL | URL PostgreSQL applicative du rôle tempo_prod, base tempo_prod |
 | tempo-app | SSO_SECRET_KEY | 32 octets aléatoires encodés en base64 standard |
-| tempo-app | NEXT_SERVER_ACTIONS_ENCRYPTION_KEY | 32 autres octets aléatoires encodés en base64 standard |
 | tempo-app | MAIL_ACTION_SECRET | 32 autres octets aléatoires encodés en base64 standard |
 | tempo-initialisation | TEMPO_FIRST_RUN_CODE_HASH | SHA-256 hexadécimal du code initial normalisé, uniquement pour l’amorçage |
 | tempo-smtp, facultatif | SMTP_HOST, SMTP_PORT, SMTP_SECURE, SMTP_USER, SMTP_PASS, MAIL_FROM | Transport complet, par exemple port 587 avec SMTP_SECURE=false pour STARTTLS, selon le relais |
@@ -61,7 +60,7 @@ Générez dans le coffre un code aléatoire de huit symboles dans l’alphabet `
 
 ```sh
 set +x
-TEMPO_FIRST_RUN_CODE_HASH="$(python3 code.py)" || exit 1
+TEMPO_FIRST_RUN_CODE_HASH="$(./tempo services code)" || exit 1
 export TEMPO_FIRST_RUN_CODE_HASH
 ```
 
@@ -70,7 +69,7 @@ Sur Kubernetes, faites fournir le Secret par votre coffre ou utilisez la command
 ```sh
 kubectl config current-context
 NS=tempo-prod
-python3 code.py | kubectl -n "$NS" create secret generic tempo-initialisation --from-file=TEMPO_FIRST_RUN_CODE_HASH=/dev/stdin
+./tempo services code | kubectl -n "$NS" create secret generic tempo-initialisation --from-file=TEMPO_FIRST_RUN_CODE_HASH=/dev/stdin
 ```
 
 Vérifiez que la saisie est acceptée. Une empreinte absente ou invalide bloque l’amorçage. Ne transmettez jamais les valeurs au support. Conservez les clés sur la durée de vie de l’instance. Les fichiers livrés ne contiennent aucune valeur de connexion.
@@ -98,7 +97,7 @@ Sur une installation neuve, attendre la réussite de la migration, puis `first-r
 
 ## 3B. Docker Compose
 
-Depuis le dossier extrait, pour PostgreSQL fourni par la plateforme, utilisez les commandes ci-dessous. Le moteur doit avoir accès à `site/outils/` et le frontal doit pouvoir joindre le service web par son réseau privé. Conservez le même projet Compose et le même volume aux mises à jour. Pour héberger plusieurs instances du même environnement sur un moteur, choisir un nom de projet unique avec l’option -p et la conserver à chaque commande. Le nom tempo-web est résolu dans le réseau Compose. Un frontal situé hors de ce réseau doit disposer d’une route privée stable vers le service. Ne pas configurer le frontal avec l’adresse IP éphémère d’un conteneur.
+Depuis le dossier extrait, pour PostgreSQL fourni par la plateforme, utilisez les commandes ci-dessous. Le frontal doit pouvoir joindre le service web par son réseau privé. Conservez le même projet Compose et le même volume aux mises à jour. Pour héberger plusieurs instances du même environnement sur un moteur, choisir un nom de projet unique avec l’option -p et la conserver à chaque commande. Le nom tempo-web est résolu dans le réseau Compose. Un frontal situé hors de ce réseau doit disposer d’une route privée stable vers le service. Ne pas configurer le frontal avec l’adresse IP éphémère d’un conteneur.
 
 ```sh
 docker compose -f site/compose.yaml config --quiet
@@ -125,7 +124,7 @@ Dans psql, le DBA peut utiliser `\password tempo_operator_prod`, puis `\password
 Configurer une route dédiée sur HTTPS 443 vers `tempo-web:3000` en HTTP privé. L’extrait `site/nginx.conf` se place dans le bloc server TLS existant. Adapter le nom de service au réseau du frontal, les certificats, les règles de confiance et la restriction d’accès au backend. Avec un autre frontal, reproduire les mêmes contrôles. Aucun port de l’hôte à publier. Ne jamais journaliser corps, cookies, paramètres sensibles ou en-têtes d’autorisation. Interdire les autres accès directs à l’application et à PostgreSQL par la politique réseau du site.
 
 ```sh
-python3 verifier.py https://tempo.exemple.fr
+./tempo services verify https://tempo.exemple.fr
 ```
 
 Exiger quatre lignes OK. Confirmer dans la configuration du frontal que les trois préfixes sont bloqués pour **toutes les méthodes**, y compris POST. Le test HTTP seul ne prouve pas l’emplacement du filtrage. Adapter le contrôle si une passerelle d’authentification protège le site. Ne pas désactiver la vérification TLS.

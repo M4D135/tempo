@@ -19,7 +19,7 @@ Une fiche par instance. Conserver les preuves dans l’outil d’exploitation du
 - [ ] Le web et les traitements ne reçoivent ni accès de migration ni code initial.
 - [ ] La migration est terminée. Le contrôle `site/recette.sql` ne signale aucune migration inachevée.
 - [ ] Le frontal est le seul point d’entrée. La base et le port applicatif sont privés.
-- [ ] La chaîne du certificat est reconnue et les quatre tests de `verifier.py` sont positifs.
+- [ ] La chaîne du certificat est reconnue et les quatre tests de `tempo services verify` sont positifs.
 - [ ] Les chemins réservés sont bloqués sur le frontal pour toutes les méthodes HTTP.
 - [ ] L’administrateur se connecte et l’assistant est fermé. Le code initial est retiré.
 - [ ] Un avatar de recette existe encore après remplacement du conteneur.

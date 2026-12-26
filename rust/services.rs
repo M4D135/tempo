@@ -11,14 +11,18 @@ fn environment(name: &str) -> Result<&str> {
         _ => Err("Environnement inconnu."),
     }
 }
+mod bundle;
 mod code;
 mod control;
+mod oci;
 mod scheduler;
 mod site;
 mod templates;
 pub use scheduler::scheduler;
 pub async fn execute(args: &[String]) -> Result<()> {
     match args {
+        [cmd, opts @ ..] if cmd == "build" => bundle::build(opts),
+        [cmd, path] if cmd == "test-pack" => bundle::check(std::path::Path::new(path)),
         [cmd] if cmd == "code" => code::fingerprint(),
         [cmd, opts @ ..] if cmd == "configure" => site::configure(opts),
         [cmd, opts @ ..] if cmd == "verify" => site::verify(opts).await,

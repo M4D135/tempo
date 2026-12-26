@@ -12,14 +12,14 @@ L’équipe infrastructure peut installer le projet sur sa VM Linux amd64 mutual
 
 ## Fabriquer une livraison
 
-Le poste de fabrication utilise Python 3.10 ou plus récent et PyYAML. Préparer l’installateur hors ligne de la version, sa somme SHA-256 indépendante et le guide PDF correspondant. Depuis la racine du dépôt, définir INSTALLATEUR, EMPREINTE, GUIDE et DESTINATION sur le poste de fabrication. Choisir un répertoire de travail neuf et vide.
+Compiler le binaire Rust avec `cargo build --locked --release --bin tempo`. Le pack embarque le binaire Linux amd64. Sur une autre architecture, fournir ce binaire avec `--outil CHEMIN`. Préparer l’installateur hors ligne de la version, sa somme SHA-256 indépendante et le guide PDF correspondant. Depuis la racine du dépôt, définir INSTALLATEUR, EMPREINTE, GUIDE et DESTINATION sur le poste de fabrication. Choisir un répertoire de travail neuf et vide.
 
 ```sh
-python3 deploy/services/fabriquer.py "$INSTALLATEUR" "$EMPREINTE" "$DESTINATION/Tempo-services" --guide "$GUIDE"
-python3 deploy/services/test_pack.py "$DESTINATION/Tempo-services"
+target/release/tempo services build "$INSTALLATEUR" "$EMPREINTE" "$DESTINATION/Tempo-services" --guide "$GUIDE"
+target/release/tempo services test-pack "$DESTINATION/Tempo-services"
 ```
 
-Le fabricant lit l’archive sans exécuter le lanceur. Il vérifie l’installateur, son contenu et les images, puis traduit le calendrier de la version embarquée. Il n’importe aucune variable du poste dans le pack. L’option --guide produit aussi l’archive et sa somme de contrôle à côté du répertoire.
+Le fabricant lit l’archive sans exécuter le lanceur. Il vérifie l’installateur, son contenu et les images, puis génère les calendriers à partir des définitions Rust. Fabriquer le pack et l’image avec la même révision. Il n’importe aucune variable du poste dans le pack. L’option --guide produit aussi l’archive et sa somme de contrôle à côté du répertoire.
 
 Valider les manifestes émis avec Docker Compose et kubeconform. Compléter la recette sur une plateforme isolée avant la mise en service. Les exemples de registre et de nom DNS sont à adapter. Un contrôle de schéma ne valide pas le registre, les droits du cluster, la classe de stockage, le routage ou les certificats.
 
