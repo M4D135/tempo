@@ -42,6 +42,7 @@ mod download;
 mod drafts;
 mod expected;
 mod handovers;
+mod help;
 mod impact;
 mod inbox;
 mod limit;
@@ -50,6 +51,7 @@ mod onboarding;
 mod punches;
 pub use onboarding::{ArmOutcome, arm_installation};
 mod pages;
+mod prefs;
 mod preview;
 mod revoke;
 mod shorten;
@@ -205,6 +207,11 @@ pub fn router(config: Config) -> Router {
         .route("/api/v1/exports/soldes", get(download::download))
         .route("/api/v1/approvals", get(validations::api))
         .route("/api/v1/coverage/simulation", get(preview::api))
+        .route("/api/docs", get(help::index))
+        .route("/api/docs/{slug}", get(help::api))
+        .route("/screenshots/{file}", get(help::screenshot))
+        .route("/admin/documentation", get(help::page))
+        .route("/api/v1/prefs", post(prefs::save))
         .route("/api/v1/me", get(api::me))
         .route("/api/v1/me/balances", get(api::balances))
         .route("/api/v1/me/counters", get(api::counters))

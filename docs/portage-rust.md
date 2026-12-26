@@ -184,6 +184,12 @@ d’une journée après archivage de l’équipe, l’isolation des corrections,
 retrait, l’approbation concurrente, la déduction d’une demi-journée de congé
 contenant une pause ainsi que les totaux sur plusieurs pages.
 
+Le serveur traite les préférences et vérifie l’accès aux équipes à la date
+de la vue demandée. Les neuf guides sont des ressources JSON dans
+`docs/centre`. Le serveur contrôle les autorisations avant de rendre les
+pages, les données et les captures. L’exemple de connexion du guide de
+maintenance utilise un emplacement générique pour le compte.
+
 ## Suite du portage
 
 1. Terminer les règles partagées avec le navigateur, les périodes comptables,

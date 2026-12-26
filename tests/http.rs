@@ -1602,3 +1602,67 @@ async fn attendance_period_published_half_leave_and_pagination() {
         assert!(second.body.contains(marker), "{marker}");
     }
 }
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn docs_and_calendar_preferences_obey_live_rights() {
+    let t = LeaveCase::new().await;
+    for url in ["/api/docs", "/api/docs/maintenance", "/admin/documentation", "/screenshots/documentation-pilotage.png"]
+    {
+        assert_eq!(get(&t.app, url, &t.cookie).await.status, 403);
+    }
+    assert_eq!(get(&t.app, "/api/docs", "").await.status, 401);
+    let list = get(&t.app, "/api/docs", &t.manager_cookie).await;
+    assert_eq!(list.status, 200);
+    let index = list.json();
+    let entries = index.as_array().unwrap();
+    assert_eq!(entries.len(), 9);
+    for entry in entries {
+        let slug = entry["slug"].as_str().unwrap();
+        let data = get(&t.app, &format!("/api/docs/{slug}"), &t.manager_cookie).await;
+        assert_eq!(data.status, 200);
+        assert_eq!(data.json()["slug"], slug);
+        assert!(data.json()["sections"].as_array().is_some_and(|s| !s.is_empty()));
+    }
+    let html = get(&t.app, "/admin/documentation?doc=guide-utilisateurs", &t.manager_cookie).await;
+    assert!(html.body.contains("documentation-accueil.png"));
+    assert_eq!(get(&t.app, "/api/docs/missing", &t.manager_cookie).await.status, 404);
+    let save = |f: Value| post(&t.app, "/api/v1/prefs", &t.cookie, f.to_string());
+    for bad in [
+        serde_json::json!({"key":"n/a","value":""}),
+        serde_json::json!({"key":"nav:ordre","value":42}),
+        serde_json::json!({"key":"cal:vue","value":"zzz"}),
+    ] {
+        let res = save(bad).await;
+        assert_eq!(res.status, 400);
+        assert_eq!(res.json()["ok"], false);
+        assert!(!res.headers.contains_key(header::SET_COOKIE));
+    }
+    let nav = save(serde_json::json!({"key":"nav:liens","value":"é\r\n;="})).await;
+    let cookie = nav.headers[header::SET_COOKIE].to_str().unwrap();
+    assert!(cookie.contains("%C3%A9%0D%0A%3B%3D") && cookie.contains("HttpOnly"));
+    assert_eq!(save(serde_json::json!({"key":"cal:vue","value":"agenda"})).await.status, 200);
+    let other = id();
+    sqlx::query(r#"INSERT INTO "Team"(id,"organizationId",name) VALUES($1,$2,'Saison')"#)
+        .bind(&other)
+        .bind(&t.org)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    sqlx::query(r#"INSERT INTO "UserPermissionOverride"(id,"userId",permission,effect,"updatedAt") VALUES($1,$1,'calendar.view.all','DENY',now())"#).bind(&t.owner).execute(&t.db).await.unwrap();
+    sqlx::query(r#"INSERT INTO "TeamMembership"(id,"teamId","userId","startDate","endDate") VALUES($1,$1,$2,'2031-02-01 11:00:00','2031-02-01 20:00:00')"#).bind(&other).bind(&t.owner).execute(&t.db).await.unwrap();
+    let team = |day: &str| {
+        save(serde_json::json!({"key":"cal:equipe","value":other,"calendarVisibleStart":day,"calendarVisibleEnd":day}))
+    };
+    let current = || {
+        sqlx::query_as::<_, (String, String)>(r#"SELECT "calendarView","calendarTeamId" FROM "User" WHERE id=$1"#)
+            .bind(&t.owner)
+            .fetch_one(&t.db)
+    };
+    assert_eq!(team("2031-01-31").await.status, 200);
+    assert_eq!(current().await.unwrap(), ("liste-mois".to_string(), t.org.clone()));
+    assert_eq!(team("2031-02-01").await.status, 200);
+    assert_eq!(current().await.unwrap().1, other);
+    sqlx::query(r#"INSERT INTO "UserPermissionOverride"(id,"userId",permission,effect,"updatedAt") VALUES($1,$2,'calendar.view.team','DENY',now())"#).bind(id()).bind(&t.owner).execute(&t.db).await.unwrap();
+    assert_eq!(team("2031-02-01").await.status, 400);
+}

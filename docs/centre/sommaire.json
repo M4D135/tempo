@@ -1,0 +1,47 @@
+[
+  {
+    "slug": "readme",
+    "label": "Présentation",
+    "summary": "Ce qu’est Tempo, à qui s’adressent les documents, comment les tenir à jour."
+  },
+  {
+    "slug": "guide-utilisateurs",
+    "label": "Guide utilisateurs",
+    "summary": "Connexion, poser un congé, lire le calendrier, messagerie, profil, décors."
+  },
+  {
+    "slug": "guide-administration",
+    "label": "Guide d’administration",
+    "summary": "Rôles et surcharges, équipes et cessions, modules, LED, SSO, audit."
+  },
+  {
+    "slug": "guide-developpement",
+    "label": "Guide de développement",
+    "summary": "Reprendre le projet : carte du code, règles d’or, recettes, pièges."
+  },
+  {
+    "slug": "architecture",
+    "label": "Architecture technique",
+    "summary": "Couches, moteur métier, grand livre, ACL, multi-tenant."
+  },
+  {
+    "slug": "business-rules",
+    "label": "Règles métier",
+    "summary": "Calculs, demi-journées, fériés, couverture, confidentialité."
+  },
+  {
+    "slug": "security",
+    "label": "Sécurité",
+    "summary": "Modèle de menaces, contrôles en place, limites assumées."
+  },
+  {
+    "slug": "maintenance",
+    "label": "Runbook de maintenance",
+    "summary": "Installation, déploiement, sauvegardes, timers, diagnostic, incidents."
+  },
+  {
+    "slug": "deployment",
+    "label": "Déploiement VPS",
+    "summary": "Topologie, vhost partagé, bascule prod/dev, sauvegarde, rollback."
+  }
+]
