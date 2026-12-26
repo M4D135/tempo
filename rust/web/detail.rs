@@ -217,6 +217,7 @@ pub(super) async fn page(
         Err(r) => return Ok(r.into_response()),
     };
     let d = read(&app.config, &u, &id, PrivateReasonChannel::Page).await?;
+    let handover = handovers::panel(&app.config, &u, &id, d.version).await?;
     let perms = acl::permissions(&app.config, &u).await?;
     let may_change = d.user.id == u.id && perms.contains("request.edit.self");
     let before_start = chrono::Utc::now().with_timezone(&u.zone).date_naive().to_string() < d.start_date;
@@ -260,8 +261,9 @@ pub(super) async fn page(
                 b{(pages::status(&d.status))}}
                 @if let Some(comment)=d.public_comment {p{"Commentaire public"} p{(comment)}}
                 @if let Some(reason)=d.private_reason {p{"Motif privé"} p{(reason)}}
-                @if let Some(person)=d.backup_user {p{"Relais assuré par "(person.first_name)}}
+                @if let Some(person)=d.backup_user {p{"Relais proposé "(person.first_name)}}
             }
+            (handover)
             @if may_change && before_start && d.status=="APPROVED"{
                 form method="post" action=(format!("/demandes/{id}/action")){
                     input type="hidden" name="version" value=(d.version);

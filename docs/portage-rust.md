@@ -72,9 +72,17 @@ Elle refuse un historique modifié, inconnu ou incomplet. Elle n’est jamais
 exécutée automatiquement au démarrage. Sur une installation existante, tester
 d’abord la reprise sur une copie avec le journal de l’installation.
 
-Les tests d’intégration de `tests/http.rs` attendent une base jetable déjà
+Sur une base vierge, `tempo arm-setup <identifiant-organisation>` accepte
+l’empreinte SHA-256 du code sur l’entrée standard. Cette commande locale
+active `/premiere-installation`. Elle ne crée aucun compte. L’assistant
+vérifie le code sous verrou et crée une seule organisation avec un compte
+d’administration ordinaire, les profils d’accès et le calendrier. Après
+l’installation, l’assistant se ferme et ne peut plus être réarmé.
+
+Les tests d’intégration attendent une base jetable déjà
 migrée, nommée `tempo_rust_test`, sur un port local dédié de `127.0.0.1`.
-Ils ajoutent des données fictives. Les exécuter avec
+Ils ajoutent des données fictives. Sur la base encore vierge, exécuter
+`cargo test --locked --test first_run -- --ignored`, puis
 `cargo test --locked --test http -- --ignored --test-threads=1` dans cet
 environnement, puis détruire la base de test. Les autres tests Rust se
 lancent avec `cargo test --locked` sans configuration de base.
@@ -111,6 +119,11 @@ Les calculs de rapprochement Excel et de sérialisation CSV ont été comparés
 sur 525 cas. Le recueil des messages, le catalogue familial, les horaires,
 les types de congés, les règles et les soldes initiaux concordent avec les
 valeurs historiques. Les opérations sur les classeurs restent à raccorder.
+
+Le suivi des passations passe par le détail de la demande et par `/relais`.
+Les tests vérifient la sollicitation explicite, le refus, la mise à jour des
+étapes en cours, la protection des motifs privés et l’invalidation après
+modification du contenu confirmé.
 
 Le serveur gère la connexion locale, la révocation de session, le renouvellement du
 mot de passe provisoire, les notifications et la messagerie. Les contrôles

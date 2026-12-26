@@ -26,10 +26,13 @@ mod config;
 mod detail;
 mod download;
 mod drafts;
+mod handovers;
 mod impact;
 mod inbox;
 mod limit;
 mod notify;
+mod onboarding;
+pub use onboarding::{ArmOutcome, arm_installation};
 mod pages;
 mod preview;
 mod revoke;
@@ -194,12 +197,16 @@ pub fn router(config: Config) -> Router {
         .route("/validations", get(validations::list))
         .route("/validations/{id}", get(detail::page))
         .route("/demandes/{id}/action", post(actions::form))
+        .route("/demandes/{id}/relais", post(handovers::save))
+        .route("/relais", get(handovers::inbox))
+        .route("/relais/{id}", post(handovers::save))
         .route("/demandes/{id}/raccourcir", post(shorten::form))
         .route("/demandes/{id}/annuler", post(actions::cancel_form))
         .route("/demandes/{id}", get(detail::page))
         .route("/demandes/{id}/modifier", get(drafts::changes::edit).post(drafts::changes::update))
         .route("/demandes/{id}/rouvrir", post(drafts::changes::reopen))
         .route("/poser", get(drafts::form).post(drafts::create_form))
+        .route("/premiere-installation", get(onboarding::page).post(onboarding::complete))
         .route("/login", get(pages::login).post(auth::login))
         .route("/logout", post(auth::logout))
         .route("/", get(pages::root))

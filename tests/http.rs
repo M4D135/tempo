@@ -1,76 +1,16 @@
 //! Les requêtes traversent le routeur de production en mémoire, sans socket HTTP.
-use axum::{
-    Router,
-    body::{Body, to_bytes},
-    http::{HeaderMap, Request, header},
-};
+mod support;
+use axum::{Router, http::header};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
-use tempo::web::{Config, router};
-use tower::ServiceExt;
-use url::Url;
-use uuid::Uuid;
-
-fn config(db: &str, limit: &str) -> Config {
-    Config::from_values(|key| {
-        match key {
-            "DATABASE_URL" => db,
-            "TEMPO_ENV" => "dev",
-            "APP_BASE_URL" => "http://localhost:3000",
-            "API_RATE_LIMIT_MAX" => limit,
-            _ => "",
-        }
-        .into()
-    })
-    .unwrap()
-}
-struct Reply {
-    status: u16,
-    headers: HeaderMap,
-    body: String,
-}
-impl Reply {
-    fn json(&self) -> Value {
-        serde_json::from_str(&self.body).expect("Réponse JSON")
-    }
-    fn cookie(&self) -> String {
-        self.headers[header::SET_COOKIE].to_str().unwrap().split(';').next().unwrap().to_string()
-    }
-}
-async fn send(app: &Router, uri: &str, cookie: &str, form: Option<String>, origin: Option<&str>) -> Reply {
-    let mut req = Request::builder().uri(uri).header("host", "localhost:3000");
-    if let Some(origin) = origin {
-        req = req.header(header::ORIGIN, origin)
-    }
-    if !cookie.is_empty() {
-        req = req.header(header::COOKIE, cookie)
-    }
-    if form.is_some() {
-        let content = if form.as_deref().is_some_and(|s| s.starts_with('{')) {
-            "application/json"
-        } else {
-            "application/x-www-form-urlencoded"
-        };
-        req = req.method("POST").header(header::CONTENT_TYPE, content)
-    }
-    let response = app.clone().oneshot(req.body(Body::from(form.unwrap_or_default())).unwrap()).await.unwrap();
-    let (meta, body) = response.into_parts();
-    assert_eq!(meta.headers["x-request-id"].len(), 24);
-    assert_eq!(meta.headers[header::CACHE_CONTROL], "no-store");
-    let bytes = to_bytes(body, 1024 * 1024).await.unwrap();
-    Reply { status: meta.status.as_u16(), headers: meta.headers, body: String::from_utf8(bytes.to_vec()).unwrap() }
-}
-async fn get(app: &Router, path: &str, cookie: &str) -> Reply {
-    send(app, path, cookie, None, None).await
-}
-async fn post(app: &Router, path: &str, cookie: &str, form: String) -> Reply {
-    send(app, path, cookie, Some(form), Some("http://localhost:3000")).await
-}
-
+use support::*;
+use tempo::web::router;
 #[tokio::test]
 async fn readiness_csrf_and_anonymous_budgets() {
-    let app = router(config("postgres://127.0.0.1/tempo_rust_test", "1"));
+    let c = config("postgres://127.0.0.1/tempo_rust_test", "1");
+    c.pool.close().await;
+    let app = router(c);
     for _ in 0..3 {
         let r = get(&app, "/api/ready", "").await;
         assert_eq!(r.json()["status"], "ready");
@@ -92,9 +32,6 @@ async fn readiness_csrf_and_anonymous_budgets() {
     let page = get(&app, "/login", "").await;
     assert!(page.body.contains("autocomplete=\"current-password\""));
     assert!(!page.body.contains("<script"));
-}
-fn id() -> String {
-    Uuid::new_v4().simple().to_string()
 }
 async fn fixture(db: &PgPool, user: &str, org: &str, password: &str) {
     let hash = bcrypt::hash(password, 4).unwrap();
@@ -122,17 +59,6 @@ async fn fixture(db: &PgPool, user: &str, org: &str, password: &str) {
         .execute(db)
         .await
         .unwrap();
-}
-fn test_url() -> String {
-    let url = std::env::var("DATABASE_URL").expect("Base jetable locale requise");
-    let parsed = Url::parse(&url).unwrap();
-    assert!(
-        parsed.host_str() == Some("127.0.0.1")
-            && parsed.path() == "/tempo_rust_test"
-            && parsed.port().is_some_and(|p| p != 5432)
-            && parsed.query().is_none()
-    );
-    url
 }
 #[tokio::test]
 #[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
@@ -1099,4 +1025,52 @@ async fn adjustment_replay_and_account_credit() {
     let ledger:(i64,f64)=sqlx::query_as(r#"SELECT count(*),sum(quantity)::float8 FROM "LeaveBalanceTransaction" WHERE "adjustmentRequestId"=$1 AND "accountId"=$2 AND type='ADJUSTMENT'"#)
     .bind(&rows[0]).bind(&t.owner).fetch_one(&t.db).await.unwrap();
     assert_eq!(ledger, (1, 1.5));
+}
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn handover_has_its_own_version_and_confidential_scope() {
+    let t = LeaveCase::new().await;
+    t.fund().await;
+    let (backup, cookie) = t.other_manager().await;
+    let page = format!("/demandes/{}", t.owner);
+    let path = format!("{page}/relais");
+    let edit = |v, note: &str| format!("action=update&version={v}&backupUserId={backup}&handoverNote={note}");
+    assert_eq!(t.act(false, "submit", 1).await.status, 200);
+    assert_eq!(post(&t.app, &path, &t.manager_cookie, edit(2, "non")).await.status, 403);
+    assert_eq!(post(&t.app, &path, &t.cookie, edit(2, "SuiviA")).await.status, 303);
+    assert!(!get(&t.app, "/relais", &cookie).await.body.contains("SuiviA"));
+    assert!(get(&t.app, &page, &t.cookie).await.body.contains("SuiviA"));
+    let send = || post(&t.app, &path, &t.cookie, "action=request&version=3".into());
+    let (a, b) = tokio::join!(send(), send());
+    assert_eq!(a.status + b.status, 303 + 409);
+    let h: String = sqlx::query_scalar(r#"SELECT id FROM "LeaveHandover" WHERE "requestId"=$1"#)
+        .bind(&t.owner)
+        .fetch_one(&t.db)
+        .await
+        .unwrap();
+    let inbox = get(&t.app, "/relais", &cookie).await;
+    assert_eq!(inbox.status, 200);
+    assert!(inbox.body.contains("SuiviA") && !inbox.body.contains("confidentielle"));
+    let url = format!("/relais/{h}");
+    let accept = "action=accept&version=1";
+    assert_eq!(post(&t.app, &url, &t.manager_cookie, accept.into()).await.status, 404);
+    let (a, b) = tokio::join!(post(&t.app, &url, &cookie, accept.into()), post(&t.app, &url, &cookie, accept.into()));
+    assert_eq!(a.status + b.status, 303 + 409);
+    assert!(get(&t.app, &page, &t.cookie).await.body.contains("Confirmée"));
+    assert_eq!(post(&t.app, &path, &t.cookie, edit(3, "SuiviB")).await.status, 303);
+    let inbox = get(&t.app, "/relais", &cookie).await;
+    assert!(inbox.body.contains("Invalidée") && !inbox.body.contains("Suivi"));
+    assert_eq!(post(&t.app, &path, &t.cookie, "action=request&version=4".into()).await.status, 303);
+    assert_eq!(post(&t.app, &url, &cookie, "action=decline&version=4".into()).await.status, 303);
+    assert!(get(&t.app, &page, &t.cookie).await.body.contains("Déclinée"));
+    assert_eq!(t.act(true, "approve", 4).await.status, 200);
+    let count: i64 = sqlx::query_scalar(
+        r#"SELECT count(*) FROM "LeaveRequestEvent" WHERE "requestId"=$1 AND type='handover_accepted'"#,
+    )
+    .bind(&t.owner)
+    .fetch_one(&t.db)
+    .await
+    .unwrap();
+    assert_eq!(count, 1);
 }

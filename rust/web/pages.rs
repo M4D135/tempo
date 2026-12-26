@@ -32,6 +32,7 @@ pub(super) fn layout(title: &str, content: Markup, signed_in: bool) -> Response 
                         a href="/accueil" {"Accueil"}
                         a href="/mes-conges" {"Mes congés"}
                         a href="/validations" {"Pré-validations"}
+                        a href="/relais"{"Mes relais"}
                         a href="/messagerie" {"Messagerie"}
                         a href="/notifications" {"Notifications"}
                         a href="/profil" {"Mon profil"}
@@ -43,12 +44,18 @@ pub(super) fn layout(title: &str, content: Markup, signed_in: bool) -> Response 
         }
     }.into_string()).into_response()
 }
-pub(super) async fn root(Extension(u): Extension<Option<User>>) -> Redirect {
+pub(super) async fn root(State(app): State<App>, Extension(u): Extension<Option<User>>) -> Redirect {
+    if onboarding::pending(&app.config).await {
+        return Redirect::to("/premiere-installation");
+    }
     Redirect::to(if u.is_some() { "/accueil" } else { "/login" })
 }
-pub(super) async fn login(Extension(u): Extension<Option<User>>) -> Response {
+pub(super) async fn login(State(app): State<App>, Extension(u): Extension<Option<User>>) -> Response {
     if u.is_some() {
         return Redirect::to("/accueil").into_response();
+    }
+    if onboarding::pending(&app.config).await {
+        return Redirect::to("/premiere-installation").into_response();
     }
     login_error("")
 }

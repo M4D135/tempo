@@ -9,8 +9,26 @@ async fn main() -> Result<(), &'static str> {
             println!("{count} migration(s) appliquée(s).");
             return Ok(());
         }
+        Some("arm-setup") => {
+            let slug = env::args().nth(2).ok_or("Identifiant de l’organisation requis.")?;
+            let mut proof = String::new();
+            std::io::stdin().read_line(&mut proof).map_err(|_| "Empreinte manquante.")?;
+            let result = tempo::web::arm_installation(&conf, proof.trim(), &slug)
+                .await
+                .map_err(|_| "Impossible d’activer l’installation sur cette base.")?;
+            println!(
+                "{}",
+                match result {
+                    tempo::web::ArmOutcome::Armed => "armed",
+                    tempo::web::ArmOutcome::Rearmed => "rearmed",
+                    tempo::web::ArmOutcome::AlreadyArmed => "already-armed",
+                    tempo::web::ArmOutcome::AlreadyCompleted => "already-completed",
+                }
+            );
+            return Ok(());
+        }
         None | Some("serve") => (),
-        _ => return Err("Commande attendue, serve ou migrate."),
+        _ => return Err("Commande attendue, serve, migrate ou arm-setup."),
     }
     let address: SocketAddr = format!(
         "{}:{}",
