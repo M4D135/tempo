@@ -8,7 +8,8 @@
 //
 // Moteur pur : aucune I/O, dates civiles YYYY-MM-DD.
 
-import { addDays, diffDays } from '@/lib/dates';
+import { addDays } from '@/lib/dates';
+import { tempo } from '@/server/tempo';
 import type { DayPart } from './duration';
 
 export interface ConsecutiveRequest {
@@ -50,6 +51,8 @@ export function mergeConsecutiveRequests<T extends ConsecutiveRequest>(
   maxGapDays = 4,
   canJoin?: (previous: T, next: T) => boolean,
 ): ConsecutiveBlock[] {
+  // Un prédicat JavaScript externe doit rester dans son contexte d’exécution.
+  if (!canJoin) return tempo('mergeConsecutiveRequests', [requests, maxGapDays]);
   const sorted = [...requests].sort(
     (a, b) => a.startDate.localeCompare(b.startDate) || a.endDate.localeCompare(b.endDate),
   );
@@ -60,7 +63,7 @@ export function mergeConsecutiveRequests<T extends ConsecutiveRequest>(
     if (last && tail) {
       // Fusion si la demande commence dans la fenêtre après la fin du bloc.
       const windowEnd = addDays(last.endDate, maxGapDays);
-      if (request.startDate <= windowEnd && (!canJoin || canJoin(tail, request))) {
+      if (request.startDate <= windowEnd && canJoin(tail, request)) {
         last.requestIds.push(request.id);
         if (request.endDate > last.endDate) {
           last.endDate = request.endDate;
@@ -86,9 +89,6 @@ export interface ContiguousRequest extends ConsecutiveRequest {
   endPart: DayPart;
 }
 
-/** Au-delà de deux semaines sans jour travaillé, deux absences restent distinctes. */
-const CONTIGUOUS_WINDOW_DAYS = 14;
-
 /**
  * Constat L13 : bloc continu qui contient `current`, pour la durée maximale
  * consécutive et le seuil de pré-validation supplémentaire. Deux demandes se
@@ -101,21 +101,10 @@ export function contiguousBlockFor(
   others: readonly ContiguousRequest[],
   workedDays: ReadonlySet<string>,
 ): ConsecutiveBlock {
-  const touches = (previous: ContiguousRequest, next: ContiguousRequest) => {
-    if (next.startDate <= previous.endDate) return true;
-    if (previous.endPart === 'MORNING' || next.startPart === 'AFTERNOON') return false;
-    for (let date = addDays(previous.endDate, 1); date < next.startDate; date = addDays(date, 1)) {
-      if (workedDays.has(date)) return false;
-    }
-    return true;
-  };
-  const blocks = mergeConsecutiveRequests([current, ...others.filter((other) => other.id !== current.id)], CONTIGUOUS_WINDOW_DAYS, touches);
-  return blocks.find((block) => block.requestIds.includes(current.id)) ?? {
-    requestIds: [current.id], startDate: current.startDate, endDate: current.endDate, chargedQuantity: current.chargedQuantity,
-  };
+  return tempo('contiguousBlockFor', [current, others, [...workedDays]]);
 }
 
 /** Nombre de jours calendaires d'un bloc (borne utile pour l'affichage). */
 export function blockCalendarDays(block: ConsecutiveBlock): number {
-  return diffDays(block.startDate, block.endDate) + 1;
+  return tempo('blockCalendarDays', [block.startDate, block.endDate]);
 }

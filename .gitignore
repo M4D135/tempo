@@ -48,3 +48,7 @@ next-env.d.ts
 # artefacts Playwright
 /test-results/
 /playwright-report/
+
+# Moteur Rust compilé localement
+/target/
+/src/generated/tempo.wasm

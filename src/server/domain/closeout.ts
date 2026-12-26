@@ -1,3 +1,5 @@
+import { tempo } from '@/server/tempo';
+
 // Clôture annuelle et règlement des exercices clos — logique pure.
 //
 // À la clôture, la somme d'un compte est ramenée à zéro :
@@ -25,17 +27,7 @@ export interface CloseoutResult {
 
 /** Calcule le sort du reliquat à la clôture. Granularité 0,5 préservée. */
 export function computeCloseout(input: CloseoutInput): CloseoutResult {
-  const available = Math.round(input.available * 2) / 2;
-  if (available < 0) return { expired: 0, carryover: 0, debt: Math.round(-available * 2) / 2 };
-  if (available === 0) return { expired: 0, carryover: 0, debt: 0 };
-  const carryover = input.carryoverLimit === null
-    ? available
-    : Math.min(available, Math.max(0, input.carryoverLimit));
-  return {
-    expired: Math.round((available - carryover) * 2) / 2,
-    carryover: Math.round(carryover * 2) / 2,
-    debt: 0,
-  };
+  return tempo('computeCloseout', [input.available, input.carryoverLimit]);
 }
 
 export interface SettlementPlanInput {
@@ -57,19 +49,5 @@ export interface SettlementPlan {
 
 /** Calcule le règlement A4 d'un delta positif sur un compte clos. */
 export function planSettlement(input: SettlementPlanInput): SettlementPlan {
-  const v = Math.round(input.v * 2) / 2;
-  if (v <= 0) return { repay: 0, carry: 0, expire: 0 };
-  const repay = Math.round(Math.min(v, Math.max(0, input.remainingDebt)) * 2) / 2;
-  const afterRepay = v - repay;
-  const cap = input.cap === null ? null : Math.max(0, input.cap);
-  const already = Math.max(0, input.alreadyCarried);
-  const carry = cap === null
-    ? afterRepay
-    : Math.max(0, Math.min(afterRepay, cap - already));
-  const expire = Math.max(0, v - repay - carry);
-  return {
-    repay: Math.round(repay * 2) / 2,
-    carry: Math.round(carry * 2) / 2,
-    expire: Math.round(expire * 2) / 2,
-  };
+  return tempo('planSettlement', [input.v, input.remainingDebt, input.cap, input.alreadyCarried]);
 }

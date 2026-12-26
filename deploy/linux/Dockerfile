@@ -10,6 +10,14 @@
 
 ARG NODE_BASE=node:22-bookworm-slim@sha256:de170b39439eb0e5a3444ad7d60b015614a381e10fecae2e30ec9e735122f38d
 
+# Le module WebAssembly est identique pour les serveurs amd64 et arm64.
+FROM --platform=$BUILDPLATFORM rust:1.96.1-slim-bookworm@sha256:e18a79fc84dfcfc3ab5ba72290398a644c135c97eaa881447fddc354ee4701a3 AS engine
+WORKDIR /engine
+RUN rustup target add wasm32-unknown-unknown
+COPY Cargo.toml Cargo.lock ./
+COPY rust ./rust
+RUN cargo build --locked --release --target wasm32-unknown-unknown
+
 # ── 1. Dépendances ───────────────────────────────────────────────────────────
 # pnpm-workspace.yaml est indispensable : il porte les overrides de sécurité et
 # la politique de build (onlyBuiltDependencies / ignoredBuiltDependencies) qui
@@ -46,12 +54,13 @@ RUN corepack enable && corepack prepare "pnpm@${TEMPO_PNPM_VERSION}" --activate
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
+COPY --from=engine /engine/target/wasm32-unknown-unknown/release/tempo.wasm ./src/generated/tempo.wasm
 # prisma generate lit prisma/schema.prisma via prisma.config.ts, qui importe
 # lui-même src/server/domain/prisma-command-target.ts : le source doit donc être
 # présent dès cette étape.
 # The TypeScript worker uses a small heap by default on 2–3 GiB guests.
 # This is a ceiling for the build process; leave the final server's heap alone.
-RUN pnpm exec prisma generate && NODE_OPTIONS=--max-old-space-size=4096 pnpm build
+RUN pnpm exec prisma generate && NODE_OPTIONS=--max-old-space-size=4096 pnpm exec next build
 
 # ── 3. Exécution ─────────────────────────────────────────────────────────────
 FROM ${NODE_BASE} AS runner

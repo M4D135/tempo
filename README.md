@@ -1,5 +1,11 @@
 # Tempo
 
+## Portage en Rust
+
+Sur cette branche, les services de congés appellent le [moteur Rust](rust/lib.rs).
+Les pages, les transactions PostgreSQL et les contrôles d’accès restent dans
+l’application existante. Voir le [périmètre du portage](docs/portage-rust.md).
+
 ## Rôle et état — 8 septembre 2026
 
 Tempo est l’application de gestion des congés et des présences de l’équipe. Production, développement et staging sont actifs sur le VPS au relevé du 8 septembre 2026. Les instructions de démarrage rapide ci-dessous visent une base de développement locale ; la production dispose de ses propres données, migrations et sauvegardes.
@@ -71,12 +77,14 @@ du collaborateur à l’administrateur.
 
 ## Prérequis
 
+- Rust stable avec Cargo (édition 2024) et la cible `wasm32-unknown-unknown`.
 - Node.js ≥ 22, pnpm ≥ 10.
 - Rien d'autre en dev : PostgreSQL est embarqué (`pnpm db:start`, port 54330).
 
 ## Démarrage rapide
 
 ```bash
+rustup target add wasm32-unknown-unknown
 pnpm install
 pnpm db:start        # Postgres embarqué (./.devdb)
 pnpm db:migrate      # appliquer les migrations versionnées, sans reset

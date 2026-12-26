@@ -1,3 +1,5 @@
+import { tempo } from '@/server/tempo';
+
 import type { DayPart } from './duration';
 
 export type HandoverStatus = 'REQUESTED' | 'ACCEPTED' | 'DECLINED' | 'INVALIDATED';
@@ -23,21 +25,12 @@ export interface HandoverSnapshot extends HandoverScope {
   version: number;
 }
 
-const ACTIVE_REQUEST_STATUSES = new Set([
-  'PENDING', 'APPROVED', 'CANCELLATION_PENDING', 'SHORTEN_PENDING',
-]);
-
 export function sameHandoverScope(a: HandoverScope, b: HandoverScope): boolean {
-  return a.startDate === b.startDate && a.endDate === b.endDate
-    && a.startPart === b.startPart && a.endPart === b.endPart
-    && a.backupUserId === b.backupUserId
-    && a.handoverNote === b.handoverNote;
+  return tempo('sameHandoverScope', [a, b]);
 }
 
 export function shouldInvalidateHandover(before: HandoverRequest, after: HandoverRequest): boolean {
-  return !sameHandoverScope(before, after)
-    || before.userId !== after.userId
-    || after.status === 'CANCELLED' || after.status === 'REJECTED';
+  return tempo('shouldInvalidateHandover', [before, after]);
 }
 
 /** Une simple approbation ne change ni la portée ni la version de confirmation. */
@@ -45,14 +38,11 @@ export function effectiveHandoverStatus(
   handover: HandoverSnapshot,
   request: HandoverRequest,
 ): HandoverStatus {
-  return !sameHandoverScope(handover, request)
-    || request.status === 'CANCELLED' || request.status === 'REJECTED'
-    ? 'INVALIDATED' : handover.status;
+  return tempo('effectiveHandoverStatus', [handover, request]);
 }
 
 export function canRequestHandover(request: HandoverRequest, today: string): boolean {
-  return !!request.backupUserId && ACTIVE_REQUEST_STATUSES.has(request.status)
-    && request.endDate >= today;
+  return tempo('canRequestHandover', [request, today]);
 }
 
 export function canRespondToHandover(
@@ -60,6 +50,5 @@ export function canRespondToHandover(
   request: HandoverRequest,
   today: string,
 ): boolean {
-  return canRequestHandover(request, today)
-    && effectiveHandoverStatus(handover, request) === 'REQUESTED';
+  return tempo('canRespondToHandover', [handover, request, today]);
 }
