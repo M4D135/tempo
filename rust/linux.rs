@@ -9,6 +9,7 @@ use std::{
     path::Path,
 };
 use uuid::Uuid;
+mod backup;
 mod release;
 mod state;
 type Result<T> = std::result::Result<T, &'static str>;
@@ -74,6 +75,7 @@ pub fn run(args: &[String]) -> Result<()> {
     let (cmd, rest) = args.split_first().ok_or(INVALID)?;
     let output = match cmd.as_str() {
         "state" => state::run(rest)?,
+        "backup" => backup::run(rest)?,
         "release" => release::run(rest)?,
         _ => return Err(INVALID),
     };

@@ -272,7 +272,7 @@ fn rollback(j: &Value, state: &Value) -> Result<Value> {
     )?;
     Ok(previous.clone())
 }
-fn nested(v: &Value, key: &str) -> Result<Value> {
+pub(super) fn nested(v: &Value, key: &str) -> Result<Value> {
     let s = key
         .split('.')
         .try_fold(v, |v, k| match v {
