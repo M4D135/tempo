@@ -120,6 +120,16 @@ sur 525 cas. Le recueil des messages, le catalogue familial, les horaires,
 les types de congés, les règles et les soldes initiaux concordent avec les
 valeurs historiques. Les opérations sur les classeurs restent à raccorder.
 
+La page `/admin/periode-conges` expose la période commune, les taux
+et le rattrapage des acquisitions. La commande explicite `tempo accrual`
+traite le mois courant dans le fuseau de chaque organisation. Les tests
+vérifient le verrouillage après création des comptes, la concurrence,
+la prise en compte d’un taux supprimé et le refus d’un aperçu obsolète.
+La page `/admin/cloture` propose un aperçu puis une confirmation.
+Le serveur conserve les plafonds de report, protège les traitements actifs
+et reprend les clôtures abandonnées. Les tests suivent les soldes sur les
+deux exercices et vérifient le rejeu, les dettes et les expirations.
+
 Le suivi des passations passe par le détail de la demande et par `/relais`.
 Les tests vérifient la sollicitation explicite, le refus, la mise à jour des
 étapes en cours, la protection des motifs privés et l’invalidation après

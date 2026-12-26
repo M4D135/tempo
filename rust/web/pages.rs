@@ -170,6 +170,10 @@ pub(super) async fn home(
                 h1{"Bonjour "(u.display.as_ref().unwrap_or(&u.first))}
                 p.meta{a href="/validations"{(counters.pending_approvals)" à valider"}" · "(counters.unread_notifications)" notifications non lues · "(counters.unread_messages)" messages non lus"}
             }@else{h1{(title)}}
+            @if dashboard{
+                @if permissions.contains("accrual.manage") || permissions.contains("leaveperiod.manage"){p{a href="/admin/periode-conges"{"Période CP et acquisitions"}}}
+                @if permissions.contains("balance.adjust") && permissions.contains("balance.allocate"){p{a href="/admin/cloture"{"Clôture des congés"}}}
+            }
             h2{"Mes soldes"}
             div.cards{
                 @for a in &accounts{

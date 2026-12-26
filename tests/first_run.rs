@@ -56,4 +56,20 @@ async fn single_first_admin_and_configuration() {
         assert_eq!(attempt().await.status, 303);
     }
     assert_eq!(attempt().await.status, 429);
+    sqlx::query(
+        r#"UPDATE "LeavePolicy" p SET "accrualRate"=1.5 FROM "LeaveType" l WHERE l.id=p."leaveTypeId" AND l.code='CP'"#,
+    )
+    .execute(db)
+    .await
+    .unwrap();
+    let (a, b) = tokio::join!(tempo::web::monthly_job(&conf), tempo::web::monthly_job(&conf));
+    let (a, b) = (a.unwrap(), b.unwrap());
+    assert_eq!((a.0 + b.0, a.1 + b.1, a.2 + b.2), (1, 1, 0));
+    assert_eq!(tempo::web::monthly_job(&conf).await.unwrap(), (0, 1, 0));
+    let monthly: (i64, f64) =
+        sqlx::query_as(r#"SELECT count(*),sum(quantity)::float8 FROM "LeaveBalanceTransaction" WHERE type='ACCRUAL'"#)
+            .fetch_one(db)
+            .await
+            .unwrap();
+    assert_eq!(monthly, (1, 1.5));
 }

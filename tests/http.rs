@@ -1074,3 +1074,127 @@ async fn handover_has_its_own_version_and_confidential_scope() {
     .unwrap();
     assert_eq!(count, 1);
 }
+
+impl LeaveCase {
+    async fn promote(&self) {
+        sqlx::query(r#"UPDATE "User" SET role='ADMIN' WHERE id=$1"#)
+            .bind(&self.manager)
+            .execute(&self.db)
+            .await
+            .unwrap();
+    }
+}
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn monthly_rates_catchup_approval_rechecks_policy_and_duplicates() {
+    let t = LeaveCase::new().await;
+    let base = "/admin/periode-conges";
+    let path = "/admin/periode-conges/rattrapage";
+    let rate = "/admin/periode-conges/taux";
+    let admin = &t.manager_cookie;
+    assert_eq!(get(&t.app, base, admin).await.status, 403);
+    t.promote().await;
+    assert_eq!(get(&t.app, base, admin).await.status, 200);
+    let dates =
+        |day, month| format!("startDay={day}&startMonth={month}&inactivityProjectionMonths=6&confirmPeriodChange=on");
+    assert_eq!(post(&t.app, base, admin, dates(29, 2)).await.json()["code"], "invalid_period");
+    assert_eq!(post(&t.app, base, admin, dates(1, 6)).await.json()["code"], "period_has_history");
+    assert_eq!(post(&t.app, base, admin, dates(1, 1)).await.status, 303);
+    let change = |v: &str| {
+        post(&t.app, rate, admin, format!("policyId={}&validFrom=2020-01-01&validTo=&accrualRate={v}", t.org))
+    };
+    assert_eq!(change("2.3").await.status, 422);
+    assert_eq!(change("2.5").await.status, 303);
+    let months = format!("userId={}&leaveTypeId={}&fromMonth=2022-01&toMonth=2022-02", t.owner, t.org);
+    let preview = || post(&t.app, path, admin, format!("action=preview&{months}"));
+    let approve = |p: &Reply| {
+        let hash = p.body.split("name=\"hash\" value=\"").nth(1).unwrap().split('"').next().unwrap();
+        post(&t.app, path, admin, format!("action=apply&hash={hash}&environment=dev&confirmed=on&{months}"))
+    };
+    let p = preview().await;
+    assert_eq!(p.status, 200);
+    assert!(p.body.contains("2 crédits pour 5 jours"));
+    assert_eq!(change("1.5").await.status, 303);
+    assert_eq!(approve(&p).await.json()["code"], "accrual_preview_changed");
+    let p = preview().await;
+    let (a, b) = tokio::join!(approve(&p), approve(&p));
+    assert_eq!((a.status, b.status), (200, 200));
+    assert!(preview().await.body.contains("2 déjà inscrits"));
+    let credited:(i64,f64)=sqlx::query_as(r#"SELECT count(*),sum(t.quantity)::float8 FROM "LeaveBalanceTransaction" t JOIN "LeaveBalanceAccount" a ON a.id=t."accountId" WHERE a."userId"=$1 AND t.type='ACCRUAL'"#)
+        .bind(&t.owner).fetch_one(&t.db).await.unwrap();
+    assert_eq!(credited, (2, 3.0));
+    sqlx::query(
+        r#"INSERT INTO "LeavePolicy"(id,"leaveTypeId",name,"validFrom") VALUES($1,$2,'Plus de crédit','2022-02-15')"#,
+    )
+    .bind(id())
+    .bind(&t.org)
+    .execute(&t.db)
+    .await
+    .unwrap();
+    let march = post(
+        &t.app,
+        path,
+        admin,
+        format!("action=preview&{}", months.replace("2022-01", "2022-03").replace("2022-02", "2022-03")),
+    )
+    .await;
+    assert!(march.body.contains("Sans taux"));
+    assert_eq!(post(&t.app, path, &t.cookie, format!("action=preview&{months}")).await.status, 403);
+}
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn closeout_carries_debt_expires_credit_and_replays() {
+    let t = LeaveCase::new().await;
+    let path = "/admin/cloture";
+    t.promote().await;
+    let admin = &t.manager_cookie;
+    let close = || post(&t.app, path, admin, "action=close&year=2021&confirmed=on".into());
+    assert_eq!(get(&t.app, path, &t.cookie).await.status, 403);
+    assert_eq!(get(&t.app, path, admin).await.status, 200);
+    assert_eq!(
+        post(&t.app, path, admin, "action=close&year=2100&confirmed=on".into()).await.json()["code"],
+        "closeout_year_not_finished"
+    );
+    sqlx::query(r#"UPDATE "LeavePolicy" SET "carryoverLimit"=2.5 WHERE id=$1"#)
+        .bind(&t.org)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    for (who, amount) in [(&t.owner, 5.0), (&t.manager, -1.5)] {
+        let account = id();
+        sqlx::query(r#"INSERT INTO "LeaveBalanceAccount"(id,"userId","leaveTypeId","periodStart","periodEnd") VALUES($1,$2,$3,'2021-01-01','2021-12-31')"#)
+            .bind(&account).bind(who).bind(&t.org).execute(&t.db).await.unwrap();
+        sqlx::query(r#"INSERT INTO "LeaveBalanceTransaction"(id,"accountId",type,quantity,"effectiveDate") VALUES($1,$1,'ADJUSTMENT',$2::float8::numeric,'2021-07-01')"#)
+            .bind(&account).bind(amount).execute(&t.db).await.unwrap();
+    }
+    let p = post(&t.app, path, admin, "action=preview&year=2021".into()).await;
+    assert_eq!(p.status, 200);
+    assert!(p.body.contains("1 avec expiration · 1 avec report · 1 avec dette"));
+    sqlx::query(r#"INSERT INTO "CloseoutRun"(id,"organizationId",year,"actorId","startedAt","heartbeatAt") VALUES($1,$2,2021,$3,now(),now())"#)
+      .bind(id()).bind(&t.org).bind(&t.manager).execute(&t.db).await.unwrap();
+    assert_eq!(close().await.json()["code"], "closeout_in_progress");
+    sqlx::query(
+        r#"UPDATE "CloseoutRun" SET "heartbeatAt"=now()-interval '11 minutes' WHERE "organizationId"=$1 AND year=2021"#,
+    )
+    .bind(&t.org)
+    .execute(&t.db)
+    .await
+    .unwrap();
+    for _ in 0..2 {
+        let res = close().await;
+        assert_eq!(res.status, 200);
+        assert!(res.body.contains("1 avec expiration · 1 avec report · 1 avec dette"));
+    }
+    let rows=sqlx::query_as::<_,(String,bool,f64)>(r#"SELECT a."periodStart",a.locked,sum(t.quantity)::float8 FROM "LeaveBalanceAccount" a JOIN "LeaveBalanceTransaction" t ON a.id=t."accountId" WHERE a."leaveTypeId"=$1 AND a."periodStart"<'2023-01-01' GROUP BY a.id ORDER BY 1,3"#)
+        .bind(&t.org).fetch_all(&t.db).await.unwrap();
+    assert_eq!(
+        rows,
+        vec![
+            ("2021-01-01".into(), true, 0.),
+            ("2021-01-01".into(), true, 0.),
+            ("2022-01-01".into(), false, -1.5),
+            ("2022-01-01".into(), false, 2.5)
+        ]
+    );
+}

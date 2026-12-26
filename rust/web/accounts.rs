@@ -496,6 +496,7 @@ impl Ledger {
 
 #[derive(Clone, Copy, Debug)]
 pub(super) enum PostRole {
+    Closeout,
     Settlement,
 }
 

@@ -9,6 +9,14 @@ async fn main() -> Result<(), &'static str> {
             println!("{count} migration(s) appliquée(s).");
             return Ok(());
         }
+        Some("accrual") => {
+            let (posted, skipped, failed) = tempo::web::monthly_job(&conf).await?;
+            println!("{posted} crédits, {skipped} ignorés, {failed} en erreur.");
+            if failed > 0 {
+                return Err("Acquisitions partiellement traitées.");
+            }
+            return Ok(());
+        }
         Some("arm-setup") => {
             let slug = env::args().nth(2).ok_or("Identifiant de l’organisation requis.")?;
             let mut proof = String::new();
@@ -28,7 +36,7 @@ async fn main() -> Result<(), &'static str> {
             return Ok(());
         }
         None | Some("serve") => (),
-        _ => return Err("Commande attendue, serve, migrate ou arm-setup."),
+        _ => return Err("Commande attendue, serve, migrate, accrual ou arm-setup."),
     }
     let address: SocketAddr = format!(
         "{}:{}",

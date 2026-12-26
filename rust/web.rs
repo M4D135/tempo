@@ -12,6 +12,9 @@ use std::{sync::Arc, time::Instant};
 use url::Url;
 use uuid::Uuid;
 mod accounts;
+mod accrual;
+mod financial;
+pub use accrual::monthly_job;
 mod acl;
 mod actions;
 mod adjudicate;
@@ -22,6 +25,7 @@ mod auth;
 mod calculation;
 mod capacity;
 mod catalog;
+mod closeout;
 mod config;
 mod detail;
 mod download;
@@ -72,6 +76,9 @@ impl Problem {
 }
 impl From<sqlx::Error> for Problem {
     fn from(error: sqlx::Error) -> Self {
+        if error.as_database_error().is_some_and(|db| db.is_unique_violation()) {
+            return Self::rule(StatusCode::CONFLICT, "unique_conflict", "Cette opération existe déjà.");
+        }
         if let Some(db) = error.as_database_error()
             && matches!(db.code().as_deref(), Some("40001" | "40P01"))
         {
@@ -207,6 +214,10 @@ pub fn router(config: Config) -> Router {
         .route("/demandes/{id}/rouvrir", post(drafts::changes::reopen))
         .route("/poser", get(drafts::form).post(drafts::create_form))
         .route("/premiere-installation", get(onboarding::page).post(onboarding::complete))
+        .route("/admin/periode-conges", get(financial::page).post(financial::save_period))
+        .route("/admin/periode-conges/taux", post(financial::save_rate))
+        .route("/admin/periode-conges/rattrapage", post(financial::catchup))
+        .route("/admin/cloture", get(financial::closing_page).post(financial::close))
         .route("/login", get(pages::login).post(auth::login))
         .route("/logout", post(auth::logout))
         .route("/", get(pages::root))

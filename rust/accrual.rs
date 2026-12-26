@@ -28,14 +28,14 @@ pub fn monthly(date: &str) -> Result<Month, DomainError> {
     })
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Catchup {
     pub from_month: String,
     pub to_month: String,
-    #[serde(default, deserialize_with = "present_id")]
+    #[serde(default, deserialize_with = "present_id", skip_serializing_if = "Option::is_none")]
     pub user_id: Option<String>,
-    #[serde(default, deserialize_with = "present_id")]
+    #[serde(default, deserialize_with = "present_id", skip_serializing_if = "Option::is_none")]
     pub leave_type_id: Option<String>,
 }
 
