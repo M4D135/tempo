@@ -7,9 +7,16 @@ async fn publish_texts_keeps_other_settings_and_limits_scope() {
     let other = LeaveCase::new().await;
     let path = "/admin/textes-publics";
     let view = format!("/confidentialite?espace={}", t.org);
-    assert_eq!(get(&t.app, &view, "").await.status, 404);
+    let missing = get(&t.app, &view, "").await;
+    assert_eq!(missing.status, 404);
+    assert!(missing.body.contains("Page introuvable") && missing.body.contains("tempo_ui.js"));
+    let login = get(&t.app, "/login", "").await;
+    for stage in ["dev", "staging", "prod"] {
+        assert!(login.body.contains(&format!("formaction=\"/__tempo/environment/{stage}\"")));
+    }
+    t.clock_policy().await;
     assert_eq!(get(&t.app, path, &t.cookie).await.status, 403);
-    t.promote().await;
+
     assert_eq!(get(&t.app, path, &t.manager_cookie).await.status, 200);
     let save = |kind: &str, body: &str| post(&t.app, path, &t.manager_cookie, format!("kind={kind}&body={body}"));
     let privacy = "%23+Ma+page%0A%0A%3Cscript%3E%0A%0A-+**Premier**%0A-+Second";
@@ -22,6 +29,17 @@ async fn publish_texts_keeps_other_settings_and_limits_scope() {
             && response.body.contains("<strong>Premier</strong>")
             && !response.body.contains("<script>")
     );
+    assert!(response.body.contains("Demander un accès") && !response.body.contains("Retour à Tempo"));
+    let back = get(&t.app, &format!("{view}&retour=%2Fpointage"), &t.cookie).await;
+    assert!(back.body.contains("href=\"/pointage\">Retour à Tempo") && !back.body.contains("Demander un accès"));
+    let malicious = get(&t.app, &format!("{view}&retour=%2F%2Fexample.org"), &t.cookie).await;
+    assert!(malicious.body.contains("href=\"/accueil\">Retour à Tempo"));
+    let seen = response.cookie();
+    assert!(seen.starts_with("tempo-texte-vu__confidentialite_espace_"));
+    let note = "Masquer ce lien";
+    assert!(get(&t.app, "/pointage", &t.cookie).await.body.contains(note));
+    assert!(!get(&t.app, "/pointage", &format!("{}; {seen}", t.cookie)).await.body.contains(note));
+    assert!(get(&t.app, "/pointage", &format!("{}; {seen}0", t.cookie)).await.body.contains(note));
     assert_eq!(get(&t.app, &format!("/confidentialite?espace={}", other.org), "").await.status, 404);
     assert_eq!(get(&t.app, "/confidentialite", "").await.status, 404);
     for route in ["/login", "/demande-compte"] {

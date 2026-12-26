@@ -21,7 +21,9 @@ mod views;
 
 type Fields = BTreeMap<String, String>;
 pub(super) fn pref(h: &HeaderMap, key: &str) -> Option<String> {
-    let name = format!("tempo:pref:{key}");
+    cookie_value(h, &format!("tempo:pref:{key}"))
+}
+pub(super) fn cookie_value(h: &HeaderMap, name: &str) -> Option<String> {
     h.get_all(header::COOKIE).iter().filter_map(|s| s.to_str().ok()).flat_map(|s| s.split(';')).find_map(|s| {
         let (k, v) = s.trim().split_once('=')?;
         if k != name || v.len() > 1800 {

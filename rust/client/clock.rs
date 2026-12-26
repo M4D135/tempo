@@ -115,6 +115,29 @@ fn refresh(doc: &Document, state: &Rc<State>) -> Result {
     Ok(())
 }
 pub(super) fn setup(doc: &Document) -> Result {
+    if let Some(note) = doc.get_element_by_id("privacy-note")
+        && let Some(button) = note.query_selector("button")?
+    {
+        button.remove_attribute("hidden")?;
+        let page = doc.clone();
+        listen(&button, "click", move |_: Event| {
+            if let Some(name) = note.get_attribute("data-cookie")
+                && name.starts_with("tempo-texte-vu_")
+                && name.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+                && let Some(version) = note.get_attribute("data-version")
+                && let Some(html) = page.dyn_ref::<web_sys::HtmlDocument>()
+            {
+                let secure = if window()?.location().protocol()? == "https:" { "; Secure" } else { "" };
+                let value: String = js_sys::encode_uri_component(&version).into();
+                let _ = html.set_cookie(&format!("{name}={value}; Path=/; Max-Age=31536000; SameSite=Lax{secure}"));
+            }
+            note.remove();
+            if let Some(next) = page.query_selector("main .calfilters select")?.or(page.query_selector("main h1")?) {
+                next.dyn_into::<web_sys::HtmlElement>()?.focus()?;
+            }
+            Ok(())
+        })?;
+    }
     let board = doc.get_element_by_id("team-now").is_some();
     if !board && doc.get_element_by_id("clock").is_none() {
         return Ok(());

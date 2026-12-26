@@ -173,3 +173,8 @@ html[data-theme] .error{color:var(--danger)}
   html[data-tempo=ready] .shell{margin-top:0}
   html[data-tempo=ready]{scroll-padding-bottom:6rem}
 }
+
+.privacy{display:flex;align-items:center;gap:1rem;justify-content:space-between;margin-block:1rem}
+.privacy button{min-width:44px;min-height:44px;font-size:1.35rem}
+.legal-link,.envpicker summary{display:inline-flex;align-items:center;min-height:44px}
+.envpicker summary{cursor:pointer;font-weight:600}

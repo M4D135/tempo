@@ -225,6 +225,7 @@ pub(super) struct Panel {
     pub mobile: Markup,
     pub top: Markup,
     pub footer: Markup,
+    pub privacy: Markup,
     pub counters: api::Counters,
     pub actions: Markup,
     pub home: HomeAccess,
@@ -334,7 +335,12 @@ pub(super) async fn panel(c: &Config, u: &User, h: &HeaderMap, path: &str) -> Re
     let footer = legal::footer(&a.slug, &u.settings["legalTexts"]);
     let home =
         HomeAccess { permissions: a.permissions, personal: a.personal, planning: a.planning, attendance: a.attendance };
-    Ok(Panel { collapsed, sidebar, mobile, top, footer, counters, actions, home })
+    let privacy = if path == "/pointage" {
+        legal::hint(&a.slug, &u.settings["legalTexts"], h)
+    } else {
+        html! {}
+    };
+    Ok(Panel { privacy, collapsed, sidebar, mobile, top, footer, counters, actions, home })
 }
 const EDIT: &str = "/profil/navigation";
 pub(super) async fn editor(Extension(u): Extension<Option<User>>, h: HeaderMap) -> Result<Response> {

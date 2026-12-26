@@ -384,12 +384,13 @@ pub(super) async fn page(
     Ok(pages::layout(
         "Pointage",
         html! {
-            h1{"Badgeuse"}
+            h1 tabindex="-1"{"Badgeuse"}
+            @if let Some(note)=navigation::current(|p|p.privacy.clone()){(note)}
             @if let Some(message)=match q.result.as_deref(){Some("attendance_recorded")=>Some("Pointage enregistré."),Some("attendance_replayed")=>Some("Ce pointage a déjà été enregistré."),Some("saved")=>Some("Modification enregistrée."),_=>None}{
                 p role="status"{(message)}
             }
             @if team.is_empty(){p{"Aucune équipe disponible."}}@else{
-                form.calfilters method="get" action="/pointage"{
+                form.calfilters aria-label="Choisir mon équipe" method="get" action="/pointage"{
                     label{"Équipe" select name="teamId"{@for t in list(&s,"teams"){option value=(text(t,"id")) selected[t["id"]==team]{(text(t,"name"))}}}}
                     label{"Jour" input type="date" name="date" value=(date) required;}
                     @if !team_view && !list(&s,"people").is_empty(){

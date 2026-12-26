@@ -130,16 +130,33 @@ pub(super) async fn login(
         Ok(mut conn) => legal::organization(&mut conn, workspace).await.ok().flatten(),
         Err(_) => None,
     };
-    login_form(message, next, oidc::active(&app.config).await, org.as_ref(), "")
+    login_form(app.config.environment, message, next, oidc::active(&app.config).await, org.as_ref(), "")
 }
-pub(super) fn login_error(error: &str, next: Option<&str>, email: &str) -> Response {
-    login_form(error, next, false, None, email)
+pub(super) fn login_error(env: &str, error: &str, next: Option<&str>, email: &str) -> Response {
+    login_form(env, error, next, false, None, email)
 }
-fn login_form(error: &str, next: Option<&str>, sso: bool, org: Option<&legal::Organization>, email: &str) -> Response {
+fn login_form(
+    env: &str,
+    error: &str,
+    next: Option<&str>,
+    sso: bool,
+    org: Option<&legal::Organization>,
+    email: &str,
+) -> Response {
     layout(
         "Connexion",
         html! {
             section.form{
+                details.envpicker{
+                    summary{"Base · "(match env{"prod"=>"Production","staging"=>"Préproduction",_=>"Développement"})}
+                    form method="post" aria-label="Environnement Tempo"{
+                        @for (id,title) in [("prod","Production"),("dev","Développement"),("staging","Préproduction")] {
+                            button.secondary type="submit" disabled[id==env] formaction=(format!("/__tempo/environment/{id}")){(title)}
+                        }
+                    }
+                }
+                @if env=="dev" {p{"Environnement DEV isolé. Les changements restent dans la base de développement."}}
+                @if env=="staging" {p{"Environnement STAGING réservé aux validations sur des données de test."}}
                 h1{"Se connecter"}
                 @if !error.is_empty(){p.error role="alert"{(error)}}
                 form method="post" action="/login"{

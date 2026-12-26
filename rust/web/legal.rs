@@ -108,6 +108,7 @@ fn render(text: &str) -> Markup {
 #[serde(default)]
 pub(super) struct Space {
     pub espace: String,
+    pub retour: String,
 }
 pub(super) struct Organization {
     pub id: String,
@@ -139,22 +140,69 @@ pub(super) fn links(org: &Organization) -> Markup {
     footer(&org.slug, &org.texts)
 }
 pub(super) fn footer(slug: &str, texts: &Value) -> Markup {
-    html! { @for page in PAGES{ @if page.read(texts).is_some(){p{a href=(page.link(slug)){(page.label)}}}} }
+    html! { @for page in PAGES{ @if page.read(texts).is_some(){p{a.legal-link href=(page.link(slug)){(page.label)}}}} }
 }
-pub(super) async fn public(State(app): State<App>, path: MatchedPath, Query(q): Query<Space>) -> Result<Response> {
+fn notice(slug: &str, texts: &Value) -> Option<(String, String, String)> {
+    PAGES[0].read(texts)?;
+    let link = PAGES[0].link(slug);
+    let name = format!("tempo-texte-vu_{}", link.replace(|c: char| !c.is_ascii_alphanumeric() && c != '-', "_"));
+    Some((link, name, texts["privacy"]["updatedAt"].as_str()?.to_owned()))
+}
+pub(super) fn hint(slug: &str, texts: &Value, h: &HeaderMap) -> Markup {
+    html! {
+        @if let Some((link,name,version))=notice(slug,texts)
+            && calendarpage::cookie_value(h,&name).as_deref()!=Some(&version){
+            aside.privacy role="note" id="privacy-note" data-cookie=(name) data-version=(version){
+                span{"Votre organisation a publié une information sur vos données personnelles. " a href={(link)"&retour=%2Fpointage"}{"La consulter"}}
+                button.secondary type="button" aria-label="Masquer ce lien" hidden{"×"}
+            }
+        }
+    }
+}
+fn absent() -> Response {
+    let mut r = pages::layout(
+        "Page introuvable",
+        html! {h1{"Page introuvable"}p{"Ce texte n’est pas publié."}a href="/"{"Retour à Tempo"}},
+        false,
+    );
+    *r.status_mut() = StatusCode::NOT_FOUND;
+    r
+}
+pub(super) async fn public(
+    State(app): State<App>,
+    Extension(u): Extension<Option<User>>,
+    path: MatchedPath,
+    Query(q): Query<Space>,
+) -> Result<Response> {
     let mut conn = app.config.pool.acquire().await?;
-    let Some(org) = organization(&mut conn, &q.espace).await? else { return Ok(StatusCode::NOT_FOUND.into_response()) };
+    let Some(org) = organization(&mut conn, &q.espace).await? else { return Ok(absent()) };
     let page = PAGES[usize::from(path.as_str() == "/accessibilite")];
-    let Some((body, at)) = page.read(&org.texts) else { return Ok(StatusCode::NOT_FOUND.into_response()) };
-    Ok(pages::layout(
+    let Some((body, at)) = page.read(&org.texts) else { return Ok(absent()) };
+    let mut response = pages::layout(
         page.title,
         html! {
-            a href="/login"{"Connexion"}
-            article{p{(org.name)}h1{(page.title)}p{"Mise à jour le "(at.with_timezone(&org.zone).format("%d/%m/%Y"))}(render(body))}
+            nav aria-label="Accès à Tempo"{
+                @if u.is_some(){
+                    a href=(if q.retour=="/pointage"{"/pointage"}else{"/accueil"}){"Retour à Tempo"}
+                }@else{
+                    a href="/login"{"Se connecter"}
+                    a href=(org.request_link()){"Demander un accès"}
+                }
+            }
+            section{p{(org.name)}h1{(page.title)}p{"Mise à jour le "(at.with_timezone(&org.zone).format("%d/%m/%Y"))}(render(body))}
             (links(&org))
         },
         false,
-    ))
+    );
+    if page.kind == "privacy"
+        && let Some((_, name, version)) = notice(&org.slug, &org.texts)
+    {
+        let secure = if app.config.secure { "; Secure" } else { "" };
+        let cookie =
+            format!("{name}={}; Path=/; Max-Age=31536000; SameSite=Lax{secure}", clocking::url_encode(&version));
+        response.headers_mut().append(header::SET_COOKIE, cookie.parse().map_err(|_| Problem::internal())?);
+    }
+    Ok(response)
 }
 async fn access(tx: &mut PgConnection, u: &User) -> Result<()> {
     if !acl::effective(tx, u).await?.contains("user.manage") {

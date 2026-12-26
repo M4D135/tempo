@@ -146,7 +146,7 @@ pub(super) async fn login(State(app): State<App>, h: HeaderMap, Form(form): Form
     let c = &app.config;
     let target = form.next.as_deref().and_then(pages::local_path);
     let entered = if form.email.encode_utf16().count() <= 320 { form.email.trim() } else { "" };
-    let invalid = || pages::login_error("Identifiants incorrects.", target, entered);
+    let invalid = || pages::login_error(c.environment, "Identifiants incorrects.", target, entered);
     let email = form.email.trim().to_lowercase();
     if form.email.encode_utf16().count() > 320
         || !acceptable(&email)
@@ -158,7 +158,12 @@ pub(super) async fn login(State(app): State<App>, h: HeaderMap, Form(form): Form
     let account = limit::key("login", &email, "");
     let addr = limit::key("login-ip", &limit::ip(&h), "");
     if app.limits.count(account) >= 10 || app.limits.count(addr) >= 10 {
-        return Ok(pages::login_error("Trop de tentatives. Réessayez dans quelques minutes.", target, entered));
+        return Ok(pages::login_error(
+            c.environment,
+            "Trop de tentatives. Réessayez dans quelques minutes.",
+            target,
+            entered,
+        ));
     }
     let fail = || {
         let window = Duration::from_secs(900);
