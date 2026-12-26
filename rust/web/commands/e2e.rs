@@ -257,13 +257,28 @@ mod tests {
         let root = std::env::temp_dir().join(format!("tempo-rust-e2e-{invocation}"));
         let run = Run::new(&invocation, &invocation[..8], root.clone()).ok().unwrap();
         run.check().ok().unwrap();
-        let lease = run.target(&db, "webkit-mobile").ok().unwrap();
+        let lease = run.target(&db, "mobile").ok().unwrap();
         lease.create(&db).await.ok().unwrap();
         let other = Run::new(&Uuid::new_v4().simple().to_string(), &invocation[..8], root.clone()).ok().unwrap();
-        let duplicate = other.target(&db, "webkit-mobile").ok().unwrap();
+        let duplicate = other.target(&db, "mobile").ok().unwrap();
         assert!(duplicate.create(&db).await.is_err());
         assert!(matches!(duplicate.remove(&db).await, Ok(false)));
         assert!(lease.create(&db).await.is_err());
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .max_connections(1)
+            .connect_with(db.options.clone().database(&lease.name))
+            .await
+            .unwrap();
+        assert!(crate::migrations::rebuild_test_database(&pool, "another_test").await.is_err());
+        let other = PgConnection::connect_with(&db.options.clone().database(&lease.name)).await.unwrap();
+        assert!(crate::migrations::rebuild_test_database(&pool, &lease.name).await.is_err());
+        other.close().await.unwrap();
+        assert_eq!(
+            crate::migrations::rebuild_test_database(&pool, &lease.name).await.ok(),
+            Some(crate::migrations::SCRIPTS.len())
+        );
+        assert_eq!(crate::migrations::apply(&pool).await.ok(), Some(0));
+        pool.close().await;
         let mut bad = lease.receipt.clone();
         bad["server"]["port"] = json!("1");
         fs::write(&lease.manifest, bad.to_string()).unwrap();

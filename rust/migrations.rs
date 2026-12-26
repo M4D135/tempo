@@ -30,6 +30,36 @@ pub async fn apply(pool: &PgPool) -> Result<usize, &'static str> {
     if !locked {
         return Err("Une migration est déjà en cours.");
     }
+    let count = apply_on(&mut conn).await?;
+    conn.close().await.map_err(|_| "Fermeture de la connexion impossible.")?;
+    Ok(count)
+}
+
+pub(crate) async fn rebuild_test_database(pool: &PgPool, expected: &str) -> Result<usize, &'static str> {
+    const REFUSED: &str = "Réinitialisation réservée à une base de test locale dédiée.";
+    let mut tx = pool.begin().await.map_err(|_| REFUSED)?;
+    let allowed = sqlx::query_scalar::<_, bool>(
+        r#"SELECT current_database()::text=$1 AND current_database() ~ '^[a-z][a-z0-9_]*_test$'
+        AND current_schema()='public' AND host(inet_server_addr()) IN ('127.0.0.1','::1')
+        AND NOT EXISTS(SELECT FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid())
+        AND pg_try_advisory_xact_lock(72707369)"#,
+    )
+    .bind(expected)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(|_| REFUSED)?;
+    if !allowed {
+        return Err(REFUSED);
+    }
+    sqlx::raw_sql("SET LOCAL lock_timeout='2s'; DROP SCHEMA public CASCADE; CREATE SCHEMA public;")
+        .execute(&mut *tx)
+        .await
+        .map_err(|_| REFUSED)?;
+    let count = apply_on(&mut tx).await?;
+    tx.commit().await.map_err(|_| REFUSED)?;
+    Ok(count)
+}
+async fn apply_on(conn: &mut sqlx::PgConnection) -> Result<usize, &'static str> {
     sqlx::query(
         r#"CREATE TABLE IF NOT EXISTS "_prisma_migrations" (
         id VARCHAR(36) NOT NULL PRIMARY KEY, checksum VARCHAR(64) NOT NULL, finished_at TIMESTAMPTZ,
@@ -37,10 +67,10 @@ pub async fn apply(pool: &PgPool) -> Result<usize, &'static str> {
         started_at TIMESTAMPTZ NOT NULL DEFAULT now(), applied_steps_count INTEGER NOT NULL DEFAULT 0
     )"#,
     )
-    .execute(&mut conn)
+    .execute(&mut *conn)
     .await
     .map_err(|_| "Impossible de préparer le journal des migrations.")?;
-    let rows=sqlx::query_as::<_,(String,String,bool)>(r#"SELECT migration_name,checksum,finished_at IS NOT NULL FROM "_prisma_migrations" WHERE rolled_back_at IS NULL"#).fetch_all(&mut conn).await.map_err(|_|"Journal des migrations illisible.")?;
+    let rows=sqlx::query_as::<_,(String,String,bool)>(r#"SELECT migration_name,checksum,finished_at IS NOT NULL FROM "_prisma_migrations" WHERE rolled_back_at IS NULL"#).fetch_all(&mut *conn).await.map_err(|_|"Journal des migrations illisible.")?;
     let mut known = BTreeMap::new();
     for (name, sum, complete) in rows {
         if !complete || known.insert(name, sum).is_some() {
@@ -76,7 +106,6 @@ pub async fn apply(pool: &PgPool) -> Result<usize, &'static str> {
         .map_err(|_| "Écriture du journal impossible.")?;
         tx.commit().await.map_err(|_| "Validation de migration impossible.")?;
     }
-    conn.close().await.map_err(|_| "Fermeture de la connexion impossible.")?;
     Ok(count)
 }
 

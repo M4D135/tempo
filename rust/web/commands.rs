@@ -87,8 +87,30 @@ async fn actor(tx: &mut PgConnection, org: &str, id: &str) -> Result<User> {
         WHERE u.id=$1 AND o.id=$2 AND u.status='ACTIVE' AND u."deletedAt" IS NULL"#).bind(id).bind(org).fetch_optional(tx).await?.ok_or_else(invalid)?;
     auth::actor(&row, id.into(), org.into(), row.try_get("email")?)
 }
+async fn database(c: &Config, reset: bool) -> Result<Value> {
+    if c.environment != "dev" {
+        return Err(invalid());
+    }
+    confirm_target(c, "").await?;
+    let count = if reset {
+        let url = env("DATABASE_URL");
+        let target = crate::tenant::assert_prisma_command_target(
+            &["migrate", "reset"],
+            &[("DATABASE_URL", &url), ("TEMPO_ENV", "dev")],
+        )
+        .map_err(|_| invalid())?
+        .ok_or_else(invalid)?;
+        crate::migrations::rebuild_test_database(&c.pool, &target.database_name).await
+    } else {
+        crate::migrations::apply(&c.pool).await
+    }
+    .map_err(|_| invalid())?;
+    Ok(json!({"migrations":count,"reset":reset}))
+}
 async fn run(c: &Config, name: &str, args: &[String]) -> Result<Value> {
     match name {
+        "migrate-dev-db" if args.is_empty() => database(c, false).await,
+        "reset-dev-db" if args.is_empty() => database(c, true).await,
         "bootstrap-prod" => bootstrap::run(c, args).await,
         "benchmark" if args.is_empty() => benchmark::run(c).await,
         "benchmark-volume" => volume::run(c, args).await,
