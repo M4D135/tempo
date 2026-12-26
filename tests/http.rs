@@ -375,3 +375,137 @@ async fn create_personal_draft() {
             .unwrap();
     assert_eq!(events, 2);
 }
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn access_and_private_reason_audit() {
+    let c = config(&test_url(), "300");
+    let db = c.pool.clone();
+    let app = router(c);
+    let (a, b, reader, org, foreign, pw) = (id(), id(), id(), id(), id(), id());
+    fixture(&db, &a, &org, &pw).await;
+    fixture(&db, &b, &foreign, &pw).await;
+    sqlx::query(
+        r#"INSERT INTO "User"(id,"organizationId",email,"firstName","lastName","passwordHash","updatedAt")
+        SELECT $1,"organizationId",$1,'Marie','Durand',"passwordHash",now() FROM "User" WHERE id=$2"#,
+    )
+    .bind(&reader)
+    .bind(&a)
+    .execute(&db)
+    .await
+    .unwrap();
+    let login = |user: &str| post(&app, "/login", "", format!("email={user}&password={pw}"));
+    let owner = login(&a).await.cookie();
+    let third = login(&reader).await.cookie();
+    let other = login(&b).await.cookie();
+    let endpoint = format!("/api/v1/leave-requests/{a}");
+    let page = format!("/demandes/{a}");
+    assert_eq!(get(&app, &endpoint, &other).await.status, 404);
+    assert_eq!(get(&app, &endpoint, &third).await.status, 403);
+    let detail = get(&app, &endpoint, &owner).await;
+    assert_eq!(detail.status, 200);
+    assert_eq!(detail.json()["privateReason"], "raison confidentielle");
+    assert!(!get(&app, &page, &owner).await.body.contains("<script>test"));
+    sqlx::query(
+        r#"INSERT INTO "ApprovalStep"(id,"leaveRequestId",sequence,"approverUserId","requestVersion")
+        VALUES ($1,$1,1,$2,1)"#,
+    )
+    .bind(&a)
+    .bind(&reader)
+    .execute(&db)
+    .await
+    .unwrap();
+    let detail = get(&app, &endpoint, &third).await;
+    assert_eq!(detail.status, 200);
+    assert!(detail.json()["privateReason"].is_null());
+    assert_eq!(detail.json()["approvalSteps"][0]["approver"]["id"], reader);
+    sqlx::query(r#"UPDATE "ApprovalStep" SET status='OBSOLETE' WHERE id=$1"#).bind(&a).execute(&db).await.unwrap();
+    assert_eq!(get(&app, &endpoint, &third).await.status, 403);
+    sqlx::query(r#"INSERT INTO "UserPermissionOverride"(id,"userId",permission,effect,"updatedAt") VALUES($1,$1,'request.view.all','ALLOW',now())"#).bind(&reader).execute(&db).await.unwrap();
+    assert_eq!(get(&app, &format!("/api/v1/leave-requests/{b}"), &third).await.status, 404);
+    let (api, html) = tokio::join!(get(&app, &endpoint, &third), get(&app, &page, &third));
+    assert_eq!(api.json()["privateReason"], "raison confidentielle");
+    assert!(html.body.contains("raison confidentielle"));
+    let audits=sqlx::query_scalar::<_,Value>(r#"SELECT data FROM "AuditEvent" WHERE "organizationId"=$1 AND action='leave_request.private_reason_read' AND "subjectId"=$2"#)
+        .bind(&org).bind(&a).fetch_all(&db).await.unwrap();
+    assert_eq!(audits.len(), 1);
+    assert_eq!(audits[0]["ownerId"], a);
+    assert!(!audits[0].to_string().contains("confidentielle"));
+    sqlx::query(r#"INSERT INTO "LeaveRequestEvent"(id,"requestId",type,data) VALUES ($1,$1,'transferred_on_offboard','{"fromUserId":"ancien"}')"#)
+        .bind(&a).execute(&db).await.unwrap();
+    assert!(get(&app, &endpoint, &owner).await.json()["privateReason"].is_null());
+}
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn edit_and_reopen_own_request() {
+    let c = config(&test_url(), "300");
+    let db = c.pool.clone();
+    let app = router(c);
+    let (a, b, org, foreign, pw, backup) = (id(), id(), id(), id(), id(), id());
+    fixture(&db, &a, &org, &pw).await;
+    fixture(&db, &b, &foreign, &pw).await;
+    let cookie = post(&app, "/login", "", format!("email={a}&password={pw}")).await.cookie();
+    sqlx::query(
+        r#"INSERT INTO "User"(id,"organizationId",email,"firstName","lastName","passwordHash","updatedAt")
+ SELECT $1,"organizationId",$1,'Relais','Test',"passwordHash",now() FROM "User" WHERE id=$2"#,
+    )
+    .bind(&backup)
+    .bind(&a)
+    .execute(&db)
+    .await
+    .unwrap();
+    sqlx::query(r#"INSERT INTO "HolidayCalendar"(id,"organizationId",name) VALUES($1,$1,'Métropole')"#)
+        .bind(&org)
+        .execute(&db)
+        .await
+        .unwrap();
+    sqlx::query(r#"INSERT INTO "Holiday"(id,"holidayCalendarId",date,name) VALUES($1,$1,'2031-01-01','Jour de test')"#)
+        .bind(&org)
+        .execute(&db)
+        .await
+        .unwrap();
+    let edit = format!("/demandes/{a}/modifier");
+    let reopen = format!("/demandes/{a}/rouvrir");
+    assert_eq!(get(&app, &format!("/demandes/{b}/modifier"), &cookie).await.status, 404);
+    assert_eq!(get(&app, &edit, &cookie).await.status, 200);
+    assert_eq!(post(&app, &reopen, &cookie, "version=1".into()).await.status, 409);
+    sqlx::query(
+        r#"UPDATE "LeaveRequest" SET status='CHANGES_REQUESTED',"backupUserId"=$2,
+ "publicComment"='ancien-texte',"handoverNote"='ancien-relais',"privateReason"='ancien-motif' WHERE id=$1"#,
+    )
+    .bind(&a)
+    .bind(&backup)
+    .execute(&db)
+    .await
+    .unwrap();
+    sqlx::query(r#"INSERT INTO "LeaveHandover"(id,"requestId","organizationId","backupUserId","startDate","endDate","startPart","endPart","handoverNote","updatedAt") SELECT id,id,"organizationId","backupUserId","startDate","endDate","startPart","endPart","handoverNote",now() FROM "LeaveRequest" WHERE id=$1"#).bind(&a).execute(&db).await.unwrap();
+    sqlx::query(r#"INSERT INTO "LeaveRequestEvent"(id,"requestId",type) VALUES ($1,$1,'transferred_on_offboard')"#)
+        .bind(&a)
+        .execute(&db)
+        .await
+        .unwrap();
+    let page = get(&app, &edit, &cookie).await;
+    assert_eq!(page.status, 200);
+    assert!(!page.body.contains("ancien-") && !page.body.contains("name=\"privateReason\""));
+    assert_eq!(post(&app, &reopen, &cookie, "version=1".into()).await.status, 303);
+    let form = format!("version=2&leaveTypeId={org}&backupUserId={backup}&startDate=2031-02-12&endDate=2031-02-13");
+    assert_eq!(
+        post(&app, &edit, &cookie, format!("{form}&privateReason=nouveau")).await.json()["code"],
+        "inherited_private_reason"
+    );
+    let (x, y) = tokio::join!(post(&app, &edit, &cookie, form.clone()), post(&app, &edit, &cookie, form));
+    let mut codes = [x.status, y.status];
+    codes.sort();
+    assert_eq!(codes, [303, 409]);
+    let state: (i32,String,f64,bool,bool,bool)=sqlx::query_as(r#"SELECT version,status::text,"chargedQuantity"::float8,
+ "privateReason"='ancien-motif',"handoverNote"='ancien-relais',"publicComment"='ancien-texte' FROM "LeaveRequest" WHERE id=$1"#).bind(&a).fetch_one(&db).await.unwrap();
+    assert_eq!(state, (3, "DRAFT".into(), 2.0, true, true, true));
+    let audit:(i64,i64,i64,i64)=sqlx::query_as(r#"SELECT
+ (SELECT count(*) FROM "LeaveHandover" WHERE "requestId"=$1 AND status='INVALIDATED' AND version=2),
+ (SELECT count(*) FROM "Notification" WHERE "userId"=$2 AND type='handover_invalidated'),
+ (SELECT count(*) FROM "AuditEvent" WHERE "subjectId"=$1 AND action='handover.invalidated'),
+ (SELECT count(*) FROM "LeaveRequestEvent" WHERE "requestId"=$1 AND type IN ('updated','reopened','handover_invalidated'))"#)
+ .bind(&a).bind(&backup).fetch_one(&db).await.unwrap();
+    assert_eq!(audit, (1, 1, 1, 3));
+}

@@ -114,6 +114,14 @@ impl Config {
     }
 }
 
+pub(super) fn smtp_configured() -> bool {
+    let value = |k: &str| std::env::var(k).unwrap_or_default();
+    let port = value("SMTP_PORT");
+    ["SMTP_HOST", "SMTP_USER", "MAIL_FROM"].iter().all(|k| !value(k).trim().is_empty())
+        && !value("SMTP_PASS").is_empty()
+        && (port.is_empty() || port.trim().parse::<u16>().is_ok_and(|v| v > 0))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

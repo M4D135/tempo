@@ -23,6 +23,9 @@ panic = "abort"
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 axum = "0.8"
 indexmap = "2"
+regex = "1"
+unicode-segmentation = "1"
+subtle = "2"
 base64 = "0.22"
 bcrypt = "0.17"
 chrono = { version = "0.4", features = ["clock"] }

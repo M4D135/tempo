@@ -115,12 +115,13 @@ pub(super) async fn profile(Extension(u): Extension<Option<User>>) -> Response {
         true,
     )
 }
-fn date_fr(s: &str) -> String {
+pub(super) fn date_fr(s: &str) -> String {
     chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d").map(|d| d.format("%d/%m/%Y").to_string()).unwrap_or_default()
 }
-fn status(s: &str) -> &str {
+pub(super) fn status(s: &str) -> &str {
     match s {
         "DRAFT" => "Brouillon",
+        "CHANGES_REQUESTED" => "Modifications demandées",
         "PENDING" => "En attente",
         "APPROVED" => "Approuvée",
         "REJECTED" => "Refusée",
@@ -174,7 +175,7 @@ pub(super) async fn home(
             @if can_create {a href="/poser"{"Poser un congé"}}
             section{
                 @for item in &list.items{
-                    article{div{h3{(item.leave_type.label)}span{(date_fr(&item.start_date))" – "(date_fr(&item.end_date))}} b{(status(&item.status))}}
+                    article{div{h3{a href={"/demandes/"(item.id)}{(item.leave_type.label)}}span{(date_fr(&item.start_date))" – "(date_fr(&item.end_date))}} b{(status(&item.status))}}
                 }@if list.items.is_empty(){p{"Aucune demande à afficher."}}
                 @if dashboard {a href="/mes-conges"{"Toutes mes demandes"}}
                 @else {

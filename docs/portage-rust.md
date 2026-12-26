@@ -84,7 +84,14 @@ compteurs, les soldes et la liste personnelle des demandes. Le serveur
 permet la création de brouillons via le formulaire `/poser` et via
 `POST /api/v1/leave-requests`. La transaction relit les droits, la règle
 d’équipe, les horaires et le calendrier. Elle enregistre aussi l’événement
-de création. Le serveur gère la connexion locale, la révocation de session, le renouvellement du
+de création. La consultation du détail sur la page et dans l’API limite
+la diffusion du motif privé. Une lecture par un tiers habilité produit une
+trace par jour, même en cas de lectures simultanées. La modification et la
+réouverture depuis la page contrôlent la version du brouillon. Une modification
+de la passation invalide la confirmation et avertit le relais dans la même
+transaction. Les textes hérités lors d’un départ restent protégés.
+
+Le serveur gère la connexion locale, la révocation de session, le renouvellement du
 mot de passe provisoire, les notifications et la messagerie. Les contrôles
 d’accès relisent le compte, les rôles et les surcharges de son organisation.
 L’identité partagée distante reste fermée en l’absence du client d’autorité.
@@ -94,7 +101,9 @@ Les modules Rust de pointage, de présence, de temps de travail, de périodes,
 de rattachement, de génération et de simulation des plannings ont des tests
 natifs. Les tests couvrent aussi les échanges, les remplacements, les
 rotations, la charge relative, les événements récurrents et les changements
-d’heure.
+d’heure. Les règles de repos, de risque, de recharge, de relance et de suivi
+des minuteurs disposent également de tests. Les scénarios comparés au moteur
+historique couvrent 420 cas de temps de travail et 350 cas de repos.
 Les parcours historiques qui les consomment restent à raccorder et à comparer.
 
 ## Suite du portage

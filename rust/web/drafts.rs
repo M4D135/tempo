@@ -1,4 +1,5 @@
 use super::*;
+pub(super) mod changes;
 use crate::duration::{self, Part, Period};
 use axum::{Form, body::Bytes, response::Redirect};
 use chrono::NaiveDate;
@@ -9,6 +10,7 @@ use sqlx::PgConnection;
 #[derive(Clone, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct Draft {
+    version: Option<i32>,
     leave_type_id: String,
     start_date: String,
     end_date: String,
@@ -42,6 +44,15 @@ fn part(p: Part) -> &'static str {
     }
 }
 impl Draft {
+    fn normalize(&mut self) {
+        for s in [&mut self.public_comment, &mut self.private_reason, &mut self.handover_note, &mut self.backup_user_id]
+        {
+            if s.as_deref() == Some("") {
+                *s = None;
+            }
+        }
+    }
+
     fn period(&self) -> Result<Period> {
         if self.leave_type_id.is_empty()
             || [(&self.public_comment, 2000), (&self.private_reason, 2000), (&self.handover_note, 4000)]
@@ -116,13 +127,27 @@ async fn create(tx: &mut PgConnection, u: &User, d: &Draft) -> Result<String> {
     .bind(&d.handover_note)
     .execute(&mut *tx)
     .await?;
-    sqlx::query(r#"INSERT INTO "LeaveRequestEvent"(id,"requestId",type,"actorId") VALUES ($1,$2,'created',$3)"#)
-        .bind(Uuid::new_v4().simple().to_string())
-        .bind(&id)
-        .bind(&u.id)
-        .execute(&mut *tx)
-        .await?;
+    event(tx, u, &id, "created", &json!({})).await?;
     Ok(id)
+}
+
+pub(super) async fn event(tx: &mut PgConnection, u: &User, id: &str, kind: &str, data: &Value) -> Result<()> {
+    let res = sqlx::query(
+        r#"INSERT INTO "LeaveRequestEvent"(id,"requestId",type,"actorId",data)
+     SELECT $1,id,$3,$4,$5 FROM "LeaveRequest" WHERE id=$2 AND "organizationId"=$6"#,
+    )
+    .bind(Uuid::new_v4().simple().to_string())
+    .bind(id)
+    .bind(kind)
+    .bind(&u.id)
+    .bind(data)
+    .bind(&u.org)
+    .execute(&mut *tx)
+    .await?;
+    if res.rows_affected() != 1 {
+        return Err(Problem::internal());
+    }
+    Ok(())
 }
 
 async fn save(c: &Config, u: User, d: Draft) -> Result<String> {
@@ -156,11 +181,17 @@ pub(super) async fn form(State(app): State<App>, Extension(u): Extension<Option<
         Ok(u) => u,
         Err(r) => return Ok(r.into_response()),
     };
-    editor(&app.config, &u, &Draft::default(), None).await
+    editor(&app.config, &u, &Draft::default(), None, None).await
 }
 
-async fn editor(c: &Config, u: &User, d: &Draft, error: Option<&str>) -> Result<Response> {
-    if !can_create(c, u).await? {
+async fn editor(
+    c: &Config,
+    u: &User,
+    d: &Draft,
+    error: Option<&str>,
+    edit: Option<(&str, i32, bool)>,
+) -> Result<Response> {
+    if edit.is_none() && !can_create(c, u).await? {
         return Err(Problem::denied("Vous ne pouvez pas créer de demande."));
     }
     let types = sqlx::query_as::<_, (String, String)>(
@@ -186,14 +217,20 @@ async fn editor(c: &Config, u: &User, d: &Draft, error: Option<&str>) -> Result<
             }
         }
     };
+    let title = if edit.is_some() { "Modifier la demande" } else { "Poser un congé" };
+    let action = edit.map_or_else(|| "/poser".into(), |(id, _, _)| format!("/demandes/{id}/modifier"));
     Ok(pages::layout(
-        "Poser un congé",
+        title,
         html! {
             a href="/mes-conges"{"Retour à mes congés"}
-            h1{"Poser un congé"}
+            h1{(title)}
             @if let Some(detail)=error{p.error role="alert"{(detail)}}
             @if types.is_empty(){p{"Aucun type d’absence actif."}}@else{
-                form method="post" action="/poser"{
+                form method="post" action=(action){
+                    @if let Some((_,version,transferred))=edit{
+                     input type="hidden" name="version" value=(version);
+                     @if transferred{p{"Demande transférée. Les textes de l’auteur restent masqués. Les champs laissés vides seront conservés."}}
+                    }
                     section{
                         label{"Type d’absence" select name="leaveTypeId" required{
                             @for (id,name) in types{option value=(id) selected[id==d.leave_type_id]{(name)}}
@@ -204,7 +241,7 @@ async fn editor(c: &Config, u: &User, d: &Draft, error: Option<&str>) -> Result<
                         }
                         p.meta{"Pour une demi-journée, sélectionnez la même date et la même demi-journée des deux côtés."}
                         label{"Commentaire public" textarea maxlength="2000" name="publicComment"{(d.public_comment.as_deref().unwrap_or_default())}}
-                        label{"Motif privé" textarea maxlength="2000" name="privateReason"{(d.private_reason.as_deref().unwrap_or_default())}}
+                        @if !edit.is_some_and(|e|e.2){label{"Motif privé" textarea maxlength="2000" name="privateReason"{(d.private_reason.as_deref().unwrap_or_default())}}}
                         label{"Personne de relais" select name="backupUserId"{
                             option value=""{"Aucune"}
                             @for (id,name) in people{option value=(id) selected[Some(&id)==d.backup_user_id.as_ref()]{(name)}}
@@ -224,14 +261,10 @@ pub(super) async fn create_form(
     Form(mut d): Form<Draft>,
 ) -> Result<Response> {
     let u = User::require(u)?;
-    for s in [&mut d.public_comment, &mut d.private_reason, &mut d.handover_note, &mut d.backup_user_id] {
-        if s.as_deref() == Some("") {
-            *s = None;
-        }
-    }
+    d.normalize();
     match save(&app.config, u.clone(), d.clone()).await {
         Ok(_) => Ok(Redirect::to("/mes-conges").into_response()),
-        Err(problem) if problem.0.is_client_error() => editor(&app.config, &u, &d, Some(&problem.2)).await,
+        Err(problem) if problem.0.is_client_error() => editor(&app.config, &u, &d, Some(&problem.2), None).await,
         Err(problem) => Err(problem),
     }
 }

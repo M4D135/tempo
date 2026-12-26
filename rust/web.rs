@@ -16,9 +16,11 @@ mod api;
 mod auth;
 mod catalog;
 mod config;
+mod detail;
 mod drafts;
 mod inbox;
 mod limit;
+mod notify;
 mod pages;
 mod store;
 use auth::User;
@@ -164,6 +166,10 @@ pub fn router(config: Config) -> Router {
         .route("/api/v1/me/balances", get(api::balances))
         .route("/api/v1/me/counters", get(api::counters))
         .route("/api/v1/leave-requests", get(api::requests).post(drafts::create_json))
+        .route("/api/v1/leave-requests/{id}", get(detail::api))
+        .route("/demandes/{id}", get(detail::page))
+        .route("/demandes/{id}/modifier", get(drafts::changes::edit).post(drafts::changes::update))
+        .route("/demandes/{id}/rouvrir", post(drafts::changes::reopen))
         .route("/poser", get(drafts::form).post(drafts::create_form))
         .route("/login", get(pages::login).post(auth::login))
         .route("/logout", post(auth::logout))

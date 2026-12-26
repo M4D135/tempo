@@ -138,21 +138,7 @@ pub(super) struct Credentials {
     email: String,
     password: String,
 }
-pub(super) fn acceptable(login: &str) -> bool {
-    if login.encode_utf16().count() > 320 || login.chars().any(char::is_whitespace) {
-        return false;
-    }
-    if let Some((local, domain)) = login.split_once('@') {
-        return !local.is_empty()
-            && !domain.contains('@')
-            && domain.char_indices().any(|(i, c)| c == '.' && i > 0 && i + 1 < domain.len());
-    }
-    let edge = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit();
-    login.len() <= 64
-        && login.bytes().next().is_some_and(edge)
-        && login.bytes().next_back().is_some_and(edge)
-        && login.bytes().all(|b| edge(b) || b"._-".contains(&b))
-}
+pub(super) use crate::people::is_acceptable_login as acceptable;
 pub(super) async fn login(State(app): State<App>, h: HeaderMap, Form(form): Form<Credentials>) -> Result<Response> {
     let c = &app.config;
     let invalid = || pages::login_error("Identifiants incorrects.");
