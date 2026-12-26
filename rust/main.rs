@@ -181,15 +181,7 @@ async fn main() -> Result<(), &'static str> {
             let result = tempo::web::arm_installation(&conf, proof.trim(), &slug)
                 .await
                 .map_err(|_| "Impossible d’activer l’installation sur cette base.")?;
-            println!(
-                "{}",
-                match result {
-                    tempo::web::ArmOutcome::Armed => "armed",
-                    tempo::web::ArmOutcome::Rearmed => "rearmed",
-                    tempo::web::ArmOutcome::AlreadyArmed => "already-armed",
-                    tempo::web::ArmOutcome::AlreadyCompleted => "already-completed",
-                }
-            );
+            println!("{}", result.as_str());
             return Ok(());
         }
         None | Some("serve") => (),

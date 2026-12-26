@@ -19,6 +19,17 @@ pub enum ArmOutcome {
     AlreadyCompleted,
 }
 
+impl ArmOutcome {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Armed => "armed",
+            Self::AlreadyArmed => "already-armed",
+            Self::Rearmed => "rearmed",
+            Self::AlreadyCompleted => "already-completed",
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum CompleteOutcome {
     Ok { organization_id: String, admin_id: String },

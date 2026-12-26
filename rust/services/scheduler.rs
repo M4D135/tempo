@@ -73,6 +73,7 @@ pub async fn scheduler(shutdown: impl Future<Output = ()>) -> Result<()> {
     }
     control::check("taches").await?;
     let mut tasks = tasks()?;
+    println!("Tempo | planificateur | Europe/Paris | {} tâches", tasks.len());
     let (exit, stop) = watch::channel(false);
     let mut children = JoinSet::new();
     let mut running = BTreeSet::new();

@@ -1,0 +1,826 @@
+[
+  {
+    "title": "Déployer Tempo par services",
+    "section": "01    ARCHITECTURE",
+    "lead": "Tempo gère les congés et les présences. Pour une instance neuve, la plateforme fournit une URL HTTPS, une base PostgreSQL, un volume persistant et la planification des traitements.",
+    "blocks": [
+      {
+        "type": "h2",
+        "title": "Le trajet d’une requête"
+      },
+      {
+        "type": "diagram"
+      },
+      {
+        "type": "h2",
+        "title": "Ce que contient le pack"
+      },
+      {
+        "type": "table",
+        "cols": [
+          0.29,
+          0.71
+        ],
+        "rows": [
+          [
+            "Élément",
+            "Usage"
+          ],
+          [
+            "Image Tempo",
+            "Une image pour le serveur, la migration, l’assistant initial et les dix traitements métier. Aucun dépôt de sources à cloner."
+          ],
+          [
+            "Image PostgreSQL",
+            "Option pour le parcours Compose si la plateforme ne fournit pas de base. Version 16.15, stockage à prévoir séparément."
+          ],
+          [
+            "Configuration",
+            "Deux parcours au choix. Le générateur prépare les manifestes, les scripts SQL, les commandes des tâches et un exemple de frontal Nginx."
+          ],
+          [
+            "Outils de contrôle",
+            "Empreintes des fichiers, contrôle du démarrage et essai HTTPS. Les commandes à copier figurent dans LISEZ-MOI.md."
+          ]
+        ],
+        "s": 10.1,
+        "pad": 7
+      },
+      {
+        "type": "notice",
+        "title": "Point de départ",
+        "text": "Ce parcours crée un site indépendant. Pour reprendre des données ou des comptes issus d’une installation avec identité partagée, préparer et tester une migration sur copie avant la bascule."
+      },
+      {
+        "type": "h2",
+        "title": "Choisir son parcours"
+      },
+      {
+        "type": "toc"
+      },
+      {
+        "type": "notice",
+        "title": "Référence de la livraison",
+        "text": "Application Rust   •   Linux amd64   •   PostgreSQL 16.15. Sur Proxmox VE, commencer par la page 10 pour choisir le parcours adapté aux services disponibles.",
+        "ok": true
+      }
+    ]
+  },
+  {
+    "title": "Préparer l’hébergement",
+    "section": "02    PRÉREQUIS",
+    "lead": "Réunir les accès et réserver les ressources avant de charger l’image. Choisir Kubernetes ou Compose pour chaque instance.",
+    "blocks": [
+      {
+        "type": "table",
+        "cols": [
+          0.22,
+          0.47,
+          0.31
+        ],
+        "rows": [
+          [
+            "Responsable",
+            "À fournir",
+            "Contrôle préalable"
+          ],
+          [
+            "Plateforme",
+            "Nœud Linux amd64. Kubernetes avec CronJob et fuseau horaire, ou Docker Compose avec profils et secrets.",
+            "Le moteur accepte l’image et peut la lire hors du registre public."
+          ],
+          [
+            "Réseau",
+            "Un nom DNS dédié, un certificat HTTPS reconnu et une route à la racine du site, sur le port 443.",
+            "Le frontal peut joindre tempo-web sur 3000."
+          ],
+          [
+            "Base de données",
+            "PostgreSQL 16 en UTF-8. Une base vide et deux rôles de connexion par environnement.",
+            "Le web et les traitements joignent le service privé."
+          ],
+          [
+            "Stockage",
+            "Volume de fichiers monté sur /app/uploads. Écriture par UID et GID 1001.",
+            "Le volume est conservé après remplacement du conteneur."
+          ],
+          [
+            "Exploitation",
+            "Coffre de secrets, collecte des journaux, alertes et sauvegardes. Relais SMTP facultatif.",
+            "Un responsable est désigné pour les restaurations."
+          ]
+        ],
+        "s": 9.95,
+        "pad": 6.4
+      },
+      {
+        "type": "h2",
+        "title": "Dimensionnement de départ"
+      },
+      {
+        "type": "text",
+        "text": "Le modèle Kubernetes réserve 100 mCPU et 256 Mio par conteneur Tempo, avec une limite mémoire de 1 Gio. Le volume initial de 10 Gio est en lecture-écriture sur un nœud. Ajuster ces valeurs selon les mesures de charge et le volume des fichiers. Prévoir plusieurs traitements simultanés toutes les cinq minutes."
+      },
+      {
+        "type": "h2",
+        "title": "Vérifier la livraison"
+      },
+      {
+        "type": "text",
+        "text": "Sur un poste d’administration, placer l’archive et son fichier de contrôle dans le même dossier. Comparer la somme à celle transmise par un canal fiable, puis lancer les commandes ci-dessous. Les outils Rust fournis s’exécutent sous Linux amd64."
+      },
+      {
+        "type": "code",
+        "text": "sha256sum -c Tempo-services-amd64.tar.gz.sha256\ntar -xzf Tempo-services-amd64.tar.gz\ncd Tempo-services\nsha256sum -c SHA256SUMS"
+      },
+      {
+        "type": "notice",
+        "title": "Critère de passage",
+        "text": "Tous les fichiers sont marqués OK. Comparer ensuite les images à images.json. Arrêter la procédure en cas de différence. Les deux archives d’images sont des exports Docker compressés prêts à importer.",
+        "ok": true
+      },
+      {
+        "type": "link",
+        "text": "Volumes persistants Kubernetes",
+        "url": "https://kubernetes.io/docs/concepts/storage/persistent-volumes/"
+      }
+    ]
+  },
+  {
+    "title": "Préparer la base et les accès",
+    "section": "03    CONFIGURATION",
+    "lead": "Choisir la commande de génération page 4 ou 5. Elle crée le dossier site/ en local. Revenir à cette page avant toute migration.",
+    "blocks": [
+      {
+        "type": "h2",
+        "title": "Une base et deux rôles de connexion"
+      },
+      {
+        "type": "text",
+        "text": "Depuis la base de maintenance, le DBA utilise <b>site/base.sql</b> pour créer la base vide <b>tempo_prod</b> et ses deux rôles. Les mots de passe sont gérés séparément."
+      },
+      {
+        "type": "table",
+        "cols": [
+          0.35,
+          0.65
+        ],
+        "rows": [
+          [
+            "Rôle",
+            "Droits et durée d’utilisation"
+          ],
+          [
+            "tempo_operator_prod",
+            "Propriétaire de la base et des objets. Utilisé par la migration. Ne jamais le fournir au serveur web."
+          ],
+          [
+            "tempo_prod",
+            "Accès aux données du site et aux séquences. Le rôle ne crée ni schéma, ni table, ni base. Il ne modifie pas les migrations."
+          ]
+        ],
+        "s": 10,
+        "pad": 6
+      },
+      {
+        "type": "h2",
+        "title": "Ce que le coffre doit fournir"
+      },
+      {
+        "type": "text",
+        "text": "Respecter le nom des Secrets Kubernetes. Sur Compose, injecter les variables via le coffre. Les deux URL visent la même base. Encoder les caractères réservés et tester les connexions TLS.",
+        "size": 10.25
+      },
+      {
+        "type": "table",
+        "cols": [
+          0.3,
+          0.7
+        ],
+        "rows": [
+          [
+            "Secret Kubernetes",
+            "Entrées à provisionner"
+          ],
+          [
+            "tempo-migration",
+            "<b>TEMPO_OPERATOR_URL</b> pour la connexion directe du propriétaire."
+          ],
+          [
+            "tempo-app",
+            "<b>DATABASE_URL</b> pour le rôle applicatif, avec deux clés distinctes nommées <b>SSO_SECRET_KEY</b> et <b>MAIL_ACTION_SECRET</b>. Générer pour chacune 32 octets aléatoires encodés en base64 standard."
+          ],
+          [
+            "tempo-initialisation",
+            "<b>TEMPO_FIRST_RUN_CODE_HASH</b>. Empreinte SHA-256 du code de première installation. Seul le traitement d’amorçage la reçoit."
+          ],
+          [
+            "tempo-smtp",
+            "Facultatif. Fournir SMTP_HOST, SMTP_PORT, SMTP_SECURE, SMTP_USER, SMTP_PASS et MAIL_FROM pour activer les courriels."
+          ]
+        ],
+        "s": 9.7,
+        "pad": 6
+      },
+      {
+        "type": "h2",
+        "title": "Confier le code au premier administrateur"
+      },
+      {
+        "type": "text",
+        "text": "Générer huit symboles aléatoires dans le coffre et transmettre le code par canal privé. L’outil <b>tempo services code</b> demande deux saisies masquées et restitue l’empreinte. Voir LISEZ-MOI.md.",
+        "size": 10.3
+      },
+      {
+        "type": "code",
+        "text": "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+      },
+      {
+        "type": "notice",
+        "title": "À conserver",
+        "text": "Conserver les versions des clés dans le coffre. Une nouvelle clé SSO ne déchiffrera pas les anciens réglages. Ne jamais placer de secrets dans les fichiers YAML ou dans les tickets."
+      }
+    ]
+  },
+  {
+    "title": "Déployer sur Kubernetes",
+    "section": "04    PARCOURS A",
+    "lead": "Utiliser un espace de noms réservé à cette instance. Les commandes supposent que le contexte du cluster a été vérifié et que l’équipe dispose des droits sur cet espace.",
+    "blocks": [
+      {
+        "type": "h2",
+        "title": "1   Importer puis préparer les manifestes"
+      },
+      {
+        "type": "text",
+        "text": "Importer images/app.tar.gz dans le registre interne depuis un poste autorisé. Reporter sa référence dans la commande ci-dessous. Préférer un digest du registre ou un tag immuable. Remplacer le domaine et le registre d’exemple. La configuration ne contient aucun secret."
+      },
+      {
+        "type": "code",
+        "text": "REG=registre.exemple.fr/equipe/tempo:version-validee\n./tempo services configure --url https://tempo.exemple.fr --image \"$REG\"\nNS=tempo-prod\nK=site/kubernetes\nkubectl config current-context"
+      },
+      {
+        "type": "text",
+        "text": "Préparer la base et les Secrets de la page 3. Contrôler les droits de lecture du registre depuis cet espace et la classe de stockage dans 03-web.yaml. Vérifier que les quotas couvrent les traitements simultanés.",
+        "size": 10.25
+      },
+      {
+        "type": "h2",
+        "title": "2   Appliquer les fichiers dans l’ordre"
+      },
+      {
+        "type": "text",
+        "text": "Attendre la réussite de chaque étape. Un Job exécute une opération une seule fois. Un échec exige un diagnostic avant reprise. La commande wait peut rester active jusqu’au délai annoncé.",
+        "size": 10.25
+      },
+      {
+        "type": "code",
+        "text": "kubectl -n \"$NS\" apply -f \"$K/00-config.yaml\"\nkubectl -n \"$NS\" apply -f \"$K/01-migration.yaml\"\nkubectl -n \"$NS\" wait --for=condition=complete job/tempo-migration --timeout=31m\nkubectl -n \"$NS\" logs job/tempo-migration"
+      },
+      {
+        "type": "text",
+        "text": "La ligne <b>Tempo | migration | tempo_prod | OK</b> confirme la migration et l’attribution des droits.",
+        "size": 10.15
+      },
+      {
+        "type": "code",
+        "text": "kubectl -n \"$NS\" apply -f \"$K/02-initialisation.yaml\"\nkubectl -n \"$NS\" wait --for=condition=complete job/tempo-initialisation --timeout=6m\nkubectl -n \"$NS\" logs job/tempo-initialisation\nkubectl -n \"$NS\" apply -f \"$K/03-web.yaml\"\nkubectl -n \"$NS\" rollout status deployment/tempo-web --timeout=5m"
+      },
+      {
+        "type": "h2",
+        "title": "3   Vérifier le service interne"
+      },
+      {
+        "type": "text",
+        "text": "Attendre <b>first-run: armed</b> pour une base neuve. Le déploiement doit présenter un pod prêt, un volume attaché et un Service de type ClusterIP nommé tempo-web. Le web démarre avec un seul réplica. Le remplacement de version peut entraîner une courte interruption.",
+        "size": 10.35
+      },
+      {
+        "type": "notice",
+        "title": "Étape suivante • page 6",
+        "text": "Configurer le frontal et terminer l’assistant avant d’appliquer 04-taches.yaml. Le fichier des tâches est réservé à la production. Ne jamais appliquer le répertoire entier en une commande.",
+        "ok": true
+      }
+    ]
+  },
+  {
+    "title": "Déployer avec Docker Compose",
+    "section": "05    PARCOURS B",
+    "lead": "Charger l’image sur le moteur qui exécutera Tempo. Tous les chemins des commandes partent du dossier extrait.",
+    "blocks": [
+      {
+        "type": "h2",
+        "title": "1   Charger l’image et préparer les fichiers"
+      },
+      {
+        "type": "code",
+        "text": "docker load -i images/app.tar.gz\n./tempo services configure --url https://tempo.exemple.fr\ndocker compose -f site/compose.yaml config --quiet"
+      },
+      {
+        "type": "text",
+        "text": "Les contrôles sont inclus dans le binaire Rust de l’image. Les conteneurs utilisent l’identifiant 1001. Aucun port de l’hôte n’est publié."
+      },
+      {
+        "type": "h2",
+        "title": "2   Choisir la base"
+      },
+      {
+        "type": "table",
+        "cols": [
+          0.3,
+          0.7
+        ],
+        "rows": [
+          [
+            "Service retenu",
+            "Opération à effectuer"
+          ],
+          [
+            "PostgreSQL géré",
+            "Demander le service au DBA puis suivre la page 3. Le serveur doit être accessible par son nom interne depuis les conteneurs."
+          ],
+          [
+            "PostgreSQL en conteneur",
+            "Charger images/postgres.tar.gz et démarrer le service postgres avec le complément site/postgres.yaml. Suivre la variante décrite dans LISEZ-MOI.md avant de poursuivre."
+          ]
+        ],
+        "s": 10.1,
+        "pad": 7
+      },
+      {
+        "type": "text",
+        "text": "Avec PostgreSQL en conteneur, ajouter <b>-f site/postgres.yaml</b> après <b>-f site/compose.yaml</b> à chaque commande. Contrôler le volume pgdata et le chiffrement des communications.",
+        "size": 10.15
+      },
+      {
+        "type": "h2",
+        "title": "3   Exécuter les deux opérations ponctuelles"
+      },
+      {
+        "type": "text",
+        "text": "Injecter les variables du coffre décrites page 3. Exécuter chaque commande séparément. Continuer seulement si le code de sortie est zéro et si les journaux confirment les étapes attendues.",
+        "size": 10.2
+      },
+      {
+        "type": "code",
+        "text": "docker compose -f site/compose.yaml run --rm --no-deps migration\ndocker compose -f site/compose.yaml run --rm --no-deps initialisation\nunset TEMPO_OPERATOR_URL TEMPO_FIRST_RUN_CODE_HASH"
+      },
+      {
+        "type": "h2",
+        "title": "4   Démarrer le web seul"
+      },
+      {
+        "type": "code",
+        "text": "docker compose -f site/compose.yaml up -d --wait tempo-web\ndocker compose -f site/compose.yaml ps"
+      },
+      {
+        "type": "notice",
+        "title": "Étape suivante • page 6",
+        "text": "Attendre le statut healthy. Raccorder le frontal au réseau privé de tempo-web. Le profil ponctuel regroupe des opérations indépendantes. Ne jamais le démarrer en bloc.",
+        "ok": true
+      },
+      {
+        "type": "link",
+        "text": "Profils Docker Compose",
+        "url": "https://docs.docker.com/compose/how-tos/profiles/"
+      }
+    ]
+  },
+  {
+    "title": "Ouvrir et vérifier le site",
+    "section": "06    RECETTE",
+    "lead": "Limiter d’abord l’accès à l’équipe de recette. Vérifier les règles du frontal avant de transmettre le lien à la personne chargée du premier compte.",
+    "blocks": [
+      {
+        "type": "h2",
+        "title": "Configurer le frontal HTTPS"
+      },
+      {
+        "type": "text",
+        "text": "Utiliser <b>site/nginx.conf</b> comme extrait d’un serveur TLS existant ou transposer ces règles dans la passerelle du site. Conserver le nom d’hôte public, le protocole HTTPS et l’adresse du client établie par le frontal. Remplacer les en-têtes provenant de sources non fiables."
+      },
+      {
+        "type": "table",
+        "cols": [
+          0.33,
+          0.67
+        ],
+        "rows": [
+          [
+            "Point de contrôle",
+            "Résultat attendu"
+          ],
+          [
+            "Entrée du site",
+            "Une origine HTTPS sur 443, sans sous-chemin. La valeur de APP_BASE_URL lui correspond exactement."
+          ],
+          [
+            "Trafic interne",
+            "Le frontal seul atteint tempo-web sur 3000. Filtrer les autres accès avec les règles réseau de la plateforme."
+          ],
+          [
+            "Chemins réservés",
+            "Renvoyer 404 pour tout chemin commençant par /api/internal, /demo ou /__tempo, quelle que soit la méthode HTTP."
+          ],
+          [
+            "Contenu et journaux",
+            "Autoriser les requêtes de 6 Mio. Ne pas mettre les pages privées en cache. Exclure les corps et les données de connexion des journaux."
+          ]
+        ],
+        "s": 9.95,
+        "pad": 6
+      },
+      {
+        "type": "code",
+        "text": "./tempo services verify https://tempo.exemple.fr"
+      },
+      {
+        "type": "text",
+        "text": "L’outil attend quatre résultats OK. La réponse de <b>/api/health</b> doit annoncer HTTP 200, le statut ok et l’environnement prod. Une réponse 503 signale notamment une perte de connexion à la base. Vérifier également les règles du frontal pour les requêtes POST.",
+        "size": 10.2
+      },
+      {
+        "type": "h2",
+        "title": "Créer le premier compte"
+      },
+      {
+        "type": "point",
+        "n": 1,
+        "title": "Ouvrir /premiere-installation",
+        "text": "Saisir le code, nommer l’organisation puis créer le compte administrateur et son mot de passe."
+      },
+      {
+        "type": "point",
+        "n": 2,
+        "title": "Confirmer la fermeture de l’assistant",
+        "text": "Se connecter, puis rouvrir le lien initial. Il doit renvoyer vers la connexion. Retirer le secret temporaire et fermer l’accès opérateur courant. Conserver le rôle propriétaire de la base."
+      },
+      {
+        "type": "point",
+        "n": 3,
+        "title": "Vérifier la persistance",
+        "text": "Avec un compte de recette, déposer un avatar et redémarrer le service web. Retrouver le compte et le même fichier. Activer ensuite la planification de la page 7."
+      },
+      {
+        "type": "notice",
+        "title": "Portée du compte",
+        "text": "Le premier compte administre son organisation. Il ne dispose pas des privilèges de superadministration de la plateforme. Les environnements séparés se rejoignent par leurs URL respectives.",
+        "ok": true
+      }
+    ]
+  },
+  {
+    "title": "Planifier les traitements",
+    "section": "07    PRODUCTION",
+    "lead": "Après la création du premier compte, activer un seul ordonnanceur. Les horaires ci-dessous sont exprimés en heure de Paris, y compris lors des changements d’heure.",
+    "blocks": [
+      {
+        "type": "table",
+        "cols": [
+          0.315,
+          0.306,
+          0.379
+        ],
+        "rows": [
+          [
+            "Traitement",
+            "Nom du service",
+            "Déclenchement attendu"
+          ],
+          [
+            "Rappels de pointage",
+            "attendance-reminders",
+            "Toutes les 5 minutes"
+          ],
+          [
+            "Courriels en attente",
+            "email-outbox",
+            "Toutes les 5 minutes"
+          ],
+          [
+            "Expiration des échanges",
+            "shift-swap-expiry",
+            "Toutes les 5 minutes"
+          ],
+          [
+            "Acquisition des droits",
+            "accrual",
+            "Le 1er du mois à 01 h 30"
+          ],
+          [
+            "Projection des soldes",
+            "projection",
+            "Le 1er du mois à 02 h 10"
+          ],
+          [
+            "Programmes de recharge",
+            "recharge",
+            "Chaque jour à 01 h 45"
+          ],
+          [
+            "Traitement des départs",
+            "offboarding-sweep",
+            "Chaque jour à 03 h 45"
+          ],
+          [
+            "Clôtures dues",
+            "closeout",
+            "Chaque jour à 04 h 05"
+          ],
+          [
+            "Purge de conservation",
+            "retention",
+            "Chaque jour à 04 h 30"
+          ],
+          [
+            "Rappels quotidiens",
+            "reminders",
+            "Chaque jour à 08 h 00"
+          ]
+        ],
+        "s": 9.55,
+        "pad": 5.3
+      },
+      {
+        "type": "h2",
+        "title": "Avec Kubernetes"
+      },
+      {
+        "type": "code",
+        "text": "kubectl -n \"$NS\" apply -f \"$K/04-taches.yaml\"\nkubectl -n \"$NS\" get cronjob -l app=tempo-taches"
+      },
+      {
+        "type": "text",
+        "text": "Attendre dix CronJobs actifs. Le champ timeZone est stable depuis Kubernetes 1.27. Le modèle interdit le chevauchement d’un même CronJob et borne les retards de départ à trois minutes pour les tâches fréquentes ou une heure pour les autres.",
+        "size": 10.2
+      },
+      {
+        "type": "h2",
+        "title": "Avec Compose"
+      },
+      {
+        "type": "code",
+        "text": "docker compose -f site/compose.yaml --profile horloge up -d planificateur\ndocker compose -f site/compose.yaml logs --tail 30 planificateur"
+      },
+      {
+        "type": "text",
+        "text": "Attendre un service planificateur et dix tâches annoncées. Il lit le calendrier de Tempo et ne rejoue pas automatiquement les créneaux manqués après une interruption. Un ordonnanceur tiers peut utiliser site/taches.tsv à la place du planificateur.",
+        "size": 10.2
+      },
+      {
+        "type": "notice",
+        "title": "Surveillance",
+        "text": "Après cinq à dix minutes, contrôler les trois tâches fréquentes. Exécuter site/recette.sql avec le DBA et suivre la dernière exécution de chaque tâche. Les statuts attendus apparaissent au fil des échéances. Alerter sur les échecs et les passages manquants."
+      },
+      {
+        "type": "link",
+        "text": "Kubernetes • déclenchement et fuseau des CronJobs",
+        "url": "https://kubernetes.io/docs/concepts/workloads/controllers/cron-jobs/"
+      }
+    ]
+  },
+  {
+    "title": "Sauvegarder et restaurer",
+    "section": "08    CONTINUITÉ",
+    "lead": "La plateforme prend en charge les deux opérations de protection des données. Les dix tâches de Tempo ne sauvegardent ni PostgreSQL, ni les fichiers du volume.",
+    "blocks": [
+      {
+        "type": "table",
+        "cols": [
+          0.29,
+          0.34,
+          0.37
+        ],
+        "rows": [
+          [
+            "Opération",
+            "Calendrier de référence",
+            "Preuve à conserver"
+          ],
+          [
+            "Sauvegarde",
+            "Tous les jours à 00 h 30, 06 h 30, 12 h 30 et 18 h 30",
+            "Point de reprise daté, complet et lisible."
+          ],
+          [
+            "Essai de restauration",
+            "Dimanche à 04 h 30, heure de Paris",
+            "Durée mesurée, contrôles et écarts constatés."
+          ]
+        ],
+        "s": 10,
+        "pad": 7
+      },
+      {
+        "type": "h2",
+        "title": "Constituer un point de reprise cohérent"
+      },
+      {
+        "type": "text",
+        "text": "Conserver la base, le volume /app/uploads, la version des clés du coffre, la configuration et la référence exacte de l’image. Coordonner les instantanés. Si le fournisseur ne garantit pas leur cohérence, suspendre les tâches, attendre leur fin et arrêter les écritures web pendant la capture."
+      },
+      {
+        "type": "text",
+        "text": "Chiffrer les sauvegardes, restreindre les accès, fixer la rétention et surveiller les échecs. Prévoir une copie indépendante du stockage principal. Définir avec le métier la perte de données et la durée d’arrêt acceptables.",
+        "size": 10.25
+      },
+      {
+        "type": "h2",
+        "title": "Rejouer une sauvegarde sur une copie"
+      },
+      {
+        "type": "point",
+        "n": 1,
+        "title": "Préparer une infrastructure jetable",
+        "text": "Préparer un autre serveur avec une base vide de même nom et les deux rôles. Vérifier la cible dans la console du fournisseur. Isoler la copie des utilisateurs, du SMTP et des tâches de production."
+      },
+      {
+        "type": "point",
+        "n": 2,
+        "title": "Restaurer les composants du même point de reprise",
+        "text": "Restaurer la base, le volume cloné et les clés applicatives correspondantes. Garder les adresses de connexion propres à la copie. Le fichier LISEZ-MOI.md contient un exemple pg_dump et pg_restore."
+      },
+      {
+        "type": "point",
+        "n": 3,
+        "title": "Comparer les résultats",
+        "text": "Comparer les sorties de site/recette.sql. Vérifier les droits, les compteurs d’organisations et de comptes, les migrations et les derniers traitements. Lancer le web seul et vérifier connexion, santé et avatars."
+      },
+      {
+        "type": "point",
+        "n": 4,
+        "title": "Conclure l’exercice",
+        "text": "Consigner la durée, la date du point récupéré, les anomalies et les corrections. Retirer la copie selon les règles de conservation du site. Ne pas réarmer l’assistant."
+      },
+      {
+        "type": "notice",
+        "title": "Compatibilité contrôlée",
+        "text": "Pour cette livraison, utiliser les outils pg_dump et pg_restore de PostgreSQL 16 avec la cible 16. Un export produit par les outils 17 peut contenir des paramètres inconnus du serveur 16.",
+        "ok": true
+      },
+      {
+        "type": "link",
+        "text": "PostgreSQL 16 • référence de pg_restore",
+        "url": "https://www.postgresql.org/docs/16/app-pgrestore.html"
+      }
+    ]
+  },
+  {
+    "title": "Mettre à jour et dépanner",
+    "section": "09    EXPLOITATION",
+    "lead": "Une mise à jour conserve les volumes, les clés, la base et les comptes. La migration du schéma est distincte de l’amorçage du premier compte.",
+    "blocks": [
+      {
+        "type": "h2",
+        "title": "Procéder à une mise à jour"
+      },
+      {
+        "type": "point",
+        "n": 1,
+        "title": "Préparer une version de repli",
+        "text": "Conserver les références des images et la configuration en service. Préparer les nouveaux fichiers dans un autre dossier. Placer le site en maintenance, suspendre les tâches, attendre leur fin et sauvegarder."
+      },
+      {
+        "type": "point",
+        "n": 2,
+        "title": "Appliquer le schéma et remplacer le web",
+        "text": "Recréer uniquement le Job de migration terminé ou exécuter le service migration de Compose. Attendre son succès. Déployer le web avec la nouvelle image et le volume conservé. Ne pas lancer initialisation."
+      },
+      {
+        "type": "point",
+        "n": 3,
+        "title": "Valider avant réouverture",
+        "text": "Reprendre les contrôles de la page 6. Réactiver les tâches et vérifier les passages manqués. Si le schéma ne permet plus d’utiliser l’ancienne image, restaurer le point de reprise complet avant de rouvrir."
+      },
+      {
+        "type": "h2",
+        "title": "Identifier la cause d’un incident"
+      },
+      {
+        "type": "table",
+        "cols": [
+          0.29,
+          0.71
+        ],
+        "rows": [
+          [
+            "Symptôme",
+            "Premier contrôle à effectuer"
+          ],
+          [
+            "Image indisponible",
+            "Vérifier le registre, les droits de lecture, la référence et la présence d’un nœud Linux amd64."
+          ],
+          [
+            "Migration en échec",
+            "Confirmer le propriétaire, le nom de base et le schéma public. Examiner le journal et les migrations inachevées avec le DBA. Ne jamais réinitialiser la base."
+          ],
+          [
+            "Volume inaccessible",
+            "Vérifier le montage de /app/uploads, les droits 1001 et le rattachement au bon nœud. Ne pas supprimer le volume."
+          ],
+          [
+            "HTTP 502 ou 503",
+            "Tester le service privé et sa sonde. Pour 502, vérifier la cible du frontal. Pour 503, contrôler la disponibilité du pod et la connexion PostgreSQL."
+          ],
+          [
+            "Assistant indisponible",
+            "Vérifier l’état du traitement initial. Une redirection vers la connexion après création du compte est normale."
+          ],
+          [
+            "Aucun courriel",
+            "Vérifier le relais SMTP, la présence de ses variables et le dernier passage de email-outbox. Les messages ignorés faute de configuration ne repartent pas seuls."
+          ]
+        ],
+        "s": 9.8,
+        "pad": 5.6
+      },
+      {
+        "type": "notice",
+        "title": "Informations à joindre au ticket",
+        "text": "Indiquer l’heure avec fuseau, l’environnement, l’image, le nom du service, le statut HTTP ou le code d’erreur et le dernier changement. Exclure les URL de connexion, les codes, les cookies, les clés et les données personnelles."
+      }
+    ]
+  },
+  {
+    "title": "Héberger Tempo sur Proxmox VE",
+    "section": "10    PROXMOX VE",
+    "lead": "L’équipe infrastructure conserve la gestion de Proxmox et du système Linux. Elle peut héberger les services de Tempo sur une VM Linux mutualisée déjà équipée de Docker Compose.",
+    "blocks": [
+      {
+        "type": "h2",
+        "title": "Choisir le point de déploiement"
+      },
+      {
+        "type": "table",
+        "cols": [
+          0.32,
+          0.68
+        ],
+        "rows": [
+          [
+            "Offre de la plateforme",
+            "Parcours à suivre"
+          ],
+          [
+            "VM Linux amd64 avec Docker Compose",
+            "Déployer dans le système invité. Réserver un projet Compose, un répertoire stable et des volumes dédiés. Continuer pages 2, 3 et 5."
+          ],
+          [
+            "Cluster Kubernetes sur Proxmox",
+            "Demander un espace dédié et les services de la page 2. Continuer pages 3 et 4. Utiliser uniquement ce parcours pour l’instance."
+          ],
+          [
+            "Conteneurs LXC seuls",
+            "Faire confirmer le moteur et le mode de stockage par l’administrateur. L’import d’une image OCI en LXC ne déploie ni le projet Compose ni ses dépendances. Une adaptation et une recette spécifiques sont nécessaires."
+          ]
+        ],
+        "s": 10,
+        "pad": 6
+      },
+      {
+        "type": "h2",
+        "title": "Préparer la VM Linux côté infrastructure"
+      },
+      {
+        "type": "point",
+        "n": 1,
+        "title": "Vérifier le moteur dans le système invité",
+        "text": "Exécuter les contrôles ci-dessous dans la VM gérée par l’équipe. Garder l’hyperviseur dédié à la virtualisation. Vérifier la capacité du disque qui porte les volumes Docker."
+      },
+      {
+        "type": "code",
+        "text": "uname -m\ndocker version\ndocker compose version\ndf -h"
+      },
+      {
+        "type": "point",
+        "n": 2,
+        "title": "Raccorder le frontal",
+        "text": "Placer le frontal sur un réseau privé qui résout tempo-web et le joint sur 3000. Si le frontal est externe, faire fournir une route privée stable. Seul HTTPS sur 443 est destiné aux utilisateurs."
+      },
+      {
+        "type": "point",
+        "n": 3,
+        "title": "Protéger les données",
+        "text": "Lister les disques sauvegardés avec la VM. Recenser séparément les volumes externes et la base gérée. Conserver un point de reprise cohérent selon la page 8."
+      },
+      {
+        "type": "point",
+        "n": 4,
+        "title": "Vérifier la reprise avant ouverture",
+        "text": "Sur la recette, redémarrer le système invité avec l’accord de l’équipe. Vérifier la santé, la connexion, la présence d’un fichier et la reprise d’un seul planificateur. Contrôler aussi les adresses du frontal."
+      },
+      {
+        "type": "notice",
+        "title": "Portée de la validation",
+        "text": "Rejouer la recette Linux avec le binaire Rust et Docker Compose. Les règles réseau, le stockage, les sauvegardes et la haute disponibilité du site Proxmox restent à valider sur place.",
+        "ok": true
+      },
+      {
+        "type": "link",
+        "text": "Proxmox VE • conteneurs et images OCI",
+        "url": "https://pve.proxmox.com/pve-docs/chapter-pct.html#_open_container_initiative_oci_images"
+      }
+    ]
+  }
+]

@@ -14,6 +14,7 @@ fn environment(name: &str) -> Result<&str> {
 mod bundle;
 mod code;
 mod control;
+mod guide;
 mod oci;
 mod scheduler;
 mod site;
@@ -21,6 +22,7 @@ mod templates;
 pub use scheduler::scheduler;
 pub async fn execute(args: &[String]) -> Result<()> {
     match args {
+        [cmd, opts @ ..] if cmd == "guide" => guide::write(opts),
         [cmd, opts @ ..] if cmd == "build" => bundle::build(opts),
         [cmd, path] if cmd == "test-pack" => bundle::check(std::path::Path::new(path)),
         [cmd] if cmd == "code" => code::fingerprint(),
@@ -30,9 +32,10 @@ pub async fn execute(args: &[String]) -> Result<()> {
         [cmd] if cmd == "initialisation" => {
             control::check(cmd).await?;
             let config = crate::web::Config::load()?;
-            crate::web::arm_installation(&config, &env("TEMPO_FIRST_RUN_CODE_HASH"), "tempo")
+            let outcome = crate::web::arm_installation(&config, &env("TEMPO_FIRST_RUN_CODE_HASH"), "tempo")
                 .await
                 .map_err(|_| "Initialisation impossible.")?;
+            println!("first-run: {}", outcome.as_str());
             Ok(())
         }
         [cmd, mode] if cmd == "check" => control::check(mode).await,

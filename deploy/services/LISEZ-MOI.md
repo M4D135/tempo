@@ -56,7 +56,7 @@ La connexion de maintenance doit être sélectionnée au préalable par le DBA. 
 
 En Compose, injectez les mêmes variables via le coffre dans le processus qui lance la commande concernée. Laissez les variables SMTP absentes si la messagerie est désactivée. Les tâches qui créent des notifications ont aussi besoin de la configuration SMTP. Les courriels ignorés en son absence ne seront pas réexpédiés automatiquement. Pour dev ou staging, substituez le suffixe correspondant à prod dans les noms de rôles et de base.
 
-Générez dans le coffre un code aléatoire de huit symboles dans l’alphabet `ABCDEFGHJKMNPQRSTUVWXYZ23456789`. Transmettez ce code à la personne chargée du premier compte par un canal privé. `code.py` le demande deux fois sans écho, enlève espaces et tirets, passe en majuscules et envoie uniquement l’empreinte sur sa sortie standard. Désactivez toute trace de commandes. Pour Compose, avant l’amorçage uniquement, exécutez dans un terminal confidentiel et arrêtez-vous à la moindre erreur.
+Générez dans le coffre un code aléatoire de huit symboles dans l’alphabet `ABCDEFGHJKMNPQRSTUVWXYZ23456789`. Transmettez ce code à la personne chargée du premier compte par un canal privé. `tempo services code` le demande deux fois sans écho, enlève espaces et tirets, passe en majuscules et envoie uniquement l’empreinte sur sa sortie standard. Désactivez toute trace de commandes. Pour Compose, avant l’amorçage uniquement, exécutez dans un terminal confidentiel et arrêtez-vous à la moindre erreur.
 
 ```sh
 set +x

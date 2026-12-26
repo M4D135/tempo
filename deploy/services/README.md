@@ -25,8 +25,10 @@ Valider les manifestes émis avec Docker Compose et kubeconform. Compléter la r
 
 ## Mettre à jour le PDF
 
-Le [générateur du guide](../../docs/deployment/services/generer_guide.py) utilise Python et ReportLab. Il cherche les fichiers TTF Arial, Arial Bold, Courier New, Courier New Bold et Trebuchet MS Bold dans le répertoire des polices supplémentaires de macOS. L’option `--polices` accepte un autre dossier contenant les mêmes fichiers. Depuis la racine du dépôt, régénérer le PDF, contrôler les marges et relire le rendu de chaque page avant de fabriquer l’archive.
+Le [générateur Rust](../../rust/services/guide.rs) lit les dix chapitres du [guide](../../docs/deployment/services/guide.json). Par défaut, il utilise les polices Arial, Arial Bold, Courier New Bold et Trebuchet MS Bold du dossier de polices supplémentaires de macOS. Pour un autre poste, fournir les mêmes fichiers TTF avec `--polices DOSSIER`. L’option `--sortie CHEMIN.pdf` permet de préparer une copie pour relecture. Le générateur contrôle les marges, intègre les glyphes utilisés et crée les liens et signets du document.
 
 ```sh
-python3 docs/deployment/services/generer_guide.py
+cargo run --locked --bin tempo -- services guide
 ```
+
+La [recette Linux de décembre](../../docs/deployment/services/RECETTE-LINUX.md) décrit la livraison historique. Une nouvelle recette sur la plateforme cible est nécessaire pour valider cette version.
