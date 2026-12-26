@@ -2952,24 +2952,28 @@ async fn calendar_displays_markers_and_privacy() {
         .unwrap();
     sqlx::query(r#"INSERT INTO "SensitivePeriod"(id,"organizationId",title,"startDate","endDate") VALUES($1,$1,'Inventaire','2031-02-10','2031-02-12')"#).bind(&t.org).execute(&t.db).await.unwrap();
     let base = format!("/calendrier?mois=2031-02&jour=2031-02-11&equipe={}", t.org);
-    for (display, period) in [
-        ("planning", "mois"),
-        ("compact", "semaine"),
-        ("liste", "trimestre"),
-        ("calendrier", "semestre"),
-        ("chaleur", "annee"),
-        ("planning", "annee"),
-    ] {
-        let path = format!("{base}&affichage={display}&periode={period}&mode=membres&filtre_nv=1");
-        let r = get(&t.app, &path, &viewer).await;
-        assert_eq!(r.status, 200, "{display}");
-        for text in
-            ["Atelier", "Plan interne", "Inventaire", "Anniversaire", "Absent", "contrat temporaire", "sous le minimum"]
-        {
-            assert!(r.body.contains(text), "{display} · {text}");
-        }
-        for text in ["Congés payés", "1988", "<script>", "raison confidentielle"] {
-            assert!(!r.body.contains(text), "{display} · {text}");
+    for display in ["planning", "compact", "liste", "calendrier", "chaleur"] {
+        for period in ["semaine", "mois", "trimestre", "semestre", "annee"] {
+            let path = format!("{base}&affichage={display}&periode={period}&mode=membres&filtre_nv=1");
+            let r = get(&t.app, &path, &viewer).await;
+            assert_eq!(r.status, 200, "{display}");
+            assert!(r.body.contains(r#"id="calendrier-surface""#));
+            assert!(r.body.contains(&format!("value=\"{period}\" selected")));
+            assert!(r.body.contains(&format!("value=\"{display}\" selected")));
+            for text in [
+                "Atelier",
+                "Plan interne",
+                "Inventaire",
+                "Anniversaire",
+                "Absent",
+                "contrat temporaire",
+                "sous le minimum",
+            ] {
+                assert!(r.body.contains(text), "{display} · {text}");
+            }
+            for text in ["Congés payés", "1988", "<script>", "raison confidentielle"] {
+                assert!(!r.body.contains(text), "{display} · {text}");
+            }
         }
     }
     let own = get(&t.app, &base, &t.cookie).await;

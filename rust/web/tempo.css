@@ -149,3 +149,7 @@ html[data-theme] :is(button:not(.scheme,.find,.secondary),a.tempo-primary,a.newl
 html[data-theme] #results [role=option]{background-color:transparent;color:inherit}
 html[data-theme] #results [role=option][aria-selected=true]{background:var(--button);color:var(--on-button)}
 html[data-theme] .error{color:var(--danger)}
+.calbar [role=tab]{padding:.6rem 1rem;border-radius:.7rem}.calbar [aria-selected=true]{background:var(--soft)}
+#range-row{touch-action:pan-y;user-select:none}#range-row [data-point]{padding:.3rem;min-width:2.1rem;background:var(--paper);color:var(--ink);touch-action:none}
+#range-row [aria-pressed=true]{background:var(--button);color:var(--on-button)}#range-status{display:block;color:var(--accent);margin-bottom:.55rem}
+#calendrier-surface [data-today]{outline:2px solid var(--accent);outline-offset:.25rem;scroll-margin:20vh}

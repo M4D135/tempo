@@ -66,9 +66,11 @@ pub fn start() -> Result {
             listen(&select, "change", move |_: Event| html.set_attribute(attribute, &input.value()))?;
         }
     }
+    calendar::setup(&document)?;
     palette::setup(&document)?;
     root.set_attribute("data-tempo", "ready")
 }
+mod calendar;
 mod palette;
 fn element(doc: &Document, id: &str) -> Result<Element> {
     doc.get_element_by_id(id).ok_or(JsValue::NULL)

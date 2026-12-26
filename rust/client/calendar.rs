@@ -1,0 +1,189 @@
+use super::*;
+use web_sys::{HtmlElement, HtmlSelectElement, KeyboardEvent, PointerEvent};
+fn target(e: &Event) -> Option<Element> {
+    e.target()?.dyn_into().ok()
+}
+
+fn navigate(e: KeyboardEvent) -> Result {
+    let Some(node) = target(&e) else { return Ok(()) };
+    let (parent, selector, step) = if node.has_attribute("data-date") {
+        (".months,.fullmonth", "a[data-date]", 7)
+    } else if node.get_attribute("role").as_deref() == Some("tab") {
+        ("[role=tablist]", "a", 1)
+    } else {
+        return Ok(());
+    };
+    let Some(parent) = node.closest(parent)? else { return Ok(()) };
+    let nodes = parent.query_selector_all(selector)?;
+    let Some(i) = (0..nodes.length()).find(|&n| nodes.get(n).is_some_and(|p| node.is_same_node(Some(&p)))) else {
+        return Ok(());
+    };
+    let next = match e.key().as_str() {
+        "ArrowUp" => i.saturating_sub(step),
+        "ArrowDown" => i + step,
+        "ArrowLeft" => i.saturating_sub(1),
+        "ArrowRight" => i + 1,
+        "Home" => 0,
+        "End" => nodes.length() - 1,
+        _ => return Ok(()),
+    };
+    e.prevent_default();
+    if let Some(item) = nodes.get(next) {
+        let button = item.dyn_into::<HtmlElement>()?;
+        button.focus()?;
+        if selector == "a" {
+            button.click();
+        }
+    }
+    Ok(())
+}
+#[derive(Clone)]
+struct Range {
+    row: Element,
+    start: HtmlSelectElement,
+    end: HtmlSelectElement,
+    message: Element,
+}
+impl Range {
+    fn pick(&self, first: &str, last: &str) -> Result {
+        self.start.set_value(first);
+        self.end.set_value(last);
+        let a = self.start.selected_index();
+        let b = self.end.selected_index();
+        if a < 0 || b < 0 {
+            return Ok(());
+        }
+        let (lo, hi) = (a.min(b) as u32, a.max(b) as u32);
+        let buttons = self.row.query_selector_all("button[data-point]")?;
+        for i in 0..buttons.length() {
+            let button = buttons.get(i).ok_or(JsValue::NULL)?.dyn_into::<Element>()?;
+            button.set_attribute("aria-pressed", if (lo..=hi).contains(&i) { "true" } else { "false" })?;
+        }
+        let label = |n| {
+            buttons
+                .get(n)
+                .and_then(|b| b.dyn_into::<Element>().ok())
+                .and_then(|el| el.get_attribute("aria-label"))
+                .unwrap_or_default()
+        };
+        let text = if lo == hi { label(lo) } else { format!("Du {} au {}", label(lo), label(hi)) };
+        self.message.set_text_content(Some(&text));
+        Ok(())
+    }
+    fn setup(doc: &Document, row: Element) -> Result {
+        let select = |s: &str| {
+            doc.query_selector(s)?.ok_or(JsValue::NULL)?.dyn_into::<HtmlSelectElement>().map_err(JsValue::from)
+        };
+        let state = Self {
+            row: row.clone(),
+            start: select("#range select[name=debut]")?,
+            end: select("#range select[name=fin]")?,
+            message: element(doc, "range-status")?,
+        };
+        for field in [&state.start, &state.end] {
+            let r = state.clone();
+            listen(field, "change", move |_: Event| {
+                r.row.remove_attribute("data-anchor")?;
+                r.pick(&r.start.value(), &r.end.value())
+            })?;
+        }
+        let r = state.clone();
+        listen(&row, "pointerdown", move |e: PointerEvent| {
+            if !e.is_primary() || e.button() != 0 {
+                return Ok(());
+            }
+            if let Some(p) = target(&e).and_then(|b| b.get_attribute("data-point")) {
+                r.row.set_attribute("data-drag", &p)?;
+                r.row.set_attribute("data-id", &e.pointer_id().to_string())?;
+                r.row.set_pointer_capture(e.pointer_id())?;
+            }
+            Ok(())
+        })?;
+        for name in ["pointermove", "pointerup", "pointercancel"] {
+            let r = state.clone();
+            let document = doc.clone();
+            listen(&row, name, move |e: PointerEvent| {
+                let Some(first) = r.row.get_attribute("data-drag") else { return Ok(()) };
+                if r.row.get_attribute("data-id") != Some(e.pointer_id().to_string()) {
+                    return Ok(());
+                }
+                let current = document
+                    .element_from_point(e.client_x() as f32, e.client_y() as f32)
+                    .and_then(|el| el.get_attribute("data-point"));
+                if name == "pointermove" {
+                    if let Some(last) = current
+                        && first != last
+                    {
+                        r.row.set_attribute("data-moved", "1")?;
+                        r.pick(&first, &last)?;
+                    }
+                    return Ok(());
+                }
+                r.row.remove_attribute("data-drag")?;
+                let moved = r.row.has_attribute("data-moved");
+                r.row.remove_attribute("data-moved")?;
+                if name == "pointercancel" {
+                    r.row.remove_attribute("data-anchor")?;
+                    return Ok(());
+                }
+                if moved {
+                    r.row.remove_attribute("data-anchor")?;
+                    if let Some(last) = current {
+                        r.pick(&first, &last)?;
+                    }
+                } else {
+                    r.point(&first)?;
+                }
+                Ok(())
+            })?;
+        }
+        let r = state.clone();
+        listen(&row, "keydown", move |e: KeyboardEvent| {
+            if matches!(e.key().as_str(), "Enter" | " ")
+                && let Some(p) = target(&e).and_then(|el| el.get_attribute("data-point"))
+            {
+                e.prevent_default();
+                r.point(&p)?;
+            }
+            Ok(())
+        })?;
+        row.remove_attribute("hidden")
+    }
+    fn point(&self, value: &str) -> Result {
+        if let Some(first) = self.row.get_attribute("data-anchor") {
+            self.row.remove_attribute("data-anchor")?;
+            self.pick(&first, value)
+        } else {
+            self.row.set_attribute("data-anchor", value)?;
+            self.pick(value, value)
+        }
+    }
+}
+pub(super) fn setup(doc: &Document) -> Result {
+    let Some(calendar) = doc.get_element_by_id("calendrier-surface") else { return Ok(()) };
+    listen(doc, "keydown", navigate)?;
+    if let Some(row) = doc.get_element_by_id("range-row") {
+        Range::setup(doc, row)?;
+    }
+    if let Some(today) = calendar.query_selector("article[data-today]")?
+        && web_sys::window().ok_or(JsValue::NULL)?.location().hash()?.is_empty()
+        && doc.get_element_by_id("jour").is_none()
+    {
+        today.scroll_into_view();
+    }
+    if let Some(form) = doc.get_element_by_id("cal-options") {
+        let f = form.clone().dyn_into::<web_sys::HtmlFormElement>()?;
+        listen(&form, "change", move |e: Event| {
+            if let Some(el) = target(&e)
+                && matches!(
+                    el.get_attribute("name").as_deref(),
+                    Some("affichage" | "periode" | "selection" | "equipe" | "filtre_nv")
+                )
+            {
+                f.request_submit()?;
+            }
+            Ok(())
+        })?;
+    }
+    Ok(())
+}

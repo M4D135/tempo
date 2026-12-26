@@ -81,7 +81,8 @@ fn select(v: &View) -> Markup {
     html! {
     @if v.create&&v.base.selection{
     section{h2{"Sélectionner mes demi-journées"}
-    form method="get" action="/calendrier/selection"{
+    p.meta{"Choisissez deux demi-journées dans le tableau ou faites glisser le pointeur. Vous pouvez aussi utiliser les listes ci-dessous."}
+    form id="range" method="get" action="/calendrier/selection"{
     div.calfilters{
     @for (key,label) in [("debut","Premier point"),("fin","Dernier point")]{
     label{(label)select name=(key){@for d in &v.data.days{
@@ -92,7 +93,7 @@ fn select(v: &View) -> Markup {
     }}}
     }
     }
-    button{"Préparer ma demande"}
+    output id="range-status" aria-live="polite"{}button{"Préparer ma demande"}
     }}
     }
     }
@@ -154,12 +155,27 @@ fn table(v: &View, links: &[String]) -> Result<Markup> {
             columns.push((i, i + 1, format!("{} {:02}", weekday(d), d.day()), links[i].clone()));
         }
     }
+    let mut groups = Vec::<(String, usize)>::new();
+    if wide {
+        for (start, end, _, _) in &columns {
+            let month = month_name(&v.win.days[(*start + *end) / 2]);
+            if let Some((prev, n)) = groups.last_mut()
+                && *prev == month
+            {
+                *n += 1;
+            } else {
+                groups.push((month, 1));
+            }
+        }
+    }
     let index = v.data.members.iter().enumerate().map(|(i, m)| (&m.person.id, i)).collect::<HashMap<_, _>>();
     Ok(html! {
     p.meta{"P présent · A absent · NV en attente · F férié · – repos · · hors équipe. "(PENDING_LEAVE_LEGEND)}
     div.scroll tabindex="0" role="region" aria-label="Planning des équipes"{
     table class=(if compact{"cal compact"}else{"cal"}) {
-    thead{tr{th scope="col"{"Équipe"}
+    thead{
+    @if wide{tr{th scope="col"{"Mois"} @for (name,n) in groups{th scope="colgroup" colspan=(n){(name)}}}}
+    tr{th scope="col"{"Équipe"}
     @for (a,b,label,href) in &columns{
     th scope="col" class=(if v.data.days[*a..*b].contains(&v.today){"today"}else{""}){
     a href=(href){(label)}
@@ -167,6 +183,15 @@ fn table(v: &View, links: &[String]) -> Result<Markup> {
     }
     }}
     @if !wide{
+    @if v.create&&v.base.selection{
+      tr id="range-row" hidden{th scope="row"{"Ma sélection"}
+        @for d in &v.data.days{
+           td{@for (short,label) in [("M","matin"),("A","après-midi")]{
+              button type="button" aria-pressed="false" aria-label={(pages::date_fr(&d.to_string()))" "(label)} data-point={(d)"/"(short)}{(short)}
+           }}
+        }
+      }
+    }
     @for (k,label) in ["Présents le matin","Présents l’après-midi"].iter().enumerate(){tr{th scope="row"{(label)}@for totals in &v.data.totals{td{(count(totals[k]))}}}}
     }}
     @for group in positions(v){
@@ -221,8 +246,8 @@ fn list(v: &View, links: &[String]) -> Markup {
     html! {
     section{
     @for (i,&d) in v.data.days.iter().enumerate(){
-    @if v.labels.contains_key(&d)||v.visible.iter().any(|&j|v.data.cells[j][i].iter().any(|c|c.absence.is_some())){
-    article{div{a href=(&links[i]){(weekday(d))" "(pages::date_fr(&d.to_string()))}
+    @if d==v.today||v.labels.contains_key(&d)||v.visible.iter().any(|&j|v.data.cells[j][i].iter().any(|c|c.absence.is_some())){
+    article data-today[d==v.today]{div{a href=(&links[i]){(weekday(d))" "(pages::date_fr(&d.to_string()))}
     @for m in v.labels.get(&d).into_iter().flatten(){p{(m.kind)" · "(&m.label)@if let Some(s)=&m.text{" — "(s)}}}
     (absences(v,i))
     }}
@@ -264,7 +289,7 @@ fn months(v: &View, links: &[String]) -> Result<Markup> {
     @let (level,text)=heat(v,i,person);
     @let [a,b]=v.data.totals[i];
     div class={"day w"(level)@if d==v.today{" today"}@if a.short()||b.short(){" shortage"}}{
-    a href=(&links[i]) title={(pages::date_fr(key))" · "(text)}{(d.day())
+    a data-date=(key) aria-label={(pages::date_fr(key))" · "(text)} href=(&links[i]) title={(pages::date_fr(key))" · "(text)}{(d.day())
     @if map&&v.labels.contains_key(&d){" •"}
     @if map&&(a.short()||b.short()){" ⚠"}
     }

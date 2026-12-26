@@ -1,4 +1,4 @@
-//! Calendrier sans script client. La sélection de deux demi-journées ne crée
+//! Calendrier utilisable avec ou sans le client WebAssembly. La sélection de deux demi-journées ne crée
 //! aucun brouillon avant la confirmation du formulaire de congé.
 use super::{
     grid::{self, Grid, Marker, Scope, day, invalid},
@@ -176,7 +176,7 @@ pub(super) async fn page(
         }
         @if enabled("exports"){(export_form(&v))}
         (controls(&v))
-        (body)
+        div id="calendrier-surface"{(body)}
         @if enabled("calendar_subscriptions")||subscription.is_some(){
         section{h2{"Agenda externe"}
         p{"Les agendas externes reçoivent les absences approuvées et les titres des événements autorisés. Les descriptions et les anniversaires restent internes."}
@@ -202,8 +202,15 @@ fn controls(v: &View) -> Markup {
     a href=(&v.nav.today){"Aujourd’hui"}
     a href=(&v.nav.next){(labels.next)" →"}
     }
-    h2{(calendar_period_label(&v.win))}
-    form method="get" action="/calendrier"{
+    h2 aria-label="Période affichée"{(calendar_period_label(&v.win))}
+    @if c.display==CalendarDisplay::Chaleur{
+        div.calbar role="tablist" aria-label="Détail du calendrier"{
+            @for (value,label,selected) in [("equipe","Équipe",!v.by_member),("membres","Membres",v.by_member)]{
+               a role="tab" aria-selected=(selected) aria-controls="calendrier-surface" href={(&v.nav.current)"&mode="(value)"&densite="(if v.dense{"compacte"}else{"confort"})}{(label)}
+            }
+        }
+    }
+    form id="cal-options" method="get" action="/calendrier"{
     div.calfilters{
     label{"Équipe" select name="equipe" disabled[v.scope.teams.is_empty()&&!v.scope.global()]{
     @if v.scope.access==CalendarPageAccess::All{option value="toutes" selected[v.scope.global()]{"Toutes les équipes"}}

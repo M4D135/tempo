@@ -229,6 +229,23 @@ impl Demo {
                     json!({"type":"keyDown","key":"Escape","code":"Escape","windowsVirtualKeyCode":27}),
                 )?;
                 chrome.wait_for("button.find:focus")?;
+                chrome.viewport(1280, 720, false)?;
+                chrome.open("/calendrier?mois=2031-02&affichage=chaleur&periode=annee", None)?;
+                chrome.wait_for("html[data-tempo=ready] a[role=tab]")?;
+                let first = chrome.wait_for("[data-date='2031-01-01']")?;
+                chrome.call("DOM.focus", json!({"nodeId":first}))?;
+                for (key, n, day) in [("ArrowRight", 39, "02"), ("ArrowDown", 40, "09")] {
+                    chrome.call(
+                        "Input.dispatchKeyEvent",
+                        json!({"type":"keyDown","key":key,"code":key,"windowsVirtualKeyCode":n}),
+                    )?;
+                    chrome.wait_for(&format!("[data-date='2031-01-{day}']:focus"))?;
+                }
+                chrome.open("/calendrier?mois=2031-02&affichage=planning&periode=mois&selection=1", None)?;
+                chrome.click("#range-row [data-point='2031-02-04/M']")?;
+                chrome.click("#range-row [data-point='2031-02-02/A']")?;
+                chrome.wait_for("[data-point='2031-02-03/M'][aria-pressed=true]")?;
+                chrome.wait_for("[data-point='2031-02-04/A'][aria-pressed=false]")?;
             }
         }
         Ok(json!({"files":files}))
