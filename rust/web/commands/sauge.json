@@ -1,0 +1,90 @@
+[
+  {
+    "name": "Management",
+    "description": "Pilotage du service et continuité managériale.",
+    "color": "#7C5CE0",
+    "coverageThresholdType": "ABSOLUTE",
+    "minimumAvailable": 1,
+    "minimumAvailablePercent": 0,
+    "coverageMode": "WARN",
+    "contacts": [
+      "b84af1d55be724210205b8b94374a3e7c53d288dc00bd2deddd376b5e374f9b7",
+      "6988289da57f4f735c091c8756735c3a81ffb0e50a5e4d26e4b73a563e5f895a"
+    ]
+  },
+  {
+    "name": "Expertise technique & coordination",
+    "description": "Expertise technique transverse et coordination.",
+    "color": "#2F7FD0",
+    "coverageThresholdType": "ABSOLUTE",
+    "minimumAvailable": 0,
+    "minimumAvailablePercent": 0,
+    "coverageMode": "OFF",
+    "contacts": [
+      "c6497be9dcf910813c60aae77278bde8463dbf8534ac5337e4d8dad75f963108",
+      "70ee54f69e9030bb20263fa88539af4b57013cbfe6f246ed1a1d6513b25f20ba",
+      "f8dc284f823c684adf4397a4486644af7807b6dfb069bedce85497a654deb34b"
+    ]
+  },
+  {
+    "name": "SAM",
+    "description": "Activité SAM.",
+    "color": "#E05C6E",
+    "coverageThresholdType": "ABSOLUTE",
+    "minimumAvailable": 2,
+    "minimumAvailablePercent": 0,
+    "coverageMode": "WARN",
+    "contacts": [
+      "c8d46273a7c81752c9e41a9e660e1c77d1b8cb607fe9ddc9dcb89974083b4340",
+      "5f215454e7e5fc2ca4d32bb5bd3e19d13e2effb3b01ae7975003e3412e74f928",
+      "cebb941f38922dacb7310ad3cc1fde3eea0d7dd792a65d6b5ad7fc28f8ed72fe",
+      "56feb614a58b53e7309b6d6f341a4a220644604eae32aa71c33e70a5ab286b11",
+      "c0514b8fbb6ec6f076211a75d2f1e81010bce54afc6282d2ffff551d35db5045"
+    ]
+  },
+  {
+    "name": "Agence",
+    "description": "Activité Agence.",
+    "color": "#0EA5A0",
+    "coverageThresholdType": "PERCENT",
+    "minimumAvailable": 0,
+    "minimumAvailablePercent": 30,
+    "coverageMode": "WARN",
+    "contacts": [
+      "0bfe92531a51e46c63796dc87a4f71b070c0d0d2276d73cdd1a998ade700cf87",
+      "e5edda62fda424e7263b6018fa59cb4f7a09d80bfba02014b2b3dcceaa03de5d",
+      "eefd894d13c72a54b419d5c735d07f7b8129d5e196f1defad1c2df10a72573d8",
+      "f3e8bab62446edc0529d11df9f1965e5fba86aa6f91a388a07c4268a44b45843",
+      "035fa07871fb29cec32555c91dc77af6aa1eb079c6be539a4e01d529c95c5c75",
+      "e4ff3c599f3d2c3cff4d5bcc369269eb2eb08e47bd12a990a1a9cad450caad27",
+      "56cb34976ab2e39071c143190ff9fa193a0581afe3e964d954fb0322fb8cc318",
+      "2c07c2f2394055f1a90482e7dd73f2374dcc31bf8ab76c24fbbf385dccb5beac",
+      "4f59c9f1250313fcc85b7941a58cfde23d4ed45a1f7564df5f3eabbd90ff2c51",
+      "d608f2901230b911ef22d4c1aa5675469292d5b03581f8b92769db9b58af9b3d",
+      "cad76cdc741de8097fbb8e3b91fb19c71b8b314aac5103c12e66374d322f5fa9"
+    ]
+  },
+  {
+    "name": "Gestion IHM, téléphonie & commandes",
+    "description": "Gestion des IHM, de la téléphonie et des commandes.",
+    "color": "#D68A2E",
+    "coverageThresholdType": "ABSOLUTE",
+    "minimumAvailable": 0,
+    "minimumAvailablePercent": 0,
+    "coverageMode": "OFF",
+    "contacts": [
+      "a35b79873a3178c408f349159ac9d003d37442a4d6bb1a6ecdfff262336ae5eb",
+      "1568dc3946ca198e4e96dd3ff03db43ea2b7372ba010c6dcab0ba5f05ecec0d0"
+    ]
+  },
+  {
+    "name": "À affecter",
+    "description": "Personnes dont l’activité reste à confirmer.",
+    "color": "#8B8FA3",
+    "coverageThresholdType": "ABSOLUTE",
+    "minimumAvailable": 0,
+    "minimumAvailablePercent": 0,
+    "coverageMode": "OFF",
+    "contacts": []
+  }
+]
