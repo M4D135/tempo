@@ -1,0 +1,39 @@
+/admin/import-utilisateurs/modele GET
+/api/auth/oidc/callback GET
+/api/auth/oidc/start GET
+/api/docs GET
+/api/docs/example-123 GET
+/api/health GET
+/api/internal/identity/authenticate POST
+/api/internal/identity/identities POST
+/api/internal/identity/identities/change-password POST
+/api/internal/identity/identities/delete POST
+/api/internal/identity/identities/get-status POST
+/api/internal/identity/identities/set-email POST
+/api/internal/identity/identities/set-password POST
+/api/internal/identity/identities/status POST
+/api/ready GET
+/api/v1/approvals GET
+/api/v1/calendrier/abonnement DELETE GET POST
+/api/v1/calendrier/abonnement/feed/example-123 GET
+/api/v1/coverage/simulation GET
+/api/v1/decisions/one-click GET POST
+/api/v1/exports/audit GET
+/api/v1/exports/calendrier GET
+/api/v1/exports/calendrier-sauge GET
+/api/v1/exports/calendrier-visuel GET POST
+/api/v1/exports/demandes GET
+/api/v1/exports/pointage GET
+/api/v1/exports/provision GET
+/api/v1/exports/soldes GET
+/api/v1/leave-requests GET POST
+/api/v1/leave-requests/example-123 GET
+/api/v1/leave-requests/example-123/actions POST
+/api/v1/me GET
+/api/v1/me/attendance-statement GET
+/api/v1/me/balances GET
+/api/v1/me/counters GET
+/api/v1/me/export GET
+/api/v1/prefs POST
+/avatars/example-123 GET
+/team-avatars/example-123 GET

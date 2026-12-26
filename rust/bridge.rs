@@ -1,4 +1,4 @@
-//! Adaptateur transitoire du serveur Node. Aucun accès à la base, même en cas d'erreur.
+//! Interface JSON du moteur de règles pur. Le serveur appelle directement les fonctions Rust.
 use crate::{
     DomainError, accrual,
     assistance::{self, Handover, Member, Request, Scope},

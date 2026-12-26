@@ -3357,3 +3357,28 @@ async fn wizard_resumes_draft_without_side_effects_and_rejects_stale_assistance(
     assert_eq!(state, ("DRAFT".into(), 2, "2031-02-14".into(), 2., true));
     assert_eq!(t.balance().await, (4., 0., 0.));
 }
+
+/// Laisser Axum répondre à OPTIONS vérifie les verbes réellement montés,
+/// y compris les routes paramétrées. Aucune connexion à une base ou au réseau.
+#[tokio::test]
+async fn historical_routes_and_methods() {
+    use axum::{body::Body, http::Request};
+    use tower::ServiceExt;
+    let c = config("postgres://127.0.0.1/tempo_rust_test", "1000");
+    c.pool.close().await;
+    let app = router(c);
+    for (list, count) in [(include_str!("fixtures/pages.txt"), 84), (include_str!("fixtures/routes.txt"), 39)] {
+        assert_eq!(list.lines().count(), count);
+        for line in list.lines() {
+            let mut fields = line.split_whitespace();
+            let path = fields.next().unwrap();
+            let request = Request::builder().method("OPTIONS").uri(path).body(Body::empty()).unwrap();
+            let response = app.clone().oneshot(request).await.unwrap();
+            assert_eq!(response.status(), 405, "{path}");
+            let allowed = response.headers()[header::ALLOW].to_str().unwrap();
+            for method in fields {
+                assert!(allowed.split(',').any(|m| m.trim() == method), "{path} · {method} absent de {allowed}");
+            }
+        }
+    }
+}

@@ -101,3 +101,14 @@ fn school_vacations_and_coverage() {
         assert_eq!(json!([periods, status]), c["ref"], "zone et année {i}");
     });
 }
+
+/// Les 10 969 comparaisons du moteur couvrent 12 282 appels. Le catalogue des
+/// jours fériés valide la période avant d'établir la liste des dates.
+#[test]
+fn leave_decisions_and_ledger() {
+    cases(include_bytes!("fixtures/decisions.jsonl.gz"), 12_282, |i, (input, expected): (Value, Value)| {
+        let answer = tempo::bridge::dispatch(&serde_json::to_vec(&input).unwrap());
+        let actual: Value = serde_json::from_slice(&answer).unwrap();
+        assert!(same(&actual, &expected), "décision {i}");
+    });
+}
