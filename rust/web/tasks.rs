@@ -92,3 +92,7 @@ pub async fn attendance_reminders_job(c: &Config, now: chrono::DateTime<Utc>) ->
     })
     .await
 }
+
+pub async fn swap_expiry_job(c: &Config, now: chrono::DateTime<Utc>) -> Outcome<Value> {
+    track(&c.pool, JobName::ShiftSwapExpiry, schedule::exchange::expire(&c.pool, now)).await
+}

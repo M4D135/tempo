@@ -22,7 +22,7 @@ mod reminders;
 mod retention;
 mod tasks;
 mod timereminder;
-pub use tasks::{attendance_reminders_job, email_job, monthly_job, reminders_job, retention_job};
+pub use tasks::{attendance_reminders_job, email_job, monthly_job, reminders_job, retention_job, swap_expiry_job};
 mod acl;
 mod actions;
 mod adjudicate;
@@ -371,6 +371,7 @@ pub fn router(config: Config) -> Router {
         .route("/admin/competences", get(qualifications::page).post(qualifications::save))
         .route("/mes-equipes", get(responsibility::page).post(responsibility::save))
         .route("/admin/equipes/{teamId}/organisation", get(roster::page).post(roster::save))
+        .route("/planning-equipe/echanges", get(schedule::exchange::page).post(schedule::exchange::save))
         .route("/planning-equipe/equite", get(schedule::equitypage::page))
         .route("/planning-equipe", get(schedule::page).post(schedule::save))
         .route("/login", get(pages::login).post(auth::login))

@@ -55,6 +55,18 @@ pub(super) async fn members(
     to: NaiveDate,
     exclude: Option<&str>,
 ) -> Result<Vec<PlanningMember>> {
+    load_members(tx, org, teams, requester.as_ref().map(std::slice::from_ref), from, to, exclude).await
+}
+
+pub(super) async fn load_members(
+    tx: &mut PgConnection,
+    org: &str,
+    teams: &[String],
+    requested: Option<&[&str]>,
+    from: NaiveDate,
+    to: NaiveDate,
+    exclude: Option<&str>,
+) -> Result<Vec<PlanningMember>> {
     let rows=sqlx::query_scalar::<_,Value>(r#"SELECT jsonb_build_object(
       'id',u.id,'primaryTeamId',p.id,
       'memberships',COALESCE((SELECT jsonb_agg(jsonb_build_object('teamId',m."teamId",'startDate',m."startDate"::date,
@@ -75,11 +87,11 @@ pub(super) async fn members(
        WHERE k."userId"=u.id AND s.active AND s."organizationId"=$1))
       FROM "User" u
       LEFT JOIN "Team" p ON p.id=u."primaryTeamId" AND p."organizationId"=$1
-      WHERE u."organizationId"=$1 AND u.status='ACTIVE' AND u."deletedAt" IS NULL AND (u.id=$6 OR p.id=ANY($2) OR EXISTS(
+      WHERE u."organizationId"=$1 AND u.status='ACTIVE' AND u."deletedAt" IS NULL AND (u.id=ANY($6) OR p.id=ANY($2) OR EXISTS(
        SELECT FROM "TeamMembership" m JOIN "Team" t ON t.id=m."teamId" AND t."organizationId"=$1
-       WHERE m."userId"=u.id AND m."teamId"=ANY($2) AND ($6::text IS NULL OR
+       WHERE m."userId"=u.id AND m."teamId"=ANY($2) AND ($6::text[] IS NULL OR
        ((m."startDate" IS NULL OR m."startDate"::date <= $4::text::date) AND (m."endDate" IS NULL OR m."endDate"::date >= $3::text::date))))) ORDER BY u.id"#)
-      .bind(org).bind(teams).bind(from.to_string()).bind(to.to_string()).bind(exclude).bind(requester).fetch_all(tx).await?;
+      .bind(org).bind(teams).bind(from.to_string()).bind(to.to_string()).bind(exclude).bind(requested).fetch_all(tx).await?;
     rows.into_iter().map(|v| serde_json::from_value(v).map_err(|_| Problem::internal())).collect()
 }
 

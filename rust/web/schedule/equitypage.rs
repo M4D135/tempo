@@ -15,7 +15,12 @@ pub(in crate::web) struct Options {
     debut: String,
     fin: String,
 }
-struct Data {
+pub(super) struct Summary {
+    pub person: String,
+    pub row: crate::swaps::ShiftEquitySummary,
+    pub burden: NormalizedShiftBurden,
+}
+pub(super) struct Data {
     team: String,
     start: NaiveDate,
     end: NaiveDate,
@@ -29,7 +34,13 @@ fn over_limit() -> Problem {
     invalid("planning_too_large", "Réduisez la période pour lire la répartition des services.")
 }
 impl Data {
-    async fn load(tx: &mut PgConnection, u: &User, id: &str, start: NaiveDate, end: NaiveDate) -> Result<Self> {
+    pub(super) async fn load(
+        tx: &mut PgConnection,
+        u: &User,
+        id: &str,
+        start: NaiveDate,
+        end: NaiveDate,
+    ) -> Result<Self> {
         validate_equity_range(start, end).map_err(domain)?;
         if store::team_features(tx, &u.org, id).await?.enabled.get("shift_equity") != Some(&true) {
             return Err(Problem::denied("La répartition des créneaux est désactivée pour cette équipe."));
@@ -67,7 +78,7 @@ impl Data {
             assignments,
         })
     }
-    fn rows(self) -> Result<maud::Markup> {
+    pub(super) fn summaries(self) -> Result<Vec<Summary>> {
         let mut start_by_user = HashMap::new();
         let mut capacity = HashMap::new();
         let requests_by_user = self.members.iter().map(|m| (m.id.clone(), m.requests.clone())).collect();
@@ -106,6 +117,23 @@ impl Data {
         })
         .map_err(domain)?;
         rows.sort_by_cached_key(|r| self.names[&r.user_id].to_lowercase());
+        Ok(rows
+            .into_iter()
+            .map(|row| {
+                let burden = normalize_shift_burden(
+                    &ShiftBurdenRow {
+                        minutes: f64::from(row.minutes),
+                        nights: row.nights as i64,
+                        weekends: row.weekends as i64,
+                    },
+                    capacity.get(&row.user_id).copied(),
+                );
+                Summary { person: self.names[&row.user_id].clone(), row, burden }
+            })
+            .collect())
+    }
+    fn rows(self) -> Result<maud::Markup> {
+        let rows = self.summaries()?;
         let decimal = |n: Option<f64>, factor: f64, suffix: &str| {
             n.map_or_else(|| "—".to_owned(), |v| format!("{:.1}{suffix}", v * factor).replace('.', ","))
         };
@@ -114,9 +142,8 @@ impl Data {
             @else{div.scroll{table{
                 caption{"Charge prévue par membre de l’équipe"}
                 thead{tr{th{"Personne"}th{"Services"}th{"Heures prévues"}th{"Capacité"}th{"Charge"}th{"Nuits"}th{"Week-ends"}th{"Nuits / 100 h"}th{"Week-ends / 100 h"}}}
-                tbody{@for row in rows{
-                    @let n=normalize_shift_burden(&ShiftBurdenRow{minutes:f64::from(row.minutes),nights:row.nights as i64,weekends:row.weekends as i64},capacity.get(&row.user_id).copied());
-                    tr{th scope="row"{(&self.names[&row.user_id])}td{(row.shifts)}td{(decimal(Some(f64::from(row.minutes)),1./60.," h"))}td{(decimal(n.capacity_minutes,1./60.," h"))}td{(decimal(n.load_ratio,100.," %"))}td{(row.nights)}td{(row.weekends)}td{(decimal(n.nights_per_100_hours,1.,""))}td{(decimal(n.weekends_per_100_hours,1.,""))}}
+                tbody{@for Summary{person,row,burden:n} in rows{
+                    tr{th scope="row"{(person)}td{(row.shifts)}td{(decimal(Some(f64::from(row.minutes)),1./60.," h"))}td{(decimal(n.capacity_minutes,1./60.," h"))}td{(decimal(n.load_ratio,100.," %"))}td{(row.nights)}td{(row.weekends)}td{(decimal(n.nights_per_100_hours,1.,""))}td{(decimal(n.weekends_per_100_hours,1.,""))}}
                 }}
             }}}
         })

@@ -21,6 +21,7 @@ mod create;
 mod current;
 mod edit;
 pub(super) mod equitypage;
+pub(super) mod exchange;
 mod publish;
 mod workspace;
 use context::*;

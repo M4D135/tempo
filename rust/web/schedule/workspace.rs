@@ -205,6 +205,7 @@ pub(in crate::web) async fn page(
                     button{"Afficher"}
                 }
             }
+            p{a href=(format!("/planning-equipe/echanges?equipe={id}&debut={a}&fin={b}")){"Échanges et remplacements"}}
             section{h2{"Services publiés"}
                 @if !current.covered{p{"Aucune publication sur cette période."}}
                 @else{(table(published,&names,&revs,Some(&current),None))}

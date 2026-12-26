@@ -303,3 +303,180 @@ async fn shift_custom_breaks_replacement_and_warning_confirmation() {
             && manager.body.contains("Avertissement")
     );
 }
+
+const EXCHANGES: &str = "/planning-equipe/echanges";
+struct Pair {
+    t: LeaveCase,
+    peer: String,
+    cookie: String,
+    first: String,
+    second: String,
+}
+impl Pair {
+    async fn new() -> Self {
+        let t = LeaveCase::new().await;
+        assert_eq!(t.save_schedule("2031-02-03", 0).await.status, 303);
+        assert_eq!(t.assign("2031-02-03").await.status, 303);
+        let id = t.scenario("generate").await;
+        let (peer, cookie) = t.other_manager().await;
+        sqlx::query(r#"UPDATE "User" SET "primaryTeamId"=$1 WHERE id=$2"#)
+            .bind(&t.org)
+            .bind(&peer)
+            .execute(&t.db)
+            .await
+            .unwrap();
+        let ids = sqlx::query_scalar::<_, String>(
+            r#"SELECT id FROM "TeamShift" WHERE "organizationId"=$1 AND "draftId"=$2 ORDER BY date"#,
+        )
+        .bind(&t.org)
+        .bind(&id)
+        .fetch_all(&t.db)
+        .await
+        .unwrap();
+        let first = ids[0].clone();
+        let second = ids[1].clone();
+        let update =
+            format!("action=saveShift&shiftId={second}&userId={peer}&date=2031-02-04&slotCode=AM&positionCode=GENERAL");
+        assert_eq!(t.planning(&id, 1, &update).await.status, 303);
+        let preview = t.planning(&id, 2, "action=simulate").await;
+        let publish = format!(
+            "action=publish&simulationHash={}&exceptionReason=Renfort+sur+place",
+            hidden(&preview, "simulationHash")
+        );
+        assert_eq!(t.planning(&id, 2, &publish).await.status, 303);
+        Self { t, peer, cookie, first, second }
+    }
+    fn view(&self) -> String {
+        format!(
+            "{EXCHANGES}?equipe={}&debut=2031-02-03&fin=2031-02-09&offre={}&service={}",
+            self.t.org, self.first, self.first
+        )
+    }
+    async fn call(&self, cookie: &str, params: &str) -> Reply {
+        post(&self.t.app, EXCHANGES, cookie, format!("teamId={}&{params}", self.t.org)).await
+    }
+    async fn propose(&self) -> Reply {
+        self.call(&self.t.cookie,&format!("action=propose&offeredShiftId={}&offeredVersion=1&requestedShiftId={}&requestedVersion=2&message=Vendredi+libre",self.first,self.second)).await
+    }
+    async fn current(&self) -> (String, String, i32) {
+        sqlx::query_as(r#"SELECT id,status::text,version FROM "ShiftSwapRequest" WHERE "organizationId"=$1 ORDER BY "createdAt" DESC LIMIT 1"#).bind(&self.t.org).fetch_one(&self.t.db).await.unwrap()
+    }
+    async fn owners(&self) -> Vec<String> {
+        sqlx::query_scalar(
+            r#"SELECT "userId" FROM "TeamShift" WHERE "organizationId"=$1 AND active AND id IN ($2,$3) ORDER BY date"#,
+        )
+        .bind(&self.t.org)
+        .bind(&self.first)
+        .bind(&self.second)
+        .fetch_all(&self.t.db)
+        .await
+        .unwrap()
+    }
+}
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn swap_requires_peer_and_independent_manager_and_is_atomic() {
+    let p = Pair::new().await;
+    let t = &p.t;
+    let page = get(&t.app, &p.view(), &t.cookie).await;
+    assert_eq!(page.status, 200);
+    assert!(page.body.contains("Proposer cet échange") && !page.body.contains("Organiser un remplacement"));
+    let (a, b) = tokio::join!(p.propose(), p.propose());
+    let mut codes = [a.status, b.status];
+    codes.sort();
+    assert_eq!(codes, [303, 409]);
+    let (id, status, v) = p.current().await;
+    assert_eq!(status, "PEER_PENDING");
+    assert_eq!(v, 1);
+    let peer = get(&t.app, &p.view(), &p.cookie).await;
+    assert!(peer.status == 200 && peer.body.contains("Vendredi libre") && peer.body.contains("peer_accept"));
+    let accept = format!("action=peer_accept&id={id}&version=1");
+    assert_eq!(p.call(&t.cookie, &accept).await.status, 403);
+    assert_eq!(p.call(&p.cookie, &accept).await.status, 303);
+    assert_eq!(p.current().await.1, "MANAGER_PENDING");
+    assert_eq!(p.owners().await, [t.owner.clone(), p.peer.clone()]);
+    let approve = format!("action=manager_approve&id={id}&version=2");
+    assert_eq!(p.call(&p.cookie, &approve).await.status, 403);
+    let (a, b) = tokio::join!(p.call(&t.manager_cookie, &approve), p.call(&t.manager_cookie, &approve));
+    let mut codes = [a.status, b.status];
+    codes.sort();
+    assert_eq!(codes, [303, 409]);
+    assert_eq!(p.current().await.1, "APPROVED");
+    assert_eq!(p.owners().await, [p.peer.clone(), t.owner.clone()]);
+    let n: i64 = sqlx::query_scalar(
+        r#"SELECT count(*) FROM "Notification" n JOIN "User" u ON u.id=n."userId" WHERE n.type='planning_swap_approved' AND u."organizationId"=$1"#,
+    )
+    .bind(&t.org)
+    .fetch_one(&t.db)
+    .await
+    .unwrap();
+    assert_eq!(n, 2);
+}
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn swap_read_only_stale_response_and_expiry_replay() {
+    let p = Pair::new().await;
+    let t = &p.t;
+    assert_eq!(p.propose().await.status, 303);
+    let (id, _, _) = p.current().await;
+    sqlx::query(r#"UPDATE "TeamShift" SET version=version+1 WHERE id=$1"#).bind(&p.first).execute(&t.db).await.unwrap();
+    let peer = get(&t.app, &p.view(), &p.cookie).await;
+    assert!(peer.body.contains("Échange expiré"));
+    assert_eq!(p.current().await.1, "PEER_PENDING");
+    assert_eq!(p.call(&p.cookie, &format!("action=peer_accept&id={id}&version=1")).await.status, 409);
+    assert_eq!(p.current().await.1, "STALE");
+    let r = p
+        .call(
+            &t.cookie,
+            &format!(
+                "action=propose&offeredShiftId={}&offeredVersion=2&requestedShiftId={}&requestedVersion=2",
+                p.first, p.second
+            ),
+        )
+        .await;
+    assert_eq!(r.status, 303);
+    let cfg = config(&test_url(), "300");
+    let at = "2031-02-03T08:00:00Z".parse().unwrap();
+    let r = tempo::web::swap_expiry_job(&cfg, at).await.unwrap();
+    assert_eq!(r["invalidated"], 1);
+    assert_eq!(p.current().await.1, "STALE");
+    let r = tempo::web::swap_expiry_job(&cfg, at).await.unwrap();
+    assert_eq!(r["invalidated"], 0);
+}
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn swap_replacement_rechecks_membership_and_expires_related_requests() {
+    let p = Pair::new().await;
+    let t = &p.t;
+    let (third, third_cookie) = t.other_manager().await;
+    sqlx::query(r#"UPDATE "User" SET "primaryTeamId"=$1 WHERE id=$2"#)
+        .bind(&t.org)
+        .bind(&third)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    assert_eq!(p.propose().await.status, 303);
+    let observer = get(&t.app, &p.view(), &third_cookie).await;
+    assert!(!observer.body.contains("Vendredi libre"));
+    let details = format!("shiftId={}&candidateId={third}&version=1", p.first);
+    let suggestion = p.call(&t.manager_cookie, &format!("action=suggest&{details}")).await;
+    assert_eq!(suggestion.status, 200);
+    assert!(suggestion.body.contains("Historique du") && suggestion.body.contains("Confirmer le remplacement"));
+    let preview = format!("action=preview&{details}");
+    assert_eq!(p.call(&t.cookie, &preview).await.status, 403);
+    assert_eq!(p.call(&t.manager_cookie, &preview).await.status, 200);
+    let op = format!("action=replace&{details}");
+    sqlx::query(r#"UPDATE "User" SET "primaryTeamId"=NULL WHERE id=$1"#).bind(&third).execute(&t.db).await.unwrap();
+    assert_eq!(p.call(&t.manager_cookie, &op).await.status, 422);
+    sqlx::query(r#"UPDATE "User" SET "primaryTeamId"=$1 WHERE id=$2"#)
+        .bind(&t.org)
+        .bind(&third)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    assert_eq!(p.call(&t.manager_cookie, &op).await.status, 303);
+    assert_eq!(p.call(&t.manager_cookie, &op).await.status, 409);
+    assert_eq!(p.owners().await, [third, p.peer.clone()]);
+    assert_eq!(p.current().await.1, "STALE");
+}
