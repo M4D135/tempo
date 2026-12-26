@@ -16,8 +16,10 @@ mod accrual;
 mod admin;
 mod featureadmin;
 mod jobalerts;
+mod reconcile;
 mod reports;
 mod teamadmin;
+mod workbooks;
 pub use jobalerts::{JobFailureAlertResult, failure_job};
 mod financial;
 mod reminders;
@@ -373,6 +375,11 @@ pub fn router(config: Config) -> Router {
         .route("/admin/competences", get(qualifications::page).post(qualifications::save))
         .route("/mes-equipes", get(responsibility::page).post(responsibility::save))
         .route("/admin/equipes/{teamId}/rotations", get(roster::groups::page).post(roster::groups::save))
+        .route("/rapprochement-excel", get(reconcile::legacy))
+        .route(
+            "/admin/rapprochement-excel",
+            get(reconcile::page).post(reconcile::compare).layer(axum::extract::DefaultBodyLimit::max(reconcile::LIMIT)),
+        )
         .route("/admin/audit", get(reports::audit))
         .route("/admin/exports", get(reports::exports))
         .route("/admin/continuite", get(teamadmin::continuity::page).post(teamadmin::continuity::save))

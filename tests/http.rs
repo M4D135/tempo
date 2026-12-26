@@ -3220,3 +3220,6 @@ mod public;
 
 #[path = "http/teams.rs"]
 mod teams;
+
+#[path = "http/workbooks.rs"]
+mod workbooks;

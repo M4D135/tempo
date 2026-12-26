@@ -44,3 +44,9 @@ impl Fields {
         })
     }
 }
+
+impl From<Vec<(String, String)>> for Fields {
+    fn from(values: Vec<(String, String)>) -> Self {
+        Self(values)
+    }
+}

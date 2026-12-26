@@ -133,6 +133,7 @@ pub(super) async fn exports(
                 }
                 p{"Le filtre porte sur la date de début des demandes et les jours UTC du journal."}
             }
+            @if perms.contains("calendar.view.team")||perms.contains("calendar.view.all"){p{a href="/admin/rapprochement-excel"{"Vérifier un ancien planning Excel"}}}
             @if enabled{
                 section{h2{"Demandes de l’organisation"}
                     p{"Les motifs privés et les commentaires sont exclus des fichiers."}
