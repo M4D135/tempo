@@ -100,6 +100,21 @@ pub(super) async fn create(State(app): State<App>, Extension(u): Extension<Optio
     Ok((StatusCode::CREATED, Json(result)).into_response())
 }
 
+// Les deux formats de calendrier externe partagent la même borne d'accès.
+// Les paramètres sont l'organisation, le lecteur, le périmètre et les deux dates.
+pub(super) const VISIBLE_PEOPLE: &str = r#"WITH teams AS (
+ SELECT t.id,t.active,t."managerId"=$2 OR t.id=(SELECT "primaryTeamId" FROM "User" WHERE "organizationId"=$1 AND id=$2) OR (t.active AND EXISTS(
+ SELECT FROM "TeamMembership" m WHERE m."teamId"=t.id AND m."userId"=$2 AND
+ (m."startDate" IS NULL OR m."startDate"::date<=$5) AND (m."endDate" IS NULL OR m."endDate"::date>=$4))) AS managed
+ FROM "Team" t WHERE t."organizationId"=$1
+ ), people AS (
+ SELECT p.id,p."organizationId",p."firstName",p."lastName",p."avatarColor" FROM "User" p
+ WHERE p."organizationId"=$1 AND p.status='ACTIVE' AND p."deletedAt" IS NULL AND
+ (($3='OWN' AND p.id=$2) OR ($3='TEAM' AND (p.id=$2 OR p."managerId"=$2)) OR
+ ($3<>'OWN' AND EXISTS (SELECT FROM teams t WHERE (CASE WHEN $3='FULL' THEN t.active ELSE t.managed END)
+ AND (p."primaryTeamId"=t.id OR EXISTS (SELECT FROM "TeamMembership" m WHERE m."teamId"=t.id AND m."userId"=p.id
+ AND (m."startDate" IS NULL OR m."startDate"::date<=$5) AND (m."endDate" IS NULL OR m."endDate"::date>=$4))))))
+ )"#;
 async fn absences(
     tx: &mut PgConnection,
     u: &User,
@@ -108,30 +123,21 @@ async fn absences(
 ) -> Result<Vec<IcsEvent>> {
     // Les responsables directs sont inclus dans TEAM. FULL exige une équipe active
     // et OWN reste accessible aux personnes sans équipe.
-    let rows = sqlx::query(
-        r#"WITH teams AS (
- SELECT t.id,t.active,t."managerId"=$2 OR t.id=(SELECT "primaryTeamId" FROM "User" WHERE "organizationId"=$1 AND id=$2) OR (t.active AND EXISTS(
- SELECT FROM "TeamMembership" m WHERE m."teamId"=t.id AND m."userId"=$2 AND
- (m."startDate" IS NULL OR m."startDate"::date<=$5) AND (m."endDate" IS NULL OR m."endDate"::date>=$4))) AS managed
- FROM "Team" t WHERE t."organizationId"=$1
- ) SELECT r.id,r."startDate",r."endDate",r."startPart"::text,r."endPart"::text,
+    let rows = sqlx::query(&format!(
+        r#"{VISIBLE_PEOPLE}
+ SELECT r.id,r."startDate",r."endDate",r."startPart"::text,r."endPart"::text,
  p."firstName",p."lastName",CASE WHEN l."privacyLevel"='PUBLIC' THEN l.label ELSE 'Absent' END AS label
- FROM "LeaveRequest" r JOIN "User" p ON p.id=r."userId" AND p."organizationId"=r."organizationId"
+ FROM "LeaveRequest" r JOIN people p ON p.id=r."userId" AND p."organizationId"=r."organizationId"
  JOIN "LeaveType" l ON l.id=r."leaveTypeId" AND l."organizationId"=r."organizationId"
  WHERE r."organizationId"=$1 AND r.status IN ('APPROVED','CANCELLATION_PENDING','SHORTEN_PENDING')
- AND r."startDate"<=$5::date::text AND r."endDate">=$4::date::text AND p.status='ACTIVE' AND p."deletedAt" IS NULL AND
- (($3='OWN' AND p.id=$2) OR ($3='TEAM' AND (p.id=$2 OR p."managerId"=$2)) OR
- ($3<>'OWN' AND EXISTS (SELECT FROM teams t WHERE (CASE WHEN $3='FULL' THEN t.active ELSE t.managed END)
- AND (p."primaryTeamId"=t.id OR EXISTS (SELECT FROM "TeamMembership" m WHERE m."teamId"=t.id AND m."userId"=p.id
- AND (m."startDate" IS NULL OR m."startDate"::date<=$5) AND (m."endDate" IS NULL OR m."endDate"::date>=$4))))))
- ORDER BY r."startDate",r.id LIMIT 2000"#,
-    )
+ AND r."startDate"<=$5::date::text AND r."endDate">=$4::date::text
+ ORDER BY r."startDate",r.id LIMIT 2000"#
+    ))
     .bind(&u.org)
     .bind(&u.id)
     .bind(scope.as_str())
     .bind(w.start)
     .bind(w.end)
-
     .fetch_all(tx)
     .await?;
     rows.into_iter()

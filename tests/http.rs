@@ -3086,3 +3086,128 @@ async fn visual_download_masks_private_labels_and_rechecks_rights() {
     assert_eq!(post(&t.app, base, c, body).await.status, 403);
     assert_eq!(audit().await.len(), 1);
 }
+
+async fn binary(app: &Router, uri: &str, cookie: &str) -> (u16, axum::http::HeaderMap, Vec<u8>) {
+    use tower::ServiceExt;
+    let req = axum::http::Request::get(uri)
+        .header("host", "localhost:3000")
+        .header(header::COOKIE, cookie)
+        .body(axum::body::Body::empty())
+        .unwrap();
+    let (head, body) = app.clone().oneshot(req).await.unwrap().into_parts();
+    assert_eq!(head.headers[header::CACHE_CONTROL], "no-store");
+    (head.status.as_u16(), head.headers, axum::body::to_bytes(body, 8 * 1024 * 1024).await.unwrap().to_vec())
+}
+fn workbook_entry(data: &[u8], name: &str) -> String {
+    use std::io::{Cursor, Read};
+    let mut file = zip::ZipArchive::new(Cursor::new(data)).unwrap();
+    let mut text = String::new();
+    file.by_name(name).unwrap().read_to_string(&mut text).unwrap();
+    text
+}
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn spreadsheet_sauge_half_day_template_and_formula_safety() {
+    let t = LeaveCase::new().await;
+    let template = "/admin/import-utilisateurs/modele";
+    assert_eq!(binary(&t.app, template, &t.cookie).await.0, 403);
+    t.fund().await;
+    sqlx::query(
+        r#"UPDATE "LeaveRequest" SET "startPart"='MORNING',"endPart"='MORNING',"chargedQuantity"=0.5 WHERE id=$1"#,
+    )
+    .bind(&t.owner)
+    .execute(&t.db)
+    .await
+    .unwrap();
+    assert_eq!(t.act(false, "submit", 1).await.status, 200);
+    assert_eq!(t.act(true, "approve", 2).await.status, 200);
+    sqlx::query(r##"UPDATE "User" SET "firstName"='=1+1',"avatarColor"='#ab0515' WHERE id=$1"##)
+        .bind(&t.owner)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    let base = "/api/v1/exports/calendrier-sauge";
+    assert_eq!(binary(&t.app, &format!("{base}?annee=2200"), &t.cookie).await.0, 400);
+    let (status, h, data) = binary(&t.app, &format!("{base}?annee=2031"), &t.cookie).await;
+    assert_eq!(status, 200);
+    assert!(h[header::CONTENT_DISPOSITION].to_str().unwrap().contains("conges-service-sauge-2031.xlsx"));
+    let strings = workbook_entry(&data, "xl/sharedStrings.xml");
+    assert!(strings.contains("=1+1") && strings.contains("Service SAUGE") && !strings.contains("Congés payés"));
+    let cells = workbook_entry(&data, "xl/worksheets/sheet1.xml");
+    assert!(!cells.contains("<f>"));
+    assert!(cells.contains("xSplit=\"1\"") && cells.contains("r=\"V6\"") && !cells.contains("r=\"W6\""));
+    assert_eq!(cells.matches("<mergeCell ").count(), 366);
+    assert!(workbook_entry(&data, "xl/styles.xml").contains("FFAB0515"));
+    t.promote().await;
+    let (status, _, data) = binary(&t.app, template, &t.manager_cookie).await;
+    assert_eq!(status, 200);
+    let book = workbook_entry(&data, "xl/workbook.xml");
+    assert!(book.contains("Utilisateurs") && book.contains("Aide"));
+    let strings = workbook_entry(&data, "xl/sharedStrings.xml");
+    for s in ["Email", "Prénom", "Nom", "Équipe", "Manager", "Rôle"] {
+        assert!(strings.contains(s))
+    }
+    sqlx::query(r#"INSERT INTO "UserPermissionOverride"(id,"userId",permission,effect,"updatedAt") VALUES($1,$1,'role.manage','DENY',now())"#).bind(&t.manager).execute(&t.db).await.unwrap();
+    assert_eq!(binary(&t.app, template, &t.manager_cookie).await.0, 403);
+}
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn visual_render_pdf_png_and_stale_preview() {
+    use tower::ServiceExt;
+    let t = LeaveCase::new().await;
+    t.fund().await;
+    assert_eq!(t.act(false, "submit", 1).await.status, 200);
+    let submit = |form: String| {
+        let req = axum::http::Request::post("/calendrier/export")
+            .header("host", "localhost:3000")
+            .header(header::ORIGIN, "http://localhost:3000")
+            .header(header::COOKIE, &t.cookie)
+            .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .body(axum::body::Body::from(form))
+            .unwrap();
+        t.app.clone().oneshot(req)
+    };
+    let mut last = String::new();
+    for (format, mime, layout) in [("png", "image/png", "month"), ("pdf", "application/pdf", "detailed")] {
+        let q = format!("debut=2031-02-01&fin=2031-02-28&format={format}&layout={layout}");
+        let page = get(&t.app, &format!("/calendrier/export?{q}"), &t.cookie).await;
+        assert_eq!(page.status, 200);
+        let v = hidden(&page, "version");
+        last = format!("{q}&version={v}");
+        let (status, h, data) = binary(&t.app, &format!("/calendrier/apercu?{last}&page=1"), &t.cookie).await;
+        assert_eq!(status, 200);
+        assert_eq!(h[header::CONTENT_TYPE], "image/png");
+        let pic = resvg::tiny_skia::Pixmap::decode_png(&data).unwrap();
+        assert!(pic.width() >= 800 && pic.height() >= 200);
+        assert!(pic.pixels().iter().any(|px| px.red() == 255 && px.green() == 213 && px.blue() == 117));
+        assert!(pic.pixels().iter().any(|px| px.red() == 63 && px.green() == 143 && px.blue() == 95));
+        let r = submit(last.clone()).await.unwrap();
+        assert_eq!(r.status(), 200);
+        assert_eq!(r.headers()[header::CONTENT_TYPE], mime);
+        let file = axum::body::to_bytes(r.into_body(), 8 * 1024 * 1024).await.unwrap();
+        if format == "pdf" {
+            assert!(file.starts_with(b"%PDF-") && file.windows(5).any(|s| s == b"%%EOF"));
+            assert!(file.windows(15).filter(|s| *s == b"/Subtype /Image").count() >= 2);
+        } else {
+            let rendered = resvg::tiny_skia::Pixmap::decode_png(&file).unwrap();
+            assert_eq!(rendered.width(), pic.width());
+        }
+    }
+    sqlx::query(r#"UPDATE "User" SET "displayName"='Léa Dumas' WHERE id=$1"#)
+        .bind(&t.owner)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    assert_eq!(submit(last).await.unwrap().status(), 409);
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>(
+            r#"SELECT count(*) FROM "AuditEvent" WHERE "organizationId"=$1 AND action='export.calendar_visual'"#
+        )
+        .bind(&t.org)
+        .fetch_one(&t.db)
+        .await
+        .unwrap(),
+        2
+    );
+}

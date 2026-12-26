@@ -233,6 +233,15 @@ Les commandes `tempo attendance-reminders` et `tempo sync-school-holidays`
 traitent respectivement les rappels de pointage et les vacances scolaires.
 Les paramètres de fonctionnalités se gèrent dans `/admin/fonctionnalites`.
 
+Le serveur produit les classeurs Sauge et le modèle d’import d’utilisateurs.
+Les cellules contenant des noms sont du texte, y compris si un nom commence
+par un signe égal. La vue `/calendrier/export` permet de préparer les documents
+PDF et PNG. Une police sans sérif est nécessaire sur le serveur, par exemple
+DejaVu Sans. Le PDF incorpore les pages en images. Les données et la portée
+des droits sont vérifiées avant de remettre le fichier et de tracer le retrait.
+Les instantanés au format JSON restent disponibles sur
+`/api/v1/exports/calendrier-visuel`.
+
 ## Suite du portage
 
 1. Terminer les règles partagées avec le navigateur, les périodes comptables,

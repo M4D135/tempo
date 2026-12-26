@@ -30,6 +30,7 @@ mod adjustments;
 mod api;
 mod approval;
 mod auth;
+mod books;
 mod calculation;
 mod calendarfeeds;
 mod calendarpage;
@@ -56,6 +57,7 @@ mod handovers;
 mod help;
 mod holidayadmin;
 mod mydata;
+mod print;
 mod rights_pages;
 mod visualdata;
 pub use holidayadmin::sync_school_catalogs;
@@ -279,6 +281,8 @@ pub fn router(config: Config) -> Router {
         )
         .route("/api/v1/calendrier/abonnement/feed/{token}", get(calendarfeeds::feed))
         .route("/api/v1/exports/calendrier-visuel", get(visualdata::snapshot).post(visualdata::trace))
+        .route("/admin/import-utilisateurs/modele", get(books::template))
+        .route("/api/v1/exports/calendrier-sauge", get(books::sauge))
         .route("/api/v1/exports/calendrier", get(calendarfeeds::export))
         .route("/api/v1/prefs", post(prefs::save))
         .route("/api/v1/me", get(api::me))
@@ -314,6 +318,8 @@ pub fn router(config: Config) -> Router {
         .route("/equipe/absences/{id}/annuler", post(teamrecord::revoke))
         .route("/admin", get(admin::page))
         .route("/admin/evenements", get(eventpage::config).post(eventpage::configure))
+        .route("/calendrier/export", get(visualdata::preview).post(visualdata::download))
+        .route("/calendrier/apercu", get(visualdata::image))
         .route("/calendrier", get(calendarpage::page).post(calendarpage::save))
         .route("/calendrier/selection", get(calendarpage::selection))
         .route("/calendrier/abonnement", post(calendarpage::subscription))

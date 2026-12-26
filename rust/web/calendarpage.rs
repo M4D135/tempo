@@ -172,8 +172,9 @@ pub(super) async fn page(
         @if create{a href="/poser"{"Poser un congé"}}
         @if record{a href="/equipe/absences"{"Saisir une absence"}}
         @if manage{a href={"/calendrier/evenements?from="(w.start)"&to="(w.end)}{"Événements d’équipe"}}
-        @if enabled("exports"){a href="/api/v1/exports/calendrier" download{"Télécharger le calendrier ICS"}}
+        @if enabled("exports"){a href="/api/v1/exports/calendrier" download{"Télécharger le calendrier ICS"} @if let Ok(year)=v.win.month[..4].parse::<i32>()&&(2000..=2100).contains(&year){a href={"/api/v1/exports/calendrier-sauge?annee="(year)} download{"Classeur SAUGE "(year)}}}
         }
+        @if enabled("exports"){(export_form(&v))}
         (controls(&v))
         (body)
         @if enabled("calendar_subscriptions")||subscription.is_some(){
@@ -340,4 +341,26 @@ pub(super) async fn subscription(
         }
         _ => Err(invalid()),
     }
+}
+
+fn export_form(v: &View) -> Markup {
+    html! {details{
+    summary{"Exporter en PDF ou PNG"}
+    form method="get" action="/calendrier/export"{
+    div.calfilters{
+    label{"Du" input type="date" name="debut" required value=(&v.win.start);}
+    label{"Au" input type="date" name="fin" required value=(&v.win.end);}
+    label{"Équipe" select name="equipe"{
+    @if v.scope.access==CalendarPageAccess::All{option value="toutes" selected[v.scope.global()]{"Toutes les équipes"}}
+    @if v.scope.teams.is_empty()&&v.scope.access==CalendarPageAccess::Team{option value=""{"Mon calendrier"}}
+    @for team in &v.scope.teams{option value=(&team.id) selected[v.scope.selected.team_id.as_ref()==Some(&team.id)]{(&team.name)}}
+    }}
+    label{"Format" select name="format"{option value="pdf"{"PDF"}option value="png"{"PNG"}}}
+    label{"Mise en page du PDF" select name="layout"{option value="detailed"{"14 jours par page"}option value="month"{"Un mois par page"}option value="period"{"Une seule page A3"}}}
+    label{"Absences" select name="includePending"{option value="1"{"Inclure les demandes en attente"}option value="0"{"Congés approuvés uniquement"}}}
+    label{"Personne" input name="recherche" value=(v.base.search.as_deref().unwrap_or_default());}
+    }
+    div.calbar{label{input type="checkbox" name="filtre_nv" value="1" checked[v.base.pending_only];" Personnes avec une demande en attente uniquement"}button{"Voir l’aperçu"}}
+    }
+    }}
 }
