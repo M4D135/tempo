@@ -20,7 +20,7 @@ fn put(p: &Path, rel: &str, bytes: &[u8]) {
 fn pack(root: &Path, commit: &str) {
     let mut images = json!({});
     let mut lock = String::new();
-    for name in ["rust", "postgres", "caddy"] {
+    for name in ["rust", "runtime", "postgres", "caddy"] {
         let reference = format!("{name}:1@sha256:{}", "d".repeat(64));
         images[name] = json!(reference);
         lock += &format!("[{name}]\nref={reference}\n");
@@ -34,6 +34,12 @@ fn pack(root: &Path, commit: &str) {
     {
         put(root, name, b"demo");
     }
+    let recipe = format!(
+        "ARG RUST_BASE={}\nARG RUNTIME_BASE={}\nFROM ${{RUST_BASE}} AS engine\nFROM ${{RUNTIME_BASE}} AS runner\n",
+        images["rust"].as_str().unwrap(),
+        images["runtime"].as_str().unwrap()
+    );
+    put(root, "deploy/linux/Dockerfile", recipe.as_bytes());
     let mut index = String::new();
     for name in inventory(root).unwrap() {
         index += &format!("{}  ./{name}\n", file_digest(&root.join(&name)).unwrap());
@@ -126,4 +132,18 @@ fn approval_of_rollback_requires_exact_receipt() {
         j[field] = val;
         assert!(rollback(&j, &state).is_err());
     }
+}
+
+#[test]
+fn rust_image_contract() {
+    let pins = images(include_str!("../../../deploy/linux/images.lock"), true).unwrap();
+    let data = include_str!("../../../deploy/linux/Dockerfile");
+    dockerfile(data, &pins).unwrap();
+    assert!(
+        data.contains("USER tempo\n")
+            && data.contains(r#"CMD ["/app/tempo","serve"]"#)
+            && data.contains("cargo build --locked --release --bin tempo")
+    );
+    assert!(dockerfile(&data.replace(&pins["rust"], "rust:latest"), &pins).is_err());
+    assert!(dockerfile(&format!("{data}FROM elsewhere\n"), &pins).is_err());
 }

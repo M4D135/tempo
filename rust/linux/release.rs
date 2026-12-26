@@ -24,7 +24,8 @@ pub(super) struct Package {
     pub sum: String,
 }
 pub(super) fn images(data: &str, native: bool) -> Result<BTreeMap<String, String>> {
-    let names = [if native { "rust" } else { "node" }, "postgres", "caddy"];
+    let names: &[&str] =
+        if native { &["rust", "runtime", "postgres", "caddy"] } else { &["node", "postgres", "caddy"] };
     let mut section = None;
     let mut result = BTreeMap::new();
     for line in data.lines().map(str::trim) {
@@ -36,8 +37,17 @@ pub(super) fn images(data: &str, native: bool) -> Result<BTreeMap<String, String
             require(state::pinned(reference) && result.insert(name.to_owned(), reference.to_owned()).is_none())?;
         }
     }
-    require(result.len() == 3)?;
+    require(result.len() == names.len())?;
     Ok(result)
+}
+pub(super) fn dockerfile(data: &str, images: &BTreeMap<String, String>) -> Result<()> {
+    for (arg, name) in [("RUST_BASE", "rust"), ("RUNTIME_BASE", "runtime")] {
+        let prefix = format!("ARG {arg}=");
+        let refs = data.lines().filter_map(|s| s.trim().strip_prefix(&prefix)).collect::<Vec<_>>();
+        require(refs == [images.get(name).ok_or(BAD)?.as_str()])?;
+    }
+    let from = data.lines().map(str::trim).filter(|s| s.starts_with("FROM ")).collect::<Vec<_>>();
+    require(from == ["FROM ${RUST_BASE} AS engine", "FROM ${RUNTIME_BASE} AS runner"])
 }
 pub(super) fn safe_name(name: &str) -> bool {
     safe(name)
@@ -97,7 +107,11 @@ pub(super) fn verify(dir: &Path) -> Result<Package> {
         ]
     };
     require(checksums.contains_key("deploy/linux/Dockerfile") && required.iter().all(|k| checksums.contains_key(*k)))?;
-    for (name, reference) in images(&text(&root.join("deploy/linux/images.lock"))?, native)? {
+    let images = images(&text(&root.join("deploy/linux/images.lock"))?, native)?;
+    if native {
+        dockerfile(&text(&root.join("deploy/linux/Dockerfile"))?, &images)?;
+    }
+    for (name, reference) in images {
         require(manifest["images"][&name] == reference)?;
     }
     let sum = file_digest(&index).map_err(|_| READ)?;
