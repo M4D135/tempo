@@ -375,7 +375,5 @@ pub(super) async fn page(
         Err(e) => return Err(e),
     };
     tx.commit().await?;
-    let mut page = pages::layout("Suivi d’équipe", html! {(board(&b,&f,now))(queue)}, true);
-    page.headers_mut().insert("refresh", "60".parse().unwrap());
-    Ok(page)
+    Ok(pages::layout("Suivi d’équipe", html! {div id="team-now"{(board(&b,&f,now))(queue)}}, true))
 }

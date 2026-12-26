@@ -66,12 +66,18 @@ pub fn start() -> Result {
             listen(&select, "change", move |_: Event| html.set_attribute(attribute, &input.value()))?;
         }
     }
+    if let Some(trigger) = document.query_selector(".mobilebar button")? {
+        let more = element(&document, "more-nav")?.dyn_into::<web_sys::HtmlDialogElement>()?;
+        listen(&trigger, "click", move |_: Event| more.show_modal())?;
+    }
+    clock::setup(&document)?;
     wizard::setup(&document)?;
     calendar::setup(&document)?;
     palette::setup(&document)?;
     root.set_attribute("data-tempo", "ready")
 }
 mod calendar;
+mod clock;
 mod palette;
 mod wizard;
 fn element(doc: &Document, id: &str) -> Result<Element> {

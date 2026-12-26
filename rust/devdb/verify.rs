@@ -162,7 +162,9 @@ pub async fn verify(args: &[String]) -> Result<()> {
         if browser {
             let dir = env::temp_dir().join(format!("tempo-http-{}", Uuid::new_v4().simple()));
             fs::DirBuilder::new().mode(0o700).create(&dir).map_err(|_| FAILED)?;
-            let result = run(&app, &["capture-screens", "--out", dir.to_str().ok_or(FAILED)?, "--mobile"]);
+            let result = ["capture-screens", "capture-team-screens"]
+                .into_iter()
+                .try_for_each(|mode| run(&app, &[mode, "--out", dir.to_str().ok_or(FAILED)?, "--mobile"]));
             fs::remove_dir_all(&dir).map_err(|_| FAILED)?;
             result?;
             println!("Parcours navigateur sur ordinateur et mobile réussis.");

@@ -33,10 +33,16 @@ pub(super) async fn run(c: &Config, name: &str, args: &[String]) -> Result<Value
         let outcome = async {
             crate::migrations::apply(&pool).await.map_err(|_| invalid())?;
             let demo = Demo::prepare(conf, name).await?;
+            let punches = || sqlx::query_scalar::<_, i64>(r#"SELECT count(*) FROM "AttendancePunch""#).fetch_one(&pool);
+            let initial = punches().await?;
             let which = name.to_owned();
-            tokio::task::spawn_blocking(move || demo.render(&which, &dir, mobile))
+            let result = tokio::task::spawn_blocking(move || demo.render(&which, &dir, mobile))
                 .await
-                .map_err(|_| Problem::internal())?
+                .map_err(|_| Problem::internal())??;
+            if name == "capture-team-screens" && mobile && punches().await? != initial + 1 {
+                return Err(Problem::internal());
+            }
+            Ok(result)
         }
         .await;
         pool.close().await;
@@ -110,8 +116,11 @@ impl Demo {
                           selector: &str,
                           quality: u8|
          -> Result<()> {
-            b.open(path, form)?;
+            if !path.is_empty() {
+                b.open(path, form)?;
+            }
             let position = match selector {
+                "#clock" => Some(65),
                 "section.simulation" => Some(330),
                 "table.cal" => Some(185),
                 "[aria-label='Planning publié'] table" => Some(155),
@@ -160,6 +169,20 @@ impl Demo {
                     record(&mut chrome, format!("{file}-{theme}.jpg"), &path, None, selector, 85)?;
                 }
             }
+            if mobile {
+                chrome.live()?;
+                chrome.viewport(390, 844, false)?;
+                chrome.open(&format!("/pointage?teamId={team}"), None)?;
+                chrome.wait_for("html[data-tempo=ready] .mobilebar a[href^='/pointage'][aria-current=page]")?;
+                chrome.click(".mobilebar button")?;
+                chrome.wait_for("#more-nav[open] [href='/calendrier']")?;
+                chrome.click("#more-nav form button")?;
+                chrome.click("#punch button[value=BREAK_START]")?;
+                chrome.wait_for("#replay:not([hidden])")?;
+                chrome.follow("#replay")?;
+                chrome.wait_for("#clock strong.tentative")?;
+                record(&mut chrome, "badgeuse-mobile.png".into(), "", None, "#clock", 90)?;
+            }
         } else if name == "capture-docs" {
             chrome.viewport(1440, 900, false)?;
             for (file, path, selector) in [
@@ -185,7 +208,7 @@ impl Demo {
                 )?;
             }
         }
-        if mobile {
+        if mobile && name == "capture-screens" {
             chrome.live()?;
             chrome.viewport(1280, 720, false)?;
             record(

@@ -22,7 +22,7 @@ pub(super) fn toggle() -> Markup {
 }
 pub(super) fn layout(title: &str, content: Markup, signed_in: bool) -> Response {
     let panel = if signed_in {
-        navigation::current(|p| (p.sidebar.clone(), p.top.clone(), p.footer.clone(), p.collapsed))
+        navigation::current(|p| (p.sidebar.clone(), p.top.clone(), p.footer.clone(), p.collapsed, p.mobile.clone()))
     } else {
         None
     };
@@ -50,10 +50,11 @@ pub(super) fn layout(title: &str, content: Markup, signed_in: bool) -> Response 
                         span{"Tempo" small{"Congés · Présences"}}
                     }
                     (toggle())
-                    @if let Some((_,top,_,_))=&panel{(top)}
+                    @if let Some((_,top,_,_,_))=&panel{(top)}
                     @else if signed_in{a href="/accueil"{"Accueil"}}
                 }}
-                @if let Some((sidebar,_,footer,collapsed))=panel{
+                @if let Some((sidebar,_,footer,collapsed,mobile))=panel{
+                    (mobile)
                     div.shell{
                         details.sidemenu open[!collapsed]{
                             summary{"Menu"}

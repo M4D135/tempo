@@ -94,6 +94,7 @@ pub(super) struct HomeAccess {
     pub attendance: bool,
 }
 struct Access {
+    mobile_clock: Option<String>,
     personal: Flags,
     planning: bool,
     attendance: bool,
@@ -166,6 +167,23 @@ async fn load(c: &Config, u: &User) -> Result<Access> {
         .map(|(id, ..)| id.clone())
         .collect::<Vec<_>>();
     let states = store::features_by_team(&mut tx, &u.org, &available).await?;
+    let mobile_clock = if teams.iter().any(|(id, _, mine)| {
+        *mine
+            && states.get(id).is_some_and(|s| {
+                s.enabled.get("attendance_web") == Some(&true) && s.enabled.get("attendance") == Some(&true)
+            })
+    }) {
+        clocking::personal_web_clock_team(&mut tx, u, None).await?.and_then(|v| {
+            let id = v["teamId"].as_str()?;
+            Some(if v["primary"] == true {
+                "/pointage".to_owned()
+            } else {
+                format!("/pointage?teamId={}", clocking::url_encode(id))
+            })
+        })
+    } else {
+        None
+    };
     tx.commit().await?;
     let mut flags = org.enabled.clone();
     if !states.is_empty() {
@@ -189,6 +207,7 @@ async fn load(c: &Config, u: &User) -> Result<Access> {
         if member.peek().is_none() { org.enabled[key] } else { member.any(|s| s.enabled[key]) }
     };
     Ok(Access {
+        mobile_clock,
         planning: mine("team_planning"),
         attendance: mine("attendance"),
         personal: personal.enabled,
@@ -203,6 +222,7 @@ tokio::task_local! {pub(super) static PANEL:Panel;}
 pub(super) struct Panel {
     pub collapsed: bool,
     pub sidebar: Markup,
+    pub mobile: Markup,
     pub top: Markup,
     pub footer: Markup,
     pub counters: api::Counters,
@@ -281,10 +301,40 @@ pub(super) async fn panel(c: &Config, u: &User, h: &HeaderMap, path: &str) -> Re
         a.profilelink href="/profil" aria-label="Mon profil"{(u.display.as_ref().unwrap_or(&u.first))}
         form action="/logout" method="post"{button.secondary type="submit"{"Déconnexion"}}
     };
+    let fourth = if a.mobile_clock.is_some() && !hidden.contains(&"pointage") && a.visible("/pointage") {
+        "pointage"
+    } else {
+        "calendrier"
+    };
+    let mobile = html! {
+        nav.mobilebar aria-label="Navigation mobile"{
+          @for (id,url,label,mark) in [
+            ("accueil","/accueil","Accueil","⌂"),
+            ("mes-conges","/mes-conges",if a.visible("/mes-conges"){"Congés"}else{"Historique"},"☷"),
+            if can_create{("poser","/poser","Poser","＋")}else{("profil","/profil","Profil","◎")},
+            if fourth=="pointage"{("pointage",a.mobile_clock.as_deref().unwrap_or("/pointage"),"Badgeuse","◷")}else{("calendrier","/calendrier","Calendrier","▦")}
+          ]{
+            a href=(url) aria-label=[(id=="poser").then_some("Poser un congé")] aria-current=[(url.split('?').next()==Some(path)).then_some("page")]{span aria-hidden="true"{(mark)}(label)}
+          }
+          button.secondary type="button" aria-controls="more-nav" aria-haspopup="dialog"{span aria-hidden="true"{"•••"}"Plus"}
+        }
+        dialog id="more-nav" aria-label="Navigation complémentaire"{
+          form method="dialog"{button{"Fermer"}}
+          h2{"Menu"}
+          @for (id,url,label) in rows{
+            @if id!=fourth&&!matches!(id,"accueil"|"mes-conges")&&a.allowed(id,counters.pending_approvals)&&a.visible(url)&&!hidden.contains(&id){
+               a href=(url) aria-current=[(url==path).then_some("page")]{(label)}
+            }
+          }
+          @for (label,url) in &shortcuts{@if a.visible(url){a href=(url){(label)}}}
+          @for (url,label) in &history {a href=(url){(label)}}
+          a href="/profil/navigation"{"Personnaliser le menu"}
+        }
+    };
     let footer = legal::footer(&a.slug, &u.settings["legalTexts"]);
     let home =
         HomeAccess { permissions: a.permissions, personal: a.personal, planning: a.planning, attendance: a.attendance };
-    Ok(Panel { collapsed, sidebar, top, footer, counters, actions, home })
+    Ok(Panel { collapsed, sidebar, mobile, top, footer, counters, actions, home })
 }
 const EDIT: &str = "/profil/navigation";
 pub(super) async fn editor(Extension(u): Extension<Option<User>>, h: HeaderMap) -> Result<Response> {

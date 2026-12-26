@@ -177,6 +177,7 @@ pub(super) async fn save(
     State(app): State<App>,
     Extension(u): Extension<Option<User>>,
     path: MatchedPath,
+    headers: HeaderMap,
     Form(f): Form<Fields>,
 ) -> Result<Response> {
     let u = User::require(u)?;
@@ -199,7 +200,14 @@ pub(super) async fn save(
             params.append_pair(name, v);
         }
     }
-    Ok(Redirect::to(&format!("{}?{}", path.as_str(), params.finish())).into_response())
+    let dest = format!("{}?{}", path.as_str(), params.finish());
+    if !settings
+        && args.1.get("operation").map(String::as_str) == Some("clock")
+        && headers.get(header::ACCEPT).is_some_and(|s| s == "application/json")
+    {
+        return Ok(Json(json!({"path":dest,"replayed":result=="attendance_replayed"})).into_response());
+    }
+    Ok(Redirect::to(&dest).into_response())
 }
 
 fn text<'a>(v: &'a Value, k: &str) -> &'a str {
@@ -228,9 +236,10 @@ pub(super) fn duration(millis: i64) -> String {
     let m = millis / 60000;
     format!("{} h {:02}", m / 60, m % 60)
 }
-fn clock_panel(c: &CurrentClock) -> Markup {
+fn clock_panel(c: &CurrentClock, result: Option<&str>) -> Markup {
     use crate::attendance::AttendanceState::*;
-    html! {section.clock aria-label="Ma badgeuse"{
+    html! {section.clock aria-label="Ma badgeuse" id="clock"{
+        p role="status" id="clock-status"{@if result==Some("attendance_replayed"){"Confirmé par le serveur. Pointage déjà reçu, aucun doublon."}@else if result==Some("attendance_recorded"){"Confirmé par le serveur."}}
         strong class=(match c.state{Working=>"present",Break=>"tentative",Outside=>"outside"}){
           (match c.state{Working=>"En service",Break=>"En pause",Outside if c.last_point.is_some()=>"Service terminé",Outside=>"Pas encore d’entrée"})
         }
@@ -240,7 +249,7 @@ fn clock_panel(c: &CurrentClock) -> Markup {
         @if let Some(other)=&c.open_in_other_team{a href=(format!("/pointage?teamId={}",url_encode(text(other,"id")))){(text(other,"name"))}}
         @if c.stale_session.is_some(){p role="alert"{"Une journée précédente reste ouverte. Vérifiez votre heure de sortie."}}
         @if !c.allowed_kinds.is_empty(){
-            form.actions method="post" action="/pointage"{
+            form.actions id="punch" method="post" action="/pointage"{
                 input type="hidden" name="operation" value="clock";
                 input type="hidden" name="teamId" value=(c.team_id);
                 input type="hidden" name="eventId" value=(Uuid::new_v4().simple());
@@ -250,6 +259,8 @@ fn clock_panel(c: &CurrentClock) -> Markup {
                     button type="submit" name="kind" value=(key){(kind_label(key))}
                 }
             }
+            button type="button" id="replay" hidden{"Vérifier et réessayer la même action"}
+            a id="reload-clock" href={"/pointage?teamId="(url_encode(&c.team_id))} hidden{"Actualiser ma badgeuse"}
         }
     }}
 }
@@ -373,7 +384,7 @@ pub(super) async fn page(
     Ok(pages::layout(
         "Pointage",
         html! {
-            h1{"Pointage"}
+            h1{"Badgeuse"}
             @if let Some(message)=match q.result.as_deref(){Some("attendance_recorded")=>Some("Pointage enregistré."),Some("attendance_replayed")=>Some("Ce pointage a déjà été enregistré."),Some("saved")=>Some("Modification enregistrée."),_=>None}{
                 p role="status"{(message)}
             }
@@ -409,7 +420,7 @@ pub(super) async fn page(
                         }}
                     }
                 }@else{
-                    @if let Some(c)=clock{(clock_panel(&c))}
+                    @if let Some(c)=clock{(clock_panel(&c,q.result.as_deref()))}
                     (day_panel(&s,own))
                 }
             }

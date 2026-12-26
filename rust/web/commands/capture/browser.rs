@@ -34,6 +34,7 @@ pub(super) struct Browser {
     app: Router,
     cookie: String,
     override_request: Option<(String, String)>,
+    dropped_punch: Option<String>,
 }
 impl Drop for Browser {
     fn drop(&mut self) {
@@ -129,6 +130,7 @@ impl Browser {
             app,
             cookie,
             override_request: None,
+            dropped_punch: None,
         };
         let tab = browser.call("Target.createTarget", json!({"url":"about:blank"}))?;
         let attached = browser.call("Target.attachToTarget", json!({"targetId":tab["targetId"],"flatten":true}))?;
@@ -191,7 +193,7 @@ impl Browser {
         let post = self.override_request.take_if(|(route, _)| route == path).map(|(_, body)| body);
         let post = match req["method"].as_str() {
             Some("POST")
-                if matches!(path, "/api/v1/me/search" | "/api/v1/leave-assistance")
+                if matches!(path, "/api/v1/me/search" | "/api/v1/leave-assistance" | "/pointage")
                     || path == "/poser"
                         && req["postData"].as_str().is_some_and(|s| s.split('&').any(|p| p == "command=save")) =>
             {
@@ -201,6 +203,12 @@ impl Browser {
             _ => {
                 return Err(failure());
             }
+        };
+        let punch = if path == "/pointage" && post.is_some() {
+            request = request.header(header::ACCEPT, "application/json");
+            post.clone()
+        } else {
+            None
         };
         let body = if let Some(form) = post {
             request = request
@@ -219,6 +227,25 @@ impl Browser {
             let bytes = body.collect().await.map_err(|_| failure())?.to_bytes();
             Ok::<_, Problem>((parts, bytes))
         })?;
+        if let Some(data) = punch {
+            let reply = serde_json::from_slice::<Value>(&bytes).map_err(|_| failure())?;
+            if !parts.status.is_success() || reply["replayed"] != self.dropped_punch.is_some() {
+                return Err(failure());
+            }
+            if let Some(previous) = &self.dropped_punch {
+                if previous != &data {
+                    return Err(failure());
+                }
+            } else {
+                self.dropped_punch = Some(data);
+                self.send(
+                    "Fetch.failRequest",
+                    json!({"requestId":p["requestId"],"errorReason":"ConnectionReset"}),
+                    true,
+                )?;
+                return Ok(());
+            }
+        }
         if p["resourceType"] == "Document" {
             self.status = parts.status.as_u16();
         }
