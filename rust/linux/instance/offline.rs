@@ -197,6 +197,8 @@ mod tests {
     }
 }
 mod archive;
+mod media;
+pub(crate) use media::launch as launch_media;
 mod build;
 pub(crate) use archive::payload;
 pub(crate) use archive::{run, start};

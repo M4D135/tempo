@@ -169,6 +169,11 @@ pub(crate) fn start(path: &Path, args: &[String]) -> Result<bool> {
     Ok(true)
 }
 pub(crate) fn run(args: &[String]) -> Result<String> {
+    if let [op, input, card, guide, out] = args
+        && op == "media"
+    {
+        return media::build(input, card, guide, out);
+    }
     if let [op, pack, out, rest @ ..] = args
         && op == "build"
     {
@@ -220,6 +225,7 @@ fn round_trip_and_corruption() {
     let res: Value = serde_json::from_str(&produce(&p, &dir, &output).unwrap()).unwrap();
     let file = Path::new(res["file"].as_str().unwrap());
     assert_eq!(file_digest(file).unwrap(), res["sha256"]);
+    media::exercise(file, &work.0);
     assert!(produce(&p, &dir, &output).is_err());
     let mut f = regular(file).unwrap();
     let size = payload(&mut f).unwrap().unwrap();

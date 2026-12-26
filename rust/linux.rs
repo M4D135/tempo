@@ -82,6 +82,9 @@ fn scalar(value: &Value) -> Result<String> {
 }
 pub fn launch_installer(args: &[String]) -> Result<bool> {
     let exe = std::env::current_exe().map_err(|_| READ)?;
+    if instance::offline::launch_media(&exe, args)? {
+        return Ok(true);
+    }
     if instance::offline::start(&exe, args)? {
         return Ok(true);
     }
