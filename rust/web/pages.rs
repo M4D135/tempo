@@ -2,11 +2,16 @@ use super::*;
 use axum::response::{Html, Redirect};
 use maud::{DOCTYPE, Markup, html};
 pub(super) async fn style() -> impl IntoResponse {
-    ([(header::CONTENT_TYPE, "text/css; charset=utf-8")], include_str!("tempo.css"))
+    (
+        [(header::CONTENT_TYPE, "text/css; charset=utf-8")],
+        concat!(include_str!("tempo.css"), "\n", include_str!("appearance.css")),
+    )
 }
 
 pub(super) fn assets() -> Markup {
     html! {
+        link rel="manifest" href="/manifest.webmanifest";
+        link rel="apple-touch-icon" sizes="180x180" href="/apple-icon";
         link rel="icon" href="/icon.svg" type="image/svg+xml";
         link rel="stylesheet" href="/tempo.css";
         script type="module" src="/tempo_ui.js"{}
@@ -23,7 +28,7 @@ pub(super) fn layout(title: &str, content: Markup, signed_in: bool) -> Response 
     };
     Html(html!{
         (DOCTYPE)
-        html lang="fr"{
+        html lang="fr" data-theme=(appearance::current().color) data-font=(appearance::current().font){
             head{
                 meta charset="utf-8";
                 meta name="viewport" content="width=device-width, initial-scale=1";

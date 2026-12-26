@@ -12,6 +12,7 @@ COPY docs/deployment/services/guide.json docs/deployment/services/
 COPY deploy/services/ deploy/services/
 COPY deploy/linux/sql/ deploy/linux/sql/
 COPY public/icon.svg public/robots.txt public/favicon.ico public/
+COPY public/fonts/ public/fonts/
 COPY public/screenshots/ public/screenshots/
 RUN rustup target add wasm32-unknown-unknown
 RUN cargo build --locked --release --bin tempo

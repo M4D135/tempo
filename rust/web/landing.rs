@@ -18,7 +18,7 @@ fn capture(base: &str, label: &str, desc: &str) -> Markup {
 pub(super) fn page() -> Response {
     Html(html!{
         (DOCTYPE)
-        html lang="fr" data-scheme="dark" {
+        html lang="fr" data-scheme="dark" data-theme=(appearance::current().color) data-font=(appearance::current().font) {
             head{
                 meta charset="utf-8";
                 meta name="viewport" content="width=device-width, initial-scale=1";

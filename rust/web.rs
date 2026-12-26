@@ -51,6 +51,7 @@ mod actions;
 mod adjudicate;
 mod adjustments;
 mod api;
+mod appearance;
 mod approval;
 mod auth;
 mod books;
@@ -83,6 +84,7 @@ mod holidayadmin;
 mod home;
 mod landing;
 mod legal;
+mod manifest;
 mod mydata;
 mod oidc;
 mod periodadmin;
@@ -230,6 +232,10 @@ async fn inspect(app: &App, mut req: Request, next: Next) -> Result<Response> {
             | "/icon.svg"
             | "/favicon.ico"
             | "/robots.txt"
+            | "/fonts/{file}"
+            | "/icon/{id}"
+            | "/apple-icon"
+            | "/manifest.webmanifest"
             | "/tempo_ui.js"
             | "/tempo_ui_bg.wasm"
             | "/tempo.css"
@@ -305,7 +311,9 @@ async fn inspect(app: &App, mut req: Request, next: Next) -> Result<Response> {
     Ok(next.run(req).await)
 }
 async fn guard(State(app): State<App>, req: Request, next: Next) -> Response {
-    let mut res = inspect(&app, req, next).await.unwrap_or_else(IntoResponse::into_response);
+    let style = appearance::Style::from(req.headers());
+    let mut res =
+        appearance::STYLE.scope(style, inspect(&app, req, next)).await.unwrap_or_else(IntoResponse::into_response);
     let h = res.headers_mut();
     h.insert("x-request-id", format!("{:024x}", rand::random::<u128>() >> 32).parse().expect("hex ASCII"));
     h.entry(header::CACHE_CONTROL).or_insert("no-store".parse().unwrap());
@@ -339,6 +347,11 @@ pub fn router(config: Config) -> Router {
     let app = Arc::new(Server { config, start: Instant::now(), limits: Default::default() });
     Router::new()
         .merge(identity::routes())
+        .route("/fonts/{file}", get(appearance::font))
+        .route("/apple-icon", get(manifest::apple))
+        .route("/icon/{id}", get(manifest::icon))
+        .route("/manifest.webmanifest", get(manifest::manifest))
+        .route("/profil/apparence", post(appearance::save))
         .route(
             "/icon.svg",
             get(async || ([(header::CONTENT_TYPE, "image/svg+xml")], include_str!("../public/icon.svg"))),

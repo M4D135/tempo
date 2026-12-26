@@ -16,6 +16,8 @@
 !deploy/linux/Dockerfile
 !deploy/linux/sql/
 !deploy/linux/sql/*.sql
+!public/fonts/
+!public/fonts/**
 !public/screenshots/
 !public/favicon.ico
 !public/icon.svg

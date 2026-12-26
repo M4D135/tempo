@@ -145,3 +145,7 @@ section>h2:first-child,.simulation h2{margin-top:0}
 #results [role=option]:not([hidden]){display:flex;gap:.7rem;align-items:center}#results [role=option][aria-selected=true]{background:var(--accent);color:var(--paper)}
 #results img{border-radius:50%;object-fit:cover}#matches{color:var(--muted);margin:.5rem 0;float:left;max-width:68%;font-size:.85rem}
 #palette form{text-align:right;margin-top:.7rem}#palette form button{padding:.5rem .85rem}
+html[data-theme] :is(button:not(.scheme,.find,.secondary),a.tempo-primary,a.newleave){background-color:var(--button);color:var(--on-button)}
+html[data-theme] #results [role=option]{background-color:transparent;color:inherit}
+html[data-theme] #results [role=option][aria-selected=true]{background:var(--button);color:var(--on-button)}
+html[data-theme] .error{color:var(--danger)}

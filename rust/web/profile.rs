@@ -97,6 +97,7 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
                 }
                 (avatar(&row,false)?)
             }
+            (appearance::picker())
             section{
                 h2{"Anniversaire"}
                 form method="post" action="/profil"{

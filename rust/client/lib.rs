@@ -59,6 +59,13 @@ pub fn start() -> Result {
             Ok(())
         })?;
     }
+    for (name, attribute) in [("theme", "data-theme"), ("police", "data-font")] {
+        if let Some(select) = document.query_selector(&format!("#apparence select[name={name}]"))? {
+            let html = root.clone();
+            let input = select.clone().dyn_into::<web_sys::HtmlSelectElement>()?;
+            listen(&select, "change", move |_: Event| html.set_attribute(attribute, &input.value()))?;
+        }
+    }
     palette::setup(&document)?;
     root.set_attribute("data-tempo", "ready")
 }

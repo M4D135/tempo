@@ -10,6 +10,7 @@ pub const INPUTS: &[&str] = &[
     "rust",
     "prisma/migrations",
     "public/screenshots",
+    "public/fonts",
     "public/robots.txt",
     "public/icon.svg",
     "public/favicon.ico",
@@ -28,6 +29,8 @@ pub fn included(name: &str) -> bool {
             || name.starts_with("rust/") && [".rs", ".css", ".sql", ".json"].iter().any(|ext| name.ends_with(ext))
             || name.starts_with("prisma/migrations/")
                 && (name.ends_with("/migration.sql") || name.ends_with("migration_lock.toml"))
+            || name.starts_with("public/fonts/")
+                && (name.ends_with(".woff2") || name.ends_with(".txt") || name.ends_with("README.md"))
             || name.starts_with("public/screenshots/") && (name.ends_with(".jpg") || name.ends_with(".png"))
             || name.starts_with("docs/centre/") && name.ends_with(".json")
             || name.starts_with("deploy/linux/sql/") && name.ends_with(".sql")
