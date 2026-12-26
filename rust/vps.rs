@@ -10,6 +10,7 @@ use std::{
 };
 use uuid::Uuid;
 mod backup;
+mod restore;
 mod tasks;
 const ROOT: &str = "/home/ddd/apps/tempo";
 const INVALID: &str = "Commande ou paramètre VPS invalide.";
@@ -158,6 +159,11 @@ pub async fn run(args: &[String]) -> Result<()> {
             let _lease = lock(&site.shared, "maintenance.lock", false)?;
             site.sync()
         }
+        [op, stage, file] if op == "restore-uploads" => restore::uploads(&site, stage, Path::new(file)),
+        [op, flag, stage, file] if op == "backup" && flag == "--restore-uploads" => {
+            restore::uploads(&site, stage, Path::new(file))
+        }
+        [op, opts @ ..] if op == "reconstruction-check" => restore::reconstruction(&site, opts).await,
         [op, rest @ ..] if op == "backup" => match rest {
             [] => {
                 println!("{}", backup::create_set(&site)?);

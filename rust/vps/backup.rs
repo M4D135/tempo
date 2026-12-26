@@ -24,7 +24,7 @@ impl Drop for Temp {
 fn create(path: &Path) -> Result<File> {
     OpenOptions::new().write(true).create_new(true).mode(0o600).open(path).map_err(|_| FILE)
 }
-fn archive(source: &Path, env: &str, out: &Path) -> Result<()> {
+pub(super) fn archive(source: &Path, env: &str, out: &Path) -> Result<()> {
     dir(source)?;
     let mut tar = tar::Builder::new(GzEncoder::new(create(out)?, Compression::default()));
     tar.follow_symlinks(false);
@@ -34,7 +34,7 @@ fn archive(source: &Path, env: &str, out: &Path) -> Result<()> {
 pub(super) fn side(path: &Path) -> Result<PathBuf> {
     Ok(PathBuf::from(format!("{}.sha256", path.to_str().ok_or(FILE)?)))
 }
-fn publish(src: &Path, path: &Path, env: Option<&str>) -> Result<()> {
+pub(super) fn publish(src: &Path, path: &Path, env: Option<&str>) -> Result<()> {
     let sha = file_digest(src).map_err(|_| FILE)?;
     let proof = side(path)?;
     if proof.exists() || proof.is_symlink() || path.is_symlink() {
