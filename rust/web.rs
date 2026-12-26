@@ -13,6 +13,7 @@ use url::Url;
 use uuid::Uuid;
 mod accounts;
 mod commands;
+mod navigation;
 pub use commands::{check_school, command};
 mod accrual;
 mod admin;
@@ -264,6 +265,28 @@ async fn inspect(app: &App, mut req: Request, next: Next) -> Result<Response> {
     if let Err(seconds) = app.limits.take(scope, app.config.limit, app.config.window) {
         return Ok(limited(seconds));
     }
+    if let Some(u) = account.as_ref()
+        && !u.must_change
+        && !route.starts_with("/api/")
+        && !route.starts_with("/avatars/")
+        && !route.starts_with("/team-avatars/")
+        && !route.starts_with("/screenshots/")
+        && !route.ends_with(".css")
+        && !matches!(
+            route,
+            "/" | "/login"
+                | "/logout"
+                | "/mot-de-passe-provisoire"
+                | "/premiere-installation"
+                | "/demande-compte"
+                | "/confidentialite"
+                | "/accessibilite"
+        )
+    {
+        let panel = navigation::panel(&app.config, u, req.headers(), req.uri().path()).await?;
+        req.extensions_mut().insert(account);
+        return Ok(navigation::PANEL.scope(panel, next.run(req)).await);
+    }
     req.extensions_mut().insert(account);
     Ok(next.run(req).await)
 }
@@ -439,6 +462,7 @@ pub fn router(config: Config) -> Router {
         .route("/messagerie/{id}", get(inbox::conversation))
         .route("/profil/identite", post(remote::attach))
         .route("/profil/delegations", post(delegations::save))
+        .route("/profil/navigation", get(navigation::editor).post(navigation::save))
         .route("/profil", get(profile::page).post(profile::save))
         .route("/avatars/{id}", get(pictures::image))
         .route("/team-avatars/{id}", get(pictures::image))

@@ -3237,3 +3237,60 @@ mod users;
 
 #[path = "http/commands.rs"]
 mod commands;
+#[tokio::test]
+#[ignore = "PostgreSQL jetable"]
+async fn navigation_scopes_preferences_and_disabled_history() {
+    let t = LeaveCase::new().await;
+    let path = "/profil/navigation";
+    let p = get(&t.app, path, &t.cookie).await;
+    assert_eq!(p.status, 200);
+    let menu = p.body.split("aria-label=\"Rubriques\"").nth(1).unwrap().split("</nav>").next().unwrap();
+    assert!(menu.contains("/mes-conges") && !menu.contains("/admin"));
+    let c = format!(
+        "{}; tempo:pref:nav:ordre=calendrier,accueil; tempo:pref:nav:masques=relais; tempo:pref:nav:liens=Non%7C%2F%2Fbad.example%3B%3BOui%7C%2Fprofil",
+        t.cookie
+    );
+    let home = get(&t.app, "/accueil", &c).await;
+    assert_eq!(home.status, 200);
+    let menu = home.body.split("aria-label=\"Rubriques\"").nth(1).unwrap().split("</nav>").next().unwrap();
+    assert!(menu.find("/calendrier").unwrap() < menu.find("/accueil").unwrap());
+    assert!(!menu.contains("Mes relais") && !menu.contains("bad.example") && menu.contains("Oui"));
+    let mut fields = "action=save&visible=accueil&visible=calendrier&collapsed=on&label0=Profil".to_string();
+    for (i, key) in [
+        "calendrier",
+        "accueil",
+        "mes-conges",
+        "relais",
+        "planning-equipe",
+        "releve",
+        "pointage",
+        "messagerie",
+        "pilotage",
+        "equipe-maintenant",
+        "validations",
+        "mes-equipes",
+        "absence-equipe",
+        "admin",
+        "audit",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        fields.push_str(&format!("&{key}={}", i + 1));
+    }
+    let r = post(&t.app, path, &c, format!("{fields}&url0=%2F%2Fbad.example")).await;
+    assert_eq!(r.status, 422);
+    let r = post(&t.app, path, &c, format!("{fields}&url0=%2Fprofil")).await;
+    assert_eq!(r.status, 303);
+    assert_eq!(r.headers.get_all(header::SET_COOKIE).iter().count(), 4);
+    t.promote().await;
+    assert_eq!(
+        post(&t.app, "/admin/fonctionnalites", &t.manager_cookie, "expectedVersion=0&messaging=false".into())
+            .await
+            .status,
+        303
+    );
+    let r = get(&t.app, "/profil", &t.cookie).await;
+    assert!(r.body.contains("Conversations enregistrées"));
+    assert!(!r.body.contains("href=\"/messagerie\">Messagerie"));
+}

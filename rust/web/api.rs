@@ -78,6 +78,9 @@ pub(super) struct Counters {
 }
 pub(super) async fn shell(c: &Config, u: &User) -> Result<Counters> {
     let p = acl::permissions(c, u).await?;
+    shell_counts(c, u, &p).await
+}
+pub(super) async fn shell_counts(c: &Config, u: &User, p: &std::collections::HashSet<&str>) -> Result<Counters> {
     let (pending_approvals,unread_notifications,unread_messages)=sqlx::query_as::<_,(i64,i64,i64)>(r#"
         SELECT (SELECT count(DISTINCT r.id) FROM "ApprovalStep" s
             JOIN "LeaveRequest" r ON r.id=s."leaveRequestId"

@@ -6,6 +6,11 @@ pub(super) async fn style() -> impl IntoResponse {
 }
 
 pub(super) fn layout(title: &str, content: Markup, signed_in: bool) -> Response {
+    let panel = if signed_in {
+        navigation::current(|p| (p.sidebar.clone(), p.top.clone(), p.footer.clone(), p.collapsed))
+    } else {
+        None
+    };
     Html(html!{
         (DOCTYPE)
         html lang="fr"{
@@ -16,6 +21,7 @@ pub(super) fn layout(title: &str, content: Markup, signed_in: bool) -> Response 
                 link rel="stylesheet" href="/tempo.css";
             }
             body{
+                a.skip href="#contenu"{"Aller au contenu"}
                 header{nav aria-label="Navigation principale"{
                     a.brand href="/" {
                         svg width="42" height="42" viewBox="0 0 48 48" fill="none" aria-hidden="true" {
@@ -28,19 +34,18 @@ pub(super) fn layout(title: &str, content: Markup, signed_in: bool) -> Response 
                         }
                         span{"Tempo" small{"Congés · Présences"}}
                     }
-                    @if signed_in {
-                        a href="/accueil" {"Accueil"}
-                        a href="/mes-conges" {"Mes congés"}
-                        a href="/calendrier" {"Calendrier"}
-                        a href="/validations" {"Pré-validations"}
-                        a href="/relais"{"Mes relais"}
-                        a href="/messagerie" {"Messagerie"}
-                        a href="/notifications" {"Notifications"}
-                        a href="/profil" {"Mon profil"}
-                        form action="/logout" method="post"{button.secondary type="submit"{"Déconnexion"}}
-                    }
+                    @if let Some((_,top,_,_))=&panel{(top)}
+                    @else if signed_in{a href="/accueil"{"Accueil"}}
                 }}
-                main{(content)}
+                @if let Some((sidebar,_,footer,collapsed))=panel{
+                    div.shell{
+                        details.sidemenu open[!collapsed]{
+                            summary{"Menu"}
+                            nav aria-label="Rubriques"{(sidebar)}
+                        }
+                        div.workspace{main id="contenu"{(content)} footer.legal{(footer)}}
+                    }
+                }@else{main id="contenu"{(content)}}
             }
         }
     }.into_string()).into_response()
@@ -192,14 +197,13 @@ pub(super) async fn home(
     };
     let dashboard = path.as_str() == "/accueil";
     let c = &app.config;
-    let (accounts, list, counters, can_create, permissions) = tokio::try_join!(
+    let (accounts, list, can_create, permissions) = tokio::try_join!(
         api::account_balances(c, &u),
         api::own_requests(
             c,
             &u,
             api::Filters { page: q.page, page_size: Some(if dashboard { "5" } else { "25" }.into()), status: None }
         ),
-        api::shell(c, &u),
         drafts::can_create(c, &u),
         acl::permissions(c, &u)
     )?;
@@ -215,19 +219,16 @@ pub(super) async fn home(
                 h1{"Bonjour "(u.display.as_ref().unwrap_or(&u.first))}
                 @if let Some(markup)=celebration{(markup)}
                 @if let Some(markup)=daily{(markup)}
-                p.meta{a href="/validations"{(counters.pending_approvals)" à valider"}" · "(counters.unread_notifications)" notifications non lues · "(counters.unread_messages)" messages non lus"}
+                @if let Some((pending,unread,messages,actions))=navigation::current(|p|(p.counters.pending_approvals,p.counters.unread_notifications,p.counters.unread_messages,p.actions.clone())){
+                    div.calbar{
+                        @if pending>0{a href="/validations"{(pending)" à valider"}}
+                        @if unread>0{a href="/notifications"{(unread)" notifications non lues"}}
+                        @if messages>0{a href="/messagerie"{(messages)" messages non lus"}}
+                        @if let Some(link)=shortcut{a href=(link){"Pointer"}}
+                        (actions)
+                    }
+                }
             }@else{h1{(title)}}
-            @if dashboard{
-                @if permissions.contains("request.record.team"){p{a href="/equipe/absences"{"Enregistrer une absence pour l’équipe"}}}
-                @if let Some(link)=shortcut{p{a href=(link){"Pointer"}}}
-                @if permissions.contains("team.assign.self"){p{a href="/mes-equipes"{"Mes équipes"}}}
-                @if pilot::allowed(&permissions){p{a href="/pilotage"{"Pilotage"}}}
-                @if permissions.contains("projection.view.team"){p{a href="/projection-equipe"{"Projections de congés"}}}
-                p{a href="/planning-equipe"{"Planning d’équipe"}}
-                p{a href="/agences"{"Sites et agences"}}
-                p{a href="/pointage"{"Historique des pointages"}}
-                @if admin::allowed(&permissions){p{a href="/admin"{"Administration"}}}
-            }
             h2{"Mes soldes"}
             div.cards{
                 @for a in &accounts{

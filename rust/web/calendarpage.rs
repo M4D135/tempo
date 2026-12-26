@@ -20,7 +20,7 @@ use std::collections::{BTreeMap, HashSet};
 mod views;
 
 type Fields = BTreeMap<String, String>;
-fn pref(h: &HeaderMap, key: &str) -> Option<String> {
+pub(super) fn pref(h: &HeaderMap, key: &str) -> Option<String> {
     let name = format!("tempo:pref:{key}");
     h.get_all(header::COOKIE).iter().filter_map(|s| s.to_str().ok()).flat_map(|s| s.split(';')).find_map(|s| {
         let (k, v) = s.trim().split_once('=')?;
@@ -30,7 +30,7 @@ fn pref(h: &HeaderMap, key: &str) -> Option<String> {
         percent_encoding::percent_decode_str(v).decode_utf8().ok().map(|s| s.into_owned())
     })
 }
-fn cookie(r: &mut Response, c: &Config, k: &str, v: &str) -> Result<()> {
+pub(super) fn cookie(r: &mut Response, c: &Config, k: &str, v: &str) -> Result<()> {
     let value = format!(
         "tempo:pref:{k}={}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax{}",
         clocking::url_encode(v),

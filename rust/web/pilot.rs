@@ -27,7 +27,7 @@ const ACCESS: &[&str] = &[
     "team.manage",
     "coverage.rule.manage.assigned",
 ];
-const GLOBAL: &[&str] = &[
+pub(super) const GLOBAL: &[&str] = &[
     "team.manage",
     "request.approve.any",
     "daily-message.manage.all",

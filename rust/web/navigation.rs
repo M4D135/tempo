@@ -1,0 +1,359 @@
+//! Navigation de la requête HTML courante. Une préférence ne confère
+//! aucun droit. Les pages et écritures contrôlent toujours leurs propres ACL.
+use super::{
+    calendarpage::{cookie, pref},
+    fields::Fields,
+    *,
+};
+use crate::features::Flags;
+use axum::{Form, response::Redirect};
+use maud::{Markup, html};
+use std::collections::{BTreeMap, HashSet};
+
+const ITEMS: [(&str, &str, &str); 15] = [
+    ("accueil", "/accueil", "Accueil"),
+    ("mes-conges", "/mes-conges", "Mes congés"),
+    ("relais", "/relais", "Mes relais"),
+    ("calendrier", "/calendrier", "Calendrier"),
+    ("planning-equipe", "/planning-equipe", "Planning d’équipe"),
+    ("releve", "/releve", "Cahier de relève"),
+    ("pointage", "/pointage", "Badgeuse"),
+    ("messagerie", "/messagerie", "Messagerie"),
+    ("pilotage", "/pilotage", "Pilotage"),
+    ("equipe-maintenant", "/equipe-maintenant", "Suivi d’équipe"),
+    ("validations", "/validations", "Pré-validations"),
+    ("mes-equipes", "/mes-equipes", "Mes équipes"),
+    ("absence-equipe", "/equipe/absences", "Absence d’équipe"),
+    ("admin", "/admin", "Administration"),
+    ("audit", "/admin/audit", "Audit"),
+];
+fn feature(path: &str) -> Option<&'static str> {
+    let path = path.split(['?', '#']).next()?.trim_end_matches('/');
+    [
+        ("/planning-equipe/echanges", "shift_swaps"),
+        ("/planning-equipe/equite", "shift_equity"),
+        ("/planning-equipe", "team_planning"),
+        ("/equipe-maintenant", "attendance"),
+        ("/pointage", "attendance"),
+        ("/projection-equipe", "balance_projection"),
+        ("/projection", "balance_projection"),
+        ("/relais", "handovers"),
+        ("/releve", "shift_handovers"),
+        ("/poser", "leave_requests"),
+        ("/equipe/absences", "leave_requests"),
+        ("/mes-conges", "leave_requests"),
+        ("/messagerie", "messaging"),
+    ]
+    .into_iter()
+    .find(|(prefix, _)| path == *prefix || path.strip_prefix(prefix).is_some_and(|s| s.starts_with('/')))
+    .map(|p| p.1)
+}
+fn ids(raw: &str) -> Vec<&'static str> {
+    let mut out = vec![];
+    for token in raw.split(',').map(str::trim) {
+        if let Some((id, ..)) = ITEMS.iter().find(|p| p.0 == token)
+            && !out.contains(id)
+        {
+            out.push(*id)
+        }
+    }
+    out
+}
+fn order(raw: &str) -> Vec<&'static str> {
+    let mut out = ids(raw);
+    for (id, ..) in ITEMS {
+        if !out.contains(&id) {
+            out.push(id)
+        }
+    }
+    out
+}
+fn valid(path: &str) -> bool {
+    path.starts_with('/')
+        && !path.starts_with("//")
+        && !path.contains([':', '\\'])
+        && !path.chars().any(char::is_control)
+        && path.encode_utf16().count() <= 120
+}
+fn shortcuts(raw: &str) -> Vec<(String, String)> {
+    raw.split(";;")
+        .filter_map(|s| {
+            let (label, url) = s.split_once('|')?;
+            let label = label.trim().replace([';', '|'], " ").chars().take(30).collect::<String>();
+            let url = url.trim();
+            (!label.is_empty() && valid(url)).then(|| (label, url.to_owned()))
+        })
+        .take(3)
+        .collect()
+}
+struct Access {
+    permissions: HashSet<&'static str>,
+    flags: Flags,
+    manager: bool,
+    record: bool,
+    slug: String,
+}
+impl Access {
+    fn enabled(&self, k: &str) -> bool {
+        self.flags.get(k) == Some(&true)
+    }
+    fn visible(&self, path: &str) -> bool {
+        feature(path).is_none_or(|k| self.enabled(k))
+    }
+    fn allowed(&self, id: &str, pending: i64) -> bool {
+        let p = &self.permissions;
+        match id {
+            "pilotage" => pilot::allowed(p),
+            "equipe-maintenant" => self.manager,
+            "validations" => {
+                pending > 0
+                    || p.contains("request.approve.team")
+                    || p.contains("request.approve.any")
+                    || p.contains("balance.adjustment.approve.team")
+            }
+            "mes-equipes" => p.contains("team.assign.self"),
+            "absence-equipe" => self.record,
+            "admin" => admin::allowed(p),
+            "audit" => p.contains("audit.view"),
+            _ => true,
+        }
+    }
+}
+async fn load(c: &Config, u: &User) -> Result<Access> {
+    let mut tx = c.pool.begin().await?;
+    sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY").execute(&mut *tx).await?;
+    let p = acl::effective(&mut tx, u).await?;
+    let org = store::organization_features(&mut tx, &u.org).await?;
+    let personal = store::personal_features(&mut tx, u, false).await?;
+    let all = p.contains("calendar.view.all") || pilot::GLOBAL.iter().any(|k| p.contains(k));
+    let read = all || p.contains("calendar.view.team") || pilot::allowed(&p);
+    let today = chrono::Utc::now().with_timezone(&u.zone).date_naive();
+    let (slug, direct) = sqlx::query_as::<_, (String, bool)>(
+        r#"SELECT o.slug,EXISTS(SELECT FROM "User" r WHERE r."organizationId"=o.id AND r.id<>$2
+        AND r."managerId"=$2 AND r.status='ACTIVE' AND r."deletedAt" IS NULL) FROM "Organization" o WHERE o.id=$1"#,
+    )
+    .bind(&u.org)
+    .bind(&u.id)
+    .fetch_one(&mut *tx)
+    .await?;
+    let teams=sqlx::query_as::<_,(String,bool,bool)>(r#"SELECT id,responsible,personal FROM (
+          SELECT t.id,coalesce(t."managerId"=u.id,false) OR EXISTS(SELECT FROM "TeamRuleEditor" e WHERE e."teamId"=t.id AND e."userId"=u.id) AS responsible,
+          coalesce(t.id=u."primaryTeamId",false) OR EXISTS(SELECT FROM "TeamMembership" m WHERE m."teamId"=t.id AND m."userId"=u.id
+          AND (m."startDate" IS NULL OR m."startDate"::date<=$4) AND (m."endDate" IS NULL OR m."endDate"::date>=$4)) AS personal
+          FROM "Team" t JOIN "User" u ON u."organizationId"=t."organizationId" AND u.id=$2
+          WHERE t."organizationId"=$1 AND t.active) scope WHERE $3 OR personal OR responsible"#)
+        .bind(&u.org).bind(&u.id).bind(all||p.contains("team.manage")).bind(today).fetch_all(&mut *tx).await?;
+    let managed = teams
+        .iter()
+        .filter(|(_, responsible, _)| {
+            p.contains("team.manage") || *responsible && p.contains("coverage.rule.manage.assigned")
+        })
+        .map(|(id, ..)| id)
+        .collect::<HashSet<_>>();
+    let available = teams
+        .iter()
+        .filter(|(id, _, personal)| read || managed.contains(id) || *personal)
+        .map(|(id, ..)| id.clone())
+        .collect::<Vec<_>>();
+    let states = store::features_by_team(&mut tx, &u.org, &available).await?;
+    tx.commit().await?;
+    let mut flags = org.enabled.clone();
+    if !states.is_empty() {
+        for (k, v) in &mut flags {
+            *v = states.values().any(|s| s.enabled.get(k) == Some(&true));
+        }
+    }
+    for k in ["handovers", "leave_requests"] {
+        flags.insert(k, personal.enabled.get(k) == Some(&true));
+    }
+    flags.insert("messaging", u.messaging);
+    let record = p.contains("request.record.team")
+        && (direct || teams.iter().any(|(_, b, _)| *b))
+        && if managed.is_empty() {
+            org.enabled.get("leave_requests") == Some(&true)
+        } else {
+            managed.iter().any(|id| states.get(*id).is_some_and(|s| s.enabled.get("leave_requests") == Some(&true)))
+        };
+    Ok(Access { permissions: p, flags, manager: !managed.is_empty(), record, slug })
+}
+tokio::task_local! {pub(super) static PANEL:Panel;}
+pub(super) struct Panel {
+    pub collapsed: bool,
+    pub sidebar: Markup,
+    pub top: Markup,
+    pub footer: Markup,
+    pub counters: api::Counters,
+    pub actions: Markup,
+}
+pub(super) fn current<T>(render: impl FnOnce(&Panel) -> T) -> Option<T> {
+    PANEL.try_with(render).ok()
+}
+
+pub(super) async fn panel(c: &Config, u: &User, h: &HeaderMap, path: &str) -> Result<Panel> {
+    let a = load(c, u).await?;
+    let counters = api::shell_counts(c, u, &a.permissions).await?;
+    let ranks = order(&pref(h, "nav:ordre").unwrap_or_default());
+    let hidden = ids(&pref(h, "nav:masques").unwrap_or_default());
+    let shortcuts = shortcuts(&pref(h, "nav:liens").unwrap_or_default());
+    let collapsed = pref(h, "sidebar").as_deref() == Some("collapsed");
+    let mut rows = ITEMS;
+    rows.sort_by_key(|r| ranks.iter().position(|k| *k == r.0));
+    let history = [
+        ("/mes-conges", "Congés et soldes enregistrés"),
+        ("/relais", "Relais enregistrés"),
+        ("/releve", "Relèves enregistrées"),
+        ("/planning-equipe", "Horaires enregistrés"),
+        ("/planning-equipe/echanges", "Échanges enregistrés"),
+        ("/pointage", "Mes pointages enregistrés"),
+        ("/messagerie", "Conversations enregistrées"),
+        ("/equipe-maintenant", "Suivi d’équipe enregistré"),
+    ]
+    .into_iter()
+    .filter(|(p, _)| !a.visible(p) && (*p != "/equipe-maintenant" || a.manager))
+    .collect::<Vec<_>>();
+    let can_create = a.enabled("leave_requests") && a.permissions.contains("request.create.self");
+    let actions = html! {
+        @if a.record&&a.enabled("leave_requests"){a href="/equipe/absences"{"Enregistrer une absence pour l’équipe"}}
+        @if a.enabled("balance_projection")&&a.permissions.contains("projection.view.team"){a href="/projection-equipe"{"Projections de congés"}}
+        a href="/agences"{"Sites et agences"}
+    };
+    let sidebar = html! {
+        @if can_create {a.newleave href="/poser"{"＋ Poser un congé"}}
+        @for (id,url,label) in rows{
+            @if a.allowed(id,counters.pending_approvals)&&a.visible(url)&&!hidden.contains(&id){
+                @let count=match id{"messagerie"=>counters.unread_messages,"validations"=>counters.pending_approvals,_=>0};
+                a href=(url) aria-current=[(url==path).then_some("page")]{(label) @if count>0{span.count{(count)}}}
+            }
+        }
+        @if !history.is_empty(){
+            details{summary{"Historique"} @for (url,label) in history{a href=(url){(label)}}}
+        }
+        @for (label,url) in &shortcuts{@if a.visible(url){a.shortcut href=(url){(label)}}}
+        a.editnav href="/profil/navigation"{"Personnaliser le menu"}
+    };
+    let top = html! {
+        @if c.environment!="prod"{span.environment{(c.environment)}}
+        a href="/notifications"{"Notifications" @if counters.unread_notifications>0{span.count{(counters.unread_notifications)}}}
+        a.profilelink href="/profil" aria-label="Mon profil"{(u.display.as_ref().unwrap_or(&u.first))}
+        form action="/logout" method="post"{button.secondary type="submit"{"Déconnexion"}}
+    };
+    let footer = legal::footer(&a.slug, &u.settings["legalTexts"]);
+    Ok(Panel { collapsed, sidebar, top, footer, counters, actions })
+}
+const EDIT: &str = "/profil/navigation";
+pub(super) async fn editor(Extension(u): Extension<Option<User>>, h: HeaderMap) -> Result<Response> {
+    if let Err(r) = pages::signed(u) {
+        return Ok(r.into_response());
+    }
+    let ranks = order(&pref(&h, "nav:ordre").unwrap_or_default());
+    let hidden = ids(&pref(&h, "nav:masques").unwrap_or_default());
+    let links = shortcuts(&pref(&h, "nav:liens").unwrap_or_default());
+    let collapsed = pref(&h, "sidebar").as_deref() == Some("collapsed");
+    let mut rows = ITEMS;
+    rows.sort_by_key(|r| ranks.iter().position(|k| *k == r.0));
+    Ok(pages::layout(
+        "Personnaliser le menu",
+        html! {
+            a href="/profil"{"Mon profil"}
+            h1{"Personnaliser le menu"}
+            p{"Seules les rubriques auxquelles vous avez accès apparaissent dans le menu. Vous pouvez les ordonner ou les masquer sur cet appareil."}
+            form method="post" action=(EDIT){
+                section{
+                    label.inlinecheck{input type="checkbox" name="collapsed" checked[collapsed];" Replier la barre latérale"}
+                    @for (i,(id,_,label)) in rows.into_iter().enumerate(){
+                        div.menuline{
+                            label.inlinecheck{input type="checkbox" name="visible" value=(id) checked[!hidden.contains(&id)];(label)}
+                            label{"Position" input name=(id) type="number" min="1" max=(ITEMS.len()) value=(i+1) required;}
+                        }
+                    }
+                }
+                h2{"Mes raccourcis"}
+                p{"Ajoutez jusqu’à trois liens internes à Tempo. Effacez les deux champs pour retirer un raccourci."}
+                section{
+                    @for i in 0..3{
+                        div.cards{
+                            label{"Libellé "(i+1) input name={"label"(i)} value=(links.get(i).map_or("",|r|r.0.as_str())) maxlength="30";}
+                            label{"Chemin" input name={"url"(i)} value=(links.get(i).map_or("",|r|r.1.as_str())) maxlength="120" placeholder="/calendrier" list="navpaths";}
+                        }
+                    }
+                    datalist id="navpaths"{@for (_,url,label) in ITEMS{option value=(url){(label)}}}
+                }
+                p.calbar{button name="action" value="save"{"Enregistrer"}button.secondary name="action" value="reset" formnovalidate{"Rétablir les réglages par défaut"}}
+            }
+        },
+        true,
+    ))
+}
+pub(super) async fn save(
+    State(app): State<App>,
+    Extension(u): Extension<Option<User>>,
+    Form(f): Form<Fields>,
+) -> Result<Response> {
+    if let Err(r) = pages::signed(u) {
+        return Ok(r.into_response());
+    }
+    let mut response = Redirect::to(EDIT).into_response();
+    let mut values = BTreeMap::from([
+        ("nav:ordre", String::new()),
+        ("nav:masques", String::new()),
+        ("nav:liens", String::new()),
+        ("sidebar", "expanded".to_owned()),
+    ]);
+    match f.get("action") {
+        "reset" => (),
+        "save" => {
+            let visible = f.all("visible");
+            let mut rows = vec![];
+            let mut hide = vec![];
+            for (id, ..) in ITEMS {
+                rows.push((f.number(id, 1, ITEMS.len() as i32)?, id));
+                if !visible.contains(&id) {
+                    hide.push(id);
+                }
+            }
+            rows.sort_by_key(|p| p.0);
+            let mut links = vec![];
+            for i in 0..3 {
+                let label = f.text(&format!("label{i}"), 30, false)?.replace(['|', ';'], " ");
+                let url = f.text(&format!("url{i}"), 120, false)?;
+                if label.trim().is_empty() && url.is_empty() {
+                    continue;
+                }
+                if label.trim().is_empty() || !valid(url) || url.contains(";;") {
+                    return Err(Problem::rule(
+                        StatusCode::UNPROCESSABLE_ENTITY,
+                        "invalid_shortcut",
+                        "Indiquez un libellé et un chemin interne à Tempo.",
+                    ));
+                }
+                links.push(format!("{label}|{url}"));
+            }
+            values.insert("nav:ordre", rows.into_iter().map(|(_, id)| id).collect::<Vec<_>>().join(","));
+            values.insert("nav:masques", hide.join(","));
+            values.insert("nav:liens", links.join(";;"));
+            if f.enabled("collapsed") {
+                values.insert("sidebar", "collapsed".into());
+            }
+        }
+        _ => return Err(Problem::denied("Action inconnue.")),
+    }
+    for (key, value) in values {
+        cookie(&mut response, &app.config, key, &value)?;
+    }
+    Ok(response)
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn internal_only() {
+        for value in ["//example.org", "https://example.org", "/a\\b", "/a\nb", "/a:b"] {
+            assert!(!valid(value));
+        }
+        assert_eq!(shortcuts("Test|/admin;;A|//example.org;;B|/b;;C|/c;;D|/d").len(), 3);
+        assert_eq!(ids("invalid, calendrier, calendrier,accueil"), ["calendrier", "accueil"]);
+        assert_eq!(feature("/planning-equipe/equite?test=1"), Some("shift_equity"));
+        assert_eq!(feature("/planning-equipe/echanges/"), Some("shift_swaps"));
+        assert_eq!(feature("/planning-equipe-extra"), None);
+    }
+}

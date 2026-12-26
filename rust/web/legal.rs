@@ -136,7 +136,10 @@ pub(super) async fn organization(tx: &mut PgConnection, code: &str) -> Result<Op
     Ok(Some(Organization { id, name, slug, zone: timezone.parse().unwrap_or(chrono_tz::Europe::Paris), texts }))
 }
 pub(super) fn links(org: &Organization) -> Markup {
-    html! { @for page in PAGES{ @if page.read(&org.texts).is_some(){p{a href=(page.link(&org.slug)){(page.label)}}}} }
+    footer(&org.slug, &org.texts)
+}
+pub(super) fn footer(slug: &str, texts: &Value) -> Markup {
+    html! { @for page in PAGES{ @if page.read(texts).is_some(){p{a href=(page.link(slug)){(page.label)}}}} }
 }
 pub(super) async fn public(State(app): State<App>, path: MatchedPath, Query(q): Query<Space>) -> Result<Response> {
     let mut conn = app.config.pool.acquire().await?;
