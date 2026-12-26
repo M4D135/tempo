@@ -1,0 +1,22 @@
+[package]
+name = "tempo-ui"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+path = "lib.rs"
+
+[dependencies]
+wasm-bindgen = "=0.2.130"
+wasm-bindgen-futures = "=0.4.80"
+js-sys = "=0.3.107"
+web-sys = { version = "=0.3.107", features = [
+  "Document", "Window", "Location", "Storage", "Event", "EventTarget", "KeyboardEvent",
+  "Node", "NodeList", "Element", "DomTokenList", "HtmlElement", "HtmlDialogElement",
+  "HtmlButtonElement", "HtmlInputElement", "HtmlSelectElement", "HtmlFormElement",
+  "HtmlImageElement", "PointerEvent", "MouseEvent", "Response", "Request", "RequestInit",
+  "Headers", "FormData", "UrlSearchParams", "DomRect", "VisibilityState", "FocusEvent",
+  "History", "Navigator", "HtmlDocument", "HtmlDetailsElement", "AbortController", "AbortSignal"
+] }

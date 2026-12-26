@@ -47,7 +47,7 @@ pub(super) async fn run(c: &Config, name: &str, args: &[String]) -> Result<Value
     result
 }
 impl Demo {
-    async fn prepare(c: Config, name: &str) -> Result<Self> {
+    async fn prepare(mut c: Config, name: &str) -> Result<Self> {
         let today = Utc::now().with_timezone(&chrono_tz::Europe::Paris).date_naive();
         let pw = Uuid::new_v4().simple().to_string();
         let proof = identity::hash(pw.clone()).await?;
@@ -72,6 +72,7 @@ impl Demo {
             String::new()
         };
         tx.commit().await?;
+        c.public_landing = true;
         let app = router(c);
         let form = url::form_urlencoded::Serializer::new(String::new())
             .extend_pairs([("email", email), ("password", &pw)])
@@ -185,6 +186,27 @@ impl Demo {
             }
         }
         if mobile {
+            chrome.live()?;
+            chrome.viewport(1280, 720, false)?;
+            record(
+                &mut chrome,
+                "landing-dark.jpg".into(),
+                "/",
+                None,
+                "html[data-tempo=ready][data-scheme=dark] #ecrans img",
+                90,
+            )?;
+            chrome.click("button.scheme")?;
+            chrome.wait_for("html[data-scheme=light] #ecrans img[src$='-light.jpg']")?;
+            chrome.viewport(320, 720, true)?;
+            record(
+                &mut chrome,
+                "landing-mobile.png".into(),
+                "/",
+                None,
+                "html[data-tempo=ready][data-scheme=light] #ecrans img",
+                90,
+            )?;
             chrome.viewport(390, 844, false)?;
             for (file, path) in [("profil", "/profil"), ("accueil", "/accueil"), ("calendrier", &q)] {
                 record(&mut chrome, format!("mobile-{file}.png"), path, None, "main h1", 90)?;

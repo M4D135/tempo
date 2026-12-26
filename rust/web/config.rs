@@ -12,6 +12,7 @@ pub enum Authority {
 
 pub struct Config {
     pub pool: PgPool,
+    pub public_landing: bool,
     pub(super) reset: super::reset::Settings,
     pub environment: &'static str,
     pub base: Url,
@@ -117,6 +118,7 @@ impl Config {
             .connect_lazy(&database)
             .map_err(|_| "Connexion PostgreSQL invalide.")?;
         Ok(Self {
+            public_landing: get("TEMPO_PUBLIC_LANDING") == "1",
             pool,
             reset: super::reset::Settings::load(&database, &raw_env, &get),
             action_key: super::mail_decision::key(environment, &get("MAIL_ACTION_SECRET")),

@@ -156,6 +156,11 @@ pub(super) async fn screenshot(
     Extension(u): Extension<Option<User>>,
     Path(file): Path<String>,
 ) -> Result<Response> {
+    if app.config.public_landing
+        && let Some(data) = landing::image(&file)
+    {
+        return Ok(([(header::CONTENT_TYPE, "image/jpeg")], data).into_response());
+    }
     check(&app.config, &User::require(u)?).await?;
     Ok(match image(&file) {
         Some(bytes) => ([(header::CONTENT_TYPE, "image/png")], bytes).into_response(),

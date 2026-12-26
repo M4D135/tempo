@@ -256,7 +256,46 @@ impl Browser {
         }
         Ok(())
     }
+    pub(super) fn live(&mut self) -> Result<()> {
+        self.call("Emulation.setScriptExecutionDisabled", json!({"value":false}))?;
+        Ok(())
+    }
+    pub(super) fn wait_for(&mut self, selector: &str) -> Result<u64> {
+        let start = Instant::now();
+        loop {
+            let doc = self.call("DOM.getDocument", json!({"depth":0}))?;
+            let result = self.call("DOM.querySelector", json!({"nodeId":doc["root"]["nodeId"],"selector":selector}))?;
+            if let Some(id) = result["nodeId"].as_u64().filter(|n| *n > 0) {
+                return Ok(id);
+            }
+            if start.elapsed() > Duration::from_secs(5) {
+                return Err(Problem::rule(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "capture_wait",
+                    "Élément interactif absent.",
+                ));
+            }
+            std::thread::sleep(Duration::from_millis(25));
+        }
+    }
+    pub(super) fn click(&mut self, selector: &str) -> Result<()> {
+        let id = self.wait_for(selector)?;
+        self.call("DOM.scrollIntoViewIfNeeded", json!({"nodeId":id}))?;
+        let geometry = self.call("DOM.getBoxModel", json!({"nodeId":id}))?;
+        let box_ = geometry["model"]["border"].as_array().filter(|a| a.len() == 8).ok_or_else(failure)?;
+        let center = |index: usize| -> Result<f64> {
+            Ok((box_[index].as_f64().ok_or_else(failure)? + box_[index + 4].as_f64().ok_or_else(failure)?) / 2.)
+        };
+        let (x, y) = (center(0)?, center(1)?);
+        for kind in ["mousePressed", "mouseReleased"] {
+            self.call("Input.dispatchMouseEvent", json!({"type":kind,"x":x,"y":y,"button":"left","clickCount":1}))?;
+        }
+        Ok(())
+    }
     pub(super) fn frame(&mut self, selector: &str, position: Option<i64>) -> Result<()> {
+        if selector.contains("[data-tempo=ready]") {
+            self.wait_for(selector)?;
+        }
         let doc = self.call("DOM.getDocument", json!({"depth":0}))?;
         let selected = self.call("DOM.querySelector", json!({"nodeId":doc["root"]["nodeId"],"selector":selector}))?;
         let id = selected["nodeId"].as_u64().filter(|n| *n > 0).ok_or_else(|| {

@@ -32,7 +32,7 @@ pub(super) async fn page(State(app): State<App>, Query(q): Query<legal::Space>) 
                     label{"Code de votre espace" input name="workspace" maxlength="64" value=(space);}
                     label{"Prénom" input name="firstName" required maxlength="80" autocomplete="given-name";}
                     label{"Nom" input name="lastName" required maxlength="80" autocomplete="family-name";}
-                    label{"Adresse e-mail" input type="email" name="email" required maxlength="200" autocomplete="email";}
+                    label{"Email professionnel" input type="email" name="email" required maxlength="200" autocomplete="email";}
                     label{"Message facultatif" textarea name="message" maxlength="1000"{}}
                     @if let Some(ref o)=org{ (legal::links(o)) }
                     button{"Envoyer la demande"}

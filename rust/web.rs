@@ -81,6 +81,7 @@ mod handovers;
 mod help;
 mod holidayadmin;
 mod home;
+mod landing;
 mod legal;
 mod mydata;
 mod oidc;
@@ -222,7 +223,17 @@ async fn inspect(app: &App, mut req: Request, next: Next) -> Result<Response> {
     if route.starts_with("/api/internal/identity/") {
         return Ok(next.run(req).await);
     }
-    if matches!(route, "/api/health" | "/api/ready") {
+    if matches!(
+        route,
+        "/api/health"
+            | "/api/ready"
+            | "/icon.svg"
+            | "/favicon.ico"
+            | "/robots.txt"
+            | "/tempo_ui.js"
+            | "/tempo_ui_bg.wasm"
+            | "/tempo.css"
+    ) {
         return Ok(next.run(req).await);
     }
     if route.starts_with("/api/auth/oidc/") {
@@ -306,7 +317,7 @@ async fn guard(State(app): State<App>, req: Request, next: Next) -> Response {
     );
     h.insert(
         "content-security-policy",
-        "default-src 'self'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+        "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
             .parse()
             .unwrap(),
     );
@@ -328,6 +339,33 @@ pub fn router(config: Config) -> Router {
     let app = Arc::new(Server { config, start: Instant::now(), limits: Default::default() });
     Router::new()
         .merge(identity::routes())
+        .route(
+            "/icon.svg",
+            get(async || ([(header::CONTENT_TYPE, "image/svg+xml")], include_str!("../public/icon.svg"))),
+        )
+        .route(
+            "/favicon.ico",
+            get(async || ([(header::CONTENT_TYPE, "image/x-icon")], &include_bytes!("../public/favicon.ico")[..])),
+        )
+        .route("/robots.txt", get(async || include_str!("../public/robots.txt")))
+        .route(
+            "/tempo_ui.js",
+            get(async || {
+                (
+                    [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+                    include_str!(concat!(env!("OUT_DIR"), "/tempo_ui.js")),
+                )
+            }),
+        )
+        .route(
+            "/tempo_ui_bg.wasm",
+            get(async || {
+                (
+                    [(header::CONTENT_TYPE, "application/wasm")],
+                    &include_bytes!(concat!(env!("OUT_DIR"), "/tempo_ui_bg.wasm"))[..],
+                )
+            }),
+        )
         .route("/api/ready", get(probe))
         .route("/api/health", get(probe))
         .route("/api/v1/exports/pointage", get(download::download))

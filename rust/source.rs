@@ -10,6 +10,9 @@ pub const INPUTS: &[&str] = &[
     "rust",
     "prisma/migrations",
     "public/screenshots",
+    "public/robots.txt",
+    "public/icon.svg",
+    "public/favicon.ico",
     "docs/centre",
     "docs/deployment/services/guide.json",
     "deploy/linux/sql",
@@ -18,6 +21,10 @@ pub const INPUTS: &[&str] = &[
 pub fn included(name: &str) -> bool {
     name.split('/').all(|c| !c.starts_with('.') && c != "secrets")
         && (matches!(name, "Cargo.toml" | "Cargo.lock" | "build.rs" | "docs/deployment/services/guide.json")
+            || matches!(
+                name,
+                "rust/client/Cargo.toml" | "public/robots.txt" | "public/icon.svg" | "public/favicon.ico"
+            )
             || name.starts_with("rust/") && [".rs", ".css", ".sql", ".json"].iter().any(|ext| name.ends_with(ext))
             || name.starts_with("prisma/migrations/")
                 && (name.ends_with("/migration.sql") || name.ends_with("migration_lock.toml"))

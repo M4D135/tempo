@@ -14,11 +14,15 @@ async fn single_first_admin_and_configuration() {
     let db = &conf.pool;
     let path = "/premiere-installation";
     assert_eq!(get(&app, path, "").await.status, 404);
+    let mut public = config(&url, "300");
+    public.public_landing = true;
+    let landing = router(public);
     let initial = hash_setup_code(&generate_setup_code());
     assert!(arm_installation(&conf, &initial, "invalid slug").await.is_err());
     assert_eq!(arm_installation(&conf, &initial, "premier").await.unwrap(), ArmOutcome::Armed);
     assert_eq!(arm_installation(&conf, &initial, "premier").await.unwrap(), ArmOutcome::AlreadyArmed);
     assert_eq!(get(&app, "/login", "").await.headers[LOCATION], path);
+    assert_eq!(get(&landing, "/", "").await.headers[LOCATION], path);
     let code = generate_setup_code();
     let hash = hash_setup_code(&code);
     assert_eq!(arm_installation(&conf, &hash, "premier").await.unwrap(), ArmOutcome::Rearmed);

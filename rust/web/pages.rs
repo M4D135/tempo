@@ -5,6 +5,16 @@ pub(super) async fn style() -> impl IntoResponse {
     ([(header::CONTENT_TYPE, "text/css; charset=utf-8")], include_str!("tempo.css"))
 }
 
+pub(super) fn assets() -> Markup {
+    html! {
+        link rel="icon" href="/icon.svg" type="image/svg+xml";
+        link rel="stylesheet" href="/tempo.css";
+        script type="module" src="/tempo_ui.js"{}
+    }
+}
+pub(super) fn toggle() -> Markup {
+    html! {button.scheme type="button" aria-label="Passer en mode clair" hidden{"☀"}}
+}
 pub(super) fn layout(title: &str, content: Markup, signed_in: bool) -> Response {
     let panel = if signed_in {
         navigation::current(|p| (p.sidebar.clone(), p.top.clone(), p.footer.clone(), p.collapsed))
@@ -18,7 +28,7 @@ pub(super) fn layout(title: &str, content: Markup, signed_in: bool) -> Response 
                 meta charset="utf-8";
                 meta name="viewport" content="width=device-width, initial-scale=1";
                 title{(title)" · Tempo"}
-                link rel="stylesheet" href="/tempo.css";
+                (assets())
             }
             body{
                 a.skip href="#contenu"{"Aller au contenu"}
@@ -34,6 +44,7 @@ pub(super) fn layout(title: &str, content: Markup, signed_in: bool) -> Response 
                         }
                         span{"Tempo" small{"Congés · Présences"}}
                     }
+                    (toggle())
                     @if let Some((_,top,_,_))=&panel{(top)}
                     @else if signed_in{a href="/accueil"{"Accueil"}}
                 }}
@@ -50,11 +61,14 @@ pub(super) fn layout(title: &str, content: Markup, signed_in: bool) -> Response 
         }
     }.into_string()).into_response()
 }
-pub(super) async fn root(State(app): State<App>, Extension(u): Extension<Option<User>>) -> Redirect {
+pub(super) async fn root(State(app): State<App>, Extension(u): Extension<Option<User>>) -> Response {
     if onboarding::pending(&app.config).await {
-        return Redirect::to("/premiere-installation");
+        return Redirect::to("/premiere-installation").into_response();
     }
-    Redirect::to(if u.is_some() { "/accueil" } else { "/login" })
+    if app.config.public_landing {
+        return landing::page();
+    }
+    Redirect::to(if u.is_some() { "/accueil" } else { "/login" }).into_response()
 }
 pub(super) fn local_path(s: &str) -> Option<&str> {
     if s.len() > 2048
@@ -110,12 +124,12 @@ pub(super) async fn login(
         Ok(mut conn) => legal::organization(&mut conn, workspace).await.ok().flatten(),
         Err(_) => None,
     };
-    login_form(message, next, oidc::active(&app.config).await, org.as_ref())
+    login_form(message, next, oidc::active(&app.config).await, org.as_ref(), "")
 }
-pub(super) fn login_error(error: &str, next: Option<&str>) -> Response {
-    login_form(error, next, false, None)
+pub(super) fn login_error(error: &str, next: Option<&str>, email: &str) -> Response {
+    login_form(error, next, false, None, email)
 }
-fn login_form(error: &str, next: Option<&str>, sso: bool, org: Option<&legal::Organization>) -> Response {
+fn login_form(error: &str, next: Option<&str>, sso: bool, org: Option<&legal::Organization>, email: &str) -> Response {
     layout(
         "Connexion",
         html! {
@@ -124,7 +138,7 @@ fn login_form(error: &str, next: Option<&str>, sso: bool, org: Option<&legal::Or
                 @if !error.is_empty(){p.error role="alert"{(error)}}
                 form method="post" action="/login"{
                     @if let Some(path)=next {input type="hidden" name="next" value=(path);}
-                    label{"Adresse e-mail ou identifiant" input type="text" name="email" autocomplete="username" autocapitalize="none" maxlength="320" required;}
+                    label{"Adresse e-mail ou identifiant" input type="text" name="email" value=(email) aria-label="Adresse email ou identifiant" autocomplete="username" autocapitalize="none" maxlength="320" required;}
                     label{"Mot de passe" input type="password" name="password" autocomplete="current-password" maxlength="200" required;}
                     button type="submit"{"Se connecter"}
                 }

@@ -67,3 +67,9 @@ socket2 = "0.6"
 
 [build-dependencies]
 sha2 = "0.10"
+wasm-bindgen-cli-support = "=0.2.130"
+
+[workspace]
+members = ["rust/client"]
+default-members = ["."]
+resolver = "3"

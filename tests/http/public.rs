@@ -290,3 +290,49 @@ async fn audit_families_pagination_and_export_permissions() {
     assert_eq!(get(&t.app, audit, &t.manager_cookie).await.status, 403);
     assert!(!get(&t.app, exports, &t.manager_cookie).await.body.contains("/api/v1/exports/audit"));
 }
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable"]
+async fn public_home_is_opt_in_and_does_not_expose_internal_documentation() {
+    use axum::{body::Body, http::Request};
+    use tower::ServiceExt;
+    let url = test_url();
+    let mut conf = config(&url, "500");
+    let private = router(config(&url, "500"));
+    assert_eq!(get(&private, "/", "").await.headers[header::LOCATION], "/login");
+    let jpg = "/screenshots/team-planning-dark.jpg";
+    assert_eq!(get(&private, jpg, "").await.status, 401);
+    conf.public_landing = true;
+    let app = router(conf);
+    let p = get(&app, "/", "").await;
+    assert_eq!(p.status, 200);
+    for value in [
+        "Vos équipes,",
+        "au bon rythme.",
+        "Aller au contenu",
+        "Demander un accès",
+        "Accéder à Tempo",
+        "Voir les écrans",
+        "La badgeuse fait partie de Tempo.",
+        "Activez ce qui vous sert.",
+        "Tempo — Planning, pointage et gestion d’équipe",
+    ] {
+        assert!(p.body.contains(value), "{value}");
+    }
+    assert_eq!(p.body.matches("<figure>").count(), 3);
+    for (path, media) in [
+        (jpg, "image/jpeg"),
+        ("/icon.svg", "image/svg+xml"),
+        ("/tempo_ui_bg.wasm", "application/wasm"),
+        ("/favicon.ico", "image/x-icon"),
+    ] {
+        let res = app.clone().oneshot(Request::get(path).body(Body::empty()).unwrap()).await.unwrap();
+        assert_eq!(res.status(), 200);
+        assert_eq!(res.headers()[header::CONTENT_TYPE], media);
+    }
+    assert_eq!(get(&app, "/screenshots/documentation-pilotage.png", "").await.status, 401);
+    assert!(get(&app, "/robots.txt", "").await.body.contains("Disallow: /api/"));
+    let invalid = post(&app, "/login", "", "email=no-account%40tempo.test&password=never-show-this-input".into()).await;
+    assert!(invalid.body.contains("value=\"no-account@tempo.test\""));
+    assert!(!invalid.body.contains("never-show-this-input"));
+}

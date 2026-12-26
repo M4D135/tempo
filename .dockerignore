@@ -17,6 +17,9 @@
 !deploy/linux/sql/
 !deploy/linux/sql/*.sql
 !public/screenshots/
+!public/favicon.ico
+!public/icon.svg
+!public/robots.txt
 !public/screenshots/**
 **/.env*
 **/secrets

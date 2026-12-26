@@ -31,7 +31,8 @@ async fn readiness_csrf_and_anonymous_budgets() {
     assert_eq!(get(&app, "/accueil", "").await.headers[header::LOCATION], "/login");
     let page = get(&app, "/login", "").await;
     assert!(page.body.contains("autocomplete=\"current-password\""));
-    assert!(!page.body.contains("<script"));
+    assert_eq!(page.body.matches("<script").count(), 1);
+    assert!(page.body.contains(r#"<script type="module" src="/tempo_ui.js"></script>"#));
 }
 async fn fixture(db: &PgPool, user: &str, org: &str, password: &str) {
     let hash = bcrypt::hash(password, 4).unwrap();
