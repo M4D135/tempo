@@ -257,6 +257,22 @@ async fn migrate_local(
     Ok(Some(version))
 }
 
+pub(super) async fn create_session(
+    tx: &mut sqlx::PgConnection,
+    c: &Config,
+    h: &HeaderMap,
+    id: &str,
+    version: Option<i32>,
+) -> Result<axum::http::HeaderValue> {
+    let agent =
+        h.get(header::USER_AGENT).and_then(|s| s.to_str().ok()).map(|s| s.chars().take(255).collect::<String>());
+    let token = URL_SAFE_NO_PAD.encode(rand::random::<[u8; 32]>());
+    let session = cookie(c, &token, c.ttl)?;
+    sqlx::query(r#"INSERT INTO "Session"(id,"userId","subjectVersion","expiresAt","userAgent") VALUES($1,$2,$3,(now() AT TIME ZONE 'UTC') + $4 * interval '1 second',$5)"#)
+        .bind(digest(&token)).bind(id).bind(version).bind(c.ttl as f64).bind(agent).execute(&mut *tx).await?;
+
+    Ok(session)
+}
 pub(super) async fn open(
     tx: &mut sqlx::PgConnection,
     c: &Config,
@@ -266,13 +282,7 @@ pub(super) async fn open(
     version: Option<i32>,
     action: &str,
 ) -> Result<axum::http::HeaderValue> {
-    let agent =
-        h.get(header::USER_AGENT).and_then(|s| s.to_str().ok()).map(|s| s.chars().take(255).collect::<String>());
-    let token = URL_SAFE_NO_PAD.encode(rand::random::<[u8; 32]>());
-    let session = cookie(c, &token, c.ttl)?;
-    sqlx::query(r#"INSERT INTO "Session"(id,"userId","subjectVersion","expiresAt","userAgent") VALUES($1,$2,$3,(now() AT TIME ZONE 'UTC') + $4 * interval '1 second',$5)"#)
-        .bind(digest(&token)).bind(id).bind(version).bind(c.ttl as f64).bind(agent).execute(&mut *tx).await?;
-
+    let session = create_session(tx, c, h, id, version).await?;
     sqlx::query(r#"INSERT INTO "AuditEvent"(id,"organizationId","actorId",action,"subjectType","subjectId") VALUES($1,$2,$3,$4,'user',$3)"#)
         .bind(Uuid::new_v4().simple().to_string()).bind(org).bind(id).bind(action).execute(&mut *tx).await?;
     Ok(session)

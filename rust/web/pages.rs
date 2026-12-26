@@ -69,6 +69,7 @@ pub(super) fn local_path(s: &str) -> Option<&str> {
 }
 #[derive(serde::Deserialize)]
 pub(super) struct LoginQuery {
+    sso: Option<String>,
     next: Option<String>,
 }
 pub(super) async fn login(
@@ -88,9 +89,22 @@ pub(super) async fn login(
     if onboarding::pending(&app.config).await {
         return Redirect::to("/premiere-installation").into_response();
     }
-    login_error("", next)
+    let message = match query.sso.as_deref() {
+        None => "",
+        Some("inactive") => "La connexion SSO est désactivée.",
+        Some("rate_limited") => "Trop de tentatives de connexion. Réessayez dans une minute.",
+        Some("state") => "La demande de connexion a expiré ou a changé. Recommencez.",
+        Some("email_unverified") => "Le fournisseur n’a pas confirmé votre adresse e-mail.",
+        Some("unknown_account") => "Aucun compte actif ne correspond à cette adresse.",
+        Some("shared_authority") => "Utilisez la connexion de votre autorité partagée.",
+        Some(_) => "Connexion SSO impossible. Vous pouvez utiliser votre mot de passe.",
+    };
+    login_form(message, next, oidc::active(&app.config).await)
 }
 pub(super) fn login_error(error: &str, next: Option<&str>) -> Response {
+    login_form(error, next, false)
+}
+fn login_form(error: &str, next: Option<&str>, sso: bool) -> Response {
     layout(
         "Connexion",
         html! {
@@ -103,6 +117,7 @@ pub(super) fn login_error(error: &str, next: Option<&str>) -> Response {
                     label{"Mot de passe" input type="password" name="password" autocomplete="current-password" maxlength="200" required;}
                     button type="submit"{"Se connecter"}
                 }
+                @if sso {p{a href="/api/auth/oidc/start"{"Connexion avec le compte de l’entreprise (SSO)"}}}
             }
         },
         false,

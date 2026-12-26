@@ -2427,6 +2427,7 @@ dependencies = [
  "regex",
  "reqwest",
  "resvg",
+ "ring",
  "rust_xlsxwriter",
  "rustix",
  "serde",

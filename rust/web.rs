@@ -57,6 +57,7 @@ mod handovers;
 mod help;
 mod holidayadmin;
 mod mydata;
+mod oidc;
 mod print;
 mod rights_pages;
 mod visualdata;
@@ -186,6 +187,16 @@ async fn inspect(app: &App, mut req: Request, next: Next) -> Result<Response> {
     }
     if matches!(route, "/api/health" | "/api/ready") {
         return Ok(next.run(req).await);
+    }
+    if route.starts_with("/api/auth/oidc/") {
+        let key = limit::key("public", &limit::ip(req.headers()), route);
+        let mut res = if app.limits.take(key, 30, std::time::Duration::from_secs(60)).is_err() {
+            axum::response::Redirect::temporary("/login?sso=rate_limited").into_response()
+        } else {
+            next.run(req).await
+        };
+        res.headers_mut().insert("x-robots-tag", "noindex, nofollow".parse().unwrap());
+        return Ok(res);
     }
     if route == "/api/v1/calendrier/abonnement/feed/{token}" {
         let key = limit::key("public", &limit::ip(req.headers()), route);
@@ -334,6 +345,9 @@ pub fn router(config: Config) -> Router {
         .route("/admin/taches", get(jobalerts::page).post(jobalerts::save))
         .route("/admin/retention", get(retention::page).post(retention::save))
         .route("/admin/retention/purger", post(retention::remove))
+        .route("/admin/sso", get(oidc::settings::page).post(oidc::settings::save))
+        .route("/api/auth/oidc/start", get(oidc::start))
+        .route("/api/auth/oidc/callback", get(oidc::callback))
         .route("/login", get(pages::login).post(auth::login))
         .route("/logout", post(auth::logout))
         .route("/", get(pages::root))

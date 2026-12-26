@@ -3211,3 +3211,6 @@ async fn visual_render_pdf_png_and_stale_preview() {
         2
     );
 }
+
+#[path = "http/oidc.rs"]
+mod oidc;

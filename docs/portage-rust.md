@@ -242,6 +242,14 @@ des droits sont vérifiées avant de remettre le fichier et de tracer le retrait
 Les instantanés au format JSON restent disponibles sur
 `/api/v1/exports/calendrier-visuel`.
 
+La page `/admin/sso` et les deux routes de connexion OpenID Connect
+conservent le format des réglages et du cookie temporaire. Le test utilise un
+fournisseur en mémoire avec clé éphémère, vérification PKCE et rotation JWKS.
+Les paramètres d’environnement ne s’appliquent qu’à une installation avec une
+seule organisation. Le serveur refuse une session OIDC sans preuve de version
+en mode d’identité partagée. Dans ce mode, utiliser la connexion à l’autorité.
+Le test avec un fournisseur externe reste à effectuer.
+
 ## Suite du portage
 
 1. Terminer les règles partagées avec le navigateur, les périodes comptables,
