@@ -16,9 +16,11 @@ mod api;
 mod auth;
 mod catalog;
 mod config;
+mod drafts;
 mod inbox;
 mod limit;
 mod pages;
+mod store;
 use auth::User;
 pub use config::{Authority, Config, check_database};
 
@@ -29,25 +31,37 @@ struct Server {
 }
 type App = Arc<Server>;
 type Result<T> = std::result::Result<T, Problem>;
-struct Problem(StatusCode, &'static str, &'static str, Option<&'static str>);
+struct Problem(StatusCode, &'static str, String, Option<&'static str>);
 impl Problem {
+    fn rule(status: StatusCode, code: &'static str, detail: impl Into<String>) -> Self {
+        Self(status, "Règle métier", detail.into(), Some(code))
+    }
     fn internal() -> Self {
-        Self(StatusCode::INTERNAL_SERVER_ERROR, "Erreur interne", "Une erreur inattendue est survenue.", None)
+        Self(StatusCode::INTERNAL_SERVER_ERROR, "Erreur interne", "Une erreur inattendue est survenue.".into(), None)
     }
     fn denied(detail: &'static str) -> Self {
-        Self(StatusCode::FORBIDDEN, "Accès refusé", detail, None)
+        Self(StatusCode::FORBIDDEN, "Accès refusé", detail.into(), None)
     }
     fn unavailable() -> Self {
         Self(
             StatusCode::SERVICE_UNAVAILABLE,
             "Connexion indisponible",
-            "Service de connexion indisponible. Réessayez dans un instant ou contactez votre administrateur.",
+            "Service de connexion indisponible. Réessayez dans un instant ou contactez votre administrateur.".into(),
             None,
         )
     }
 }
 impl From<sqlx::Error> for Problem {
-    fn from(_: sqlx::Error) -> Self {
+    fn from(error: sqlx::Error) -> Self {
+        if let Some(db) = error.as_database_error()
+            && matches!(db.code().as_deref(), Some("40001" | "40P01"))
+        {
+            return Self::rule(
+                StatusCode::CONFLICT,
+                "concurrent_update",
+                "Trop d’opérations simultanées sur ces données. Réessayez dans un instant.",
+            );
+        }
         Self::internal()
     }
 }
@@ -77,7 +91,7 @@ fn limited(seconds: u64) -> Response {
     let mut res = Problem(
         StatusCode::TOO_MANY_REQUESTS,
         "Trop de requêtes",
-        "Trop de requêtes en peu de temps. Réessayez dans un instant.",
+        "Trop de requêtes en peu de temps. Réessayez dans un instant.".into(),
         Some("rate_limited"),
     )
     .into_response();
@@ -89,7 +103,12 @@ async fn inspect(app: &App, mut req: Request, next: Next) -> Result<Response> {
     if !matches!(*req.method(), Method::GET | Method::HEAD | Method::OPTIONS)
         && !origin_ok(req.headers(), &app.config.base)
     {
-        return Err(Problem(StatusCode::FORBIDDEN, "Origine refusée", "Cette requête provient d’un autre site.", None));
+        return Err(Problem(
+            StatusCode::FORBIDDEN,
+            "Origine refusée",
+            "Cette requête provient d’un autre site.".into(),
+            None,
+        ));
     }
     let route = req.extensions().get::<MatchedPath>().map(|p| p.as_str()).unwrap_or("");
     if matches!(route, "/api/health" | "/api/ready") {
@@ -144,7 +163,8 @@ pub fn router(config: Config) -> Router {
         .route("/api/v1/me", get(api::me))
         .route("/api/v1/me/balances", get(api::balances))
         .route("/api/v1/me/counters", get(api::counters))
-        .route("/api/v1/leave-requests", get(api::requests))
+        .route("/api/v1/leave-requests", get(api::requests).post(drafts::create_json))
+        .route("/poser", get(drafts::form).post(drafts::create_form))
         .route("/login", get(pages::login).post(auth::login))
         .route("/logout", post(auth::logout))
         .route("/", get(pages::root))

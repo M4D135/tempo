@@ -1743,6 +1743,7 @@ dependencies = [
  "bcrypt",
  "chrono",
  "chrono-tz",
+ "indexmap",
  "maud",
  "percent-encoding",
  "rand 0.9.5",

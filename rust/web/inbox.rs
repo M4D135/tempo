@@ -20,7 +20,7 @@ fn when(date: NaiveDateTime, u: &User) -> String {
     date.and_utc().with_timezone(&u.zone).format("%d/%m/%Y à %H:%M").to_string()
 }
 fn missing() -> Problem {
-    Problem(StatusCode::NOT_FOUND, "Introuvable", "Cet élément est introuvable.", None)
+    Problem(StatusCode::NOT_FOUND, "Introuvable", "Cet élément est introuvable.".into(), None)
 }
 
 pub(super) async fn notifications(State(app): State<App>, Extension(u): Extension<Option<User>>) -> Result<Response> {
@@ -304,18 +304,21 @@ pub(super) async fn send(
         return Err(Problem(
             StatusCode::BAD_REQUEST,
             "Requête invalide",
-            "Vérifiez le destinataire, l’objet et le corps du message.",
+            "Vérifiez le destinataire, l’objet et le corps du message.".into(),
             Some("validation"),
         ));
     }
     let mut tx = c.pool.begin().await?;
     sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE").execute(&mut *tx).await?;
-    let enabled:bool=sqlx::query_scalar(r#"SELECT coalesce(
-        CASE WHEN jsonb_typeof(f."values"->'messaging')='boolean' THEN (f."values"->>'messaging')::boolean END,
-        CASE WHEN jsonb_typeof(f."legacyDefaults"->'messaging')='boolean' THEN (f."legacyDefaults"->>'messaging')::boolean END,
-        o."messagingEnabled")
+    let (flags, defaults, legacy) = sqlx::query_as::<_, (Option<Value>, Option<Value>, bool)>(
+        r#"SELECT f."values",f."legacyDefaults",o."messagingEnabled"
         FROM "Organization" o LEFT JOIN "OrganizationFeatureConfig" f ON f."organizationId"=o.id
-        WHERE o.id=$1 FOR SHARE OF o"#).bind(&u.org).fetch_one(&mut *tx).await?;
+        WHERE o.id=$1 FOR SHARE OF o"#,
+    )
+    .bind(&u.org)
+    .fetch_one(&mut *tx)
+    .await?;
+    let enabled = crate::features::messaging(flags.unwrap_or_default(), &defaults.unwrap_or_default(), legacy);
     if !enabled || !acl::effective(&mut tx, &u).await?.contains("message.send") {
         return Err(Problem::denied("Vous ne pouvez pas envoyer de message."));
     }

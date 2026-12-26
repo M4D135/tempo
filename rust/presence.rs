@@ -39,7 +39,7 @@ pub struct PresenceRequest {
     pub status: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PresenceMember {
     pub active_start: String,
@@ -62,7 +62,7 @@ pub struct PresenceHalfSummary {
     pub present: usize,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ClassifyPresenceInput<'a> {
     pub schedule: Option<&'a [ScheduleDay]>,
@@ -75,7 +75,7 @@ pub struct ClassifyPresenceInput<'a> {
     pub scheduled: Option<bool>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ClassifyCalendarPresenceInput<'a> {
     pub active_start: NaiveDate,
@@ -90,7 +90,7 @@ pub struct ClassifyCalendarPresenceInput<'a> {
     pub scheduled: Option<bool>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SummarizePresenceInput<'a> {
     pub members: &'a [PresenceMember],

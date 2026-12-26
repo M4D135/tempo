@@ -26,9 +26,12 @@ pub(super) struct User {
 impl User {
     pub fn require(u: Option<Self>) -> Result<Self> {
         match u {
-            None => {
-                Err(Problem(StatusCode::UNAUTHORIZED, "Authentification requise", "Authentification requise.", None))
-            }
+            None => Err(Problem(
+                StatusCode::UNAUTHORIZED,
+                "Authentification requise",
+                "Authentification requise.".into(),
+                None,
+            )),
             Some(u) if u.must_change => {
                 Err(Problem::denied("Vous devez choisir un nouveau mot de passe avant de continuer."))
             }
@@ -67,7 +70,7 @@ pub(super) async fn resolve(c: &Config, h: &HeaderMap) -> Result<Option<User>> {
     let row=sqlx::query(r#"SELECT s."subjectVersion",s."expiresAt" <= (now() AT TIME ZONE 'UTC') AS expired,
         u.id,u."organizationId",u.role::text,u."isSuperAdmin",u."mustChangePassword",u."firstName",u."lastName",u."displayName",u.email,u."birthDate",u."birthdayVisible",
         u.status='ACTIVE' AND u."deletedAt" IS NULL AS active, u."identitySource",u."identitySubjectId",
-        u."passwordHash" IS NOT NULL AS credential,t.id AS team,o.slug,o.timezone,o.settings,COALESCE(CASE WHEN jsonb_typeof(f."values"->'messaging')='boolean' THEN (f."values"->>'messaging')::boolean END,CASE WHEN jsonb_typeof(f."legacyDefaults"->'messaging')='boolean' THEN (f."legacyDefaults"->>'messaging')::boolean END,o."messagingEnabled") AS "messagingEnabled"
+        u."passwordHash" IS NOT NULL AS credential,t.id AS team,o.slug,o.timezone,o.settings,o."messagingEnabled",f."values" AS flags,f."legacyDefaults"
         FROM "Session" s JOIN "User" u ON s."userId"=u.id JOIN "Organization" o ON o.id=u."organizationId"
         LEFT JOIN "OrganizationFeatureConfig" f ON f."organizationId"=o.id LEFT JOIN "Team" t ON t.id=u."primaryTeamId" AND t."organizationId"=o.id WHERE s.id=$1"#)
         .bind(&sid).fetch_optional(&c.pool).await?;
@@ -121,7 +124,11 @@ pub(super) async fn resolve(c: &Config, h: &HeaderMap) -> Result<Option<User>> {
         birthday_visible: r.try_get("birthdayVisible")?,
         zone: r.try_get::<&str, _>("timezone")?.parse().map_err(|_| Problem::internal())?,
         settings: r.try_get("settings")?,
-        messaging: r.try_get("messagingEnabled")?,
+        messaging: crate::features::messaging(
+            r.try_get::<Option<Value>, _>("flags")?.unwrap_or_default(),
+            &r.try_get::<Option<Value>, _>("legacyDefaults")?.unwrap_or_default(),
+            r.try_get("messagingEnabled")?,
+        ),
     }))
 }
 

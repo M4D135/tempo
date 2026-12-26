@@ -1,5 +1,6 @@
 use chrono::{Datelike, NaiveDate, TimeZone};
 use chrono_tz::Tz;
+use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -25,17 +26,29 @@ pub enum SeveritySetting {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkingTimeSettings {
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub max_average_week_minutes: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub average_weekly_hours_severity: Option<SeveritySetting>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub max_day_minutes: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub day_hours_severity: Option<SeveritySetting>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub max_consecutive_days: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub consecutive_days_severity: Option<SeveritySetting>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub min_weekly_rest_minutes: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub weekly_rest_severity: Option<SeveritySetting>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub break_after_minutes: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub min_break_minutes: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub break_severity: Option<SeveritySetting>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub change_notice_days: Option<i32>,
 }
 
@@ -287,7 +300,7 @@ pub fn working_time_issues(input: WorkingTimeIssueInput) -> Vec<WorkingTimeIssue
         date: NaiveDate,
         rules: WorkingTimeRules,
     }
-    let mut windows: BTreeMap<String, Window> = BTreeMap::new();
+    let mut windows: IndexMap<String, Window> = IndexMap::new();
     let mut expanded: HashSet<String> = HashSet::new();
     for shift in &focus {
         let rules = (input.rules_at)(shift.date);
@@ -365,7 +378,7 @@ pub fn working_time_issues(input: WorkingTimeIssueInput) -> Vec<WorkingTimeIssue
             boundaries.insert(key, v);
             Ok(v)
         };
-        let mut worst: BTreeMap<String, (Window, f64, bool)> = BTreeMap::new();
+        let mut worst: IndexMap<String, (Window, f64, bool)> = IndexMap::new();
         for window in windows.into_values() {
             let (Ok(from), Ok(to)) = (
                 boundary(window.week, &window.time_zone),

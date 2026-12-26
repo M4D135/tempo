@@ -81,14 +81,20 @@ lancent avec `cargo test --locked` sans configuration de base.
 
 Les lectures natives disponibles couvrent les sondes, le profil, les
 compteurs, les soldes et la liste personnelle des demandes. Le serveur
-gère la connexion locale, la révocation de session, le renouvellement du
+permet la création de brouillons via le formulaire `/poser` et via
+`POST /api/v1/leave-requests`. La transaction relit les droits, la règle
+d’équipe, les horaires et le calendrier. Elle enregistre aussi l’événement
+de création. Le serveur gère la connexion locale, la révocation de session, le renouvellement du
 mot de passe provisoire, les notifications et la messagerie. Les contrôles
 d’accès relisent le compte, les rôles et les surcharges de son organisation.
 L’identité partagée distante reste fermée en l’absence du client d’autorité.
 Le serveur natif ne peut donc pas encore remplacer la version déployée.
 
 Les modules Rust de pointage, de présence, de temps de travail, de périodes,
-de rattachement et d’enregistrement des absences ont des tests natifs.
+de rattachement, de génération et de simulation des plannings ont des tests
+natifs. Les tests couvrent aussi les échanges, les remplacements, les
+rotations, la charge relative, les événements récurrents et les changements
+d’heure.
 Les parcours historiques qui les consomment restent à raccorder et à comparer.
 
 ## Suite du portage

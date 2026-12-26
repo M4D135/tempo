@@ -47,7 +47,12 @@ async fn send(app: &Router, uri: &str, cookie: &str, form: Option<String>, origi
         req = req.header(header::COOKIE, cookie)
     }
     if form.is_some() {
-        req = req.method("POST").header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+        let content = if form.as_deref().is_some_and(|s| s.starts_with('{')) {
+            "application/json"
+        } else {
+            "application/x-www-form-urlencoded"
+        };
+        req = req.method("POST").header(header::CONTENT_TYPE, content)
     }
     let response = app.clone().oneshot(req.body(Body::from(form.unwrap_or_default())).unwrap()).await.unwrap();
     let (meta, body) = response.into_parts();
@@ -283,4 +288,90 @@ async fn messaging_and_notifications() {
     assert!(get(&app, &format!("/messagerie/{a}"), &cp).await.body.contains("Confidentiel"));
     assert_eq!(post(&app, "/messagerie", &cp, format!("action=delete&id={message}")).await.status, 303);
     assert!(!get(&app, "/messagerie", &cp).await.body.contains("Confidentiel"));
+}
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn create_personal_draft() {
+    use serde_json::json;
+    let c = config(&test_url(), "300");
+    let db = c.pool.clone();
+    let app = router(c);
+    let (a, b, org, foreign, pw) = (id(), id(), id(), id(), id());
+    fixture(&db, &a, &org, &pw).await;
+    fixture(&db, &b, &foreign, &pw).await;
+    let cookie = post(&app, "/login", "", format!("email={a}&password={pw}")).await.cookie();
+    let endpoint = "/api/v1/leave-requests";
+    let write = |v: Value| post(&app, endpoint, &cookie, v.to_string());
+    let mut body =
+        json!({"leaveTypeId":org,"startDate":"2030-04-08","endDate":"2030-04-10","privateReason":"confidentiel"});
+    assert_eq!(post(&app, endpoint, "", body.to_string()).await.status, 401);
+    assert_eq!(
+        send(&app, endpoint, &cookie, Some(body.to_string()), Some("https://example.invalid")).await.status,
+        403
+    );
+    assert_eq!(get(&app, "/poser", &cookie).await.status, 200);
+    assert_eq!(write(body.clone()).await.json()["code"], "holiday_calendar_missing");
+    sqlx::query(r#"INSERT INTO "HolidayCalendar"(id,"organizationId",name) VALUES($1,$1,'Métropole')"#)
+        .bind(&org)
+        .execute(&db)
+        .await
+        .unwrap();
+    assert_eq!(write(body.clone()).await.json()["code"], "holiday_year_missing");
+    sqlx::query(r#"INSERT INTO "Holiday"(id,"holidayCalendarId",date,name) VALUES($1,$1,'2030-04-09','Jour de test')"#)
+        .bind(&org)
+        .execute(&db)
+        .await
+        .unwrap();
+    for (field, v, code) in [
+        ("leaveTypeId", foreign.as_str(), "not_found"),
+        ("backupUserId", &b, "not_found"),
+        ("backupUserId", &a, "invalid_backup"),
+        ("startDate", "2030-02-29", "validation"),
+        ("startPart", "MORNING", "invalid_parts"),
+        ("endDate", "2030-04-07", "invalid_range"),
+    ] {
+        let mut bad = body.clone();
+        bad[field] = json!(v);
+        assert_eq!(write(bad).await.json()["code"], code);
+    }
+    body["startPart"] = json!("AFTERNOON");
+    let reply = write(body.clone()).await;
+    assert_eq!(reply.status, 201);
+    assert!(!reply.body.contains("confidentiel"));
+    let data = reply.json();
+    assert_eq!(data["status"], "DRAFT");
+    assert_eq!(data["version"], 1);
+    let row = sqlx::query_as::<_, (f64, i64)>(
+        r#"SELECT r."chargedQuantity"::float8, count(e.id) FROM "LeaveRequest" r
+       JOIN "LeaveRequestEvent" e ON e."requestId"=r.id AND e.type='created' AND e."actorId"=r."userId"
+       WHERE r.id=$1 AND r."userId"=$2 AND r."organizationId"=$3 AND r."privateReason"='confidentiel' GROUP BY r.id"#,
+    )
+    .bind(data["id"].as_str().unwrap())
+    .bind(&a)
+    .bind(&org)
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!(row, (1.5, 1));
+    assert_eq!(post(&app,"/poser",&cookie,format!("leaveTypeId={org}&startDate=2030-04-08&endDate=2030-04-08&startPart=MORNING&endPart=MORNING&backupUserId=")).await.status,303);
+    sqlx::query(r#"INSERT INTO "Team"(id,"organizationId",name) VALUES($1,$1,'Équipe')"#)
+        .bind(&org)
+        .execute(&db)
+        .await
+        .unwrap();
+    sqlx::query(r#"UPDATE "User" SET "primaryTeamId"=$1 WHERE id=$2"#).bind(&org).bind(&a).execute(&db).await.unwrap();
+    sqlx::query(r#"INSERT INTO "TeamFeatureConfig"(id,"teamId","organizationId",overrides,"updatedAt") VALUES($1,$1,$1,'{"leave_requests":false}',now())"#).bind(&org).execute(&db).await.unwrap();
+    assert_eq!(write(body.clone()).await.json()["code"], "feature_disabled");
+    assert_eq!(get(&app, endpoint, &cookie).await.status, 200);
+    assert_eq!(get(&app, "/poser", &cookie).await.status, 403);
+    sqlx::query(r#"INSERT INTO "UserPermissionOverride"(id,"userId",permission,"updatedAt") VALUES($1,$1,'request.create.self',now())"#).bind(&a).execute(&db).await.unwrap();
+    assert_eq!(write(body).await.json()["code"], "forbidden");
+    let events: i64 =
+        sqlx::query_scalar(r#"SELECT count(*) FROM "LeaveRequestEvent" WHERE "actorId"=$1 AND type='created'"#)
+            .bind(&a)
+            .fetch_one(&db)
+            .await
+            .unwrap();
+    assert_eq!(events, 2);
 }
