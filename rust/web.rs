@@ -50,9 +50,13 @@ mod notify;
 mod onboarding;
 mod punches;
 pub use onboarding::{ArmOutcome, arm_installation};
+mod delegations;
+mod image_store;
 mod pages;
+mod pictures;
 mod prefs;
 mod preview;
+mod profile;
 mod revoke;
 mod shorten;
 mod store;
@@ -172,7 +176,7 @@ async fn guard(State(app): State<App>, req: Request, next: Next) -> Response {
     let mut res = inspect(&app, req, next).await.unwrap_or_else(IntoResponse::into_response);
     let h = res.headers_mut();
     h.insert("x-request-id", format!("{:024x}", rand::random::<u128>() >> 32).parse().expect("hex ASCII"));
-    h.insert(header::CACHE_CONTROL, "no-store".parse().unwrap());
+    h.entry(header::CACHE_CONTROL).or_insert("no-store".parse().unwrap());
     h.insert("x-content-type-options", "nosniff".parse().unwrap());
     h.insert("x-frame-options", "DENY".parse().unwrap());
     h.insert("referrer-policy", "same-origin".parse().unwrap());
@@ -256,7 +260,18 @@ pub fn router(config: Config) -> Router {
         .route("/messagerie", get(inbox::conversations).post(inbox::manage))
         .route("/messagerie/envoyer", get(inbox::compose).post(inbox::send))
         .route("/messagerie/{id}", get(inbox::conversation))
-        .route("/profil", get(pages::profile))
+        .route("/profil/delegations", post(delegations::save))
+        .route("/profil", get(profile::page).post(profile::save))
+        .route("/avatars/{id}", get(pictures::image))
+        .route("/team-avatars/{id}", get(pictures::image))
+        .route(
+            "/profil/avatar",
+            post(pictures::personal).layer(axum::extract::DefaultBodyLimit::max(pictures::BODY_LIMIT)),
+        )
+        .route(
+            "/profil/equipes/{id}/avatar",
+            post(pictures::team).layer(axum::extract::DefaultBodyLimit::max(pictures::BODY_LIMIT)),
+        )
         .route("/mot-de-passe-provisoire", get(pages::password).post(auth::change))
         .route("/tempo.css", get(pages::style))
         .layer(middleware::from_fn_with_state(app.clone(), guard))

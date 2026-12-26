@@ -20,6 +20,7 @@ pub struct Config {
     pub authority: Authority,
     pub admin_org: String,
     pub admin_login: String,
+    pub uploads: std::path::PathBuf,
     pub limit: u32,
     pub window: Duration,
 }
@@ -97,6 +98,10 @@ impl Config {
             .map_err(|_| "Connexion PostgreSQL invalide.")?;
         Ok(Self {
             pool,
+            uploads: match get("UPLOADS_DIR") {
+                s if s.is_empty() => "var/uploads".into(),
+                path => path.into(),
+            },
             environment,
             base,
             secure,

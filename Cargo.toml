@@ -21,7 +21,7 @@ strip = true
 panic = "abort"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-axum = "0.8"
+axum = { version = "0.8", features = ["multipart"] }
 indexmap = "2"
 regex = "1"
 unicode-segmentation = "1"
@@ -44,5 +44,5 @@ percent-encoding = "2"
 name = "tempo"
 path = "rust/main.rs"
 
-[target.'cfg(target_os = "linux")'.dependencies]
-rustix = { version = "1", features = ["process"] }
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["process", "fs"] }

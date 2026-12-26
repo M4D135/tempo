@@ -109,20 +109,6 @@ pub(super) fn signed(u: Option<User>) -> std::result::Result<User, Redirect> {
         Some(u) => Ok(u),
     }
 }
-pub(super) async fn profile(Extension(u): Extension<Option<User>>) -> Response {
-    let u = match signed(u) {
-        Ok(u) => u,
-        Err(r) => return r.into_response(),
-    };
-    layout(
-        "Mon profil",
-        html! {
-            h1{"Mon profil"}
-            section{h2{(u.first)" "(u.last)} p{(u.email)} a href="/mot-de-passe-provisoire"{"Changer mon mot de passe"}}
-        },
-        true,
-    )
-}
 pub(super) fn date_fr(s: &str) -> String {
     chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d").map(|d| d.format("%d/%m/%Y").to_string()).unwrap_or_default()
 }

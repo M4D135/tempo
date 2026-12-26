@@ -1666,3 +1666,172 @@ async fn docs_and_calendar_preferences_obey_live_rights() {
     sqlx::query(r#"INSERT INTO "UserPermissionOverride"(id,"userId",permission,effect,"updatedAt") VALUES($1,$2,'calendar.view.team','DENY',now())"#).bind(id()).bind(&t.owner).execute(&t.db).await.unwrap();
     assert_eq!(team("2031-02-01").await.status, 400);
 }
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable"]
+async fn profile_birthday_and_notifications() {
+    let t = LeaveCase::new().await;
+    let page = get(&t.app, "/profil", &t.cookie).await;
+    assert_eq!(page.status, 200);
+    assert!(page.body.contains("notifyDecisions") && !page.body.contains("/profil/equipes/"));
+    for (date, status) in [("2026-02-29", 422), ("9999-12-31", 422), ("1992-02-29", 303), ("", 303)] {
+        let r =
+            post(&t.app, "/profil", &t.cookie, format!("action=birthday&birthdayVisible=true&birthDate={date}")).await;
+        assert_eq!(r.status, status);
+        let (birth, visible) = sqlx::query_as::<_, (Option<String>, bool)>(
+            r#"SELECT "birthDate","birthdayVisible" FROM "User" WHERE id=$1"#,
+        )
+        .bind(&t.owner)
+        .fetch_one(&t.db)
+        .await
+        .unwrap();
+        assert_eq!(visible, date == "1992-02-29");
+        assert_eq!(birth.as_deref(), visible.then_some("1992-02-29"));
+    }
+    let audit = sqlx::query_scalar::<_, String>(
+        r#"SELECT data::text FROM "AuditEvent" WHERE "organizationId"=$1 AND action='user.update_birth_date'"#,
+    )
+    .bind(&t.org)
+    .fetch_all(&t.db)
+    .await
+    .unwrap();
+    assert_eq!(audit.len(), 2);
+    assert!(audit.iter().all(|s| !s.contains("1992")));
+    assert_eq!(
+        post(&t.app, "/profil", &t.cookie, "action=notifications&notifyReminders=true".into()).await.status,
+        303
+    );
+    let prefs = sqlx::query_as::<_, (bool, bool, bool)>(
+        r#"SELECT "notifyDecisions","notifyApprovals","notifyReminders" FROM "User" WHERE id=$1"#,
+    )
+    .bind(&t.owner)
+    .fetch_one(&t.db)
+    .await
+    .unwrap();
+    assert_eq!(prefs, (false, false, true));
+}
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable"]
+async fn private_picture_lifecycle() {
+    use axum::{
+        body::{Body, to_bytes},
+        http::Request,
+    };
+    use tower::ServiceExt;
+    let t = LeaveCase::new().await;
+    let other = LeaveCase::new().await;
+    let mut c = config(&test_url(), "300");
+    let dir = std::env::temp_dir().join(id());
+    c.uploads = dir.clone();
+    let app = router(c);
+    let route = format!("/profil/equipes/{}/avatar", t.org);
+    let picture = |path: &str, cookie: &str, action: &str, bytes: &[u8]| {
+        let mut body = Vec::new();
+        for (k, v) in
+            [("action", action), ("color", "#ab23ff"), ("offsetX", "-32"), ("zoom", "1.45"), ("emojiValue", "🦊")]
+        {
+            body.extend(format!("--tempo\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n").bytes());
+        }
+        body.extend(b"--tempo\r\nContent-Disposition: form-data; name=\"avatar\"; filename=\"../../pirate.png\"\r\nContent-Type: image/png\r\n\r\n");
+        body.extend(bytes);
+        body.extend(b"\r\n--tempo--\r\n");
+        let req = Request::builder()
+            .uri(path)
+            .method("POST")
+            .header("host", "localhost:3000")
+            .header("origin", "http://localhost:3000")
+            .header("cookie", cookie)
+            .header("content-type", "multipart/form-data; boundary=tempo")
+            .body(Body::from(body))
+            .unwrap();
+        let a = app.clone();
+        async move { a.oneshot(req).await.unwrap().status().as_u16() }
+    };
+    let gif = b"GIF89a\x20\x00\x20\x00\x00\x00\x00\x2c\x00\x00\x00\x00\x20\x00\x20\x00\x00\x02\x01\x00\x00\x3b";
+    let personal = "/profil/avatar";
+    let uri = format!("/avatars/{}", t.owner);
+    assert_eq!(picture(personal, &t.cookie, "image", b"not an image").await, 422);
+    assert_eq!(picture(&route, &t.cookie, "image", gif).await, 403);
+    assert!(!dir.exists());
+    assert_eq!(picture(personal, &t.cookie, "image", gif).await, 303);
+    assert_eq!(get(&app, &uri, &other.cookie).await.status, 404);
+    assert_eq!(get(&app, &uri, "").await.status, 401);
+    let verify = |path: &str| {
+        let req = Request::builder()
+            .uri(path)
+            .header("host", "localhost:3000")
+            .header("cookie", &t.manager_cookie)
+            .body(Body::empty())
+            .unwrap();
+        let a = app.clone();
+        async move {
+            let r = a.oneshot(req).await.unwrap();
+            assert_eq!(r.status(), 200);
+            assert_eq!(r.headers()["content-type"], "image/gif");
+            assert_eq!(r.headers()["cache-control"], "private, no-store");
+            assert_eq!(&to_bytes(r.into_body(), 1024).await.unwrap()[..], gif);
+        }
+    };
+    verify(&uri).await;
+    assert_eq!(picture(personal, &t.cookie, "frame", b"").await, 303);
+    verify(&uri).await;
+    assert_eq!(picture(personal, &t.cookie, "emoji", b"").await, 303);
+    assert_eq!(get(&app, &uri, &t.cookie).await.status, 404);
+    assert_eq!(std::fs::read_dir(dir.join("avatars")).unwrap().count(), 0);
+    assert_eq!(picture(personal, &t.cookie, "reset", b"").await, 303);
+    t.promote().await;
+    let admin = get(&app, "/profil", &t.manager_cookie).await;
+    assert!(admin.body.contains(&route));
+    assert_eq!(picture(&format!("/profil/equipes/{}/avatar", other.org), &t.manager_cookie, "image", gif).await, 403);
+    assert_eq!(picture(&route, &t.manager_cookie, "image", gif).await, 303);
+    let team_pic = format!("/team-avatars/{}", t.org);
+    verify(&team_pic).await;
+    assert_eq!(get(&app, &team_pic, &other.cookie).await.status, 404);
+    assert_eq!(picture(&route, &t.manager_cookie, "reset", b"").await, 303);
+    assert_eq!(std::fs::read_dir(dir.join("team-avatars")).unwrap().count(), 0);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable"]
+async fn delegation_validates_scope_and_serializes_overlaps() {
+    let t = LeaveCase::new().await;
+    let (other, cookie) = t.other_manager().await;
+    let path = "/profil/delegations";
+    let form =
+        |who: &str, day: &str| format!("action=create&delegateId={who}&startDate=2031-05-{day}&endDate=2031-05-10");
+    for id in [&t.manager, &t.owner, &id()] {
+        let r = post(&t.app, path, &t.manager_cookie, form(id, "04")).await;
+        assert_eq!(r.status, 422);
+        assert!(r.body.contains("2031-05-04"));
+    }
+    let (a, b) = tokio::join!(
+        post(&t.app, path, &t.manager_cookie, form(&other, "04")),
+        post(&t.app, path, &t.manager_cookie, form(&other, "10"))
+    );
+    assert!(matches!((a.status, b.status), (303, 422) | (422, 303)));
+    let id = sqlx::query_scalar::<_, String>(r#"SELECT id FROM "Delegation" WHERE "delegatorId"=$1 AND active"#)
+        .bind(&t.manager)
+        .fetch_one(&t.db)
+        .await
+        .unwrap();
+    for actor in [&cookie, &t.manager_cookie, &t.manager_cookie] {
+        assert_eq!(post(&t.app, path, actor, format!("action=disable&id={id}")).await.status, 303);
+        let active = sqlx::query_scalar::<_, bool>(r#"SELECT active FROM "Delegation" WHERE id=$1"#)
+            .bind(&id)
+            .fetch_one(&t.db)
+            .await
+            .unwrap();
+        assert_eq!(active, actor == &cookie);
+    }
+    let count = sqlx::query_scalar::<_, i64>(
+        r#"SELECT count(*) FROM "AuditEvent" WHERE action='delegation.disable' AND "subjectId"=$1"#,
+    )
+    .bind(&id)
+    .fetch_one(&t.db)
+    .await
+    .unwrap();
+    assert_eq!(count, 1);
+    assert_eq!(post(&t.app, path, &t.manager_cookie, form(&other, "06")).await.status, 303);
+}

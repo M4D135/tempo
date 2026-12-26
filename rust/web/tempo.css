@@ -18,3 +18,4 @@ select,textarea{display:block;width:100%;margin-top:.4rem;padding:.7rem;font:inh
 .docs figure{margin:1rem 0}.docs img{width:100%;height:auto}.docs section aside{border-left:4px solid #6764dd;padding:.85rem 1rem}
 .docs section .warn{border-color:#e89919}.docs section .danger{border-color:#c63c4b}
 @media(max-width:48rem){.docs{grid-template-columns:minmax(0,1fr);gap:1rem}}
+.avatar{margin-block:1.2rem}.avatar summary{cursor:pointer;font-weight:650}.avatar summary svg{vertical-align:middle;border-radius:50%;margin-inline:.75rem}.avatar fieldset{border:1px solid var(--edge);border-radius:.7rem;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(12rem,100%),1fr));gap:1rem}.avatar input[type=color]{height:3rem;padding:.2rem}.avatar input{max-width:100%}

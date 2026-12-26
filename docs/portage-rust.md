@@ -190,6 +190,14 @@ de la vue demandée. Les neuf guides sont des ressources JSON dans
 pages, les données et les captures. L’exemple de connexion du guide de
 maintenance utilise un emplacement générique pour le compte.
 
+Sur le profil natif, la date de naissance n’est jamais enregistrée dans
+l’audit. Les notifications, les avatars et les délégations sont modifiables.
+La gestion des avatars utilise le stockage historique `UPLOADS_DIR` (par
+défaut `var/uploads`) et des ouvertures relatives sans suivi de liens sous
+Linux et macOS. Les droits de modification d’une équipe sont relus dans
+la transaction. Deux délégations simultanées du même utilisateur ne peuvent
+pas se chevaucher. La date de fin est incluse dans le fuseau du délégant.
+
 ## Suite du portage
 
 1. Terminer les règles partagées avec le navigateur, les périodes comptables,
