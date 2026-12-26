@@ -5,6 +5,7 @@ use sqlx::{PgConnection, Row};
 use std::collections::BTreeMap;
 
 mod checks;
+mod dev_identity;
 mod finance;
 mod school;
 pub use school::check as check_school;
@@ -51,6 +52,7 @@ async fn actor(tx: &mut PgConnection, org: &str, id: &str) -> Result<User> {
 }
 async fn run(c: &Config, name: &str, args: &[String]) -> Result<Value> {
     match name {
+        "migrate-identity-dev" => dev_identity::run(c, args).await,
         "accrual-catchup" => finance::catchup(c, args).await,
         "close-year" => finance::close(c, args).await,
         "check-closed-accounts" => finance::check(c, args).await,
@@ -64,12 +66,18 @@ async fn run(c: &Config, name: &str, args: &[String]) -> Result<Value> {
 pub async fn command(c: &Config, name: &str, args: &[String]) -> std::result::Result<(), &'static str> {
     let data = run(c, name, args).await.map_err(|problem| match problem.3 {
         Some("invalid_options") => "Commande ou options invalides. Vérifiez la cible et les confirmations.",
+        Some("identity_receipt_unwritten") => {
+            "La base a été préparée, mais le reçu manque. Relancez la préparation vers un nouveau fichier privé."
+        }
         Some("not_empty") => "Base déjà utilisée. Aucune initialisation autorisée.",
         Some("not_initialized") => "Base non initialisée.",
         _ => "Commande interrompue. Vérifiez les autorisations, les options et la cible.",
     })?;
     if !data.is_null() {
         println!("{data}");
+    }
+    if data["conflicts"].as_array().is_some_and(|arr| !arr.is_empty()) {
+        return Err("Des conflits empêchent la liaison des identités.");
     }
     if data["ok"] == false {
         return Err("Des violations ont été détectées.");

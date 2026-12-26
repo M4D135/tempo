@@ -57,6 +57,13 @@ struct Failures {
 }
 
 impl Settings {
+    pub(super) async fn prove_dev_admin(&self, hash: String) -> Result<bool> {
+        if self.host || self.read.is_none() || self.write.is_some() {
+            return Ok(false);
+        }
+        let Some(pw) = self.dev_password.clone() else { return Ok(false) };
+        matches_password(pw, Some(hash)).await
+    }
     pub(super) fn dev_configured(&self) -> bool {
         self.dev_password.is_some()
     }
