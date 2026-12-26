@@ -9,6 +9,7 @@ use std::{
     path::Path,
 };
 use uuid::Uuid;
+mod release;
 mod state;
 type Result<T> = std::result::Result<T, &'static str>;
 const READ: &str = "Fichier absent, non conforme ou illisible.";
@@ -73,8 +74,45 @@ pub fn run(args: &[String]) -> Result<()> {
     let (cmd, rest) = args.split_first().ok_or(INVALID)?;
     let output = match cmd.as_str() {
         "state" => state::run(rest)?,
+        "release" => release::run(rest)?,
         _ => return Err(INVALID),
     };
     print!("{output}");
     Ok(())
+}
+
+fn safe(name: &str) -> bool {
+    !name.contains('\\')
+        && !name.chars().any(char::is_control)
+        && name.split('/').all(|segment| !matches!(segment, "" | "." | ".."))
+}
+fn inventory(root: &Path) -> Result<Vec<String>> {
+    fn add(dir: &Path, base: &str, paths: &mut Vec<String>, depth: u8) -> Result<()> {
+        if depth > 64 {
+            return Err(READ);
+        }
+        for e in fs::read_dir(dir).map_err(|_| READ)? {
+            let e = e.map_err(|_| READ)?;
+            let name = e.file_name().into_string().map_err(|_| READ)?;
+            if !safe(&name) {
+                return Err(READ);
+            }
+            let kind = e.file_type().map_err(|_| READ)?;
+            if kind.is_dir() {
+                add(&e.path(), &format!("{base}{name}/"), paths, depth + 1)?;
+            } else if kind.is_file() {
+                paths.push(format!("{base}{name}"));
+            } else {
+                return Err(READ);
+            }
+        }
+        Ok(())
+    }
+    if root.is_symlink() {
+        return Err(READ);
+    }
+    let mut paths = Vec::new();
+    add(root, "", &mut paths, 0)?;
+    paths.sort_unstable();
+    Ok(paths)
 }

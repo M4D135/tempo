@@ -19,7 +19,7 @@ fn unsafe_clause(s: &str) -> bool {
     }) && contains(&["NOT", "NULL"])
         && !words.contains(&"DEFAULT")
 }
-fn destructive(sql: &str) -> bool {
+pub(crate) fn destructive(sql: &str) -> bool {
     let mut chars = sql.chars().peekable();
     let mut words = String::new();
     let mut depth = 0u32;

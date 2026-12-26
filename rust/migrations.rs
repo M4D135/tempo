@@ -2,6 +2,7 @@
 //! Aucun rejeu implicite au démarrage du serveur.
 mod review;
 pub use review::check;
+pub(crate) use review::destructive;
 use sha2::{Digest, Sha256};
 use sqlx::{Connection, PgPool};
 use std::collections::BTreeMap;
