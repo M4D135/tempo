@@ -1,5 +1,5 @@
 use super::*;
-const KEYS: &[&str] = &[
+pub(super) const KEYS: &[&str] = &[
     "organization",
     "admin-email",
     "admin-first-name",
@@ -10,7 +10,8 @@ const KEYS: &[&str] = &[
     "https-port",
     "offline-dir",
 ];
-const FLAGS: &[&str] = &["non-interactive", "disposable-test", "skip-docker-install", "first-run-setup", "plan"];
+pub(super) const FLAGS: &[&str] =
+    &["non-interactive", "disposable-test", "skip-docker-install", "first-run-setup", "plan"];
 pub(super) fn run(args: &[String]) -> Result<String> {
     let opts = Options::parse(args, KEYS, FLAGS)?;
     let root = opts.state_dir()?;

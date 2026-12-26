@@ -158,7 +158,12 @@ pub(crate) fn start(path: &Path, args: &[String]) -> Result<bool> {
     let dest = match args {
         [op] if matches!(op.as_str(), "--verify" | "--verify-bundle" | "--bundle-info") => None,
         [op, out] if matches!(op.as_str(), "--extract" | "--extract-to") => Some(Path::new(out)),
-        _ => return Err("Choisissez --verify-bundle ou --extract-to DOSSIER."),
+        _ => {
+            let tmp = Temp::new(&std::env::temp_dir())?;
+            extract(f, &tmp.0, size.0, size.1)?;
+            print!("{}", launcher::launch(&tmp.0.join("tempo"), Some(&tmp.0.join("offline")), args)?);
+            return Ok(true);
+        }
     };
     println!("{}", unpack(f, dest, size)?);
     Ok(true)
@@ -171,6 +176,11 @@ pub(crate) fn run(args: &[String]) -> Result<String> {
     }
     match args {
         [op, file, rest @ ..] if op == "inspect" => {
+            if !matches!(rest,[op] if matches!(op.as_str(),"--verify"|"--verify-bundle"|"--bundle-info"))
+                && !matches!(rest,[op,_] if matches!(op.as_str(),"--extract"|"--extract-to"))
+            {
+                return Err(INVALID);
+            }
             if !start(Path::new(file), rest)? {
                 return Err(BAD);
             }

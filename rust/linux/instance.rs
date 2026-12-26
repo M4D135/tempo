@@ -10,6 +10,7 @@ mod addresses;
 mod docker;
 mod host;
 mod install;
+pub(super) mod launcher;
 pub(super) mod offline;
 mod proxy;
 mod render;
@@ -215,6 +216,12 @@ impl Instance {
 }
 pub(super) fn run(args: &[String]) -> Result<String> {
     let (cmd, args) = args.split_first().ok_or(INVALID)?;
+    if cmd == "menu" || cmd == "wizard" {
+        let dir = std::env::current_exe().map_err(|_| READ)?;
+        let mut opts = vec![if cmd == "menu" { "--menu".into() } else { "--assistant".into() }];
+        opts.extend_from_slice(args);
+        return launcher::launch(parent(&dir), None, &opts);
+    }
     if cmd == "jobs" {
         return tasks::run(args);
     }
@@ -268,6 +275,8 @@ pub(super) fn run(args: &[String]) -> Result<String> {
             }
             Ok(format!("{}\n", instance.describe()))
         }
+        "certificate" => launcher::certificate(&instance),
+        "access" => launcher::access(&instance.root),
         "validate" => {
             instance.render(false)?;
             Ok(format!("{}\n", instance.describe()))

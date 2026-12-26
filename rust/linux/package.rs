@@ -312,9 +312,19 @@ fn installer(path: &Path, tool: &Path, out: &Path) -> Result<String> {
 pub(super) fn start(path: &Path, args: &[String]) -> Result<bool> {
     let Some(data) = embedded(path)? else { return Ok(false) };
     match args {
-        [op] if op == "--verify" => println!("{}", validated(&data)?.1),
-        [op, out] if op == "--extract" => println!("{}", unpack(&data, Path::new(out))?),
-        _ => return Err("Choisissez --verify ou --extract DOSSIER."),
+        [op] if matches!(op.as_str(), "--verify" | "--verify-bundle" | "--bundle-info") => {
+            println!("{}", validated(&data)?.1)
+        }
+        [op, out] if matches!(op.as_str(), "--extract" | "--extract-to") => {
+            println!("{}", unpack(&data, Path::new(out))?)
+        }
+        _ => {
+            let dir = std::env::temp_dir().join(format!("tempo-install-{}", Uuid::new_v4().simple()));
+            unpack(&data, &dir)?;
+            let result = instance::launcher::launch(&dir, None, args);
+            fs::remove_dir_all(&dir).map_err(|_| WRITE)?;
+            print!("{}", result?);
+        }
     }
     Ok(true)
 }
