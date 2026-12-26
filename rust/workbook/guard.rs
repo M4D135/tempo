@@ -190,12 +190,15 @@ pub(super) fn unpack(bytes: &[u8], mode: ReadMode) -> Result<Package> {
         if item.encrypted()
             || item.is_symlink()
             || !matches!(item.compression(), CompressionMethod::Stored | CompressionMethod::Deflated)
-            || item.data_start().checked_add(item.compressed_size()).is_none_or(|n| n > start as u64)
+            || item
+                .data_start()
+                .and_then(|offset| offset.checked_add(item.compressed_size()))
+                .is_none_or(|n| n > start as u64)
             || item.size() > remaining as u64
         {
             return Err(malformed());
         }
-        let name = item.name().to_owned();
+        let name = item.name().map_err(|_| malformed())?.into_owned();
         check_name(&name)?;
         let mut data = Vec::new();
         (&mut item).take(remaining as u64 + 1).read_to_end(&mut data).map_err(|_| malformed())?;

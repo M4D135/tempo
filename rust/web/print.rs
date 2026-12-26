@@ -281,8 +281,10 @@ fn canvas(s: &VisualExportSnapshot, plan: &ExportPlan, page: &ExportPage) -> Res
 }
 fn raster(s: &VisualExportSnapshot, p: &ExportPlan, page: &ExportPage, scale: f64) -> Result<tiny_skia::Pixmap> {
     let xml = canvas(s, p, page)?;
-    let opts = usvg::Options { fontdb: fonts()?, ..Default::default() };
-    let tree = usvg::Tree::from_str(&xml, &opts).map_err(|_| Problem::internal())?;
+    let fonts = fonts()?;
+    let font = usvg::FontdbResolver::new(move || fonts);
+    let resolvers = usvg::Resolvers { font: &font, ..Default::default() };
+    let tree = usvg::Tree::from_str(&xml, &usvg::Options::default(), &resolvers).map_err(|_| Problem::internal())?;
     let mut pixels =
         tiny_skia::Pixmap::new((p.geometry.width * scale).ceil() as u32, (p.geometry.height * scale).ceil() as u32)
             .ok_or_else(Problem::internal)?;

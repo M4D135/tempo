@@ -20,7 +20,8 @@ fn render(size: u32, scale: f32) -> tiny_skia::Pixmap {
         svg=svg.replace("</defs>",&format!(r#"</defs><rect width="48" height="48" fill="url(#g)"/><g transform="translate({inset} {inset}) scale({scale})">"#))
             .replace("</svg>","</g></svg>");
     }
-    let tree = usvg::Tree::from_str(&svg, &usvg::Options::default()).expect("Icône intégrée");
+    let tree =
+        usvg::Tree::from_str(&svg, &usvg::Options::default(), &usvg::Resolvers::default()).expect("Icône intégrée");
     let ratio = size as f32 / tree.size().width();
     resvg::render(&tree, tiny_skia::Transform::from_scale(ratio, ratio), &mut image.as_mut());
     image
