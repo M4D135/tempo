@@ -78,6 +78,9 @@ async fn main() -> Result<(), &'static str> {
             std::process::Command::new(env::current_exe().map_err(|_| "Exécutable indisponible.")?).arg(name).exec();
         return Err("Échec du lancement de la tâche.");
     }
+    if env::args().nth(1).is_none() {
+        return Err("Précisez une commande Tempo. Le serveur se lance avec tempo serve.");
+    }
     let conf = Config::load()?;
     match env::args().nth(1).as_deref() {
         Some("sync-school-holidays") => {
@@ -217,7 +220,8 @@ async fn main() -> Result<(), &'static str> {
             println!("{}", result.as_str());
             return Ok(());
         }
-        None | Some("serve") => (),
+        Some("serve") if env::args().nth(2).is_none() => (),
+        None | Some("serve") => return Err("Commande inattendue."),
         Some(name) => return tempo::web::command(&conf, name, &env::args().skip(2).collect::<Vec<_>>()).await,
     }
     serve(conf).await

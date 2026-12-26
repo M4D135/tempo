@@ -13,6 +13,7 @@ mod install;
 pub(super) mod launcher;
 pub(super) mod offline;
 mod proxy;
+mod relay_service;
 mod render;
 mod snapshot;
 mod tasks;

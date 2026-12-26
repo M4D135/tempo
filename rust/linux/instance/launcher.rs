@@ -321,6 +321,7 @@ fn automatic(pack: &Path, media: Option<&Path>, args: &[String]) -> Result<Strin
 pub(crate) fn launch(pack: &Path, media: Option<&Path>, args: &[String]) -> Result<String> {
     match args {
         [op] if matches!(op.as_str(), "--help" | "-h" | "--launcher-help") => Ok(format!("{HELP}\n")),
+        [op, ..] if matches!(op.as_str(), "--relais" | "--relais-retirer") => relay_service::run(pack, args),
         [op, rest @ ..] if op == "--taches" => tasks::run(rest),
         [op, rest @ ..] if matches!(op.as_str(), "--assistant" | "--menu") => {
             let opts = Options::parse(rest, &[], &[])?;
