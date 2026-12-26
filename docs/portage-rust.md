@@ -157,6 +157,20 @@ des minuteurs disposent également de tests. Les scénarios comparés au moteur
 historique couvrent 420 cas de temps de travail et 350 cas de repos. Les fenêtres du calendrier ont été comparées sur 720 scénarios. Le catalogue scolaire a été vérifié sur 64 combinaisons de zone et de date.
 Les parcours historiques qui les consomment restent à raccorder et à comparer.
 
+Le suivi des tâches et les réglages de conservation sont accessibles depuis
+`/admin`. La simulation `tempo retention --dry-run` ne modifie aucune ligne.
+La commande `tempo retention` applique les politiques de toutes les organisations
+et les délais globaux. Une purge manuelle depuis l’interface exige le droit
+`retention.manage` et la confirmation explicite pour sa seule organisation.
+
+`tempo reminders` traite les décisions en attente, les absences du lendemain,
+les événements d’équipe, les calendriers et les droits du prochain exercice.
+`tempo notify-job-failure <unité>` enregistre une alerte interne par unité
+et par heure. Seuls les administrateurs de la plateforme peuvent voir le
+suivi global et les minuteurs. Leur commande exige Linux en production avec
+`TEMPO_JOB_CONTROL=systemd`. Les tests sur Mac exercent le refus, la
+confirmation et la validation des paramètres, sans agir sur systemd.
+
 ## Suite du portage
 
 1. Terminer les règles partagées avec le navigateur, les périodes comptables,

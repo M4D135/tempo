@@ -1,0 +1,62 @@
+use super::*;
+use maud::html;
+const KEYS: &[&str] = &[
+    "user.manage",
+    "role.manage",
+    "team.manage",
+    "coverage.rule.manage.assigned",
+    "type.manage",
+    "policy.manage",
+    "holiday.manage",
+    "period.manage",
+    "skill.manage",
+    "account.manage",
+    "export.all",
+    "audit.view",
+    "balance.adjust",
+    "balance.allocate",
+    "leaveperiod.manage",
+    "leaverules.manage",
+    "departureorder.manage",
+    "leaveentitlement.manage",
+    "leaveentitlement.decide",
+    "accrual.manage",
+    "retention.manage",
+    "calendar.event.config",
+    "daily-message.manage.team",
+    "daily-message.manage.all",
+];
+pub(super) fn allowed(permissions: &std::collections::HashSet<&str>) -> bool {
+    KEYS.iter().any(|k| permissions.contains(k))
+}
+pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<User>>) -> Result<Response> {
+    let u = match pages::signed(u) {
+        Ok(u) => u,
+        Err(r) => return Ok(r.into_response()),
+    };
+    let c = &app.config;
+    let p = acl::permissions(c, &u).await?;
+    if !allowed(&p) {
+        return Err(Problem::denied("Accès réservé à l’administration."));
+    }
+    let banner = jobalerts::load_job_health_banner(&c.pool, &u, chrono::Utc::now()).await;
+    Ok(pages::layout(
+        "Administration",
+        html! {
+           h1{"Administration"}
+           @if let Ok(Some(ref health))=banner{
+             p{a href="/admin/taches"{"Tâches planifiées"}}
+             @for item in &health.alerts{
+               section{h2{(&item.title)} p{(&item.detail)} p{(&item.action)}}
+             }
+           }
+           @if banner.is_err()||matches!(banner,Ok(Some(ref h)) if h.unavailable){
+              p role="alert"{"Le suivi des tâches est indisponible."}
+           }
+           @if p.contains("retention.manage"){p{a href="/admin/retention"{"Conservation des données"}}}
+           @if p.contains("accrual.manage") || p.contains("leaveperiod.manage"){p{a href="/admin/periode-conges"{"Période CP et acquisitions"}}}
+           @if p.contains("balance.adjust") && p.contains("balance.allocate"){p{a href="/admin/cloture"{"Clôture des congés"}}}
+        },
+        true,
+    ))
+}

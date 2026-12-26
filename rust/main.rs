@@ -9,7 +9,37 @@ async fn main() -> Result<(), &'static str> {
             println!("{count} migration(s) appliquée(s).");
             return Ok(());
         }
+        Some("notify-job-failure") => {
+            let args: Vec<_> = env::args().skip(2).collect();
+            let [unit] = args.as_slice() else {
+                return Err("Indiquez une seule unité de service.");
+            };
+            let r = tempo::web::failure_job(&conf, unit, chrono::Utc::now()).await?;
+            println!("{} alertes créées.", r.created);
+            return Ok(());
+        }
+        Some("reminders") => {
+            if env::args().nth(2).is_some() {
+                return Err("Option inconnue pour reminders.");
+            }
+            let n = tempo::web::reminders_job(&conf, chrono::Utc::now()).await?;
+            println!("{} relances, {} ignorées.", n["sent"], n["skipped"]);
+            return Ok(());
+        }
+        Some("retention") => {
+            let args = env::args().skip(2).collect::<Vec<_>>();
+            if args.iter().any(|a| a != "--dry-run") {
+                return Err("Option inconnue pour retention. Seule --dry-run est acceptée.");
+            }
+            let dry = !args.is_empty();
+            let counts = tempo::web::retention_job(&conf, dry).await?;
+            println!("{} lignes {}.", counts["purged"], if dry { "à supprimer en simulation" } else { "supprimées" });
+            return Ok(());
+        }
         Some("accrual") => {
+            if env::args().nth(2).is_some() {
+                return Err("Option inconnue pour accrual.");
+            }
             let (posted, skipped, failed) = tempo::web::monthly_job(&conf).await?;
             println!("{posted} crédits, {skipped} ignorés, {failed} en erreur.");
             if failed > 0 {
@@ -36,7 +66,11 @@ async fn main() -> Result<(), &'static str> {
             return Ok(());
         }
         None | Some("serve") => (),
-        _ => return Err("Commande attendue, serve, migrate, accrual ou arm-setup."),
+        _ => {
+            return Err(
+                "Commande attendue, serve, migrate, notify-job-failure, reminders, retention, accrual ou arm-setup.",
+            );
+        }
     }
     let address: SocketAddr = format!(
         "{}:{}",

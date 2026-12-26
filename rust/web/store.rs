@@ -69,6 +69,26 @@ pub(super) async fn user_features(
     if team_id != row.try_get::<Option<String>, _>("primaryTeamId")? {
         return Err(Problem::denied("L’équipe principale est introuvable."));
     }
+    resolve_features(&row, team_id)
+}
+
+pub(super) async fn team_features(conn: &mut PgConnection, org: &str, id: &str) -> Result<features::State> {
+    let row = sqlx::query(
+        r#"SELECT o."messagingEnabled",o."dailyMessagesEnabled",o."schoolHolidaysZone" IS NOT NULL AS school,
+    f."legacyDefaults",f."values",f."disabledAt",f.version,g.overrides,g."disabledAt" AS disabled,g.version AS revision
+    FROM "Organization" o JOIN "Team" t ON t."organizationId"=o.id AND t.id=$2
+    LEFT JOIN "OrganizationFeatureConfig" f ON f."organizationId"=o.id
+    LEFT JOIN "TeamFeatureConfig" g ON g."teamId"=t.id AND g."organizationId"=o.id
+    WHERE o.id=$1"#,
+    )
+    .bind(org)
+    .bind(id)
+    .fetch_one(conn)
+    .await?;
+    resolve_features(&row, Some(id.into()))
+}
+
+fn resolve_features(row: &sqlx::postgres::PgRow, team_id: Option<String>) -> Result<features::State> {
     let value = |k: &str| row.try_get::<Option<Value>, _>(k).map(|v| v.unwrap_or_default());
     let defaults = value("legacyDefaults")?;
     let legacy = json!({

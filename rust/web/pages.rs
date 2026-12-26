@@ -172,8 +172,7 @@ pub(super) async fn home(
             }@else{h1{(title)}}
             @if dashboard{
                 @if permissions.contains("request.record.team"){p{a href="/equipe/absences"{"Enregistrer une absence pour l’équipe"}}}
-                @if permissions.contains("accrual.manage") || permissions.contains("leaveperiod.manage"){p{a href="/admin/periode-conges"{"Période CP et acquisitions"}}}
-                @if permissions.contains("balance.adjust") && permissions.contains("balance.allocate"){p{a href="/admin/cloture"{"Clôture des congés"}}}
+                @if admin::allowed(&permissions){p{a href="/admin"{"Administration"}}}
             }
             h2{"Mes soldes"}
             div.cards{

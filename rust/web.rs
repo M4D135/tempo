@@ -13,8 +13,14 @@ use url::Url;
 use uuid::Uuid;
 mod accounts;
 mod accrual;
+mod admin;
+mod jobalerts;
+pub use jobalerts::{JobFailureAlertResult, failure_job};
 mod financial;
-pub use accrual::monthly_job;
+mod reminders;
+mod retention;
+mod tasks;
+pub use tasks::{monthly_job, reminders_job, retention_job};
 mod acl;
 mod actions;
 mod adjudicate;
@@ -221,6 +227,10 @@ pub fn router(config: Config) -> Router {
         .route("/admin/cloture", get(financial::closing_page).post(financial::close))
         .route("/equipe/absences", get(teamrecord::page).post(teamrecord::submit))
         .route("/equipe/absences/{id}/annuler", post(teamrecord::revoke))
+        .route("/admin", get(admin::page))
+        .route("/admin/taches", get(jobalerts::page).post(jobalerts::save))
+        .route("/admin/retention", get(retention::page).post(retention::save))
+        .route("/admin/retention/purger", post(retention::remove))
         .route("/login", get(pages::login).post(auth::login))
         .route("/logout", post(auth::logout))
         .route("/", get(pages::root))

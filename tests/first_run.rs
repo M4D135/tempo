@@ -72,4 +72,71 @@ async fn single_first_admin_and_configuration() {
             .await
             .unwrap();
     assert_eq!(monthly, (1, 1.5));
+    let history = || {
+        sqlx::query_as::<_,(i64,i64)>(r#"SELECT count(*) FILTER(WHERE job='accrual' AND status='SUCCEEDED'),count(*) FILTER(WHERE job='retention') FROM "JobRun""#).fetch_one(db)
+    };
+    assert_eq!(history().await.unwrap(), (3, 0));
+    let simulation = tempo::web::retention_job(&conf, true).await.unwrap();
+    assert_eq!(history().await.unwrap(), (3, 0));
+    assert_eq!(simulation["purged"], 0);
+    let purge = tempo::web::retention_job(&conf, false).await.unwrap();
+    assert_eq!(purge["purged"], 0);
+    assert_eq!(history().await.unwrap(), (3, 1));
+
+    let when = "2035-11-02T10:00:00Z".parse::<chrono::DateTime<_>>().unwrap();
+    let run = || tempo::web::reminders_job(&conf, when);
+    let (a, b) = tokio::join!(run(), run());
+    let sent = a.unwrap()["sent"].as_i64().unwrap() + b.unwrap()["sent"].as_i64().unwrap();
+    assert!(sent >= 2);
+    let again = run().await.unwrap();
+    assert_eq!(again["sent"], 0);
+    assert_eq!(again["skipped"], sent);
+    let kinds=sqlx::query_as::<_,(i64,i64)>(r#"SELECT count(*) FILTER(WHERE type='holiday_year_missing'), count(*) FILTER(WHERE type='exercise_not_funded') FROM "Notification""#).fetch_one(db).await.unwrap();
+    assert_eq!(kinds, (1, sent - 1));
+
+    let failure = |unit: &'static str| tempo::web::failure_job(&conf, unit, when);
+    for unit in ["tempo-.service", "other.service", "tempo-a.service extra", "tempo-A.service"] {
+        assert!(failure(unit).await.is_err());
+    }
+    let first = failure("tempo-reminders.service").await.unwrap();
+    assert!(first.fallback);
+    assert_eq!(first.created, 1);
+    assert_eq!(failure("tempo-reminders.service").await.unwrap().created, 0);
+    let cookie = login.cookie();
+    let admin = get(&app, "/admin", &cookie).await;
+    assert_eq!(admin.status, 200);
+    assert!(!admin.body.contains("/admin/taches"));
+    let path = "/admin/taches";
+    assert_eq!(get(&app, path, &cookie).await.status, 403);
+    let form = |job: &str, confirm: bool| {
+        format!("job={job}&enabled=true&expectedEnabled=false&expectedActive=false&confirmed={confirm}")
+    };
+    assert_eq!(post(&app, path, &cookie, form("reminders", true)).await.status, 403);
+    sqlx::query(r#"UPDATE "User" SET "isSuperAdmin"=true WHERE email='admin@example.invalid'"#)
+        .execute(db)
+        .await
+        .unwrap();
+    let after = failure("tempo-accrual.service").await.unwrap();
+    assert!(!after.fallback);
+    assert_eq!(after.created, 1);
+    sqlx::query(r#"INSERT INTO "JobRun"(id,job,"startedAt","finishedAt",status,"errorCode") VALUES($1,'reminders',NOW(),NOW(),'FAILED','Error')"#).bind(id()).execute(db).await.unwrap();
+    // Aucune interrogation de systemd pendant les tests, même sur un hôte Linux configuré.
+    if !cfg!(target_os = "linux") || std::env::var("TEMPO_JOB_CONTROL").as_deref() != Ok("systemd") {
+        let admin = get(&app, "/admin", &cookie).await;
+        assert!(admin.body.contains("/admin/taches"));
+        assert!(admin.body.contains("tempo-reminders.service"));
+        assert_eq!(get(&app, path, &cookie).await.status, 200);
+        for (job, confirmed, status) in [
+            ("../reminders", true, 422),
+            ("reminders", false, 422),
+            ("backup-offsite", true, 422),
+            ("reminders", true, 503),
+        ] {
+            assert_eq!(post(&app, path, &cookie, form(job, confirmed)).await.status, status);
+        }
+    }
+    sqlx::query(r#"UPDATE "User" SET "isSuperAdmin"=false WHERE email='admin@example.invalid'"#)
+        .execute(db)
+        .await
+        .unwrap();
 }

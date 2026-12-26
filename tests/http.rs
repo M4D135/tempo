@@ -1286,3 +1286,129 @@ async fn observing_an_absence_does_not_grant_balance_rights() {
     .unwrap();
     assert_eq!(n, 0);
 }
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn retention_is_scoped_confirmed_and_repeatable() {
+    let t = LeaveCase::new().await;
+    t.promote().await;
+    let other = LeaveCase::new().await;
+    let path = "/admin/retention";
+    let remove = "/admin/retention/purger";
+    let admin = &t.manager_cookie;
+    assert_eq!(get(&t.app, path, &t.cookie).await.status, 403);
+    for case in [&t, &other] {
+        sqlx::query(r#"UPDATE "Notification" SET "createdAt"=now()-interval '400 days' WHERE "userId"=$1"#)
+            .bind(&case.owner)
+            .execute(&case.db)
+            .await
+            .unwrap();
+    }
+    let count = || {
+        sqlx::query_scalar::<_, i64>(r#"SELECT count(*) FROM "Notification" WHERE "userId" IN ($1,$2)"#)
+            .bind(&t.owner)
+            .bind(&other.owner)
+            .fetch_one(&t.db)
+    };
+    let status = get(&t.app, path, admin).await;
+    assert_eq!(status.status, 200);
+    assert!(status.body.contains("1 ligne concernée"));
+    assert_eq!(count().await.unwrap(), 2);
+    let policies: i64 = sqlx::query_scalar(r#"SELECT count(*) FROM "RetentionPolicy" WHERE "organizationId"=$1"#)
+        .bind(&t.org)
+        .fetch_one(&t.db)
+        .await
+        .unwrap();
+    assert_eq!(policies, 0);
+    let config = |days| {
+        post(
+            &t.app,
+            path,
+            admin,
+            format!(
+                "organizationId={}&notificationsDays=365&auditDays=60&archivedRequestsDays=365&messagesDays=90&accountRequestsDays=90&operationsDays={days}",
+                t.org
+            ),
+        )
+    };
+    assert_eq!(config(364).await.status, 422);
+    assert_eq!(config(365).await.status, 303);
+    let submit =
+        |org: &str, word: &str| post(&t.app, remove, admin, format!("organizationId={org}&confirmation={word}"));
+    assert_eq!(submit(&t.org, "non").await.status, 422);
+    assert_eq!(submit(&other.org, "PURGER").await.status, 403);
+    assert_eq!(count().await.unwrap(), 2);
+    let first = submit(&t.org, "PURGER").await;
+    assert_eq!(first.status, 200);
+    assert!(first.body.contains("1 ligne supprimée"));
+    assert!(submit(&t.org, "PURGER").await.body.contains("0 lignes supprimées"));
+    let remaining: Vec<String> = sqlx::query_scalar(r#"SELECT "userId" FROM "Notification" WHERE "userId" IN ($1,$2)"#)
+        .bind(&t.owner)
+        .bind(&other.owner)
+        .fetch_all(&t.db)
+        .await
+        .unwrap();
+    assert_eq!(remaining, vec![other.owner.clone()]);
+    let trace: i64 = sqlx::query_scalar(
+        r#"SELECT count(*) FROM "AuditEvent" WHERE "organizationId"=$1 AND action='retention.purge'"#,
+    )
+    .bind(&t.org)
+    .fetch_one(&t.db)
+    .await
+    .unwrap();
+    assert_eq!(trace, 2);
+}
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn reminders_use_current_step_event_membership_and_privacy() {
+    let t = LeaveCase::new().await;
+    t.fund().await;
+    assert_eq!(t.act(false, "submit", 1).await.status, 200);
+    let (admin, _) = t.other_manager().await;
+    let (optout, _) = t.other_manager().await;
+    sqlx::query(r#"UPDATE "User" SET role='ADMIN',"notifyReminders"=(id=$1) WHERE id IN ($1,$2)"#)
+        .bind(&admin)
+        .bind(&optout)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    sqlx::query(r#"UPDATE "LeaveRequest" SET "submittedAt"='2031-02-01 23:30:00' WHERE id=$1"#)
+        .bind(&t.owner)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    sqlx::query(r#"INSERT INTO "TeamEventType"(id,"organizationId",label,"updatedAt") VALUES($1,$1,'Brief',now())"#)
+        .bind(&t.org)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    sqlx::query(r#"INSERT INTO "TeamEventReminderOption"(id,"organizationId","daysBefore",label,"updatedAt") VALUES($1,$1,1,'Veille',now())"#).bind(&t.org).execute(&t.db).await.unwrap();
+    sqlx::query(r#"INSERT INTO "TeamEvent"(id,"organizationId","teamId","createdById","eventTypeId","reminderOptionId",title,"startDate","endDate",recurrence,"updatedAt") VALUES($1,$1,$1,$2,$1,$1,'Collectif','2031-01-29','2031-01-29','WEEKLY',now())"#).bind(&t.org).bind(&t.manager).execute(&t.db).await.unwrap();
+    sqlx::query(r#"INSERT INTO "TeamMembership"(id,"teamId","userId","startDate","endDate") VALUES($2,$1,$2,'2031-02-05 13:00:00','2031-02-05 14:00:00'),($3,$1,$3,NULL,NULL),($4,$1,$4,NULL,'2031-02-04')"#).bind(&t.org).bind(&admin).bind(&optout).bind(&t.manager).execute(&t.db).await.unwrap();
+    let c = config(&test_url(), "300");
+    let run = |day: i32| tempo::web::reminders_job(&c, format!("2031-02-{day:02}T08:00:00Z").parse().unwrap());
+    let count = |who: &str, kind: &str| {
+        sqlx::query_scalar::<_, i64>(r#"SELECT count(*) FROM "Notification" WHERE "userId"=$1 AND type=$2"#)
+            .bind(who.to_owned())
+            .bind(kind.to_owned())
+            .fetch_one(&t.db)
+    };
+    run(3).await.unwrap();
+    assert_eq!(count(&t.manager, "reminder_approval_j2").await.unwrap(), 0);
+    for _ in 0..2 {
+        run(4).await.unwrap();
+    }
+    assert_eq!(count(&t.manager, "reminder_approval_j2").await.unwrap(), 1);
+    for (who, n) in [(&t.owner, 1), (&admin, 1), (&optout, 0), (&t.manager, 0)] {
+        assert_eq!(count(who, "reminder_team_event").await.unwrap(), n);
+    }
+    run(7).await.unwrap();
+    assert_eq!(count(&admin, "reminder_escalation_j5").await.unwrap(), 1);
+    assert_eq!(count(&optout, "reminder_escalation_j5").await.unwrap(), 0);
+    assert_eq!(t.act(true, "approve", 2).await.status, 200);
+    for _ in 0..2 {
+        run(10).await.unwrap();
+    }
+    assert_eq!(count(&t.manager, "reminder_leave_j1").await.unwrap(), 1);
+}

@@ -651,8 +651,3 @@ pub(super) async fn apply_accrual_catchup(
     .await?;
     Ok(result)
 }
-
-pub async fn monthly_job(c: &Config) -> std::result::Result<(usize, usize, usize), &'static str> {
-    let totals = run_current_monthly_accrual(&c.pool).await.map_err(|_| "Échec du traitement des acquisitions.")?;
-    Ok((totals.posted, totals.skipped, totals.failed))
-}
