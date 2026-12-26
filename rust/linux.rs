@@ -10,6 +10,8 @@ use std::{
 };
 use uuid::Uuid;
 mod backup;
+mod cluster;
+pub use cluster::{init_cluster, migrate_cluster};
 mod package;
 mod relay;
 mod release;

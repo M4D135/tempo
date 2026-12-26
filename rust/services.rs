@@ -14,6 +14,7 @@ fn environment(name: &str) -> Result<&str> {
 mod bundle;
 mod code;
 mod control;
+pub(crate) use control::migrate_linux;
 mod guide;
 mod oci;
 mod scheduler;

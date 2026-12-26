@@ -9,7 +9,24 @@ const ROLE: &str = "Rôle PostgreSQL ou privilèges incompatibles.";
 const DB: &str = "Connexion PostgreSQL indisponible.";
 const TARGET: &str = "Cible ou paramètres PostgreSQL refusés.";
 const GRANTS: &str = include_str!("../../deploy/linux/sql/runtime-grants.sql");
+pub(crate) async fn migrate_linux(
+    conn: &mut PgConnection,
+    database: &str,
+    operator: &str,
+    runtime: &str,
+) -> Result<usize> {
+    if ![database, operator, runtime]
+        .into_iter()
+        .all(|v| v.starts_with("tempo_") && v.bytes().all(|c| c.is_ascii_lowercase() || c == b'_'))
+    {
+        return Err(TARGET);
+    }
+    let t = Target { database: database.into(), base: runtime.into(), operator: operator.into(), migration: true };
+    t.privileges(conn).await?;
+    t.apply(conn).await
+}
 struct Target {
+    database: String,
     base: String,
     operator: String,
     migration: bool,
@@ -42,7 +59,7 @@ impl Target {
         {
             return Err(TARGET);
         }
-        Ok(Self { base, operator, migration })
+        Ok(Self { database: base.clone(), base, operator, migration })
     }
     async fn privileges(&self, conn: &mut PgConnection) -> Result<()> {
         let user = if self.migration { &self.operator } else { &self.base };
@@ -53,7 +70,7 @@ impl Target {
           AND has_schema_privilege('public','CREATE')=$3 AND pg_has_role(current_user,d.datdba,'MEMBER')=$3
           FROM pg_roles CROSS JOIN pg_database d WHERE rolname=current_user AND d.datname=current_database()"#,
         )
-        .bind(&self.base)
+        .bind(&self.database)
         .bind(user)
         .bind(self.migration)
         .fetch_one(&mut *conn)
@@ -71,6 +88,13 @@ impl Target {
             }
         }
         Ok(())
+    }
+    async fn apply(&self, conn: &mut PgConnection) -> Result<usize> {
+        let count = crate::migrations::apply_locked(conn).await?;
+        let mut tx = conn.begin().await.map_err(|_| ROLE)?;
+        sqlx::raw_sql(&self.grants()).execute(&mut *tx).await.map_err(|_| ROLE)?;
+        tx.commit().await.map_err(|_| ROLE)?;
+        Ok(count)
     }
     fn grants(&self) -> String {
         let mut sql = GRANTS
@@ -141,10 +165,7 @@ pub(super) async fn check(mode: &str) -> Result<()> {
         .map_err(|_| DB)?;
     t.privileges(&mut conn).await?;
     if migration {
-        crate::migrations::apply_locked(&mut conn).await?;
-        let mut tx = conn.begin().await.map_err(|_| ROLE)?;
-        sqlx::raw_sql(&t.grants()).execute(&mut *tx).await.map_err(|_| ROLE)?;
-        tx.commit().await.map_err(|_| ROLE)?;
+        t.apply(&mut conn).await?;
     } else {
         let ready =
             sqlx::query_scalar::<_, bool>(r#"SELECT "completedAt" IS NOT NULL FROM public."FirstRunSetup" LIMIT 1"#)
@@ -219,7 +240,7 @@ mod tests {
         assert!(db.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_'));
         let operator = format!("operator_{}", Uuid::new_v4().simple());
         let user = format!("runtime_{}", Uuid::new_v4().simple());
-        let t = Target { base: user.clone(), operator: operator.clone(), migration: true };
+        let t = Target { database: db.clone(), base: user.clone(), operator: operator.clone(), migration: true };
         assert!(t.privileges(&mut tx).await.is_err());
         let setup = format!("CREATE ROLE {operator} NOLOGIN; CREATE ROLE {user} NOLOGIN;");
         sqlx::raw_sql(&setup).execute(&mut *tx).await.unwrap();

@@ -7,6 +7,12 @@ async fn main() -> Result<(), &'static str> {
         return Ok(());
     }
     if env::args().nth(1).as_deref() == Some("linux") {
+        let args = env::args().skip(3).collect::<Vec<_>>();
+        match env::args().nth(2).as_deref() {
+            Some("db-init") => return tempo::linux::init_cluster(&args).await,
+            Some("db-migrate") => return tempo::linux::migrate_cluster(&args).await,
+            _ => (),
+        }
         if env::args().nth(2).as_deref() == Some("relay") {
             return tempo::linux::relay(&env::args().skip(3).collect::<Vec<_>>(), shutdown()).await;
         }

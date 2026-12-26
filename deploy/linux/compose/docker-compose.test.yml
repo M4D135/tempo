@@ -27,6 +27,8 @@ x-tempo-test: &tempo-test
   security_opt: ["no-new-privileges:true"]
   # Loopback partagé avec la base : DATABASE_URL pointe sur 127.0.0.1.
   network_mode: service:postgres
+  environment:
+    HOSTNAME_TEMPO: "127.0.0.1"
   depends_on:
     postgres:
       condition: service_healthy
@@ -38,6 +40,24 @@ x-tempo-test: &tempo-test
     start_period: 40s
 
 services:
+  # Appel ponctuel avant les migrations. Aucun secret d'amorçage dans les applications.
+  db-init:
+    profiles: [initialisation]
+    image: ${TEMPO_TEST_IMAGE}
+    user: "1001:1001"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: "no"
+    read_only: true
+    network_mode: service:postgres
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file: [./secrets/env.postgres.test]
+    command: ["/app/tempo", "linux", "db-init", "--test-only"]
+    healthcheck:
+      disable: true
+
   postgres:
     image: ${TEMPO_PG_IMAGE}
     user: "999:999"
@@ -45,7 +65,6 @@ services:
     env_file: [./secrets/env.postgres.test]
     volumes:
       - tempo_test_pgdata:/var/lib/postgresql/data
-      - ./initdb-test:/docker-entrypoint-initdb.d:ro
     # Pas de clé « ports » : la base de test n'est jamais servie sur l'hôte.
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -h 127.0.0.1"]

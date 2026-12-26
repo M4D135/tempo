@@ -43,6 +43,24 @@ x-tempo-app: &tempo-app
       max-file: "3"
 
 services:
+  # Appel ponctuel avant les migrations. Aucun secret d'amorçage dans les applications.
+  db-init:
+    profiles: [initialisation]
+    image: ${TEMPO_IMAGE}
+    user: "1001:1001"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: "no"
+    read_only: true
+    networks: [tempo]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file: [./secrets/env.postgres]
+    command: ["/app/tempo", "linux", "db-init"]
+    healthcheck:
+      disable: true
+
   postgres:
     image: ${TEMPO_PG_IMAGE}
     restart: unless-stopped
@@ -51,7 +69,6 @@ services:
     env_file: [./secrets/env.postgres]
     volumes:
       - tempo_pgdata:/var/lib/postgresql/data
-      - ./initdb:/docker-entrypoint-initdb.d:ro
     # Aucune clé « ports » : la base n'est jamais joignable depuis l'hôte ni le LAN.
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -h 127.0.0.1"]
