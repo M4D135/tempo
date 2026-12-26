@@ -46,6 +46,7 @@ uuid = { version = "1", features = ["v4"] }
 percent-encoding = "2"
 rust_xlsxwriter = "0.90"
 zip = { version = "4.6", default-features = false, features = ["deflate"] }
+roxmltree = "0.20"
 resvg = { version = "0.45", default-features = false, features = ["text", "system-fonts"] }
 pdf-writer = "0.12"
 flate2 = "1"

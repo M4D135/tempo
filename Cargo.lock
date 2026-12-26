@@ -2428,6 +2428,7 @@ dependencies = [
  "reqwest",
  "resvg",
  "ring",
+ "roxmltree 0.20.0",
  "rust_xlsxwriter",
  "rustix",
  "serde",

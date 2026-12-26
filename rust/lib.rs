@@ -13,7 +13,7 @@ pub mod workflow;
 
 use serde::Serialize;
 
-#[derive(Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct DomainError {
     pub code: &'static str,
     pub message: String,
@@ -107,5 +107,7 @@ pub mod tenant;
 pub mod visual;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod web;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod workbook;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod working_time;
