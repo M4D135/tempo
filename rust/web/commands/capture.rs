@@ -174,6 +174,8 @@ impl Demo {
                 chrome.viewport(390, 844, false)?;
                 chrome.open(&format!("/pointage?teamId={team}"), None)?;
                 chrome.wait_for("html[data-tempo=ready] .mobilebar a[href^='/pointage'][aria-current=page]")?;
+                chrome.click("#privacy-note button")?;
+                chrome.wait_for("main .calfilters select:focus")?;
                 chrome.click(".mobilebar button")?;
                 chrome.wait_for("#more-nav[open] [href='/calendrier']")?;
                 chrome.click("#more-nav form button")?;

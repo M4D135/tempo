@@ -70,6 +70,7 @@ pub fn start() -> Result {
         let more = element(&document, "more-nav")?.dyn_into::<web_sys::HtmlDialogElement>()?;
         listen(&trigger, "click", move |_: Event| more.show_modal())?;
     }
+    shorten::setup(&document)?;
     clock::setup(&document)?;
     wizard::setup(&document)?;
     calendar::setup(&document)?;
@@ -79,7 +80,27 @@ pub fn start() -> Result {
 mod calendar;
 mod clock;
 mod palette;
+mod shorten;
 mod wizard;
 fn element(doc: &Document, id: &str) -> Result<Element> {
     doc.get_element_by_id(id).ok_or(JsValue::NULL)
+}
+
+async fn post(path: &str, data: &web_sys::UrlSearchParams) -> Result<(u16, serde_json::Value)> {
+    use wasm_bindgen_futures::JsFuture;
+    use web_sys::{Request, RequestInit, Response};
+    let init = RequestInit::new();
+    init.set_method("POST");
+    init.set_body(data);
+    let req = Request::new_with_str_and_init(path, &init)?;
+    req.headers().set("Accept", "application/json")?;
+    let response: Response =
+        JsFuture::from(web_sys::window().ok_or(JsValue::NULL)?.fetch_with_request(&req)).await?.dyn_into()?;
+    let status = response.status();
+    if status == 401 {
+        return Ok((status, serde_json::Value::Null));
+    }
+    let raw = JsFuture::from(response.text()?).await?.as_string().ok_or(JsValue::NULL)?;
+    let value = serde_json::from_str(&raw).map_err(|_| JsValue::NULL)?;
+    Ok((status, value))
 }

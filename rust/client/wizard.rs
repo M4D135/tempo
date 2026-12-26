@@ -3,11 +3,8 @@
 use super::*;
 use serde_json::Value;
 use std::{cell::Cell, rc::Rc};
-use wasm_bindgen_futures::{JsFuture, spawn_local};
-use web_sys::{
-    FormData, HtmlElement, HtmlFormElement, HtmlInputElement, HtmlSelectElement, Request, RequestInit, Response,
-    UrlSearchParams,
-};
+use wasm_bindgen_futures::spawn_local;
+use web_sys::{FormData, HtmlElement, HtmlFormElement, HtmlInputElement, HtmlSelectElement, UrlSearchParams};
 
 const FIELDS: [&str; 6] = ["leaveTypeId", "startDate", "endDate", "startPart", "endPart", "version"];
 #[derive(Clone)]
@@ -275,14 +272,7 @@ impl Wizard {
     }
 }
 async fn fetch(params: &UrlSearchParams) -> Result<Value> {
-    let init = RequestInit::new();
-    init.set_method("POST");
-    init.set_body(params);
-    let req = Request::new_with_str_and_init("/api/v1/leave-assistance", &init)?;
-    let res: Response =
-        JsFuture::from(web_sys::window().ok_or(JsValue::NULL)?.fetch_with_request(&req)).await?.dyn_into()?;
-    let data = JsFuture::from(res.text()?).await?.as_string().ok_or(JsValue::NULL)?;
-    serde_json::from_str(&data).map_err(|_| JsValue::NULL)
+    post("/api/v1/leave-assistance", params).await.map(|p| p.1)
 }
 pub(super) fn setup(doc: &Document) -> Result {
     let Some(form) = doc.get_element_by_id("wizard") else { return Ok(()) };

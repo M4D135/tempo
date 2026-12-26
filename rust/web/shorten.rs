@@ -572,6 +572,7 @@ pub(super) async fn form(
     State(app): State<App>,
     Extension(u): Extension<Option<User>>,
     axum::extract::Path(id): axum::extract::Path<String>,
+    headers: HeaderMap,
     axum::Form(change): axum::Form<Change>,
 ) -> Result<Response> {
     let u = User::require(u)?;
@@ -599,5 +600,8 @@ pub(super) async fn form(
         })
     })
     .await?;
+    if headers.get(header::ACCEPT).is_some_and(|s| s == "application/json") {
+        return Ok(axum::Json(json!({"ok":true})).into_response());
+    }
     Ok(axum::response::Redirect::to(&format!("/demandes/{id}")).into_response())
 }

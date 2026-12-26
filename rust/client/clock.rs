@@ -6,7 +6,7 @@ use std::{
     rc::Rc,
 };
 use wasm_bindgen_futures::{JsFuture, spawn_local};
-use web_sys::{FormData, HtmlFormElement, Request, RequestInit, Response, UrlSearchParams};
+use web_sys::{FormData, HtmlFormElement, Response, UrlSearchParams};
 
 #[derive(Default)]
 struct State {
@@ -17,21 +17,6 @@ struct State {
 }
 fn window() -> Result<web_sys::Window> {
     web_sys::window().ok_or(JsValue::NULL)
-}
-async fn send(data: &UrlSearchParams) -> Result<(u16, serde_json::Value)> {
-    let init = RequestInit::new();
-    init.set_method("POST");
-    init.set_body(data);
-    let req = Request::new_with_str_and_init("/pointage", &init)?;
-    req.headers().set("Accept", "application/json")?;
-    let response: Response = JsFuture::from(window()?.fetch_with_request(&req)).await?.dyn_into()?;
-    let status = response.status();
-    if status == 401 {
-        return Ok((status, serde_json::Value::Null));
-    }
-    let raw = JsFuture::from(response.text()?).await?.as_string().ok_or(JsValue::NULL)?;
-    let value = serde_json::from_str(&raw).map_err(|_| JsValue::NULL)?;
-    Ok((status, value))
 }
 fn submit(doc: &Document, state: &Rc<State>) -> Result {
     let notice = element(doc, "clock-status")?;
@@ -51,7 +36,7 @@ fn submit(doc: &Document, state: &Rc<State>) -> Result {
     notice.set_text_content(Some("Confirmation en cours…"));
     let state = state.clone();
     spawn_local(async move {
-        let result = send(&params).await;
+        let result = post("/pointage", &params).await;
         state.sending.set(false);
         match result {
             Ok((401, _)) => {

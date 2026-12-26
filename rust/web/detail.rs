@@ -277,17 +277,28 @@ pub(super) async fn page(
                 }
             }
             @if may_change && before_start && d.status=="APPROVED" && d.start_date<d.end_date{
-                section{details{
-                    summary{"Raccourcir cette absence"}
-                    form method="post" action=(format!("/demandes/{id}/raccourcir")){
-                        input type="hidden" name="version" value=(d.version);
-                        label{"Nouvelle fin" input required type="date" name="newEndDate" min=(d.start_date) max=(d.end_date);}
-                        label{"Dernier jour" select name="newEndPart"{
-                          option value="FULL"{"Journée entière"}option value="MORNING"{"Matin"}@if d.start_part=="AFTERNOON"{option value="AFTERNOON"{"Après-midi seul"}}
-                        }}
-                        button name="action" value="request"{"Demander le raccourcissement"}
+                @let yesterday=chrono::NaiveDate::parse_from_str(&d.end_date,"%Y-%m-%d").ok().and_then(|d|d.pred_opt()).ok_or_else(Problem::internal)?;
+                section{
+                    button.secondary id="shorten-open" type="button" aria-haspopup="dialog" hidden{"Raccourcir"}
+                    details id="shorten-fallback"{
+                        summary{"Raccourcir cette absence"}
+                        form id="shorten-form" method="post" action=(format!("/demandes/{id}/raccourcir")) data-end=(d.end_date) data-part=(d.end_part){
+                            input type="hidden" name="version" value=(d.version);
+                            input type="hidden" name="action" value="request";
+                            label{"Nouvelle date de fin" input required type="date" name="newEndDate" id="shorten-date" value=(yesterday) min=(d.start_date) max=(d.end_date);}
+                            label{"Dernier jour" select id="shorten-part" name="newEndPart"{
+                              option value="FULL"{"Journée entière"}option value="MORNING"{"Matin"}@if d.start_part=="AFTERNOON"{option value="AFTERNOON"{"Après-midi seul"}}
+                            }}
+                            p.error id="shorten-error" role="alert" hidden{}
+                            button id="shorten-submit" type="submit"{"Demander le raccourcissement"}
+                        }
                     }
-                }}
+                    dialog id="shorten" aria-labelledby="shorten-title"{
+                        h2 id="shorten-title"{"Raccourcir cette absence"}
+                        div id="shorten-fields"{}
+                        form method="dialog"{button.secondary{"Fermer"}}
+                    }
+                }
             }
             @if let Some((date,part,qty))=shorter{
                 section{ h2{"Raccourcissement proposé"}

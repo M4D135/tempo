@@ -942,6 +942,8 @@ async fn shortening_recalculates_after_decision_or_direct() {
             assert_eq!(t.act(true, "approve", 2).await.status, 200);
         }
         assert_eq!(t.balance().await, (1., 0., -3.));
+        let detail = get(&t.app, &format!("/demandes/{}", t.owner), &t.cookie).await;
+        assert!(detail.body.contains("id=\"shorten-date\" value=\"2031-02-12\""));
         let path = format!("/demandes/{}/raccourcir", t.owner);
         let send = |manager: bool, action: &str, version: i32| {
             post(
@@ -952,6 +954,18 @@ async fn shortening_recalculates_after_decision_or_direct() {
             )
         };
         let v = if direct { 2 } else { 3 };
+        for day in [10, 13, 14] {
+            let invalid = post(
+                &t.app,
+                &path,
+                &t.cookie,
+                format!("version={v}&action=request&newEndDate=2031-02-{day}&newEndPart=FULL"),
+            )
+            .await;
+            assert_eq!(invalid.status, 400);
+            assert!(invalid.json()["detail"].is_string());
+            assert_eq!(t.balance().await, (1., 0., -3.));
+        }
         assert_eq!(send(false, "request", 1).await.status, 409);
         assert_eq!(send(false, "request", v).await.status, 303);
         if !direct {

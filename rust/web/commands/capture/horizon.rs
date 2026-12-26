@@ -53,7 +53,7 @@ pub(super) async fn prepare(tx: &mut PgConnection, proof: &str, start: NaiveDate
     let team = id();
     let end = start + Days::new(13);
     sqlx::query(r#"INSERT INTO "Organization"(id,slug,name,locale,timezone,"dailyMessagesEnabled",settings,"updatedAt")
-              VALUES($1,'horizon-capture-fictive','Horizon · démonstration fictive','fr-FR',$2,false,'{"captureOnly":true}',now())"#)
+              VALUES($1,'horizon-capture-fictive','Horizon · démonstration fictive','fr-FR',$2,false,'{"captureOnly":true,"legalTexts":{"privacy":{"body":"Démonstration fictive","updatedAt":"2026-03-16T10:00:00.000Z"}}}',now())"#)
         .bind(&org).bind(TZ).execute(&mut *tx).await?;
     onboarding::initialize_roles(tx, &org, None).await?;
     sqlx::query(r##"INSERT INTO "Team"(id,"organizationId",name,color) VALUES($1,$2,'Atelier Horizon · équipe fictive','#6D6AE4')"##)
