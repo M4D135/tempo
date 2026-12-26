@@ -25,8 +25,9 @@ pub(super) mod exchange;
 pub(super) mod logbook;
 mod publish;
 mod workspace;
+pub(super) use context::insert_shifts;
 use context::*;
-pub(super) use workspace::page;
+pub(super) use workspace::{measure, page};
 
 fn conflict(code: &'static str, msg: &'static str) -> Problem {
     Problem::rule(StatusCode::CONFLICT, code, msg)

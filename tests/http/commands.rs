@@ -122,3 +122,41 @@ async fn repair_checks_provenance_and_replay() {
     .unwrap();
     assert_eq!(n, 1);
 }
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable, hors réseau"]
+async fn volume_measures_full_result_sets_and_only_removes_its_own_rows() {
+    let t = LeaveCase::new().await;
+    let r = one(&["benchmark-volume", "--scenario", "small", "--concurrency", "3", "--keep"]).await;
+    assert_eq!(r["fixtures"]["shifts"], 1050);
+    assert_eq!(r["operations"]["getTeamPlanningWorkspace"]["calls"], 35);
+    assert_eq!(r["operations"]["getTeamPlanningWorkspace"]["minResultSize"], 210);
+    assert_eq!(r["operations"]["getBalances"]["calls"], 175);
+    let slug = r["retained"].as_str().unwrap();
+    let purge = ["benchmark-volume", "--purge", slug];
+    assert_eq!(one(&purge).await["purged"], slug);
+    cli(&purge, false).await;
+    assert!(sqlx::query_scalar::<_,bool>(r#"SELECT EXISTS(SELECT FROM "Organization" WHERE id=$1) AND NOT EXISTS(SELECT FROM "Organization" WHERE slug=$2)"#)
+       .bind(&t.org).bind(slug).fetch_one(&t.db).await.unwrap());
+}
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable, hors réseau"]
+async fn volume_measures_large_and_cleans_up() {
+    let r = one(&["benchmark-volume", "--scenario", "large"]).await;
+    assert_eq!(r["fixtures"]["shifts"], 10500);
+    assert_eq!(r["fixtures"]["requests"], 10000);
+    assert_eq!(r["operations"]["getTeamPlanningWorkspace"]["calls"], 175);
+    assert_eq!(r["operations"]["getTeamPlanningWorkspace"]["minResultSize"], 420);
+    assert_eq!(r["operations"]["getBalances"]["calls"], 1750);
+    assert!(r["retained"].is_null());
+    let pool = sqlx::PgPool::connect(&test_url()).await.unwrap();
+    assert!(
+        !sqlx::query_scalar::<_, bool>(
+            r#"SELECT EXISTS(SELECT FROM "Organization" WHERE slug LIKE 'synthetic-volume-large-%')"#
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    );
+}

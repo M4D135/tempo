@@ -188,7 +188,12 @@ impl Inputs {
         Ok(Self { draft: d, config, team, rows, previous, neighbours, published })
     }
 }
-pub(super) async fn insert_shifts(tx: &mut PgConnection, org: &str, draft: &str, shifts: &[Shift]) -> Result<()> {
+pub(in crate::web) async fn insert_shifts(
+    tx: &mut PgConnection,
+    org: &str,
+    draft: &str,
+    shifts: &[Shift],
+) -> Result<()> {
     if shifts.len() > 12000 {
         return Err(large());
     }

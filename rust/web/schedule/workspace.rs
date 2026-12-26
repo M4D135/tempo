@@ -154,15 +154,9 @@ pub(in crate::web) async fn page(
     let id = team.id.as_str();
     let today = Utc::now().with_timezone(&u.zone).date_naive();
     let (a, b, invalid_range) = q.period(today);
-    let revs = db::revisions(&mut tx, &u.org, id).await?;
-    let version = db::head(&revs);
-    let features = store::team_features(&mut tx, &u.org, id).await?.enabled;
+    let (revs, features, published) = published_window(&mut tx, &u, team, a, b).await?;
     let enabled = features.get("team_planning") == Some(&true);
-    let published = impact::shifts(&mut tx, &u.org, None, Some(id), a, b)
-        .await?
-        .into_iter()
-        .filter(|s| s.user_id == u.id || team.sees(s.date))
-        .collect::<Vec<_>>();
+    let version = db::head(&revs);
     let mut selected = None;
     let mut services = Vec::new();
     if team.manage && !q.brouillon.is_empty() {
@@ -242,4 +236,37 @@ pub(in crate::web) async fn page(
         },
         true,
     ))
+}
+
+async fn published_window(
+    tx: &mut PgConnection,
+    u: &User,
+    team: &db::Team,
+    a: NaiveDate,
+    b: NaiveDate,
+) -> Result<(Vec<Revision>, crate::features::Flags, Vec<Shift>)> {
+    let id = team.id.as_str();
+    let revs = db::revisions(tx, &u.org, id).await?;
+    let features = store::team_features(tx, &u.org, id).await?.enabled;
+    let published = impact::shifts(tx, &u.org, None, Some(id), a, b)
+        .await?
+        .into_iter()
+        .filter(|s| s.user_id == u.id || team.sees(s.date))
+        .collect::<Vec<_>>();
+    Ok((revs, features, published))
+}
+pub(in crate::web) async fn measure(
+    pool: &sqlx::PgPool,
+    u: &User,
+    id: &str,
+    a: NaiveDate,
+    b: NaiveDate,
+) -> Result<usize> {
+    let mut tx = readonly(pool).await?;
+    let team = db::require(&mut tx, u, id, true).await?;
+    let (revs, _, published) = published_window(&mut tx, u, &team, a, b).await?;
+    let mut current = current::Current::load(&mut tx, u, &team, a, b, &revs, &published).await?;
+    tx.commit().await?;
+    current.simulation().await?;
+    Ok(published.len())
 }

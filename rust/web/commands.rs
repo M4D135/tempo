@@ -15,6 +15,7 @@ mod repair;
 mod sauge;
 mod school;
 mod seed;
+mod volume;
 pub use school::check as check_school;
 
 fn env(k: &str) -> String {
@@ -87,6 +88,7 @@ async fn actor(tx: &mut PgConnection, org: &str, id: &str) -> Result<User> {
 async fn run(c: &Config, name: &str, args: &[String]) -> Result<Value> {
     match name {
         "bootstrap-prod" => bootstrap::run(c, args).await,
+        "benchmark-volume" => volume::run(c, args).await,
         "configure-sauge-activities" if args.is_empty() => sauge::run(c).await,
         "seed" if args.is_empty() => seed::run(c).await,
         "anonymize-dev-copy" if args.is_empty() => anonymize::run(c).await,
