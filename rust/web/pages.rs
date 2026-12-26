@@ -162,6 +162,7 @@ pub(super) async fn home(
         drafts::can_create(c, &u),
         acl::permissions(c, &u)
     )?;
+    let shortcut = if dashboard { punches::shortcut(c, &u).await? } else { None };
     let title = if dashboard { "Accueil" } else { "Mes congés" };
     Ok(layout(
         title,
@@ -172,6 +173,8 @@ pub(super) async fn home(
             }@else{h1{(title)}}
             @if dashboard{
                 @if permissions.contains("request.record.team"){p{a href="/equipe/absences"{"Enregistrer une absence pour l’équipe"}}}
+                @if let Some(link)=shortcut{p{a href=(link){"Pointer"}}}
+                p{a href="/pointage"{"Historique des pointages"}}
                 @if admin::allowed(&permissions){p{a href="/admin"{"Administration"}}}
             }
             h2{"Mes soldes"}

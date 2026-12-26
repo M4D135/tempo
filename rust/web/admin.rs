@@ -43,20 +43,21 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
     Ok(pages::layout(
         "Administration",
         html! {
-           h1{"Administration"}
-           @if let Ok(Some(ref health))=banner{
-             p{a href="/admin/taches"{"Tâches planifiées"}}
-             @for item in &health.alerts{
-               section{h2{(&item.title)} p{(&item.detail)} p{(&item.action)}}
-             }
-           }
-           @if banner.is_err()||matches!(banner,Ok(Some(ref h)) if h.unavailable){
-              p role="alert"{"Le suivi des tâches est indisponible."}
-           }
-           @if p.contains("retention.manage"){p{a href="/admin/retention"{"Conservation des données"}}}
-           @if p.contains("accrual.manage") || p.contains("leaveperiod.manage"){p{a href="/admin/periode-conges"{"Période CP et acquisitions"}}}
-           @if p.contains("balance.adjust") && p.contains("balance.allocate"){p{a href="/admin/cloture"{"Clôture des congés"}}}
-        },
+            h1{"Administration"}
+            @if let Ok(Some(ref health))=banner{
+              p{a href="/admin/taches"{"Tâches planifiées"}}
+              @for item in &health.alerts{
+                section{h2{(&item.title)} p{(&item.detail)} p{(&item.action)}}
+              }
+            }
+            @if banner.is_err()||matches!(banner,Ok(Some(ref h)) if h.unavailable){
+               p role="alert"{"Le suivi des tâches est indisponible."}
+            }
+            @if p.contains("team.manage") || p.contains("coverage.rule.manage.assigned"){p{a href="/admin/badgeuses"{"Badgeuses"}}}
+        @if p.contains("retention.manage"){p{a href="/admin/retention"{"Conservation des données"}}}
+            @if p.contains("accrual.manage") || p.contains("leaveperiod.manage"){p{a href="/admin/periode-conges"{"Période CP et acquisitions"}}}
+            @if p.contains("balance.adjust") && p.contains("balance.allocate"){p{a href="/admin/cloture"{"Clôture des congés"}}}
+         },
         true,
     ))
 }

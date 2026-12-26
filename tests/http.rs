@@ -1412,3 +1412,193 @@ async fn reminders_use_current_step_event_membership_and_privacy() {
     }
     assert_eq!(count(&t.manager, "reminder_leave_j1").await.unwrap(), 1);
 }
+
+fn hidden<'a>(page: &'a Reply, key: &str) -> &'a str {
+    assert_eq!(page.status, 200);
+    page.body
+        .split(&format!("name=\"{key}\" value=\""))
+        .nth(1)
+        .unwrap_or_else(|| panic!("champ absent {key}"))
+        .split('"')
+        .next()
+        .unwrap()
+}
+impl LeaveCase {
+    async fn clock_policy(&self) {
+        let path = "/admin/badgeuses";
+        let form = || {
+            format!(
+                "operation=policy&teamId={}&version=0&effectiveFrom=2020-01-01&timeZone=Europe%2FParis&workDayStart=00%3A00&attendanceEnabled=on&webClockEnabled=on&attendanceToleranceMinutes=10&reminderEnabled=on&reminderDelayMinutes=30",
+                self.org
+            )
+        };
+        assert_eq!(post(&self.app, path, &self.cookie, form()).await.status, 403);
+        self.promote().await;
+        assert_eq!(get(&self.app, path, &self.manager_cookie).await.status, 200);
+        assert_eq!(post(&self.app, path, &self.manager_cookie, form()).await.status, 303);
+        assert_eq!(post(&self.app, path, &self.manager_cookie, form()).await.status, 409);
+        let history = get(&self.app, path, &self.manager_cookie).await;
+        assert!(history.body.contains("En vigueur"));
+    }
+}
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn clock_replay_stale_snapshot_and_historical_access() {
+    let t = LeaveCase::new().await;
+    t.clock_policy().await;
+    let path = "/pointage";
+    let p = get(&t.app, path, &t.cookie).await;
+    let original = hidden(&p, "snapshotToken");
+    let form = |kind: &str, event: &str, snapshot: &str| {
+        format!("operation=clock&kind={kind}&teamId={}&eventId={event}&snapshotToken={snapshot}", t.org)
+    };
+    let initial = || post(&t.app, path, &t.cookie, form("IN", "a", original));
+    let (a, b) = tokio::join!(initial(), initial());
+    assert_eq!((a.status, b.status), (303, 303));
+    let targets = [a.headers[header::LOCATION].to_str().unwrap(), b.headers[header::LOCATION].to_str().unwrap()];
+    for label in ["attendance_replayed", "attendance_recorded"] {
+        assert_eq!(targets.iter().filter(|v| v.contains(label)).count(), 1);
+    }
+    assert_eq!(post(&t.app, path, &t.cookie, form("OUT", "a", original)).await.json()["code"], "idempotency_conflict");
+    assert_eq!(post(&t.app, path, &t.cookie, form("OUT", "b", original)).await.json()["code"], "stale_clock");
+    for kind in ["BREAK_START", "BREAK_END", "OUT"] {
+        if kind == "OUT" {
+            sqlx::query(r#"UPDATE "Team" SET active=false WHERE id=$1"#).bind(&t.org).execute(&t.db).await.unwrap();
+        }
+        let p = get(&t.app, path, &t.cookie).await;
+        let f = form(kind, kind, hidden(&p, "snapshotToken"));
+        let r = post(&t.app, path, &t.cookie, f).await;
+        assert_eq!(r.status, 303, "{kind}");
+    }
+    assert_eq!(initial().await.status, 303);
+    let p = get(&t.app, path, &t.cookie).await;
+    assert_eq!(p.status, 200);
+    assert!(p.body.contains("archivée"));
+    assert!(!p.body.contains("snapshotToken"));
+    let n = sqlx::query_scalar::<_, i64>(
+        r#"SELECT count(*) FROM "AttendancePunch" WHERE "organizationId"=$1 AND "userId"=$2"#,
+    )
+    .bind(&t.org)
+    .bind(&t.owner)
+    .fetch_one(&t.db)
+    .await
+    .unwrap();
+    assert_eq!(n, 4);
+}
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn clock_correction_decision_and_approved_time() {
+    let t = LeaveCase::new().await;
+    t.clock_policy().await;
+    let path = "/pointage";
+    let date = "2025-02-11";
+    let url = format!("{path}?teamId={}&date={date}&userId={}", t.org, t.owner);
+    let p = get(&t.app, &url, &t.cookie).await;
+    let tag = hidden(&p, "fingerprint");
+    let propose = || {
+        post(
+            &t.app,
+            path,
+            &t.cookie,
+            format!(
+                "operation=correction&teamId={}&workDate={date}&fingerprint={tag}&points=IN+{date}T09%3A00%0AOUT+{date}T16%3A45&reason=Badge+oubli%C3%A9",
+                t.org
+            ),
+        )
+    };
+    assert_eq!(propose().await.status, 303);
+    assert_eq!(propose().await.json()["code"], "pending_correction");
+    let p = get(&t.app, &url, &t.cookie).await;
+    let id = hidden(&p, "correctionId");
+    let withdraw = || post(&t.app, path, &t.cookie, format!("operation=withdraw&correctionId={id}&version=1"));
+    assert_eq!(withdraw().await.status, 303);
+    assert_eq!(withdraw().await.status, 409);
+    assert_eq!(propose().await.status, 303);
+    let p = get(&t.app, &url, &t.manager_cookie).await;
+    let cid = hidden(&p, "correctionId");
+    let decision = || format!("operation=review&correctionId={cid}&version=1&fingerprint={tag}&decision=approve");
+    assert_eq!(post(&t.app, path, &t.cookie, decision()).await.status, 403);
+    let foreign = LeaveCase::new().await;
+    foreign.promote().await;
+    assert_eq!(post(&foreign.app, path, &foreign.manager_cookie, decision()).await.status, 404);
+    assert!(!get(&foreign.app, &url, &foreign.manager_cookie).await.body.contains("Badge oublié"));
+    let approve = || post(&t.app, path, &t.manager_cookie, decision());
+    let (a, b) = tokio::join!(approve(), approve());
+    let mut codes = [a.status, b.status];
+    codes.sort();
+    assert_eq!(codes, [303, 409]);
+    let p = get(&t.app, &url, &t.manager_cookie).await;
+    let updated = hidden(&p, "fingerprint");
+    assert_ne!(tag, updated);
+    let validate = |v: &str| {
+        post(
+            &t.app,
+            path,
+            &t.manager_cookie,
+            format!(
+                "operation=approve-day&userId={}&teamId={}&workDate={date}&version=0&fingerprint={v}",
+                t.owner, t.org
+            ),
+        )
+    };
+    assert_eq!(validate(tag).await.status, 409);
+    assert_eq!(validate(updated).await.status, 303);
+    assert_eq!(validate(updated).await.status, 409);
+    let value =
+        sqlx::query_scalar::<_, i64>(r#"SELECT "approvedMilliseconds" FROM "AttendanceDayApproval" WHERE "userId"=$1"#)
+            .bind(&t.owner)
+            .fetch_one(&t.db)
+            .await
+            .unwrap();
+    assert_eq!(value, 465 * 60000);
+    let page = get(&t.app, &url, &t.cookie).await;
+    assert!(page.body.contains("Journée validée"));
+    let overview = get(&t.app, &format!("{url}&vue=equipe"), &t.manager_cookie).await;
+    assert_eq!(overview.status, 200);
+    assert!(overview.body.contains("7 h 45"));
+    let period = get(&t.app, &format!("/pointage/bilan?teamId={}&date={date}", t.org), &t.cookie).await;
+    assert_eq!(period.status, 200);
+    assert!(period.body.contains("1 journées validées"));
+    assert!(period.body.matches("7 h 45").count() >= 4);
+}
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn attendance_period_published_half_leave_and_pagination() {
+    let t = LeaveCase::new().await;
+    t.fund().await;
+    sqlx::query(r#"UPDATE "LeaveRequest" SET "startPart"='MORNING',"endPart"='MORNING' WHERE id=$1"#)
+        .bind(&t.owner)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    assert_eq!(t.act(false, "submit", 1).await.status, 200);
+    assert_eq!(t.act(true, "approve", 2).await.status, 200);
+    t.clock_policy().await;
+    sqlx::query(r#"INSERT INTO "TeamPlanningDraft"(id,"organizationId","teamId","startDate","endDate","configVersion","settingsSnapshot",status,"createdById","publishedById","publishedAt","updatedAt")
+     VALUES($1,$1,$1,'2031-02-11','2031-02-12',1,'{}','PUBLISHED',$2,$2,now(),now())"#).bind(&t.org).bind(&t.manager).execute(&t.db).await.unwrap();
+    sqlx::query(r#"INSERT INTO "TeamShift"(id,"organizationId","teamId","draftId","userId",date,"slotCode","positionCode","startMinute","endMinute","breakMinutes","plannedBreaks","startsAt","endsAt",active,"updatedAt")
+     VALUES($1,$1,$1,$1,$2,'2031-02-11','AM','A',540,1020,30,'[{"startMinute":630,"durationMinutes":30,"dayOffset":0}]','2031-02-11 08:00:00','2031-02-11 16:00:00',true,now())"#).bind(&t.org).bind(&t.owner).execute(&t.db).await.unwrap();
+    let base = format!("/pointage/bilan?teamId={}&date=2031-02-11", t.org);
+    let summary = get(&t.app, &base, &t.cookie).await;
+    assert_eq!(summary.status, 200);
+    // Pause de 10 h 30 déjà comprise dans la demi-journée de congé. Il reste 12 h à 17 h.
+    assert!(summary.body.contains("5 h 00"));
+    let day = get(&t.app, &format!("/pointage?teamId={}&date=2031-02-11", t.org), &t.cookie).await;
+    assert!(day.body.contains("5 h 00 prévues"));
+    let first = hidden(&day, "fingerprint").to_owned();
+    sqlx::query(r#"UPDATE "TeamShift" SET version=version+1 WHERE id=$1"#).bind(&t.org).execute(&t.db).await.unwrap();
+    let revised = get(&t.app, &format!("/pointage?teamId={}&date=2031-02-11", t.org), &t.cookie).await;
+    assert_ne!(first, hidden(&revised, "fingerprint"));
+    let team = format!("{base}&vue=team&periode=month");
+    assert_eq!(get(&t.app, &team, &t.cookie).await.status, 403);
+    assert_eq!(get(&t.app, &format!("{base}&page=0"), &t.cookie).await.status, 422);
+    sqlx::query(r#"INSERT INTO "User"(id,"organizationId","primaryTeamId",email,"firstName","lastName","passwordHash","updatedAt")
+        SELECT $1||'-'||n,$1,$1,$1||'-'||n,'Membre',n::text,u."passwordHash",now() FROM "User" u CROSS JOIN generate_series(1,21) n WHERE u.id=$2"#).bind(&t.org).bind(&t.owner).execute(&t.db).await.unwrap();
+    let second = get(&t.app, &format!("{team}&page=999"), &t.manager_cookie).await;
+    assert_eq!(second.status, 200);
+    for marker in ["Page 2 sur 2", "22 personnes", "5 h 00"] {
+        assert!(second.body.contains(marker), "{marker}");
+    }
+}

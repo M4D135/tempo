@@ -1,0 +1,268 @@
+//! Bilans personnels et d'équipe. Les totaux portent toujours sur la sélection complète.
+use super::{
+    clock_batch::Batch,
+    clocking::*,
+    punches::{duration, person_link},
+    *,
+};
+use crate::{attendance::attendance_work_date, attendance_time::*};
+use chrono::{NaiveDate, Utc};
+use maud::{Markup, html};
+use sqlx::{PgConnection, Row};
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct Filters {
+    team_id: Option<String>,
+    date: Option<String>,
+    periode: Option<String>,
+    vue: Option<String>,
+    page: Option<usize>,
+}
+
+struct Person {
+    id: String,
+    name: String,
+    days: Vec<(NaiveDate, AttendancePeriodTotals)>,
+    total: AttendancePeriodTotals,
+}
+
+struct Report {
+    name: String,
+    team_id: String,
+    team: bool,
+    manager: bool,
+    from: NaiveDate,
+    to: NaiveDate,
+    rows: Vec<Person>,
+    totals: AttendancePeriodTotals,
+    people: usize,
+    page: usize,
+    pages: usize,
+}
+
+fn invalid() -> Problem {
+    Problem::rule(
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "invalid_attendance_period",
+        "Choisissez une période, une portée et une page valides.",
+    )
+}
+
+async fn report(
+    tx: &mut PgConnection,
+    u: &User,
+    f: &Filters,
+    period: &AttendancePeriod,
+    now: i64,
+) -> Result<Option<Report>> {
+    let team_scope = match f.vue.as_deref().unwrap_or("self") {
+        "self" => false,
+        "team" => true,
+        _ => return Err(invalid()),
+    };
+    let page = f.page.unwrap_or(1);
+    if !(1..=1000).contains(&page) {
+        return Err(invalid());
+    }
+    acl::effective(tx, u).await?;
+    let team = if let Some(id) = &f.team_id {
+        id.clone()
+    } else {
+        let d = attendance_workspace(tx, u, None, None, None, false, Some(now)).await?;
+        let Some(id) = d["teamId"].as_str() else { return Ok(None) };
+        id.to_owned()
+    };
+    let manager = list_attendance_managed_teams(tx, u).await?.iter().any(|t| t.id == team);
+    if team_scope && !manager {
+        return Err(Problem::denied("Ce bilan d’équipe est réservé à ses responsables."));
+    }
+    let name = sqlx::query_scalar::<_, String>(r#"SELECT name FROM "Team" WHERE id=$1 AND "organizationId"=$2"#)
+        .bind(&team)
+        .bind(&u.org)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or_else(|| Problem::rule(StatusCode::NOT_FOUND, "not_found", "Équipe introuvable."))?;
+    let owner = (!team_scope).then_some(u.id.as_str());
+    let people=sqlx::query(r#"SELECT u.id,coalesce(u."displayName",u."firstName"||' '||u."lastName") AS name,
+        u.status='ACTIVE' AND u."deletedAt" IS NULL AS active,coalesce(u."primaryTeamId"=$2,false) AS main,
+        m.id IS NOT NULL AS secondary,m."startDate"::date AS since,m."endDate"::date AS until
+        FROM "User" u LEFT JOIN "TeamMembership" m ON m."teamId"=$2 AND m."userId"=u.id
+        WHERE u."organizationId"=$1 AND ($5::text IS NULL OR u.id=$5) AND (
+            (u.status='ACTIVE' AND u."deletedAt" IS NULL AND (u."primaryTeamId"=$2 OR (m.id IS NOT NULL
+              AND (m."startDate" IS NULL OR m."startDate"::date<=$4::text::date) AND (m."endDate" IS NULL OR m."endDate"::date>=$3::text::date))))
+            OR EXISTS(SELECT FROM "AttendancePunch" p WHERE p."organizationId"=$1 AND p."teamId"=$2 AND p."userId"=u.id AND p."workDate" BETWEEN $3 AND $4)
+            OR EXISTS(SELECT FROM "AttendanceCorrection" c WHERE c."organizationId"=$1 AND c."teamId"=$2 AND c."userId"=u.id AND c."workDate" BETWEEN $3 AND $4)
+            OR EXISTS(SELECT FROM "TeamShift" s JOIN "TeamPlanningDraft" d ON d.id=s."draftId" AND d."organizationId"=$1 AND d."teamId"=$2 AND d.status='PUBLISHED'
+                WHERE s."organizationId"=$1 AND s."teamId"=$2 AND s."userId"=u.id AND s.active AND s.date BETWEEN $3 AND $4)
+        ) ORDER BY u."lastName",u."firstName",u.id LIMIT 501"#)
+        .bind(&u.org).bind(&team).bind(period.from.to_string()).bind(period.to.to_string()).bind(owner).fetch_all(&mut *tx).await?;
+    if people.len() > 500 {
+        return Err(Problem::rule(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "attendance_period_limit",
+            "Le bilan dépasse 500 personnes. Choisissez une équipe plus petite.",
+        ));
+    }
+    if people.is_empty() && !team_scope {
+        return Err(Problem::denied("Aucun rattachement ni historique personnel accessible sur cette période."));
+    }
+    let ids = people.iter().map(|r| r.try_get::<String, _>("id")).collect::<std::result::Result<Vec<_>, _>>()?;
+    let batch = Batch::load(tx, &u.org, &team, period.from, period.to, owner, &ids).await?;
+    let mut totals = empty_attendance_period_totals();
+    let mut rows = Vec::new();
+    let pages = people.len().div_ceil(20).max(1);
+    let page = page.min(pages);
+    for (i, p) in people.iter().enumerate() {
+        let mut row = Person {
+            id: ids[i].clone(),
+            name: p.try_get("name")?,
+            days: vec![],
+            total: empty_attendance_period_totals(),
+        };
+        let active: bool = p.try_get("active")?;
+        let main: bool = p.try_get("main")?;
+        let secondary: bool = p.try_get("secondary")?;
+        let since: Option<NaiveDate> = p.try_get("since")?;
+        let until: Option<NaiveDate> = p.try_get("until")?;
+        for &date in &period.dates {
+            let member =
+                active && (main || secondary && since.is_none_or(|a| date >= a) && until.is_none_or(|b| date <= b));
+            if !member && !batch.has_data(&row.id, date) {
+                continue;
+            }
+            let d = batch.day(&row.id, date, now)?;
+            let ended = if let Some(end) = d.expected.planned_end_at {
+                end <= now
+            } else {
+                let (zone, start) =
+                    d.policy.as_ref().map_or((u.zone.name(), 0), |p| (p.time_zone.as_str(), p.work_day_start_minutes));
+                date < map_domain(attendance_work_date(now, zone, start))?
+            };
+            let stats = map_domain(attendance_period_day(&AttendancePeriodDayInput {
+                points: d.points,
+                expected_minutes: d.expected.expected_minutes,
+                corrected: d.corrections.iter().any(|c| c["status"] == "APPROVED"),
+                approved: d.approval.is_some_and(|a| a["current"] == true),
+                pending: d.corrections.iter().any(|c| c["status"] == "PENDING"),
+                now,
+                ended,
+            }))?;
+            add_attendance_period_totals(&mut row.total, &stats);
+            row.days.push((date, stats));
+        }
+        add_attendance_period_totals(&mut totals, &row.total);
+        if i / 20 == page - 1 {
+            rows.push(row);
+        }
+    }
+    Ok(Some(Report {
+        name,
+        team_id: team,
+        team: team_scope,
+        manager,
+        from: period.from,
+        to: period.to,
+        totals,
+        rows,
+        people: people.len(),
+        page,
+        pages,
+    }))
+}
+fn cells(t: &AttendancePeriodTotals) -> Markup {
+    html! {
+        td{(duration((t.expected_minutes*60000.).round() as i64))}
+        td{(duration(t.worked_milliseconds))}
+        td{(duration(t.break_milliseconds))}
+        td{(duration(t.approved_milliseconds))}
+        td{(format!("{:+.0} min",t.delta_minutes))}
+        td{(t.pending_days)}
+    }
+}
+
+pub(super) async fn page(
+    State(app): State<App>,
+    Extension(u): Extension<Option<User>>,
+    axum::extract::Query(f): axum::extract::Query<Filters>,
+) -> Result<Response> {
+    let u = match pages::signed(u) {
+        Ok(u) => u,
+        Err(r) => return Ok(r.into_response()),
+    };
+    let now = Utc::now();
+    let anchor = f.date.as_deref().map(parse_iso_date).transpose()?.unwrap_or(now.with_timezone(&u.zone).date_naive());
+    let mode = match f.periode.as_deref().unwrap_or("week") {
+        "week" => AttendancePeriodMode::Week,
+        "month" => AttendancePeriodMode::Month,
+        _ => return Err(invalid()),
+    };
+    let period = map_domain(attendance_period(anchor, mode))?;
+    let mut tx = app.config.pool.begin().await?;
+    sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY").execute(&mut *tx).await?;
+    sqlx::query("SET LOCAL statement_timeout='20s'").execute(&mut *tx).await?;
+    let r = report(&mut tx, &u, &f, &period, now.timestamp_millis()).await?;
+    tx.commit().await?;
+    let title = "Bilan du pointage";
+    let Some(r) = r else {
+        return Ok(pages::layout(title, html! {h1{(title)}p{"Aucune équipe de pointage disponible."}}, true));
+    };
+    let href = |page: usize| {
+        format!(
+            "/pointage/bilan?teamId={}&date={}&periode={}&vue={}&page={page}",
+            url_encode(&r.team_id),
+            r.from,
+            if mode == AttendancePeriodMode::Week { "week" } else { "month" },
+            if r.team { "team" } else { "self" }
+        )
+    };
+    let t = &r.totals;
+    Ok(pages::layout(
+        title,
+        html! {
+            a href=(format!("/pointage?teamId={}",url_encode(&r.team_id))){"Retour au pointage"}
+            h1{(title)}
+            p{(r.name)" · du "(pages::date_fr(&r.from.to_string()))" au "(pages::date_fr(&r.to.to_string()))}
+            form method="get" action="/pointage/bilan"{
+                input type="hidden" name="teamId" value=(r.team_id);
+                label{"Jour de référence" input type="date" name="date" value=(anchor) required;}
+                label{"Période" select name="periode"{
+                    option value="week" selected[mode==AttendancePeriodMode::Week]{"Semaine"}
+                    option value="month" selected[mode==AttendancePeriodMode::Month]{"Mois"}
+                }}
+                @if r.manager{
+                    label{"Périmètre" select name="vue"{
+                        option value="self" selected[!r.team]{"Moi"}
+                        option value="team" selected[r.team]{"Équipe"}
+                    }}
+                }
+                button{"Afficher le bilan"}
+            }
+            h2{@if r.team{(r.people)" personnes · total de toute l’équipe"}@else{"Ma période"}}
+            p{(t.open_days)" journées ouvertes · "(duration(t.provisional_milliseconds))" estimées hors du total enregistré."}
+            p{(t.approved_days)" journées validées · "(t.unknown_days)" sans durée connue · "(t.missing_days)" avec horaire prévu mais sans pointage · "(t.unpublished_days)" sans planning publié."}
+            p{"L’écart porte sur "(t.comparable_days)" journées comparables."}
+            table{
+                thead{tr{th{"Personne ou date"}th{"Prévu"}th{"Enregistré"}th{"Pauses"}th{"Validé"}th{"Écart"}th{"À traiter"}}}
+                tbody{
+                    tr{th{"Total"}(cells(t))}
+                    @for row in &r.rows{
+                        tr{th{(row.name)} (cells(&row.total))}
+                        @if !r.team{
+                            @for (date,stats) in &row.days{
+                                tr{td{a href=(person_link(&r.team_id,&date.to_string(),&row.id)){(pages::date_fr(&date.to_string()))}}(cells(stats))}
+                            }
+                        }
+                    }
+                }
+            }
+            @if r.pages>1{nav aria-label="Pages du bilan"{
+                @if r.page>1{a href=(href(r.page-1)){"Précédente"}}
+                span{"Page "(r.page)" sur "(r.pages)}
+                @if r.page<r.pages{a href=(href(r.page+1)){"Suivante"}}
+            }}
+            p.meta{"Lecture du "(now.with_timezone(&u.zone).format("%d/%m/%Y à %Hh%M"))". Les services de nuit sont rattachés au jour de leur début."}
+        },
+        true,
+    ))
+}

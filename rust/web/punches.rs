@@ -1,0 +1,516 @@
+//! Badgeuse et corrections. Chaque écriture relit l'état après le contrôle d'accès.
+use super::{clocking::*, *};
+use crate::attendance::AttendancePoint;
+use axum::{Form, extract::Query, response::Redirect};
+use chrono::{DateTime, NaiveTime, Timelike, Utc};
+use maud::{Markup, html};
+use sqlx::PgConnection;
+use std::collections::HashMap;
+use std::time::Duration;
+
+#[derive(Default, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct Selection {
+    team_id: Option<String>,
+    user_id: Option<String>,
+    date: Option<String>,
+    vue: Option<String>,
+    result: Option<String>,
+}
+type Fields = HashMap<String, String>;
+fn field<'a>(f: &'a Fields, k: &str) -> &'a str {
+    f.get(k).map_or("", String::as_str)
+}
+fn invalid() -> Problem {
+    Problem::rule(StatusCode::UNPROCESSABLE_ENTITY, "validation_error", "Vérifiez les valeurs du formulaire.")
+}
+fn optional_number(s: &str) -> Result<Option<i32>> {
+    if s.is_empty() { Ok(None) } else { Ok(Some(s.parse().map_err(|_| invalid())?)) }
+}
+fn minutes(s: &str) -> Result<Option<i32>> {
+    if s.is_empty() {
+        return Ok(None);
+    }
+    let t = NaiveTime::parse_from_str(s, "%H:%M").map_err(|_| invalid())?;
+    if s.len() != 5 {
+        return Err(invalid());
+    }
+    Ok(Some((t.num_seconds_from_midnight() / 60) as i32))
+}
+fn version(f: &Fields, min: i32) -> Result<i32> {
+    optional_number(field(f, "version"))?.filter(|v| *v >= min && *v < i32::MAX).ok_or_else(invalid)
+}
+fn parse_points(f: &Fields, zone: &str) -> Result<Vec<AttendancePoint>> {
+    let raw = field(f, "points");
+    if raw.encode_utf16().count() > 6000 {
+        return Err(invalid());
+    }
+    if let Some(encoded) = f.get("pointsJson") {
+        if encoded.encode_utf16().count() > 20000 {
+            return Err(invalid());
+        }
+        let mut points = serde_json::from_str::<Vec<AttendancePoint>>(encoded).map_err(|_| invalid())?;
+        if points.len() > 64 {
+            return Err(invalid());
+        }
+        for p in &mut points {
+            p.id = None;
+        }
+        return Ok(points);
+    }
+    raw.lines()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| {
+            let mut parts = s.split_whitespace();
+            let kind = serde_json::from_value(json!(parts.next())).map_err(|_| invalid())?;
+            let (date, time) = parts.next().and_then(|at| at.split_once('T')).ok_or_else(invalid)?;
+            if parts.next().is_some() {
+                return Err(invalid());
+            }
+            let at = map_domain(crate::shift_time::civil_time_to_instant(
+                parse_iso_date(date)?,
+                minutes(time)?.ok_or_else(invalid)?,
+                zone,
+            ))?;
+            Ok(AttendancePoint { id: None, kind, at })
+        })
+        .collect()
+}
+async fn apply(tx: &mut PgConnection, u: &User, f: &Fields, settings: bool) -> Result<&'static str> {
+    let s = |k: &str| field(f, k);
+    let team = s("teamId");
+    let date = s("workDate");
+    let fingerprint = s("fingerprint").to_owned();
+    let correction = s("correctionId").to_owned();
+    if settings {
+        if s("operation") != "policy" {
+            return Err(invalid());
+        }
+        let input = SavePolicyInput {
+            effective_from: s("effectiveFrom").into(),
+            time_zone: s("timeZone").into(),
+            attendance_enabled: s("attendanceEnabled") == "on",
+            web_clock_enabled: s("webClockEnabled") == "on",
+            work_day_start_minutes: minutes(s("workDayStart"))?.ok_or_else(invalid)?,
+            attendance_tolerance_minutes: optional_number(s("attendanceToleranceMinutes"))?.unwrap_or(0),
+            reminder_enabled: Some(s("reminderEnabled") == "on"),
+            reminder_delay_minutes: optional_number(s("reminderDelayMinutes"))?,
+            reminder_quiet_start_minutes: minutes(s("reminderQuietStart"))?,
+            reminder_quiet_end_minutes: minutes(s("reminderQuietEnd"))?,
+            reminder_manager_escalation_minutes: optional_number(s("reminderManagerEscalationMinutes"))?,
+        };
+        save_attendance_policy(tx, u, team, version(f, 0)?, &input, None).await?;
+        return Ok("policy");
+    }
+    match s("operation") {
+        "clock" => {
+            let input = RecordWebInput {
+                team_id: team.into(),
+                kind: serde_json::from_value(json!(s("kind"))).map_err(|_| invalid())?,
+                event_id: s("eventId").into(),
+                snapshot_token: s("snapshotToken").into(),
+            };
+            let r = record_web_attendance(tx, u, &input, None).await?;
+            return Ok(if r["replayed"] == true { "attendance_replayed" } else { "attendance_recorded" });
+        }
+        "correction" => {
+            let day = get_attendance_day(tx, u, team, &u.id, date).await?;
+            let points = parse_points(f, day["timeZone"].as_str().ok_or_else(Problem::internal)?)?;
+            let input = RequestCorrectionInput {
+                team_id: team.into(),
+                work_date: date.into(),
+                fingerprint,
+                points,
+                reason: s("reason").into(),
+            };
+            request_attendance_correction(tx, u, &input, None).await?;
+        }
+        "review" => {
+            let approve = match s("decision") {
+                "approve" => true,
+                "reject" => false,
+                _ => return Err(invalid()),
+            };
+            review_attendance_correction(
+                tx,
+                u,
+                &ReviewCorrectionInput {
+                    correction_id: correction,
+                    expected_version: version(f, 1)?,
+                    fingerprint,
+                    approve,
+                    comment: f.get("comment").cloned(),
+                },
+            )
+            .await?;
+        }
+        "withdraw" => {
+            withdraw_attendance_correction(
+                tx,
+                u,
+                &WithdrawCorrectionInput { correction_id: correction, expected_version: version(f, 1)? },
+            )
+            .await?;
+        }
+        "approve-day" => {
+            approve_attendance_day(
+                tx,
+                u,
+                &ApproveDayInput {
+                    team_id: team.into(),
+                    user_id: s("userId").into(),
+                    work_date: date.into(),
+                    fingerprint,
+                    expected_version: version(f, 0)?,
+                    confirm_long_session: Some(s("confirmLongSession") == "on"),
+                },
+                None,
+            )
+            .await?;
+        }
+        _ => return Err(invalid()),
+    }
+    Ok("saved")
+}
+pub(super) async fn save(
+    State(app): State<App>,
+    Extension(u): Extension<Option<User>>,
+    path: MatchedPath,
+    Form(f): Form<Fields>,
+) -> Result<Response> {
+    let u = User::require(u)?;
+    let settings = path.as_str() == "/admin/badgeuses";
+    if let Err(delay) = app.limits.take(
+        limit::key("attendance", &u.id, path.as_str()),
+        if settings { 30 } else { 60 },
+        Duration::from_secs(60),
+    ) {
+        return Ok(limited(delay));
+    }
+    let args = (u, f, settings);
+    let result =
+        store::serializable(&app.config.pool, &args, |tx, (u, f, settings)| Box::pin(apply(tx, u, f, *settings)))
+            .await?;
+    let mut params = url::form_urlencoded::Serializer::new(String::new());
+    params.append_pair("result", result);
+    for (field_name, name) in [("teamId", "teamId"), ("workDate", "date"), ("userId", "userId")] {
+        if let Some(v) = args.1.get(field_name).filter(|v| v.len() <= 128) {
+            params.append_pair(name, v);
+        }
+    }
+    Ok(Redirect::to(&format!("{}?{}", path.as_str(), params.finish())).into_response())
+}
+
+fn text<'a>(v: &'a Value, k: &str) -> &'a str {
+    v[k].as_str().unwrap_or_default()
+}
+fn list<'a>(v: &'a Value, k: &str) -> &'a [Value] {
+    v[k].as_array().map_or(&[], Vec::as_slice)
+}
+fn kind_label(k: &str) -> &str {
+    match k {
+        "IN" => "Entrée",
+        "BREAK_START" => "Début de pause",
+        "BREAK_END" => "Reprise",
+        "OUT" => "Sortie",
+        _ => k,
+    }
+}
+fn local(at: i64, zone: &str, fmt: &str) -> String {
+    DateTime::<Utc>::from_timestamp_millis(at)
+        .map(|d| {
+            d.with_timezone(&zone.parse::<chrono_tz::Tz>().unwrap_or(chrono_tz::Europe::Paris)).format(fmt).to_string()
+        })
+        .unwrap_or_default()
+}
+pub(super) fn duration(millis: i64) -> String {
+    let m = millis / 60000;
+    format!("{} h {:02}", m / 60, m % 60)
+}
+fn clock_panel(c: &CurrentClock) -> Markup {
+    html! {section{
+        h2{(c.team_name)" · "(pages::date_fr(&c.work_date))}
+        p{(duration(c.worked_milliseconds))" travaillées · "(duration(c.break_milliseconds))" de pause"}
+        @if let Some(reason)=&c.disabled_reason {p{(reason)}}
+        @if let Some(other)=&c.open_in_other_team{a href=(format!("/pointage?teamId={}",url_encode(text(other,"id")))){(text(other,"name"))}}
+        @if c.stale_session.is_some(){p role="alert"{"Une journée précédente reste ouverte. Vérifiez votre heure de sortie."}}
+        @if !c.allowed_kinds.is_empty(){
+            form method="post" action="/pointage"{
+                input type="hidden" name="operation" value="clock";
+                input type="hidden" name="teamId" value=(c.team_id);
+                input type="hidden" name="eventId" value=(Uuid::new_v4().simple());
+                input type="hidden" name="snapshotToken" value=(c.snapshot_token);
+                @for k in &c.allowed_kinds{
+                    @let key=kind_str(*k);
+                    button type="submit" name="kind" value=(key){(kind_label(key))}
+                }
+            }
+        }
+    }}
+}
+
+fn context(state: &Value, op: &str) -> Markup {
+    html! {
+        input type="hidden" name="operation" value=(op);
+        input type="hidden" name="teamId" value=(text(state,"teamId"));
+        input type="hidden" name="workDate" value=(text(state,"date"));
+        input type="hidden" name="userId" value=(text(state,"userId"));
+        input type="hidden" name="fingerprint" value=(text(&state["day"],"fingerprint"));
+    }
+}
+fn timeline(points: &[Value], zone: &str) -> Markup {
+    html! {
+        ol{@for p in points {li{(kind_label(text(p,"kind")))" · "(local(p["at"].as_i64().unwrap_or_default(),zone,"%d/%m/%Y à %Hh%M"))}}}
+    }
+}
+fn day_panel(s: &Value, own: bool) -> Markup {
+    let d = &s["day"];
+    if d.is_null() {
+        return html! {p{"Aucune journée accessible à cette date."}};
+    }
+    let zone = text(d, "timeZone");
+    let points = list(d, "points");
+    let pending = list(d, "corrections").iter().any(|c| c["status"] == "PENDING");
+    html! {
+        section{
+            h2{"Journée du "(pages::date_fr(text(s,"date")))}
+            p{(zone)" · "(duration(d["analysis"]["workedMilliseconds"].as_i64().unwrap_or_default()))" travaillées"
+                @if let Some(m)=d["expected"]["expectedMinutes"].as_f64(){" · "(duration((m*60000.) as i64))" prévues"}}
+            @if points.is_empty(){p{"Aucun pointage pour cette journée."}}@else{(timeline(points,zone))}
+            @if !d["approval"].is_null(){p{@if d["approval"]["current"]==true{"Journée validée par un responsable."}@else{"Validation dépassée. Les données ont changé."}}}
+            @if own && !pending && d["featureActions"]["canRequestCorrection"]==true{
+                @let lines=points.iter().map(|p|format!("{} {}",text(p,"kind"),local(p["at"].as_i64().unwrap_or_default(),zone,"%Y-%m-%dT%H:%M"))).collect::<Vec<_>>().join("\n");
+                details{
+                    summary{"Proposer une correction"}
+                    form method="post" action="/pointage"{
+                        (context(s,"correction"))
+                        label{"Événements en heure locale, un par ligne"
+                            textarea name="points" rows="5" maxlength="6000" placeholder="IN 2031-02-11T09:00" {(lines)}}
+                        p{"Utilisez IN pour une entrée, BREAK_START pour une pause, BREAK_END pour une reprise et OUT pour une sortie."}
+                        label{"Motif" textarea name="reason" minlength="3" maxlength="2000" required{}}
+                        button{"Transmettre la correction"}
+                    }
+                }
+            }
+            @if !own && d["featureActions"]["canApproveDay"]==true && !pending{
+                form method="post" action="/pointage"{
+                    (context(s,"approve-day"))
+                    input type="hidden" name="version" value=(d["approval"]["version"].as_i64().unwrap_or(0));
+                    @if d["analysis"]["workedMilliseconds"].as_i64().unwrap_or(0)>crate::attendance_review::ATTENDANCE_LONG_SESSION_MINUTES*60000{
+                        label{input type="checkbox" name="confirmLongSession" required; "Je confirme la durée inhabituelle après vérification."}
+                    }
+                    button{"Valider la journée"}
+                }
+            }
+        }
+        @for c in list(d,"corrections"){
+            section{
+                h2{"Correction "(match text(c,"status"){"PENDING"=>"en attente","APPROVED"=>"approuvée","REJECTED"=>"refusée",_=>"retirée"})}
+                p{(text(c,"reason"))} (timeline(list(c,"proposedPunches"),zone)) p{(text(c,"reviewComment"))}
+                @if c["status"]=="PENDING"{
+                    form method="post" action="/pointage"{
+                        (context(s,if own{"withdraw"}else{"review"}))
+                        input type="hidden" name="correctionId" value=(text(c,"id"));
+                        input type="hidden" name="version" value=(c["version"].as_i64().unwrap_or(0));
+                        @if own{button{"Retirer la proposition"}}@else{
+                            label{"Commentaire" textarea name="comment" maxlength="2000"{}}
+                            button name="decision" value="approve"{"Approuver la correction"}
+                            button.secondary name="decision" value="reject"{"Refuser"}
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+pub(super) fn person_link(team: &str, date: &str, user: &str) -> String {
+    format!("/pointage?teamId={}&date={}&userId={}", url_encode(team), url_encode(date), url_encode(user))
+}
+
+pub(super) async fn page(
+    State(app): State<App>,
+    Extension(u): Extension<Option<User>>,
+    Query(q): Query<Selection>,
+) -> Result<Response> {
+    let u = match pages::signed(u) {
+        Ok(u) => u,
+        Err(r) => return Ok(r.into_response()),
+    };
+    let (s, clock, team_view) = store::serializable(&app.config.pool, &(&u, &q), |tx, (u, q)| {
+        Box::pin(async move {
+            let now = Some(Utc::now().timestamp_millis());
+            let requested = q.vue.as_deref() == Some("equipe");
+            let s = attendance_workspace(
+                tx,
+                u,
+                q.team_id.as_deref(),
+                q.date.as_deref(),
+                q.user_id.as_deref(),
+                requested,
+                now,
+            )
+            .await?;
+            let team_view = requested && list(&s, "managed").iter().any(|t| t["id"] == s["teamId"]);
+            let clock = match s["teamId"].as_str() {
+                Some(team) if !team_view && s["userId"] == u.id => {
+                    Some(get_current_attendance_clock(tx, u, team, now).await?)
+                }
+                _ => None,
+            };
+            Ok((s, clock, team_view))
+        })
+    })
+    .await?;
+    let team = text(&s, "teamId");
+    let date = text(&s, "date");
+    let own = s["userId"] == u.id;
+    let manage = list(&s, "managed").iter().any(|t| t["id"] == team);
+    Ok(pages::layout(
+        "Pointage",
+        html! {
+            h1{"Pointage"}
+            @if let Some(message)=match q.result.as_deref(){Some("attendance_recorded")=>Some("Pointage enregistré."),Some("attendance_replayed")=>Some("Ce pointage a déjà été enregistré."),Some("saved")=>Some("Modification enregistrée."),_=>None}{
+                p role="status"{(message)}
+            }
+            @if team.is_empty(){p{"Aucune équipe disponible."}}@else{
+                form method="get" action="/pointage"{
+                    label{"Équipe" select name="teamId"{@for t in list(&s,"teams"){option value=(text(t,"id")) selected[t["id"]==team]{(text(t,"name"))}}}}
+                    label{"Jour" input type="date" name="date" value=(date) required;}
+                    @if !team_view && !list(&s,"people").is_empty(){
+                        label{"Personne" select name="userId"{
+                            option value=(u.id) selected[own]{"Moi"}
+                            @for p in list(&s,"people"){@if p["id"]!=u.id{option value=(text(p,"id")) selected[p["id"]==s["userId"]]{(text(p,"firstName"))" "(text(p,"lastName"))}}}
+                        }}
+                    }
+                    button{"Afficher"}
+                    @if manage{button.secondary name="vue" value="equipe"{"Vue équipe"}}
+                }
+                p{a href=(format!("/pointage/bilan?teamId={}&date={}",url_encode(team),date)){"Bilan du pointage"}}
+            @if manage {p{a href=(format!("/admin/badgeuses?teamId={}",url_encode(team))){"Régler la badgeuse"}}}
+                @if team_view{
+                    h2{"Présences du "(pages::date_fr(date))}
+                    table{
+                        thead{tr{th{"Personne"} th{"Prévu"} th{"Réalisé"} th{"Corrections à traiter"}}}
+                        tbody{@for row in list(&s,"overview"){
+                            tr{td{a href=(person_link(team,date,text(row,"userId"))){(text(row,"name"))}}
+                            td{(row["expectedMinutes"].as_f64().map(|m|duration((m*60000.) as i64)).unwrap_or_else(||"—".into()))}
+                            td{(duration((row["actualMinutes"].as_f64().unwrap_or_default()*60000.) as i64))}
+                            td{(row["pendingCorrections"].as_u64().unwrap_or_default())}}
+                        }}
+                    }
+                }@else{
+                    @if let Some(c)=clock{(clock_panel(&c))}
+                    (day_panel(&s,own))
+                }
+            }
+        },
+        true,
+    ))
+}
+
+pub(super) async fn shortcut(c: &Config, u: &User) -> Result<Option<String>> {
+    let mut tx = c.pool.begin().await?;
+    sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY").execute(&mut *tx).await?;
+    let now = Some(Utc::now().timestamp_millis());
+    let current = get_personal_attendance_current(&mut tx, u, now).await?;
+    let target = if let Some(clock) = current.filter(|c| c.state != crate::attendance::AttendanceState::Outside) {
+        Some(clock.team_id)
+    } else {
+        personal_web_clock_team(&mut tx, u, now).await?.map(|t| text(&t, "teamId").to_owned())
+    };
+    Ok(target.map(|id| format!("/pointage?teamId={}", url_encode(&id))))
+}
+
+fn hm(m: Option<i32>) -> String {
+    m.map(|n| format!("{:02}:{:02}", n / 60, n % 60)).unwrap_or_default()
+}
+
+pub(super) async fn settings(
+    State(app): State<App>,
+    Extension(u): Extension<Option<User>>,
+    Query(q): Query<Selection>,
+) -> Result<Response> {
+    let u = match pages::signed(u) {
+        Ok(u) => u,
+        Err(r) => return Ok(r.into_response()),
+    };
+    let mut tx = app.config.pool.begin().await?;
+    let teams = list_attendance_managed_teams(&mut tx, &u).await?;
+    let team = match q.team_id.as_deref() {
+        Some(id) => teams.iter().find(|t| t.id == id),
+        None => teams.first(),
+    }
+    .ok_or_else(|| Problem::denied("Vous ne pouvez pas administrer le pointage de cette équipe."))?;
+    let rows=sqlx::query(r#"SELECT * FROM "TeamAttendancePolicy" WHERE "organizationId"=$1 AND "teamId"=$2 ORDER BY "effectiveFrom" DESC,version DESC LIMIT 1001"#)
+        .bind(&u.org).bind(&team.id).fetch_all(&mut *tx).await?;
+    if rows.len() > 1000 {
+        return Err(Problem::rule(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "policy_limit",
+            "Trop de révisions de pointage. Contactez un administrateur.",
+        ));
+    }
+    let revisions = rows.iter().map(row_policy).collect::<Result<Vec<_>>>()?;
+    let reminder=sqlx::query_scalar::<_,chrono::NaiveDateTime>(r#"SELECT "createdAt" FROM "AuditEvent" WHERE "organizationId"=$1 AND action='attendance.reminder.sent' AND "subjectType"='Team' AND "subjectId"=$2 ORDER BY "createdAt" DESC LIMIT 1"#).bind(&u.org).bind(&team.id).fetch_optional(&mut *tx).await?;
+    tx.commit().await?;
+    let now = Utc::now();
+    let head = revisions.iter().max_by_key(|r| r.version);
+    let future = |r: &PolicyRow| {
+        map_domain(crate::attendance::attendance_work_date(
+            now.timestamp_millis(),
+            &r.time_zone,
+            r.work_day_start_minutes,
+        ))
+        .map(|d| r.effective_from > d.to_string())
+    };
+    let mut current = false;
+    let mut history = Vec::new();
+    for r in &revisions {
+        let label = if future(r)? {
+            "À venir"
+        } else if current {
+            "Passée"
+        } else {
+            current = true;
+            "En vigueur"
+        };
+        history.push((r, label));
+    }
+    Ok(pages::layout(
+        "Badgeuses",
+        html! {
+            h1{"Badgeuses"}
+            @if q.result.as_deref()==Some("policy"){p role="status"{"Paramètres enregistrés."}}
+            form method="get" action="/admin/badgeuses"{
+                label{"Équipe" select name="teamId"{@for t in &teams{option value=(t.id) selected[t.id==team.id]{(t.name)}}}}
+                button{"Afficher"}
+            }
+            h2{(team.name)}
+            @if let Some(last)=reminder{p{"Dernier rappel le "(last.and_utc().with_timezone(&u.zone).format("%d/%m/%Y à %Hh%M"))}}
+            form method="post" action="/admin/badgeuses"{
+                input type="hidden" name="operation" value="policy";
+                input type="hidden" name="teamId" value=(team.id);
+                input type="hidden" name="version" value=(head.map_or(0,|p|p.version));
+                label{"Applicable à partir du" input type="date" name="effectiveFrom" required value=(now.with_timezone(&u.zone).date_naive());}
+                label{"Fuseau horaire" input name="timeZone" value=(head.map_or(u.zone.name(),|p|p.time_zone.as_str())) required;}
+                label{input type="checkbox" name="attendanceEnabled" checked[head.is_some_and(|p|p.attendance_enabled)]; "Activer le pointage"}
+                label{input type="checkbox" name="webClockEnabled" checked[head.is_some_and(|p|p.web_clock_enabled)]; "Autoriser le pointage web"}
+                label{"Début de journée" input type="time" name="workDayStart" required value=(hm(Some(head.map_or(0,|p|p.work_day_start_minutes))));}
+                label{"Tolérance en minutes" input type="number" name="attendanceToleranceMinutes" min="0" max="1440" value=(head.map_or(0,|p|p.attendance_tolerance_minutes));}
+                label{input type="checkbox" name="reminderEnabled" checked[head.is_some_and(|p|p.reminder_enabled)]; "Rappeler les sorties oubliées"}
+                label{"Délai du rappel en minutes" input type="number" name="reminderDelayMinutes" min="5" max="1440" value=(head.map_or(30,|p|p.reminder_delay_minutes));}
+                label{"Début de la plage de silence" input type="time" name="reminderQuietStart" value=(hm(head.and_then(|p|p.reminder_quiet_start_minutes)));}
+                label{"Fin de la plage de silence" input type="time" name="reminderQuietEnd" value=(hm(head.and_then(|p|p.reminder_quiet_end_minutes)));}
+                label{"Prévenir le responsable après ce délai en minutes" input type="number" min="5" max="10080" name="reminderManagerEscalationMinutes" value=(head.and_then(|p|p.reminder_manager_escalation_minutes).map(|m|m.to_string()).unwrap_or_default());}
+                button{"Enregistrer la règle"}
+            }
+            h2{"Historique des règles"}
+            @for (p,label) in history{
+                p{(label)" · version "(p.version)" · "(pages::date_fr(&p.effective_from))" · "(p.time_zone)" · "(if p.attendance_enabled{"pointage actif"}else{"pointage désactivé"})}
+            }
+            a href=(format!("/pointage?teamId={}",url_encode(&team.id))){"Voir le pointage"}
+        },
+        true,
+    ))
+}

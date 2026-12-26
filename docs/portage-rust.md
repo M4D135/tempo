@@ -171,6 +171,19 @@ suivi global et les minuteurs. Leur commande exige Linux en production avec
 `TEMPO_JOB_CONTROL=systemd`. Les tests sur Mac exercent le refus, la
 confirmation et la validation des paramètres, sans agir sur systemd.
 
+Le pointage web passe par `/pointage`, ses bilans par `/pointage/bilan` et les
+règles datées par `/admin/badgeuses`. Les journées déjà validées conservent
+le format historique des empreintes. La comparaison avec 288 jeux de sources
+de la version de référence a donné 288 résultats identiques. Sept exemples
+sont conservés dans les tests Rust. Le détail, les bilans et la vue d’équipe
+partagent le calcul des heures attendues et de la validité des approbations.
+Les lectures d’équipe regroupent les sources par période avant le calcul.
+
+Les essais sur base jetable vérifient la reprise d’une entrée, la clôture
+d’une journée après archivage de l’équipe, l’isolation des corrections, le
+retrait, l’approbation concurrente, la déduction d’une demi-journée de congé
+contenant une pause ainsi que les totaux sur plusieurs pages.
+
 ## Suite du portage
 
 1. Terminer les règles partagées avec le navigateur, les périodes comptables,

@@ -31,17 +31,23 @@ mod auth;
 mod calculation;
 mod capacity;
 mod catalog;
+mod clock_batch;
+mod clock_period;
+mod clock_tag;
+mod clocking;
 mod closeout;
 mod config;
 mod detail;
 mod download;
 mod drafts;
+mod expected;
 mod handovers;
 mod impact;
 mod inbox;
 mod limit;
 mod notify;
 mod onboarding;
+mod punches;
 pub use onboarding::{ArmOutcome, arm_installation};
 mod pages;
 mod preview;
@@ -234,6 +240,9 @@ pub fn router(config: Config) -> Router {
         .route("/login", get(pages::login).post(auth::login))
         .route("/logout", post(auth::logout))
         .route("/", get(pages::root))
+        .route("/pointage/bilan", get(clock_period::page))
+        .route("/pointage", get(punches::page).post(punches::save))
+        .route("/admin/badgeuses", get(punches::settings).post(punches::save))
         .route("/accueil", get(pages::home))
         .route("/mes-conges", get(pages::home))
         .route("/notifications", get(inbox::notifications).post(inbox::read_notification))
