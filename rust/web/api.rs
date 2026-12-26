@@ -25,6 +25,8 @@ pub(super) struct Dates {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct Balance {
+    #[serde(skip)]
+    pub required: bool,
     pub leave_type: Type,
     pub period: Dates,
     #[serde(flatten)]
@@ -43,8 +45,8 @@ pub(super) async fn balances_for(
     subject: &str,
     start: chrono::NaiveDate,
 ) -> Result<Vec<Balance>> {
-    let accounts=sqlx::query_as::<_,(String,String,String,String,String,String,Value)>(r#"
-        SELECT t.id,t.code,t.label,t.unit::text,a."periodStart",a."periodEnd",
+    let accounts=sqlx::query_as::<_,(String,String,String,String,String,String,bool,Value)>(r#"
+        SELECT t.id,t.code,t.label,t.unit::text,a."periodStart",a."periodEnd",t."requiresBalance",
         COALESCE((SELECT jsonb_agg(entries) FROM (
             SELECT x.type,sum(x.quantity) AS quantity FROM "LeaveBalanceTransaction" x WHERE x."accountId"=a.id GROUP BY x.type
         ) entries),'[]'::jsonb)
@@ -55,9 +57,10 @@ pub(super) async fn balances_for(
         .bind(subject).bind(&u.org).bind(start.to_string()).fetch_all(&c.pool).await?;
     accounts
         .into_iter()
-        .map(|(id, code, label, unit, start, end, entries)| {
+        .map(|(id, code, label, unit, start, end, required, entries)| {
             let entries: Vec<ledger::Entry> = serde_json::from_value(entries).map_err(|_| Problem::internal())?;
             Ok(Balance {
+                required,
                 leave_type: Type { id, code, label, unit },
                 period: Dates { start, end },
                 summary: ledger::summarize(&entries),

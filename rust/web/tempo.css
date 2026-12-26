@@ -86,3 +86,10 @@ body>header>nav{max-width:96rem;padding-block:.85rem}
 .inlinecheck input[type=checkbox]{width:1.1rem;height:1.1rem;margin:0;accent-color:var(--accent)}
 @media(max-width:62rem){.shell{display:block}.sidemenu,.sidemenu[open]{position:static;width:auto;max-height:none;margin:.8rem 1rem 0}.sidemenu nav{display:flex;gap:.2rem .4rem}.sidemenu .newleave,.sidemenu .editnav{margin:0;border:0}.sidemenu a{font-size:.85rem;padding:.45rem .6rem}.sidemenu details[open]{flex-basis:100%}}
 @media(max-width:44rem){body>header>nav .brand{width:auto}body>header>nav .brand small{display:none}.environment{display:none}.profilelink{max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}body>header>nav button{padding:.38rem .55rem}.menuline label{font-size:.8rem}}
+.yearlinks{padding:.5rem 0 1.15rem;gap:.45rem}
+.yearlinks a{padding:.4rem .8rem;border:1px solid var(--edge);background:var(--paper);border-radius:1.5rem}
+.yearlinks a[aria-current]{background:#534fc8;color:white;border-color:#534fc8}
+.totals strong{font-size:clamp(1.55rem,3vw,2.1rem);letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.totals small{font-size:.77rem;letter-spacing:.06em;font-weight:650;margin-bottom:.35rem}
+.periodgroup{margin:1rem 0;border:1px solid var(--edge);padding:.8rem 1rem;border-radius:.85rem;background:var(--paper)}
+.periodgroup summary{font-weight:620;cursor:pointer}

@@ -185,40 +185,27 @@ pub(super) fn status(s: &str) -> &str {
         _ => s,
     }
 }
-pub(super) async fn home(
-    State(app): State<App>,
-    Extension(u): Extension<Option<User>>,
-    path: MatchedPath,
-    axum::extract::Query(q): axum::extract::Query<api::Filters>,
-) -> Result<Response> {
+pub(super) async fn home(State(app): State<App>, Extension(u): Extension<Option<User>>) -> Result<Response> {
     let u = match signed(u) {
         Ok(u) => u,
         Err(r) => return Ok(r.into_response()),
     };
-    let dashboard = path.as_str() == "/accueil";
+
     let c = &app.config;
     let (accounts, list, can_create, permissions) = tokio::try_join!(
         api::account_balances(c, &u),
-        api::own_requests(
-            c,
-            &u,
-            api::Filters { page: q.page, page_size: Some(if dashboard { "5" } else { "25" }.into()), status: None }
-        ),
+        api::own_requests(c, &u, api::Filters { page: None, page_size: Some("5".into()), status: None }),
         drafts::can_create(c, &u),
         acl::permissions(c, &u)
     )?;
-    let celebration = if dashboard { Some(ambience::dashboard(c, &u).await?) } else { None };
-    let daily = if dashboard { Some(banner::dashboard(c, &u).await?) } else { None };
-    let shortcut = if dashboard { punches::shortcut(c, &u).await? } else { None };
-    let forecast = if dashboard { None } else { projections::personal(c, &u).await? };
-    let title = if dashboard { "Accueil" } else { "Mes congés" };
+    let (celebration, daily, shortcut) =
+        tokio::try_join!(ambience::dashboard(c, &u), banner::dashboard(c, &u), punches::shortcut(c, &u))?;
     Ok(layout(
-        title,
+        "Accueil",
         html! {
-            @if dashboard{
                 h1{"Bonjour "(u.display.as_ref().unwrap_or(&u.first))}
-                @if let Some(markup)=celebration{(markup)}
-                @if let Some(markup)=daily{(markup)}
+                (celebration)
+                (daily)
                 @if let Some((pending,unread,messages,actions))=navigation::current(|p|(p.counters.pending_approvals,p.counters.unread_notifications,p.counters.unread_messages,p.actions.clone())){
                     div.calbar{
                         @if pending>0{a href="/validations"{(pending)" à valider"}}
@@ -228,7 +215,7 @@ pub(super) async fn home(
                         (actions)
                     }
                 }
-            }@else{h1{(title)}}
+
             h2{"Mes soldes"}
             div.cards{
                 @for a in &accounts{
@@ -240,18 +227,14 @@ pub(super) async fn home(
                 }@if accounts.is_empty(){p{"Aucun solde pour la période en cours."}}
             }
             @if permissions.contains("balance.adjustment.request.self"){a href="/mes-conges/ajustements"{"Corrections de solde"}}
-            @if let Some(view)=forecast{(view)}
+
             h2{"Mes demandes"}
             @if can_create {a href="/poser"{"Poser un congé"}}
             section{
                 @for item in &list.items{
                     article{div{h3{a href={"/demandes/"(item.id)}{(item.leave_type.label)}}span{(date_fr(&item.start_date))" – "(date_fr(&item.end_date))}} b{(status(&item.status))}}
                 }@if list.items.is_empty(){p{"Aucune demande à afficher."}}
-                @if dashboard {a href="/mes-conges"{"Toutes mes demandes"}}
-                @else {
-                    @if list.page>1 {a href={"/mes-conges?page="(list.page-1)} {"Page précédente"}}
-                    @if list.page.saturating_mul(list.page_size)<list.total {a href={"/mes-conges?page="(list.page+1)} {"Page suivante"}}
-                }
+                a href="/mes-conges"{"Toutes mes demandes"}
             }
         },
         true,

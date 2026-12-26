@@ -14,6 +14,7 @@ use uuid::Uuid;
 mod accounts;
 mod commands;
 mod navigation;
+mod personal;
 pub use commands::{check_school, command};
 mod accrual;
 mod admin;
@@ -455,7 +456,7 @@ pub fn router(config: Config) -> Router {
         )
         .route("/pilotage", get(pilot::page))
         .route("/projection-equipe", get(projections::team))
-        .route("/mes-conges", get(pages::home))
+        .route("/mes-conges", get(personal::page))
         .route("/notifications", get(inbox::notifications).post(inbox::read_notification))
         .route("/messagerie", get(inbox::conversations).post(inbox::manage))
         .route("/messagerie/envoyer", get(inbox::compose).post(inbox::send))

@@ -228,3 +228,33 @@ async fn projections_only_count_days_and_use_active_manager_scope() {
     .unwrap();
     assert_eq!(count, 1);
 }
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable"]
+async fn personal_years_ledger_holiday_and_tabs() {
+    let t = LeaveCase::new().await;
+    let request = id();
+    sqlx::query(r#"INSERT INTO "LeaveRequest"(id,"organizationId","userId","leaveTypeId","startDate","endDate","startPart","chargedQuantity",status,"updatedAt")
+        VALUES($1,$2,$3,$2,'2030-12-31','2031-01-02','AFTERNOON',1.5,'APPROVED',now())"#).bind(&request).bind(&t.org).bind(&t.owner).execute(&t.db).await.unwrap();
+    let page = |y: i32| {
+        get(
+            &t.app,
+            if y == 2031 { "/mes-conges?annee=2031&tab=upcoming" } else { "/mes-conges?annee=2030&tab=upcoming" },
+            &t.cookie,
+        )
+    };
+    let r = page(2030).await;
+    assert_eq!(r.status, 200);
+    assert!(r.body.contains("0,5 j en 2030"));
+    assert!(r.headers[header::SET_COOKIE].to_str().unwrap().contains("mes-conges:tab=upcoming"));
+    let r = page(2031).await;
+    assert!(r.body.contains("1 j en 2031"));
+    assert!(r.body.contains(&format!("/demandes/{}/modifier", t.owner)));
+    sqlx::query(r#"INSERT INTO "LeaveBalanceTransaction"(id,"accountId","requestId",type,quantity,"effectiveDate") VALUES($1,$2,$3,'CONSUMPTION',-1,'2030-12-31')"#)
+        .bind(id()).bind(&t.account).bind(&request).execute(&t.db).await.unwrap();
+    assert!(page(2030).await.body.contains("1 j en 2030"));
+    assert!(page(2031).await.body.contains("0 j en 2031"));
+    let r = get(&t.app, "/mes-conges?annee=2031", &format!("{}; tempo:pref:mes-conges:tab=history", t.cookie)).await;
+    assert!(!r.body.contains(&format!("/demandes/{request}")));
+    assert!(r.body.contains("Aucune demande dans l’historique"));
+}
