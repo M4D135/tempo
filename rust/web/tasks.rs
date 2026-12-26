@@ -84,3 +84,11 @@ pub async fn reminders_job(c: &Config, now: chrono::DateTime<Utc>) -> Outcome<Va
 pub async fn email_job(c: &Config) -> Outcome<Value> {
     track(&c.pool, JobName::EmailOutbox, outbox::run(c)).await
 }
+
+pub async fn attendance_reminders_job(c: &Config, now: chrono::DateTime<Utc>) -> Outcome<Value> {
+    track(&c.pool, JobName::AttendanceReminders, async {
+        let r = timereminder::run(&c.pool, now).await?;
+        Ok(json!({"sent":r.sent,"errors":r.errors,"skipped":r.skipped}))
+    })
+    .await
+}

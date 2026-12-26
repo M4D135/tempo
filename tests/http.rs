@@ -1428,7 +1428,7 @@ impl LeaveCase {
         let path = "/admin/badgeuses";
         let form = || {
             format!(
-                "operation=policy&teamId={}&version=0&effectiveFrom=2020-01-01&timeZone=Europe%2FParis&workDayStart=00%3A00&attendanceEnabled=on&webClockEnabled=on&attendanceToleranceMinutes=10&reminderEnabled=on&reminderDelayMinutes=30",
+                "operation=policy&teamId={}&version=0&effectiveFrom=2020-01-01&timeZone=Europe%2FParis&workDayStart=00%3A00&attendanceEnabled=on&webClockEnabled=on&attendanceToleranceMinutes=10&reminderEnabled=on&reminderDelayMinutes=30&reminderManagerEscalationMinutes=60",
                 self.org
             )
         };
@@ -2256,4 +2256,28 @@ async fn attendance_queue_keeps_old_open_sessions_but_never_self() {
     assert!(queue.body.contains("1 journées examinées · 1 résultats"));
     assert!(queue.body.contains("date=2024-01-09"));
     assert!(queue.body.contains("<strong>Sortie à vérifier</strong>"));
+}
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn attendance_reminder_repeat_safe_and_later_manager_escalation() {
+    let t = LeaveCase::new().await;
+    t.clock_policy().await;
+    sqlx::query(r#"INSERT INTO "AttendancePunch"(id,"organizationId","teamId","userId",kind,"occurredAt","workDate","timeZone",source,"sourceKey","payloadHash","policyId")
+           SELECT $2,$1,$1,$2,'IN','2031-02-11 07:00','2031-02-11','Europe/Paris','WEB',$2,repeat('0',64),id FROM "TeamAttendancePolicy" WHERE "organizationId"=$1 AND "teamId"=$1"#)
+           .bind(&t.org).bind(&t.owner).execute(&t.db).await.unwrap();
+    let c = config(&test_url(), "300");
+    let run = |hm: &str| tempo::web::attendance_reminders_job(&c, format!("2031-02-11T{hm}:00Z").parse().unwrap());
+    let counts = || {
+        sqlx::query_as::<_,(i64,i64)>(r#"SELECT count(*) FILTER(WHERE "userId"=$2 AND type='attendance_open_reminder'),count(*) FILTER(WHERE "userId"=$3 AND type='attendance_open_escalation') FROM "Notification" n JOIN "User" u ON n."userId"=u.id WHERE u."organizationId"=$1"#).bind(&t.org).bind(&t.owner).bind(&t.manager).fetch_one(&t.db)
+    };
+    run("16:59").await.unwrap();
+    assert_eq!(counts().await.unwrap(), (0, 0));
+    let (a, b) = tokio::join!(run("17:00"), run("17:00"));
+    a.unwrap();
+    b.unwrap();
+    assert_eq!(counts().await.unwrap(), (1, 0));
+    run("17:30").await.unwrap();
+    run("19:00").await.unwrap();
+    assert_eq!(counts().await.unwrap(), (1, 1));
 }

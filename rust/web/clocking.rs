@@ -376,7 +376,7 @@ pub(super) async fn attendance_policy_by_id(tx: PgTx<'_>, org: &str, id: &str) -
         .await?;
     r.as_ref().map(row_policy).transpose()
 }
-async fn policy_for_instant(
+pub(super) async fn policy_for_instant(
     tx: PgTx<'_>,
     org: &str,
     team_id: &str,
@@ -444,14 +444,14 @@ async fn current_published_member_teams(tx: PgTx<'_>, org: &str, user_id: &str, 
     Ok(out)
 }
 use super::store::team_features as get_feature_state;
-async fn lock_feature_configuration(tx: PgTx<'_>, org: &str) -> Result<()> {
+pub(super) async fn lock_feature_configuration(tx: PgTx<'_>, org: &str) -> Result<()> {
     sqlx::query(r#"SELECT pg_advisory_xact_lock(hashtextextended($1,0))"#)
         .bind(format!("tempo:features:{org}"))
         .execute(&mut *tx)
         .await?;
     Ok(())
 }
-async fn lock_team_operations(tx: PgTx<'_>, org: &str, team_id: &str, user_ids: &[&str]) -> Result<()> {
+pub(super) async fn lock_team_operations(tx: PgTx<'_>, org: &str, team_id: &str, user_ids: &[&str]) -> Result<()> {
     sqlx::query(r#"SELECT pg_advisory_xact_lock(hashtextextended($1,0))"#)
         .bind(format!("tempo:team:{org}:{team_id}"))
         .execute(&mut *tx)
