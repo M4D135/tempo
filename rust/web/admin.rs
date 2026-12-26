@@ -39,6 +39,7 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
     if !allowed(&p) {
         return Err(Problem::denied("Accès réservé à l’administration."));
     }
+    let founder=sqlx::query_scalar::<_,bool>(r#"SELECT "isSuperAdmin" FROM "User" WHERE id=$1 AND "organizationId"=$2 AND status='ACTIVE' AND "deletedAt" IS NULL"#).bind(&u.id).bind(&u.org).fetch_one(&c.pool).await?;
     let banner = jobalerts::load_job_health_banner(&c.pool, &u, chrono::Utc::now()).await;
     Ok(pages::layout(
         "Administration",
@@ -67,6 +68,7 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
             @if p.contains("leaveentitlement.manage")||p.contains("leaveentitlement.decide"){p{a href="/admin/droits"{"Dossiers de droits"}}}
             @if p.contains("departureorder.manage"){p{a href="/admin/ordre-departs"{"Ordre des départs"}}}
             p{a href="/admin/documentation"{"Documentation"}}
+            @if founder{p{a href="/admin/systeme"{"Maintenance de l’environnement"}}}
             @if let Ok(Some(ref health))=banner{
               p{a href="/admin/taches"{"Tâches planifiées"}}
               @for item in &health.alerts{

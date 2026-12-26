@@ -26,6 +26,7 @@ mod projections;
 mod recharges;
 mod reconcile;
 mod reports;
+mod reset;
 mod teamadmin;
 mod userload;
 mod users;
@@ -454,6 +455,7 @@ pub fn router(config: Config) -> Router {
         .route("/admin/types", get(leave_types::page).post(leave_types::save))
         .route("/admin/utilisateurs", get(users::page).post(users::save))
         .route("/admin/identite", get(identity::admin::page).post(identity::admin::save))
+        .route("/admin/systeme", get(reset::page).post(reset::save))
         .route("/admin/roles", get(acl::manage::page).post(acl::manage::save))
         .route("/admin/utilisateurs/{userId}/permissions", get(acl::manage::overrides).post(acl::manage::override_key))
         .route("/admin/soldes", get(allocation::page).post(allocation::save))

@@ -57,6 +57,9 @@ struct Failures {
 }
 
 impl Settings {
+    pub(super) fn dev_configured(&self) -> bool {
+        self.dev_password.is_some()
+    }
     pub(super) fn load(get: &impl Fn(&str) -> String, dev: bool, host: bool) -> Self {
         let token = |k| {
             let v = get(k);

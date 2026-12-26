@@ -135,6 +135,7 @@ async fn single_first_admin_and_configuration() {
             assert_eq!(post(&app, path, &cookie, form(job, confirmed)).await.status, status);
         }
     }
+    reset_authorization(&url, &conf, &cookie, &pw).await;
     sqlx::query(r#"UPDATE "User" SET "isSuperAdmin"=false WHERE email='admin@example.invalid'"#)
         .execute(db)
         .await
@@ -202,4 +203,69 @@ async fn host_preparation(url: &str, conf: &tempo::web::Config) {
     assert_eq!(count().await.unwrap(), 2);
     let retry = migrate_identity_host(&host, false).await.unwrap();
     assert_eq!((retry.scanned, retry.conflicts), (1, 1));
+}
+async fn reset_authorization(url: &str, conf: &tempo::web::Config, cookie: &str, pw: &str) {
+    let db = &conf.pool;
+    let path = "/admin/systeme";
+    let config_for = |enabled: &str| {
+        router(
+            tempo::web::Config::from_values(|key| {
+                match key {
+                    "DATABASE_URL" => url,
+                    "TEMPO_ENV" => "dev",
+                    "APP_BASE_URL" => "http://localhost:3000",
+                    "TEMPO_RESET_ENABLED" => enabled,
+                    "TEMPO_RESET_RELEASE" => "0123456789abcdef0123456789abcdef01234567",
+                    _ => "",
+                }
+                .into()
+            })
+            .unwrap(),
+        )
+    };
+    let off = get(&config_for("0"), path, cookie).await;
+    assert_eq!(off.status, 200);
+    assert!(off.body.contains("désarmée") && !off.body.contains("planDigest"));
+    let app = config_for("1");
+    let inspect = || get(&app, path, cookie);
+    let digest =
+        |r: &Reply| r.body.split("name=\"planDigest\" value=\"").nth(1).unwrap().split('"').next().unwrap().to_string();
+    let page = inspect().await;
+    assert_eq!(page.status, 200);
+    let target = url::Url::parse(url).unwrap().path().trim_start_matches('/').to_owned();
+    let prepare = |plan: String, pass: &str| {
+        post(
+            &app,
+            path,
+            cookie,
+            format!("action=prepare&password={pass}&confirmation=dev%3A{target}&planDigest={plan}"),
+        )
+    };
+    assert_eq!(prepare(digest(&page), &id()).await.status, 403);
+    sqlx::query(r#"UPDATE "Organization" SET name='Changement'"#).execute(db).await.unwrap();
+    let stale = prepare(digest(&page), pw).await;
+    assert_eq!(stale.status, 409);
+    assert_eq!(stale.json()["code"], "reset_stale_plan");
+    let fresh = inspect().await;
+    let prepared = prepare(digest(&fresh), pw).await;
+    assert_eq!(prepared.status, 200);
+    assert!(prepared.body.contains("Autorisation préparée") && !prepared.body.contains(pw));
+    let (request, nonce) = sqlx::query_as::<_, (String, String)>(
+        r#"SELECT id,"nonceHash" FROM "EnvironmentResetRequest" WHERE status='prepared'"#,
+    )
+    .fetch_one(db)
+    .await
+    .unwrap();
+    assert!(prepared.body.contains(&request) && !prepared.body.contains(&nonce));
+    let current = get(&app, &format!("{path}?requestId={request}"), cookie).await;
+    assert!(current.body.contains("Autorisation en attente") && !current.body.contains("usage unique"));
+    let cancel = post(&app, path, cookie, format!("action=cancel&requestId={request}")).await;
+    assert_eq!(cancel.status, 200);
+    assert!(cancel.body.contains("Autorisation annulée"));
+    assert_eq!(sqlx::query_scalar::<_, i64>(r#"SELECT count(*) FROM "User""#).fetch_one(db).await.unwrap(), 1);
+    sqlx::query(r#"CREATE TABLE "Unclassified" (id text)"#).execute(db).await.unwrap();
+    let refused = inspect().await;
+    sqlx::query(r#"DROP TABLE "Unclassified""#).execute(db).await.unwrap();
+    assert_eq!(refused.status, 409);
+    assert_eq!(refused.json()["code"], "reset_inventory");
 }

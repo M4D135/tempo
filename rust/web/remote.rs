@@ -146,6 +146,9 @@ impl Client {
         }
         Ok(Some(p))
     }
+    pub(super) async fn fresh(&self, id: &str, version: i32) -> Result<bool> {
+        Ok(self.state(id).await?.is_some_and(|s| s.status == "ACTIVE" && s.version == version))
+    }
     pub(super) async fn reachable(&self) -> bool {
         self.state("probe-unavailable").await.is_ok()
     }

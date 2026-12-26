@@ -12,6 +12,7 @@ pub enum Authority {
 
 pub struct Config {
     pub pool: PgPool,
+    pub(super) reset: super::reset::Settings,
     pub environment: &'static str,
     pub base: Url,
     pub secure: bool,
@@ -102,6 +103,7 @@ impl Config {
             .map_err(|_| "Connexion PostgreSQL invalide.")?;
         Ok(Self {
             pool,
+            reset: super::reset::Settings::load(&database, &raw_env, &get),
             action_key: super::mail_decision::key(environment, &get("MAIL_ACTION_SECRET")),
             uploads: match get("UPLOADS_DIR") {
                 s if s.is_empty() => "var/uploads".into(),

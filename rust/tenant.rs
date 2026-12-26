@@ -10,7 +10,7 @@ pub const RESET_PROOF_MAX_AGE_MS: i64 = 5_000;
 pub const DEV_IDENTITY_MAPPING_FORMAT: &str = "tempo-dev-identity-mapping-v1";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+#[serde(rename_all = "lowercase")]
 pub enum TempoEnvironment {
     Dev,
     Prod,
@@ -28,7 +28,7 @@ impl TempoEnvironment {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+#[serde(rename_all = "snake_case")]
 pub enum ResetIdentityEffect {
     Local,
     Client,
@@ -36,7 +36,7 @@ pub enum ResetIdentityEffect {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+#[serde(rename_all = "snake_case")]
 pub enum ResetPhase {
     Prepared,
     Expired,
@@ -46,7 +46,7 @@ pub enum ResetPhase {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+#[serde(rename_all = "snake_case")]
 pub enum ResetReadiness {
     Ready,
     Disabled,
@@ -159,12 +159,13 @@ impl DevIdentityMapping {
 // environment-reset / database-target / prisma-command-target shared target
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[serde(deny_unknown_fields)]
 pub struct ResetPhysicalTarget {
-    pub environment: TempoEnvironment,
     pub database_name: String,
     pub database_oid: String,
     pub server_address: String,
     pub server_port: u16,
+    pub environment: TempoEnvironment,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -300,7 +301,7 @@ pub fn reset_second_confirmation(target: &ResetPhysicalTarget) -> String {
 pub fn reset_url_target(url: &str, environment: &str) -> Result<ResetUrlTarget, DomainError> {
     let parsed = Url::parse(url).map_err(|_| reset_target_error("Cible PostgreSQL invalide."))?;
     let host = host_from_url(&parsed);
-    let raw_name = parsed.path().trim_start_matches('/');
+    let raw_name = parsed.path().strip_prefix('/').unwrap_or_default();
     let database_name = percent_decode(raw_name).ok_or_else(|| reset_target_error("Nom de base invalide."))?;
     let env_ok = matches!(environment, "dev" | "staging" | "prod");
     if !(parsed.scheme() == "postgres" || parsed.scheme() == "postgresql")
