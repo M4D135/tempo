@@ -106,10 +106,13 @@ fn consume(mut input: impl BufRead) -> Result<Stream> {
     Ok(s)
 }
 pub(super) fn write(prefix: &str) -> Result<()> {
+    from_reader(prefix, std::io::stdin().lock())
+}
+pub(in crate::linux) fn from_reader(prefix: &str, source: impl BufRead) -> Result<()> {
     if prefix.is_empty() {
         return Err(BAD);
     }
-    let s = consume(std::io::stdin().lock())?;
+    let s = consume(source)?;
     let first = format!("{prefix}.fingerprints.tsv");
     let second = format!("{prefix}.migrations.tsv");
     atomic(Path::new(&first), s.fingerprints.as_bytes(), true)?;

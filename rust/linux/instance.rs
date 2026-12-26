@@ -11,6 +11,7 @@ mod docker;
 mod install;
 mod proxy;
 mod render;
+mod snapshot;
 use docker::Docker;
 const STAGES: [&str; 3] = ["prod", "dev", "staging"];
 const DIR: &str = "Répertoire d’instance invalide ou non privé.";
@@ -200,7 +201,11 @@ pub(super) fn run(args: &[String]) -> Result<String> {
     if cmd == "install" {
         return install::run(args);
     }
-    let opts = if cmd == "addresses" {
+    let opts = if cmd == "backup" {
+        Options::parse(args, &["dest"], &[])?
+    } else if cmd == "restore" {
+        Options::parse(args, &["from", "env", "confirm-instance"], &["disposable"])?
+    } else if cmd == "addresses" {
         Options::parse(args, &["ajouter", "retirer"], &["appliquer", "surveiller"])?
     } else {
         Options::parse(args, &[], &[])?
@@ -209,7 +214,7 @@ pub(super) fn run(args: &[String]) -> Result<String> {
     let _lock = Instance::lock(&root, false)?;
     let instance = Instance::open(root)?;
     match cmd.as_str() {
-        "health" | "bootstrap" | "migrate" | "addresses" => {
+        "health" | "bootstrap" | "migrate" | "addresses" | "backup" | "restore" => {
             instance.render(false)?;
             let dir = instance.root.join("current-package");
             let pack = release::verify(&dir)?;
@@ -218,6 +223,11 @@ pub(super) fn run(args: &[String]) -> Result<String> {
             }
             let docker = Docker::new(pack.root)?;
             match cmd.as_str() {
+                "backup" => {
+                    let path = snapshot::create(&instance, &docker, opts.0.get("dest").map(String::as_str))?;
+                    return Ok(format!("{}\n", json!({"backup":path})));
+                }
+                "restore" => return snapshot::restore(&instance, &docker, &opts),
                 "addresses" => return addresses::run(&instance, &docker, &opts),
                 "bootstrap" => docker.bootstrap(&instance)?,
                 "migrate" => docker.migrate(&instance)?,

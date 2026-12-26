@@ -101,7 +101,7 @@ fn verify(mut reader: impl Read) -> Result<()> {
     }
     Ok(())
 }
-pub(super) fn validate(file: &Path) -> Result<()> {
+pub(in crate::linux) fn validate(file: &Path) -> Result<()> {
     verify(MultiGzDecoder::new(regular(file).map_err(|_| READ)?))
 }
 

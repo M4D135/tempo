@@ -1,8 +1,8 @@
 use super::*;
 use crate::artifacts::file_digest;
 use std::collections::BTreeSet;
-mod archive;
-mod fingerprint;
+pub(super) mod archive;
+pub(super) mod fingerprint;
 
 const BAD: &str = "Lot de sauvegarde incomplet ou modifié.";
 const CONFIG: [&str; 9] = [
@@ -16,7 +16,7 @@ const CONFIG: [&str; 9] = [
     "config/secrets/env.proxy",
     "config/caddy/Caddyfile",
 ];
-const VOLUMES: [&str; 5] = ["uploads_prod", "uploads_dev", "uploads_staging", "caddy_data", "caddy_config"];
+pub(super) const VOLUMES: [&str; 5] = ["uploads_prod", "uploads_dev", "uploads_staging", "caddy_data", "caddy_config"];
 const STAGES: [&str; 3] = ["prod", "dev", "staging"];
 fn required() -> impl Iterator<Item = String> {
     CONFIG
@@ -46,7 +46,7 @@ fn metadata(m: &Value) -> Result<()> {
     }
     Ok(())
 }
-fn manifest(root: &Path) -> Result<Value> {
+pub(super) fn manifest(root: &Path) -> Result<Value> {
     let m: Value = serde_json::from_slice(&read(&root.join("manifest.json"), false, 16 << 20)?).map_err(|_| BAD)?;
     if m["schemaVersion"] != 1
         || m["status"] != "complete"
@@ -83,7 +83,7 @@ fn index(root: &Path, files: &Value) -> Result<Vec<String>> {
     lines.push(format!("{sum}  manifest.json"));
     Ok(lines)
 }
-fn seal(root: &Path, input: &Value) -> Result<()> {
+pub(super) fn seal(root: &Path, input: &Value) -> Result<()> {
     metadata(input)?;
     let dir = File::open(root).map_err(|_| READ)?;
     dir.lock().map_err(|_| WRITE)?;
@@ -106,7 +106,7 @@ fn seal(root: &Path, input: &Value) -> Result<()> {
     }
     outcome
 }
-fn verify(root: &Path, current: &Value) -> Result<()> {
+pub(super) fn verify(root: &Path, current: &Value) -> Result<()> {
     let m = manifest(root)?;
     let state = &m["instance"];
     for field in [
