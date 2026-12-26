@@ -148,7 +148,9 @@ pub(super) async fn page(
     }
     let feature = store::personal_features(&mut tx, &u, false).await?;
     let enabled = |k: &str| feature.enabled.get(k) == Some(&true);
-    let data = grid::load(&mut tx, &u, &scope, w, &permissions, enabled("birthdays")).await?;
+    let data =
+        grid::load(&mut tx, &u, &scope, w, &permissions, grid::Purpose::Internal { birthdays: enabled("birthdays") })
+            .await?;
     let visible = data.filter(base.search.as_deref().unwrap_or_default(), base.pending_only);
     let labels = grid::markers(&mut tx, &u, &scope, w, &data, enabled("school_holidays"), &visible).await?;
     let subscription = calendarfeeds::active(&mut tx, &u).await?;

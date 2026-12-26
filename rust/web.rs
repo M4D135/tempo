@@ -57,6 +57,7 @@ mod help;
 mod holidayadmin;
 mod mydata;
 mod rights_pages;
+mod visualdata;
 pub use holidayadmin::sync_school_catalogs;
 mod identity;
 mod impact;
@@ -277,6 +278,7 @@ pub fn router(config: Config) -> Router {
             get(calendarfeeds::status).post(calendarfeeds::create).delete(calendarfeeds::revoke),
         )
         .route("/api/v1/calendrier/abonnement/feed/{token}", get(calendarfeeds::feed))
+        .route("/api/v1/exports/calendrier-visuel", get(visualdata::snapshot).post(visualdata::trace))
         .route("/api/v1/exports/calendrier", get(calendarfeeds::export))
         .route("/api/v1/prefs", post(prefs::save))
         .route("/api/v1/me", get(api::me))

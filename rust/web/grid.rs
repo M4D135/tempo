@@ -156,7 +156,19 @@ async fn load_holidays(tx: &mut PgConnection, org: &str, w: Span) -> Result<Vec<
     Ok(list)
 }
 
-async fn load_leaves(tx: &mut PgConnection, u: &User, w: Span, private: bool, members: &mut [Member]) -> Result<()> {
+#[derive(Clone, Copy)]
+pub(super) enum Purpose {
+    Internal { birthdays: bool },
+    Visual { pending_only: bool, include_pending: bool },
+}
+async fn load_leaves(
+    tx: &mut PgConnection,
+    u: &User,
+    w: Span,
+    private: bool,
+    internal: bool,
+    members: &mut [Member],
+) -> Result<()> {
     let ids: Vec<_> = members.iter().map(|m| m.person.id.clone()).collect();
     let by_id: HashMap<_, _> = ids.iter().enumerate().map(|(i, k)| (k.as_str(), i)).collect();
     // Les motifs personnels ne font jamais partie des données de cette vue.
@@ -174,8 +186,8 @@ async fn load_leaves(tx: &mut PgConnection, u: &User, w: Span, private: bool, me
         };
         let reveal = can_reveal_calendar_absence_type(&RevealInput {
             privacy_level,
-            is_own_absence: user == u.id,
-            can_view_private_absence_types: private,
+            is_own_absence: internal && user == u.id,
+            can_view_private_absence_types: internal && private,
         });
         let absence = Absence {
             request: PresenceRequest {
@@ -200,11 +212,12 @@ pub(super) async fn load(
     scope: &Scope,
     w: Span,
     permissions: &HashSet<&str>,
-    birthdays: bool,
+    purpose: Purpose,
 ) -> Result<Grid> {
     if w.end < w.start || (w.end - w.start).num_days() > 366 {
         return Err(invalid());
     }
+    let birthdays = matches!(purpose, Purpose::Internal { birthdays: true });
     let can_contract = rules::can_see_temporary_contract(Some(&permissions.iter().map(|s| s.to_string()).collect()));
     let own = !scope.global() && scope.ids.is_empty();
     let rows = sqlx::query(
@@ -231,6 +244,20 @@ pub(super) async fn load(
     .bind(can_contract)
     .fetch_all(&mut *tx)
     .await?;
+    if matches!(purpose, Purpose::Visual { .. }) {
+        use crate::visual::MAX_VISUAL_EXPORT_MEMBERS;
+        let mut seen = HashSet::new();
+        for row in &rows {
+            seen.insert(row.try_get::<&str, _>("id")?);
+            if seen.len() > MAX_VISUAL_EXPORT_MEMBERS {
+                return Err(Problem::rule(
+                    StatusCode::BAD_REQUEST,
+                    "too_many_members",
+                    format!("Cet export dépasse {MAX_VISUAL_EXPORT_MEMBERS} personnes. Choisissez une équipe."),
+                ));
+            }
+        }
+    }
     let mut schedules = HashMap::<String, Vec<ScheduleDay>>::new();
     for r in sqlx::query(r#"SELECT d.* FROM "WorkScheduleDay" d JOIN "WorkSchedule" v ON v.id=d."workScheduleId" WHERE v."organizationId"=$1 ORDER BY d.weekday"#).bind(&u.org).fetch_all(&mut *tx).await?{
  schedules.entry(r.try_get("workScheduleId")?).or_default().push(ScheduleDay{weekday:r.try_get::<i32,_>("weekday")?.try_into().map_err(|_|Problem::internal())?,working:r.try_get("working")?,morning_working:r.try_get("morningWorking")?,afternoon_working:r.try_get("afternoonWorking")?});
@@ -308,7 +335,26 @@ pub(super) async fn load(
     for m in &mut members {
         m.holidays = by_member.remove(&m.person.id).unwrap_or_default();
     }
-    load_leaves(tx, u, w, permissions.contains("request.view.all"), &mut members).await?;
+    load_leaves(
+        tx,
+        u,
+        w,
+        permissions.contains("request.view.all"),
+        matches!(purpose, Purpose::Internal { .. }),
+        &mut members,
+    )
+    .await?;
+    if let Purpose::Visual { pending_only, include_pending } = purpose {
+        // Le filtre des personnes est appliqué avant le choix des absences imprimées.
+        if pending_only {
+            members.retain(|m| m.absences.iter().any(|a| a.request.status == "PENDING"));
+        }
+        for m in &mut members {
+            m.absences.retain(|a| {
+                a.request.status != "CHANGES_REQUESTED" && (include_pending || a.request.status != "PENDING")
+            });
+        }
+    }
     let plan = load_planning(tx, &u.org, &scope.ids, w).await?;
     let days = w.start.iter_days().take_while(|d| *d <= w.end).collect::<Vec<_>>();
     let cells: Vec<_> = members.iter().map(|m| m.project(&days, &plan)).collect();

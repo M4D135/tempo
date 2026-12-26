@@ -3030,3 +3030,59 @@ async fn calendar_selection_and_night_planning() {
     assert_eq!(r.status, 200);
     assert!(r.body.contains("1 présents") && r.body.contains("0 présents") && r.body.contains("Repos"));
 }
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn visual_download_masks_private_labels_and_rechecks_rights() {
+    let t = LeaveCase::new().await;
+    t.fund().await;
+    assert_eq!(t.act(false, "submit", 1).await.status, 200);
+    let base = "/api/v1/exports/calendrier-visuel";
+    let url = format!("{base}?debut=2031-02-11&fin=2031-02-12&equipe={}&filtre_nv=1", t.org);
+    let c = &t.cookie;
+    let r = get(&t.app, &url, c).await;
+    assert_eq!(r.status, 200);
+    let visible = r.json();
+    assert_eq!(visible["meta"]["memberCount"], 1);
+    assert_eq!(visible["meta"]["provisional"], true);
+    assert!(visible["groups"][0]["members"][0].get("temporaryContract").is_none());
+    assert_eq!(visible["groups"][0]["members"][0]["days"][0]["morning"], "pending:type:CP");
+    let approved = get(&t.app, &format!("{url}&includePending=0"), c).await.json();
+    assert_eq!(approved["meta"]["memberCount"], 1);
+    assert_eq!(approved["meta"]["provisional"], false);
+    assert_eq!(approved["leaveTypes"], serde_json::json!([]));
+    assert_eq!(approved["groups"][0]["members"][0]["days"][0]["afternoon"], "present");
+    sqlx::query(r#"UPDATE "LeaveType" SET "privacyLevel"='SENSITIVE' WHERE id=$1"#)
+        .bind(&t.org)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    let masked = get(&t.app, &url, c).await;
+    assert!(
+        masked.body.contains("pending:absent")
+            && !masked.body.contains("Congés payés")
+            && !masked.body.contains("raison")
+    );
+    assert_eq!(get(&t.app, &url.replace(&t.org, &id()), c).await.status, 403);
+    assert_eq!(get(&t.app, &url.replace("2031-02-12", "2032-03-03"), c).await.status, 400);
+    let audit = || async {
+        sqlx::query_scalar::<_, Value>(
+            r#"SELECT data FROM "AuditEvent" WHERE "organizationId"=$1 AND action='export.calendar_visual'"#,
+        )
+        .bind(&t.org)
+        .fetch_all(&t.db)
+        .await
+        .unwrap()
+    };
+    assert!(audit().await.is_empty());
+    let body=serde_json::json!({"equipe":t.org,"debut":"2031-02-11","fin":"2031-02-12","format":"pdf","layout":"detailed","pageCount":1,"memberCount":1,"recherche":"Paris"}).to_string();
+    assert_eq!(post(&t.app, base, c, body.clone()).await.status, 200);
+    let rows = audit().await;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["filters"]["search"], true);
+    assert!(!rows[0].to_string().contains("Paris"));
+    t.deny_calendar("calendar.view.team").await;
+    t.deny_calendar("calendar.view.all").await;
+    assert_eq!(post(&t.app, base, c, body).await.status, 403);
+    assert_eq!(audit().await.len(), 1);
+}
