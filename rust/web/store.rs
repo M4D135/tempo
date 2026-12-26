@@ -44,11 +44,7 @@ pub(super) async fn user_features(
     actor: bool,
 ) -> Result<features::State> {
     if lock {
-        sqlx::query("SELECT pg_advisory_xact_lock_shared(hashtextextended($1,0))")
-            .bind(format!("tempo:features:{}", org))
-            .execute(&mut *conn)
-            .await?;
-        sqlx::query(r#"SELECT id FROM "Organization" WHERE id=$1 FOR SHARE"#).bind(org).fetch_one(&mut *conn).await?;
+        featureadmin::lock_feature_configuration(conn, org).await?;
     }
     let row = sqlx::query(
         r#"SELECT u."primaryTeamId", t.id AS team, o."messagingEnabled",o."dailyMessagesEnabled",
@@ -89,6 +85,10 @@ pub(super) async fn team_features(conn: &mut PgConnection, org: &str, id: &str) 
 }
 
 fn resolve_features(row: &sqlx::postgres::PgRow, team_id: Option<String>) -> Result<features::State> {
+    Ok(features::resolve(&feature_snapshot(row, team_id)?).state)
+}
+
+pub(super) fn feature_snapshot(row: &sqlx::postgres::PgRow, team_id: Option<String>) -> Result<features::Snapshot> {
     let value = |k: &str| row.try_get::<Option<Value>, _>(k).map(|v| v.unwrap_or_default());
     let defaults = value("legacyDefaults")?;
     let legacy = json!({
@@ -103,13 +103,12 @@ fn resolve_features(row: &sqlx::postgres::PgRow, team_id: Option<String>) -> Res
             version: row.try_get::<Option<i32>, _>(version)?.unwrap_or(0),
         })
     };
-    Ok(features::resolve(&features::Snapshot {
+    Ok(features::Snapshot {
         organization: settings("values", "disabledAt", "version")?,
         legacy,
         team_id,
         team: settings("overrides", "disabled", "revision")?,
     })
-    .state)
 }
 
 pub(super) async fn require_personal(conn: &mut PgConnection, u: &User, key: &str) -> Result<()> {

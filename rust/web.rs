@@ -14,6 +14,7 @@ use uuid::Uuid;
 mod accounts;
 mod accrual;
 mod admin;
+mod featureadmin;
 mod jobalerts;
 pub use jobalerts::{JobFailureAlertResult, failure_job};
 mod financial;
@@ -281,6 +282,7 @@ pub fn router(config: Config) -> Router {
         .route("/equipe/absences", get(teamrecord::page).post(teamrecord::submit))
         .route("/equipe/absences/{id}/annuler", post(teamrecord::revoke))
         .route("/admin", get(admin::page))
+        .route("/admin/fonctionnalites", get(featureadmin::page).post(featureadmin::update))
         .route("/admin/taches", get(jobalerts::page).post(jobalerts::save))
         .route("/admin/retention", get(retention::page).post(retention::save))
         .route("/admin/retention/purger", post(retention::remove))

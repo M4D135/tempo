@@ -443,14 +443,8 @@ async fn current_published_member_teams(tx: PgTx<'_>, org: &str, user_id: &str, 
     out.dedup_by(|a, b| a.id == b.id);
     Ok(out)
 }
+pub(super) use super::featureadmin::lock_feature_configuration;
 use super::store::team_features as get_feature_state;
-pub(super) async fn lock_feature_configuration(tx: PgTx<'_>, org: &str) -> Result<()> {
-    sqlx::query(r#"SELECT pg_advisory_xact_lock(hashtextextended($1,0))"#)
-        .bind(format!("tempo:features:{org}"))
-        .execute(&mut *tx)
-        .await?;
-    Ok(())
-}
 pub(super) async fn lock_team_operations(tx: PgTx<'_>, org: &str, team_id: &str, user_ids: &[&str]) -> Result<()> {
     sqlx::query(r#"SELECT pg_advisory_xact_lock(hashtextextended($1,0))"#)
         .bind(format!("tempo:team:{org}:{team_id}"))

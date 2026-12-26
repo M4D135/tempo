@@ -2349,3 +2349,63 @@ async fn assistance_counts_pending_without_reservation() {
     assert!(alternatives().await.body.contains("Aucune autre période compatible"));
     assert_eq!(t.balance().await, (4., 0., 0.));
 }
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn feature_settings_scope_mirrors_concurrency_and_inheritance() {
+    let t = LeaveCase::new().await;
+    let path = "/admin/fonctionnalites";
+    let team = |v: i32, org: i32, changes: &str| {
+        post(
+            &t.app,
+            path,
+            &t.manager_cookie,
+            format!("teamId={}&expectedVersion={v}&expectedOrganizationVersion={org}&{changes}", t.org),
+        )
+    };
+    let company =
+        |v: i32, changes: &str| post(&t.app, path, &t.manager_cookie, format!("expectedVersion={v}&{changes}"));
+    assert_eq!(get(&t.app, path, &t.cookie).await.status, 403);
+    assert_eq!(company(0, "messaging=false").await.status, 403);
+    let r = get(&t.app, path, &t.manager_cookie).await;
+    assert_eq!(r.status, 200);
+    assert_eq!(hidden(&r, "teamId"), t.org);
+    assert_eq!(team(0, 0, "messaging=false").await.status, 400);
+    assert_eq!(team(0, 0, "leave_assistance=false").await.status, 303);
+    let editor = || get(&t.app, "/poser", &t.cookie);
+    assert!(!editor().await.body.contains("Chercher d’autres dates"));
+    let (_, other) = t.other_manager().await;
+    assert_eq!(get(&t.app, &format!("{path}?teamId={}", t.org), &other).await.status, 403);
+    t.promote().await;
+    assert_eq!(get(&t.app, &format!("{path}?teamId={}", id()), &t.manager_cookie).await.status, 403);
+    let disable = || company(0, "messaging=false&daily_messages=true&leave_assistance=false");
+    let (a, b) = tokio::join!(disable(), disable());
+    let mut codes = [a.status, b.status];
+    codes.sort();
+    assert_eq!(codes, [303, 409]);
+    let mirrors = || {
+        sqlx::query_as::<_, (bool, bool)>(
+            r#"SELECT "messagingEnabled","dailyMessagesEnabled" FROM "Organization" WHERE id=$1"#,
+        )
+        .bind(&t.org)
+        .fetch_one(&t.db)
+    };
+    assert_eq!(mirrors().await.unwrap(), (false, true));
+    assert!(get(&t.app, "/messagerie", &t.cookie).await.body.contains("La messagerie est désactivée"));
+    assert_eq!(team(1, 0, "leave_assistance=inherit").await.status, 409);
+    assert_eq!(team(1, 1, "leave_assistance=true").await.status, 400);
+    assert_eq!(team(1, 1, "leave_assistance=inherit").await.status, 303);
+    assert!(!editor().await.body.contains("Chercher d’autres dates"));
+    assert_eq!(company(1, "messaging=inherit&daily_messages=inherit&leave_assistance=inherit").await.status, 303);
+    assert_eq!(mirrors().await.unwrap(), (true, false));
+    assert!(editor().await.body.contains("Chercher d’autres dates"));
+    assert_eq!(company(2, "leave_assistance=inherit").await.status, 303);
+    let audit: i64 = sqlx::query_scalar(
+        r#"SELECT count(*) FROM "AuditEvent" WHERE "organizationId"=$1 AND action='features.configuration.updated'"#,
+    )
+    .bind(&t.org)
+    .fetch_one(&t.db)
+    .await
+    .unwrap();
+    assert_eq!(audit, 4);
+}

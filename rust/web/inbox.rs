@@ -310,15 +310,7 @@ pub(super) async fn send(
     }
     let mut tx = c.pool.begin().await?;
     sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE").execute(&mut *tx).await?;
-    let (flags, defaults, legacy) = sqlx::query_as::<_, (Option<Value>, Option<Value>, bool)>(
-        r#"SELECT f."values",f."legacyDefaults",o."messagingEnabled"
-        FROM "Organization" o LEFT JOIN "OrganizationFeatureConfig" f ON f."organizationId"=o.id
-        WHERE o.id=$1 FOR SHARE OF o"#,
-    )
-    .bind(&u.org)
-    .fetch_one(&mut *tx)
-    .await?;
-    let enabled = crate::features::messaging(flags.unwrap_or_default(), &defaults.unwrap_or_default(), legacy);
+    let enabled = store::personal_features(&mut tx, &u, true).await?.enabled.get("messaging") == Some(&true);
     if !enabled || !acl::effective(&mut tx, &u).await?.contains("message.send") {
         return Err(Problem::denied("Vous ne pouvez pas envoyer de message."));
     }

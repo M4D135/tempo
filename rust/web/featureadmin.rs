@@ -1,0 +1,378 @@
+//! Interrupteurs d’entreprise et d’équipe, vérifiés sous le même verrou que les actes métier.
+use super::*;
+use crate::features;
+use axum::{Form, extract::Query, response::Redirect};
+use chrono::{DateTime, Utc};
+use maud::html;
+use serde::Deserialize;
+use sqlx::{PgConnection, Row};
+use std::collections::BTreeMap;
+
+struct TeamDto {
+    id: String,
+    name: String,
+}
+
+pub(super) struct UpdateInput {
+    pub team_id: Option<String>,
+    pub expected_version: i32,
+    pub expected_organization_version: Option<i32>,
+    pub changes: Value,
+}
+
+fn err(code: &'static str, status: StatusCode, msg: &str) -> Problem {
+    Problem::rule(status, code, msg.to_string())
+}
+
+fn valid_id(v: &str) -> bool {
+    !v.is_empty() && v.len() <= 128 && v.trim() == v
+}
+
+fn valid_version(v: i32) -> bool {
+    v >= 0
+}
+
+fn obj(v: &Value) -> BTreeMap<String, Value> {
+    v.as_object().map(|m| m.iter().map(|(k, x)| (k.clone(), x.clone())).collect()).unwrap_or_default()
+}
+
+async fn lock_org_row(tx: &mut PgConnection, org: &str, exclusive: bool) -> Result<()> {
+    let sql = if exclusive {
+        r#"SELECT id FROM "Organization" WHERE id=$1 FOR NO KEY UPDATE"#
+    } else {
+        r#"SELECT id FROM "Organization" WHERE id=$1 FOR SHARE"#
+    };
+    let row = sqlx::query(sql).bind(org).fetch_optional(&mut *tx).await?;
+    if row.is_none() {
+        return Err(err("not_found", StatusCode::NOT_FOUND, "Organisation introuvable."));
+    }
+    Ok(())
+}
+
+pub(super) async fn lock_feature_configuration(tx: &mut PgConnection, org: &str) -> Result<()> {
+    sqlx::query("SELECT pg_advisory_xact_lock_shared(hashtextextended($1,0))")
+        .bind(format!("tempo:features:{org}"))
+        .execute(&mut *tx)
+        .await?;
+    lock_org_row(tx, org, false).await
+}
+
+async fn lock_configuration_write(tx: &mut PgConnection, org: &str) -> Result<()> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))")
+        .bind(format!("tempo:features:{org}"))
+        .execute(&mut *tx)
+        .await?;
+    lock_org_row(tx, org, true).await
+}
+
+async fn managed_teams(
+    tx: &mut PgConnection,
+    actor: &User,
+    perms: &std::collections::HashSet<&'static str>,
+) -> Result<Vec<TeamDto>> {
+    if !perms.contains("team.manage") && !perms.contains("coverage.rule.manage.assigned") {
+        return Ok(Vec::new());
+    }
+    let all = perms.contains("team.manage");
+    let sql = if all {
+        r#"SELECT id,name FROM "Team" WHERE "organizationId"=$1 AND active ORDER BY name ASC,id ASC LIMIT 1001"#
+    } else {
+        r#"SELECT id,name FROM "Team" WHERE "organizationId"=$1 AND active AND ( "managerId"=$2 OR EXISTS(SELECT 1 FROM "TeamRuleEditor" e WHERE e."teamId"="Team".id AND e."userId"=$2 AND e.role::text IN ('OWNER','DEPUTY')) ) ORDER BY name ASC,id ASC LIMIT 1001"#
+    };
+    let q = sqlx::query(sql);
+    let q = if all { q.bind(&actor.org) } else { q.bind(&actor.org).bind(&actor.id) };
+    let rows = q.fetch_all(&mut *tx).await?;
+    let mut out = Vec::new();
+    for r in rows {
+        out.push(TeamDto { id: r.try_get("id")?, name: r.try_get("name")? });
+    }
+    if out.len() > 1000 {
+        return Err(err(
+            "feature_scope_limit",
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "Plus de 1 000 équipes à administrer. Contactez un administrateur.",
+        ));
+    }
+    Ok(out)
+}
+
+const OUTSIDE: &str = "Cette équipe ne fait pas partie de votre périmètre de responsabilité.";
+
+async fn read(
+    tx: &mut PgConnection,
+    actor: &User,
+    team: Option<&str>,
+    legacy_daily: bool,
+) -> Result<(String, features::Snapshot)> {
+    let permissions = acl::effective(tx, actor).await?;
+    if team.is_none()
+        && !(permissions.contains("user.manage") || legacy_daily && permissions.contains("daily-message.manage.all"))
+    {
+        return Err(Problem::denied("La configuration de l’entreprise est réservée à son administration."));
+    }
+    let row=sqlx::query(r#"SELECT coalesce(t.name,o.name) AS name,o."messagingEnabled",o."dailyMessagesEnabled",o."schoolHolidaysZone" IS NOT NULL AS school,
+       f."legacyDefaults",f."values",f."disabledAt",f.version,g.overrides,g."disabledAt" AS disabled,g.version AS revision
+       FROM "Organization" o LEFT JOIN "OrganizationFeatureConfig" f ON f."organizationId"=o.id
+       LEFT JOIN "Team" t ON t.id=$2 AND t."organizationId"=o.id AND t.active
+       LEFT JOIN "TeamFeatureConfig" g ON g."teamId"=t.id
+       WHERE o.id=$1 AND ($2::text IS NULL OR (t.id IS NOT NULL AND (g.id IS NULL OR g."organizationId"=o.id) AND
+         ($3 OR ($4 AND (t."managerId"=$5 OR EXISTS(SELECT FROM "TeamRuleEditor" e WHERE e."teamId"=t.id AND e."userId"=$5 AND e.role IN ('OWNER','DEPUTY')))))))"#)
+        .bind(&actor.org).bind(team).bind(permissions.contains("team.manage")).bind(permissions.contains("coverage.rule.manage.assigned"))
+        .bind(&actor.id).fetch_optional(tx).await?.ok_or_else(||Problem::denied(OUTSIDE))?;
+    Ok((row.try_get("name")?, store::feature_snapshot(&row, team.map(String::from))?))
+}
+
+async fn save_configuration(
+    tx: &mut PgConnection,
+    actor: &User,
+    input: &UpdateInput,
+    now: DateTime<Utc>,
+    legacy_daily: bool,
+) -> Result<()> {
+    let is_team = input.team_id.is_some();
+    if input.team_id.as_deref().is_some_and(|id| !valid_id(id)) {
+        return Err(err("invalid_feature_scope", StatusCode::BAD_REQUEST, "Équipe invalide."));
+    }
+    if !valid_version(input.expected_version)
+        || (is_team && input.expected_organization_version.is_none_or(|v| !valid_version(v)))
+    {
+        return Err(err(
+            "invalid_feature_version",
+            StatusCode::BAD_REQUEST,
+            "Rechargez la configuration avant de l’enregistrer.",
+        ));
+    }
+    let changes = features::changes(&input.changes, is_team)
+        .map_err(|e| Problem::rule(StatusCode::BAD_REQUEST, e.code, e.message))?;
+    lock_configuration_write(tx, &actor.org).await?;
+    let (_, mut snapshot) = read(tx, actor, input.team_id.as_deref(), legacy_daily).await?;
+    let before = features::resolve(&snapshot);
+    if before.state.version != input.expected_version
+        || is_team && Some(before.state.organization_version) != input.expected_organization_version
+    {
+        return Err(err(
+            "stale_feature_configuration",
+            StatusCode::CONFLICT,
+            "La configuration a changé. Rechargez la page avant d’appliquer vos choix.",
+        ));
+    }
+    if is_team
+        && changes
+            .iter()
+            .any(|(key, value)| *value == Some(true) && before.organization_enabled.get(key) != Some(&true))
+    {
+        return Err(err(
+            "organization_feature_disabled",
+            StatusCode::BAD_REQUEST,
+            "L’entreprise a désactivé cette fonctionnalité. Choisissez l’héritage ou la désactivation pour cette équipe.",
+        ));
+    }
+    let existing = if is_team { &snapshot.team } else { &snapshot.organization };
+    let prior = obj(&existing.values);
+    let mut values = prior.clone();
+    let mut disabled_at = obj(&existing.disabled_at);
+    let mut changed = false;
+    for (key, value) in &changes {
+        if value.is_none() {
+            if !values.contains_key(*key) {
+                continue;
+            }
+        } else if values.get(*key).and_then(Value::as_bool) == *value {
+            continue;
+        }
+        changed = true;
+        let previous = before.features.iter().find(|f| f.feature.key == *key).ok_or_else(Problem::internal)?;
+        match value {
+            None => {
+                values.remove(*key);
+                disabled_at.remove(*key);
+            }
+            Some(true) => {
+                values.insert((*key).to_string(), json!(true));
+                disabled_at.remove(*key);
+            }
+            Some(false) => {
+                values.insert((*key).to_string(), json!(false));
+                if is_team || previous.organization_enabled {
+                    disabled_at
+                        .insert((*key).to_string(), json!(now.to_rfc3339_opts(chrono::SecondsFormat::Millis, true)));
+                }
+            }
+        }
+    }
+    if !changed {
+        return Ok(());
+    }
+    let version = input.expected_version.checked_add(1).ok_or_else(Problem::internal)?;
+    let values_json = Value::Object(serde_json::Map::from_iter(values.iter().map(|(k, v)| (k.clone(), v.clone()))));
+    let disabled_json =
+        Value::Object(serde_json::Map::from_iter(disabled_at.iter().map(|(k, v)| (k.clone(), v.clone()))));
+    if let Some(tid) = &input.team_id {
+        if existing.version > 0 {
+            let res = sqlx::query(r#"UPDATE "TeamFeatureConfig" SET version=$1, overrides=$2::jsonb, "disabledAt"=$3::jsonb, "updatedAt"=now() WHERE "organizationId"=$4 AND "teamId"=$5 AND version=$6"#)
+                .bind(version).bind(&values_json).bind(&disabled_json).bind(&actor.org).bind(tid).bind(input.expected_version)
+                .execute(&mut *tx).await?;
+            if res.rows_affected() != 1 {
+                return Err(err(
+                    "stale_feature_configuration",
+                    StatusCode::CONFLICT,
+                    "La configuration a changé. Rechargez la page.",
+                ));
+            }
+        } else {
+            sqlx::query(r#"INSERT INTO "TeamFeatureConfig" (id,"organizationId","teamId",version,overrides,"disabledAt","createdAt","updatedAt") VALUES ($1,$2,$3,$4,$5::jsonb,$6::jsonb,now(),now())"#)
+                .bind(Uuid::new_v4().simple().to_string()).bind(&actor.org).bind(tid).bind(version).bind(&values_json).bind(&disabled_json)
+                .execute(&mut *tx).await?;
+        }
+    } else {
+        if existing.version > 0 {
+            let res = sqlx::query(r#"UPDATE "OrganizationFeatureConfig" SET version=$1, "values"=$2::jsonb, "disabledAt"=$3::jsonb, "updatedAt"=now() WHERE "organizationId"=$4 AND version=$5"#)
+                .bind(version).bind(&values_json).bind(&disabled_json).bind(&actor.org).bind(input.expected_version)
+                .execute(&mut *tx).await?;
+            if res.rows_affected() != 1 {
+                return Err(err(
+                    "stale_feature_configuration",
+                    StatusCode::CONFLICT,
+                    "La configuration a changé. Rechargez la page.",
+                ));
+            }
+        } else {
+            sqlx::query(r#"INSERT INTO "OrganizationFeatureConfig" (id,"organizationId",version,"values","disabledAt","legacyDefaults","createdAt","updatedAt") VALUES ($1,$2,$3,$4::jsonb,$5::jsonb,$6::jsonb,now(),now())"#)
+                .bind(Uuid::new_v4().simple().to_string()).bind(&actor.org).bind(version).bind(&values_json).bind(&disabled_json)
+                .bind(json!({"messaging": snapshot.legacy["messaging"], "daily_messages": snapshot.legacy["daily_messages"]}))
+                .execute(&mut *tx).await?;
+        }
+
+        snapshot.organization.values = values_json.clone();
+        let enabled = features::resolve(&snapshot).state.enabled;
+        sqlx::query(r#"UPDATE "Organization" SET "messagingEnabled"=coalesce($2,"messagingEnabled"),"dailyMessagesEnabled"=coalesce($3,"dailyMessagesEnabled") WHERE id=$1"#)
+          .bind(&actor.org).bind(changes.contains_key("messaging").then(||enabled["messaging"]))
+          .bind(changes.contains_key("daily_messages").then(||enabled["daily_messages"])).execute(&mut *tx).await?;
+    }
+    // Témoin permanent pour les transactions en attente lors de la première création.
+    sqlx::query(r#"UPDATE "Organization" SET "updatedAt"=now() WHERE id=$1"#)
+        .bind(&actor.org)
+        .execute(&mut *tx)
+        .await?;
+    notify::audit(tx,&actor.org,Some(&actor.id),"features.configuration.updated",
+       if is_team{"TeamFeatureConfig"}else{"OrganizationFeatureConfig"},input.team_id.as_deref().unwrap_or(&actor.org),
+       json!({"teamId":input.team_id,"previousVersion":before.state.version,"version":version,"changes":changes,"before":prior,"after":values_json})).await?;
+    Ok(())
+}
+
+#[derive(Deserialize)]
+pub(super) struct Filter {
+    #[serde(rename = "teamId")]
+    team: Option<String>,
+}
+
+fn path(team: Option<&str>) -> String {
+    let base = "/admin/fonctionnalites";
+    team.map_or_else(|| base.to_string(), |id| format!("{base}?teamId={}", clocking::url_encode(id)))
+}
+
+pub(super) async fn page(
+    State(app): State<App>,
+    Extension(u): Extension<Option<User>>,
+    Query(f): Query<Filter>,
+) -> Result<Response> {
+    let u = match pages::signed(u) {
+        Ok(u) => u,
+        Err(r) => return Ok(r.into_response()),
+    };
+    let mut tx = app.config.pool.begin().await?;
+    sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY").execute(&mut *tx).await?;
+    let permissions = acl::effective(&mut tx, &u).await?;
+    let company = permissions.contains("user.manage");
+    let teams = managed_teams(&mut tx, &u, &permissions).await?;
+    let team = f.team.as_deref().or_else(|| if company { None } else { teams.first().map(|t| t.id.as_str()) });
+    let (name, snapshot) = read(&mut tx, &u, team, false).await?;
+    let resolved = features::resolve(&snapshot);
+    tx.commit().await?;
+    let state = |b: bool| if b { "Activé" } else { "Désactivé" };
+    Ok(pages::layout(
+        "Fonctionnalités",
+        html! {
+            a href="/admin"{"Administration"}
+            h1{"Fonctionnalités"}
+            nav{
+                @if company{a href=(path(None)){"Entreprise"}}
+                @for t in &teams{a href=(path(Some(&t.id))){(&t.name)}}
+            }
+            h2{(name)}
+            p{"La désactivation bloque les nouvelles utilisations. Les présences ouvertes et les dossiers en cours restent accessibles pour être terminés."}
+            form method="post" action=(path(None)){
+                @if let Some(team)=team{input type="hidden" name="teamId" value=(team);}
+                input type="hidden" name="expectedVersion" value=(resolved.state.version);
+                input type="hidden" name="expectedOrganizationVersion" value=(resolved.state.organization_version);
+                @for row in resolved.features{
+                    @let item=row.feature;
+                    section{
+                        h3{(item.group)" · "(item.label)}
+                        p{(item.description)}
+                        p{"État actuel · "(state(row.effective))}
+                        @if let Some(block)=row.blocked_by.filter(|&b|b!=item.key)
+                           && let Some(parent)=features::CATALOG.iter().find(|f|f.key==block){
+                            p{"Dépend de « "(parent.label)" », actuellement désactivé."}
+                        }
+                        @if team.is_none()||item.team_scoped{
+                            label{(item.label)
+                                select name=(item.key){
+                                    option value="keep"{"Conserver · "(row.configured.map(state).unwrap_or("Hérité"))}
+                                    option value="inherit"{"Hériter · "(state(if team.is_some(){row.organization_enabled}else{row.initial_enabled}))}
+                                    @if team.is_none()||row.organization_enabled{option value="true"{"Activer"}}
+                                    option value="false"{"Désactiver"}
+                                }
+                            }
+                        }@else{p.meta{"Réglage réservé à l’entreprise."}}
+                    }
+                }
+                button{"Enregistrer les modifications"}
+            }
+        },
+        true,
+    ))
+}
+
+pub(super) async fn update(
+    State(app): State<App>,
+    Extension(u): Extension<Option<User>>,
+    Form(mut f): Form<BTreeMap<String, String>>,
+) -> Result<Response> {
+    let u = User::require(u)?;
+    if let Err(delay) =
+        app.limits.take(limit::key("feature-settings", &u.id, ""), 30, std::time::Duration::from_secs(60))
+    {
+        return Ok(limited(delay));
+    }
+    let invalid = || err("invalid_features", StatusCode::BAD_REQUEST, "Vérifiez les valeurs avant d’enregistrer.");
+    let team_id = f.remove("teamId");
+    let expected_version = f.remove("expectedVersion").and_then(|v| v.parse().ok()).ok_or_else(invalid)?;
+    let expected_organization_version =
+        f.remove("expectedOrganizationVersion").map(|v| v.parse().map_err(|_| invalid())).transpose()?;
+    let mut changes = serde_json::Map::new();
+    for (key, value) in f {
+        let v = match value.as_str() {
+            "true" => Value::Bool(true),
+            "false" => Value::Bool(false),
+            "inherit" => Value::Null,
+            "keep" if features::CATALOG.iter().any(|i| i.key == key) => continue,
+            _ => return Err(invalid()),
+        };
+        changes.insert(key, v);
+    }
+    let target = path(team_id.as_deref());
+    let input =
+        UpdateInput { team_id, expected_version, expected_organization_version, changes: Value::Object(changes) };
+    store::serializable(&app.config.pool, &(u, input, Utc::now()), |tx, (u, input, now)| {
+        Box::pin(async move {
+            if input.changes == json!({}) {
+                read(tx, u, input.team_id.as_deref(), false).await?;
+                return Ok(());
+            }
+            save_configuration(tx, u, input, *now, false).await
+        })
+    })
+    .await?;
+    Ok(Redirect::to(&target).into_response())
+}
