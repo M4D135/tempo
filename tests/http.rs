@@ -3214,3 +3214,6 @@ async fn visual_render_pdf_png_and_stale_preview() {
 
 #[path = "http/oidc.rs"]
 mod oidc;
+
+#[path = "http/public.rs"]
+mod public;

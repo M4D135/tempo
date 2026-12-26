@@ -337,7 +337,7 @@ async fn initialize_tenant_admin_roles(
     Ok(())
 }
 
-fn sort_order(legacy_role: &str) -> i32 {
+pub(super) fn sort_order(legacy_role: &str) -> i32 {
     match legacy_role {
         "ADMIN" => 0,
         "MANAGER" => 100,

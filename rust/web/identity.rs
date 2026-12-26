@@ -207,7 +207,7 @@ async fn handle(State(app): State<App>, path: MatchedPath, req: Request) -> Repl
 fn field<'a>(v: &'a Value, k: &str, min: usize, max: usize) -> Option<&'a str> {
     v[k].as_str().filter(|s| (min..=max).contains(&s.encode_utf16().count()) && !s.contains('\0'))
 }
-async fn hash(password: String) -> Result<String> {
+pub(super) async fn hash(password: String) -> Result<String> {
     tokio::task::spawn_blocking(move || bcrypt::hash(password, 12))
         .await
         .map_err(|_| Problem::internal())?

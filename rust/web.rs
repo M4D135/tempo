@@ -56,9 +56,12 @@ mod grid;
 mod handovers;
 mod help;
 mod holidayadmin;
+mod legal;
 mod mydata;
 mod oidc;
 mod print;
+mod provision;
+mod requests;
 mod rights_pages;
 mod visualdata;
 pub use holidayadmin::sync_school_catalogs;
@@ -348,6 +351,12 @@ pub fn router(config: Config) -> Router {
         .route("/admin/sso", get(oidc::settings::page).post(oidc::settings::save))
         .route("/api/auth/oidc/start", get(oidc::start))
         .route("/api/auth/oidc/callback", get(oidc::callback))
+        .route("/admin/textes-publics", get(legal::page).post(legal::save))
+        .route("/accessibilite", get(legal::public))
+        .route("/confidentialite", get(legal::public))
+        .route("/demande-compte", get(requests::page).post(requests::submit))
+        .route("/admin/comptes", get(requests::queue))
+        .route("/admin/comptes/{id}", post(requests::decide))
         .route("/login", get(pages::login).post(auth::login))
         .route("/logout", post(auth::logout))
         .route("/", get(pages::root))

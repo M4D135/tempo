@@ -69,6 +69,7 @@ pub(super) fn local_path(s: &str) -> Option<&str> {
 }
 #[derive(serde::Deserialize)]
 pub(super) struct LoginQuery {
+    espace: Option<String>,
     sso: Option<String>,
     next: Option<String>,
 }
@@ -99,12 +100,17 @@ pub(super) async fn login(
         Some("shared_authority") => "Utilisez la connexion de votre autorité partagée.",
         Some(_) => "Connexion SSO impossible. Vous pouvez utiliser votre mot de passe.",
     };
-    login_form(message, next, oidc::active(&app.config).await)
+    let workspace = query.espace.as_deref().unwrap_or_default();
+    let org = match app.config.pool.acquire().await {
+        Ok(mut conn) => legal::organization(&mut conn, workspace).await.ok().flatten(),
+        Err(_) => None,
+    };
+    login_form(message, next, oidc::active(&app.config).await, org.as_ref())
 }
 pub(super) fn login_error(error: &str, next: Option<&str>) -> Response {
-    login_form(error, next, false)
+    login_form(error, next, false, None)
 }
-fn login_form(error: &str, next: Option<&str>, sso: bool) -> Response {
+fn login_form(error: &str, next: Option<&str>, sso: bool, org: Option<&legal::Organization>) -> Response {
     layout(
         "Connexion",
         html! {
@@ -117,6 +123,8 @@ fn login_form(error: &str, next: Option<&str>, sso: bool) -> Response {
                     label{"Mot de passe" input type="password" name="password" autocomplete="current-password" maxlength="200" required;}
                     button type="submit"{"Se connecter"}
                 }
+                p{a href=(org.map_or_else(||"/demande-compte".to_owned(),legal::Organization::request_link)){"Demander un compte"}}
+                @if let Some(o)=org{ (legal::links(o)) }
                 @if sso {p{a href="/api/auth/oidc/start"{"Connexion avec le compte de l’entreprise (SSO)"}}}
             }
         },

@@ -168,7 +168,7 @@ fn single_line(
     Ok(trimmed.to_string())
 }
 
-fn valid_email(email: &str) -> bool {
+pub(crate) fn valid_email(email: &str) -> bool {
     let Some((local, domain)) = email.split_once('@') else {
         return false;
     };

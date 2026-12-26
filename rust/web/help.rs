@@ -81,7 +81,7 @@ enum Block {
     },
 }
 
-fn inline(s: &str) -> Markup {
+pub(super) fn inline(s: &str) -> Markup {
     static INLINE: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r"`([^`]+)`|\*\*([^*]+)\*\*|\[([^\]]+)\]\((https?://[^)\s]+)\)").expect("motif constant")
     });
