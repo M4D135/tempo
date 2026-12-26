@@ -1,14 +1,14 @@
 # Tempo — proxy local, toute adresse.
 # tempo-proxy-format: 2
 #
-# Ce fichier est RENDU dans <état>/caddy/Caddyfile par lib/proxy.sh, à partir
+# Ce fichier est RENDU dans <état>/caddy/Caddyfile par rust/linux/instance/proxy.rs, à partir
 # de deploy/linux/proxy/Caddyfile.in. Ne le modifiez pas à la main : il est
 # réécrit à chaque installation, reprise ou changement d'adresse.
 #
 # Le proxy ne porte plus aucune adresse : il répond par TOUTE adresse et tout
 # nom qui mène à ce serveur (autre carte réseau, bail DHCP changé, adresse du
 # PC qui héberge la machine virtuelle, nom DNS). Seul le certificat connaît les
-# adresses ; il est tenu à jour par tempo-adresses.sh.
+# adresses ; il est tenu à jour par tempo linux instance addresses.
 #
 # Invariants conservés :
 #   - /api/internal* n'est JAMAIS publié (l'autorité d'identité reste interne) ;
@@ -41,7 +41,7 @@ __TEMPO_SERVERS_BLOCK__}
 }
 
 # Certificat PUBLIC de l'autorité locale et sa page d'aide : deux fichiers
-# statiques déposés par tempo-adresses.sh dans le volume du proxy. Aucune clé
+# statiques déposés par tempo linux instance addresses dans le volume du proxy. Aucune clé
 # n'est jamais placée dans ce dossier.
 (tempo_certificat) {
 	@tempoCa path /tempo-ca.crt
@@ -153,8 +153,8 @@ __TEMPO_SERVERS_BLOCK__}
 		header X-Robots-Tag "noindex, nofollow, noarchive"
 		# Identité commune PROD/DEV : la connexion de DEV passe par les
 		# identifiants de l'environnement principal, sans authentification Caddy.
-		# Ce retrait n'est PAS inconditionnel : install-tempo.sh refuse de publier
-		# ce site tant que deploy/linux/bin/tempo-identity-check.sh ne retourne
+		# Ce retrait n'est PAS inconditionnel : tempo linux instance install refuse de publier
+		# ce site tant que tempo linux instance identity-check ne retourne
 		# pas zéro (preuve d'authentification réelle auprès de l'autorité et état
 		# du magasin DEV). La protection d'accès de STAGING reste en place
 		# (décision D2).
@@ -196,7 +196,7 @@ __TEMPO_SERVERS_BLOCK__}
 :80 {
 	import tempo_certificat
 
-	# Poignée de main du relais (bin/tempo-relais.sh sur le PC qui héberge la
+	# Poignée de main du relais (tempo linux relay sur le PC qui héberge la
 	# machine virtuelle) : la réponse lui montre sous quelle adresse le proxy l'a
 	# vu, donc si son en-tête PROXY a été accepté.
 	@tempoRelais {

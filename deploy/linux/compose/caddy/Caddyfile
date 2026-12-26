@@ -122,8 +122,8 @@
 		header X-Robots-Tag "noindex, nofollow, noarchive"
 		# Identité commune PROD/DEV : la connexion de DEV passe par les
 		# identifiants de l'environnement principal, sans authentification Caddy.
-		# Ce retrait n'est PAS inconditionnel : install-tempo.sh refuse de publier
-		# ce vhost tant que deploy/linux/bin/tempo-identity-check.sh ne retourne
+		# Ce retrait n'est PAS inconditionnel : tempo linux instance install refuse de publier
+		# ce vhost tant que tempo linux instance identity-check ne retourne
 		# pas zéro (preuve d'authentification réelle auprès de l'autorité et état
 		# du magasin DEV). La protection d'accès de STAGING reste en place
 		# (décision D2).

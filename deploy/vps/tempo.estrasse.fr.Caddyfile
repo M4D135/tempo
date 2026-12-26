@@ -79,8 +79,8 @@ tempo.estrasse.fr {
 		header X-Robots-Tag "noindex, nofollow, noarchive"
 		# Identité commune PROD/DEV vérifiée : la connexion de DEV passe par les
 		# identifiants de l'environnement principal, sans authentification Caddy.
-		# Ce retrait n'est pas inconditionnel : install.sh refuse de publier ce
-		# vhost tant que deploy/vps/check-identity-transition.sh ne retourne pas
+		# Ce retrait n'est pas inconditionnel : tempo vps install refuse de publier ce
+		# vhost tant que tempo vps check-identity-transition ne retourne pas
 		# zéro (preuve d'authentification auprès de l'autorité et état du magasin
 		# DEV). La protection d'accès de STAGING reste en place (décision D2).
 		reverse_proxy 127.0.0.1:3401

@@ -237,6 +237,8 @@ pub(super) fn run(args: &[String]) -> Result<String> {
         Options::parse(args, &["dest"], &[])?
     } else if cmd == "restore" {
         Options::parse(args, &["from", "env", "confirm-instance"], &["disposable"])?
+    } else if cmd == "identity-check" {
+        Options::parse(args, &["phase"], &[])?
     } else if cmd == "addresses" {
         Options::parse(args, &["ajouter", "retirer", "suivi"], &["appliquer", "surveiller"])?
     } else {
@@ -256,7 +258,8 @@ pub(super) fn run(args: &[String]) -> Result<String> {
     let _lock = Instance::lock(&root, false)?;
     let instance = Instance::open(root)?;
     match cmd.as_str() {
-        "health" | "bootstrap" | "migrate" | "addresses" | "backup" | "restore" | "update" | "rollback" => {
+        "health" | "identity-setup" | "identity-check" | "bootstrap" | "migrate" | "addresses" | "backup"
+        | "restore" | "update" | "rollback" => {
             instance.render(false)?;
             let docker = Docker::new(instance.current()?)?;
             match cmd.as_str() {
@@ -267,6 +270,20 @@ pub(super) fn run(args: &[String]) -> Result<String> {
                 }
                 "restore" => return snapshot::restore(&instance, &docker, &opts),
                 "addresses" => return addresses::run(&instance, &docker, &opts),
+                "identity-setup" => {
+                    docker.run_app(&instance, "prod", &["migrate-identity-host"], &[])?;
+                    docker.applications(&instance)?;
+                    docker.health(&instance)?;
+                }
+                "identity-check" => match opts.0.get("phase").map(String::as_str).unwrap_or("all") {
+                    "pre" => docker.health(&instance)?,
+                    "post" => docker.tls_health(&instance)?,
+                    "all" => {
+                        docker.health(&instance)?;
+                        docker.tls_health(&instance)?;
+                    }
+                    _ => return Err(INVALID),
+                },
                 "bootstrap" => docker.bootstrap(&instance)?,
                 "migrate" => docker.migrate(&instance)?,
                 _ => {

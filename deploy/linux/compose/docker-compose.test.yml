@@ -12,7 +12,7 @@
 #     Docker dans un conteneur applicatif.
 #
 # Les noms de bases imposent TEMPO_ENV=dev (garde de src/server/domain/
-# database-target.ts : « prod » exige tempo_prod, « staging » exige
+# rust/web/config.rs : « prod » exige tempo_prod, « staging » exige
 # tempo_staging, « dev » accepte *_test). La pile exerce donc le parcours
 # d'installation complet en mode dev, y compris l'autorité d'identité commune
 # entre deux processus dev distincts. C'est une limite assumée et documentée,
