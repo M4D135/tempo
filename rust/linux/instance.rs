@@ -8,6 +8,7 @@ use std::{
 };
 mod addresses;
 mod docker;
+mod host;
 mod install;
 pub(super) mod offline;
 mod proxy;

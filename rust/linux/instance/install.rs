@@ -80,6 +80,7 @@ pub(super) fn run(args: &[String]) -> Result<String> {
     if !existing && fs::read_dir(&i.root).map_err(|_| DIR)?.next().is_some() {
         return Err(DIR);
     }
+    host::prepare(&pack, media.as_ref(), opts.has("skip-docker-install") || i.offline()? && media.is_none(), arch)?;
     for sub in ["secrets", "backups", "receipts"] {
         directory(&i.root.join(sub), true)?;
     }
