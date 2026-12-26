@@ -40,7 +40,7 @@ struct Sample {
     types: HashMap<String, String>,
     holidays: BTreeSet<String>,
 }
-async fn initialize(tx: &mut PgConnection, proof: &str, today: NaiveDate) -> Result<Value> {
+pub(super) async fn initialize(tx: &mut PgConnection, proof: &str, today: NaiveDate) -> Result<Value> {
     sqlx::query("SELECT pg_advisory_xact_lock(hashtext('tempo:initial-production'))").execute(&mut *tx).await?;
     checks::empty(tx).await?;
     let org = id();

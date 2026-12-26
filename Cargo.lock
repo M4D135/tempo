@@ -2441,6 +2441,7 @@ dependencies = [
  "http-body-util",
  "indexmap",
  "lettre",
+ "libc",
  "maud",
  "pdf-writer",
  "percent-encoding",

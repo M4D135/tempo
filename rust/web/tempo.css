@@ -51,18 +51,18 @@ select,textarea{display:block;width:100%;margin-top:.4rem;padding:.7rem;font:inh
 .preview{width:100%;height:auto;border:1px solid var(--edge);margin:1rem 0}
 
 .multiline { white-space: pre-wrap; overflow-wrap: anywhere; }
-.pilot-scroll{overflow:auto;max-height:70vh;background:var(--surface,#fff);border-radius:1rem}
+.pilot-scroll{overflow:auto;max-height:70vh;background:var(--paper);border-radius:1rem}
 .pilot-scroll table{border-collapse:separate;border-spacing:0;width:100%;font-variant-numeric:tabular-nums}
-.pilot-scroll th,.pilot-scroll td{padding:.65rem .8rem;text-align:left;border-bottom:1px solid #dfe4ec}
-.pilot-scroll thead th{position:sticky;top:0;background:#f0f3f9;z-index:2}
-.pilot-grid th:first-child{position:sticky;left:0;background:#fff;z-index:1}
+.pilot-scroll th,.pilot-scroll td{padding:.65rem .8rem;text-align:left;border-bottom:1px solid var(--edge)}
+.pilot-scroll thead th{position:sticky;top:0;background:var(--bg);z-index:2}
+.pilot-grid th:first-child{position:sticky;left:0;background:var(--paper);z-index:1}
 .pilot-grid thead th:first-child{z-index:3}
 .pilot-grid td{white-space:nowrap;padding:.45rem}
 .pilot-grid span{display:inline-block;text-align:center;padding:.3rem;min-width:1.55rem;background:#edf0f6;color:#50566a}
 .pilot-grid .present{color:#15573b;background:#ddf5e8}
 .pilot-scroll .low,.pilot-grid .away{background:#ffdfdc;color:#84252d}
 .pilot-grid .tentative{background:#ffefb7;color:#614512}
-.pilot-grid .outside{background:transparent}
+.pilot-grid .outside{background:transparent;color:var(--muted)}
 /* Navigation et préférences */
 .skip{position:absolute;left:1rem;top:-10rem;padding:.7rem 1rem;background:var(--paper);z-index:20}
 .skip:focus{top:1rem}
@@ -96,6 +96,22 @@ body>header>nav{max-width:96rem;padding-block:.85rem}
 .homegrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,23rem),1fr));gap:1rem;margin-block:1rem}
 .homegrid>section{min-width:0;margin:0}.homegrid>section>h2,.calbar h2{margin-top:0}
 #carte-soldes,#carte-presence-equipe,#carte-mes-pauses{grid-column:1/-1}
-.homegrid .amount,.slot{display:grid;gap:.45rem;align-content:start;background:#f6f7fc;padding:1rem;border-radius:.85rem}
+.homegrid .amount,.slot{display:grid;gap:.45rem;align-content:start;background:var(--bg);padding:1rem;border-radius:.85rem}
 .amount strong{font-size:1.75rem;font-variant-numeric:tabular-nums}
 .amount meter{width:100%}.amount h3{margin:0}.home-actions{border-inline-start:.3rem solid #dd8a23}
+input[type=checkbox],input[type=radio]{width:1.05rem;height:1.05rem;vertical-align:middle;margin:0 .25rem 0 0;accent-color:var(--accent)}
+button,input,select,textarea,fieldset{min-width:0;max-width:100%}label,section,main{overflow-wrap:anywhere}
+section+section,section+form,.simulation{margin-top:1rem}
+section>h2:first-child,.simulation h2{margin-top:0}
+.actions{display:flex;flex-wrap:wrap;gap:.6rem}.actions button{margin:0}
+.simulation{background:var(--bg);border-inline-start:4px solid var(--accent)}
+.features{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,21rem),1fr));gap:1rem;margin-top:1rem}
+.features section{margin:0;display:flex;flex-direction:column;justify-content:flex-start}.features label{margin:auto 0 0}
+.features button{grid-column:1/-1;justify-self:start}
+.services{border-collapse:collapse;font-size:.93rem;width:100%;text-align:left;font-variant-numeric:tabular-nums}
+.services td,.services th{padding:.75rem;white-space:nowrap;border-bottom:1px solid var(--edge)}
+.services th{background:var(--bg);color:var(--muted)}.services tbody tr:hover{background:var(--bg)}
+.services td:nth-child(3){font-weight:650;color:var(--accent)}
+.clock>strong{display:inline-block;padding:.35rem .85rem;border-radius:1rem}.clock>h2{margin-top:1rem}
+.calfilters button{align-self:end;margin-bottom:.5rem}.calfilters>*{min-width:0}
+@media(max-width:44rem){section{padding:1rem}.calfilters label{flex-basis:10rem}.sidemenu summary{padding:.45rem .8rem}.sidemenu nav{gap:0;padding:0 .4rem .4rem}.legal{flex-wrap:wrap;gap:.6rem}.actions button{width:100%}}

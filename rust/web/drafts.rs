@@ -259,12 +259,12 @@ async fn editor(
                             label{"Fin" input required type="date" name="endDate" value=(d.end_date); (parts("endPart",d.end_part))}
                         }
                         p.meta{"Pour une demi-journée, sélectionnez la même date et la même demi-journée des deux côtés."}
-                        button type="submit" name="command" value="preview"{"Simuler le décompte"}
+                        div.actions{button type="submit" name="command" value="preview"{"Simuler le décompte"}
                         @if assist{
-                            button type="submit" name="command" value="alternatives"{"Chercher d’autres dates"}
-                            button type="submit" name="command" value="backups"{"Vérifier les disponibilités de relais"}
+                            button.secondary type="submit" name="command" value="alternatives"{"Chercher d’autres dates"}
+                            button.secondary type="submit" name="command" value="backups"{"Vérifier les disponibilités de relais"}
                         }
-                        (panel)
+                        }(panel)
                         label{"Commentaire public" textarea maxlength="2000" name="publicComment"{(d.public_comment.as_deref().unwrap_or_default())}}
                         @if !edit.is_some_and(|e|e.2){label{"Motif privé" textarea maxlength="2000" name="privateReason"{(d.private_reason.as_deref().unwrap_or_default())}}}
                         label{"Personne de relais" select name="backupUserId"{

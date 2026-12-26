@@ -8,6 +8,7 @@ use maud::html;
 #[derive(serde::Deserialize)]
 pub(in crate::web) struct Options {
     step: Option<String>,
+    groupe: Option<String>,
     date: Option<String>,
 }
 fn code(step: Step) -> &'static str {
@@ -99,7 +100,9 @@ pub(in crate::web) async fn page(
     let path = format!("/admin/equipes/{team}/configuration");
     let href = |s: Step| format!("{path}?step={}&date={date}", code(s));
     let body = match step {
-        Step::Tools => featureadmin::content(&app, u, Some(team.clone()), false).await?,
+        Step::Tools => {
+            featureadmin::content(&app, u, Some(team.clone()), false, q.groupe.as_deref(), Some(date)).await?
+        }
         Step::Schedule => views::content(&app, u, team.clone(), Some(date.to_string()), false).await?,
         Step::Rotations if data.settings.as_ref().is_some_and(|s| s.mode == PlanningMode::Office) => {
             html! {p{"Les horaires de bureau suivent la semaine de chaque collaborateur."}a href=(href(Step::Schedule)){"Voir les horaires"}}

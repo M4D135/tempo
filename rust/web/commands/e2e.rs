@@ -220,6 +220,47 @@ pub(super) async fn execute(create: bool) -> Result<Value> {
     }
 }
 
+pub(super) struct Temporary {
+    base: Db,
+    lease: Lease,
+    root: PathBuf,
+    url: Url,
+}
+impl Temporary {
+    pub async fn new() -> Result<Self> {
+        let raw = env("DATABASE_URL");
+        let base = Db::parse(&raw)?;
+        let mut url = Url::parse(&raw).map_err(|_| invalid())?;
+        let invocation = Uuid::new_v4().simple().to_string();
+        let root = std::env::temp_dir().join(format!("tempo-capture-{invocation}"));
+        let run = Run::new(&invocation, &invocation[..12], root.clone())?;
+        let lease = run.target(&base, "desktop")?;
+        url.set_path(&lease.name);
+        run.check()?;
+        if let Err(e) = lease.create(&base).await {
+            let _ = fs::remove_dir(&root);
+            return Err(e);
+        }
+        Ok(Self { base, lease, root, url })
+    }
+    pub fn config(&self) -> Result<Config> {
+        Config::from_values(|name| match name {
+            "TEMPO_ENV" => "dev".into(),
+            "APP_BASE_URL" => "https://tempo.invalid".into(),
+            "DATABASE_URL" => self.url.to_string(),
+            _ => String::new(),
+        })
+        .map_err(|_| invalid())
+    }
+    pub async fn finish(self) -> Result<()> {
+        if !self.lease.remove(&self.base).await? {
+            return Err(invalid());
+        }
+        fs::remove_dir(&self.root).map_err(|_| invalid())?;
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -39,7 +39,7 @@ fn table(
         return html! {p{"Aucun service à afficher sur cette période."}};
     }
     rows.sort_by(|a, b| (a.date, a.start_minute, &a.user_id).cmp(&(b.date, b.start_minute, &b.user_id)));
-    html! {div.scroll{table{
+    html! {div.scroll{table.services{
         thead{tr{th{"Jour"}th{"Collaborateur"}th{"Créneau"}th{"Poste"}th{"Horaires"}th{"Pause"}@if editor.is_some(){th{"Actions"}}}}
         tbody{@for s in &rows{
             @let rules=current.and_then(|c|c.rules(s)).unwrap_or(revs);
@@ -192,7 +192,7 @@ pub(in crate::web) async fn page(
             h1{"Planning · "(&team.name)}
             @if invalid_range{p.error role="alert"{"Choisissez une période de 1 à 62 jours. Les deux prochaines semaines sont affichées."}}
             section{
-                form method="get" action="/planning-equipe"{
+                form.calfilters method="get" action="/planning-equipe"{
                     label{"Équipe" select name="equipe"{@for t in &teams{option value=(&t.id) selected[t.id==id]{(&t.name)}}}}
                     label{"Du" input type="date" name="debut" value=(a.to_string()) required;}
                     label{"Au" input type="date" name="fin" value=(b.to_string()) required;}
@@ -201,7 +201,7 @@ pub(in crate::web) async fn page(
             }
             @if features.get("shift_handovers")==Some(&true){p{a href=(format!("/releve?teamId={id}&date={a}")){"Cahier de relève"}}}
             p{a href=(format!("/planning-equipe/echanges?equipe={id}&debut={a}&fin={b}")){"Échanges et remplacements"}}
-            section{h2{"Services publiés"}
+            section aria-label="Planning publié"{h2{"Services publiés"}
                 @if !current.covered{p{"Aucune publication sur cette période."}}
                 @else{(table(published,&names,&revs,Some(&current),None))}
             }

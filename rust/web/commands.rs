@@ -8,6 +8,7 @@ mod access;
 mod anonymize;
 mod benchmark;
 mod bootstrap;
+mod capture;
 mod checks;
 mod dev_identity;
 mod e2e;
@@ -112,6 +113,7 @@ async fn run(c: &Config, name: &str, args: &[String]) -> Result<Value> {
         "migrate-dev-db" if args.is_empty() => database(c, false).await,
         "reset-dev-db" if args.is_empty() => database(c, true).await,
         "bootstrap-prod" => bootstrap::run(c, args).await,
+        "capture-docs" | "capture-screens" | "capture-team-screens" => capture::run(c, name, args).await,
         "benchmark" if args.is_empty() => benchmark::run(c).await,
         "benchmark-volume" => volume::run(c, args).await,
         "configure-sauge-activities" if args.is_empty() => sauge::run(c).await,
@@ -137,6 +139,9 @@ async fn run(c: &Config, name: &str, args: &[String]) -> Result<Value> {
 }
 pub async fn command(c: &Config, name: &str, args: &[String]) -> std::result::Result<(), &'static str> {
     let data = run(c, name, args).await.map_err(|problem| match problem.3 {
+        Some("capture_content") => "Élément attendu absent de la page.",
+        Some("capture_browser") => "Échec du rendu. Vérifiez le navigateur et la page demandée.",
+        Some("capture_width") => "La page déborde horizontalement.",
         Some("invalid_options") => "Commande ou options invalides. Vérifiez la cible et les confirmations.",
         Some("identity_receipt_unwritten") => {
             "La base a été préparée, mais le reçu manque. Relancez la préparation vers un nouveau fichier privé."

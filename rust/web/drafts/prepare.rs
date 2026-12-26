@@ -61,7 +61,7 @@ async fn result(c: &Config, u: &User, d: &Draft, exclude: Option<&str>, kind: &s
         let quantity = |v: &Value| format_days_fr(v.as_f64().unwrap_or_default());
         let balance = &r["balance"];
         return Ok(html! {
-            section{
+            section.simulation aria-label="Simulation de la demande"{
                 h2{"Simulation de la demande"}
                 p{"Décompte estimé · "(quantity(&r["duration"]["chargedDays"]))}
                 @for year in r["perYear"].as_array().into_iter().flatten(){

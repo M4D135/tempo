@@ -262,6 +262,7 @@ pub(super) async fn save_configuration(
 
 #[derive(Deserialize)]
 pub(super) struct Filter {
+    groupe: Option<String>,
     #[serde(rename = "teamId")]
     team: Option<String>,
 }
@@ -280,7 +281,7 @@ pub(super) async fn page(
         Ok(u) => u,
         Err(r) => return Ok(r.into_response()),
     };
-    let body = content(&app, u, f.team, true).await?;
+    let body = content(&app, u, f.team, true, f.groupe.as_deref(), None).await?;
     Ok(pages::layout("Fonctionnalités", body, true))
 }
 pub(in crate::web) async fn content(
@@ -288,6 +289,8 @@ pub(in crate::web) async fn content(
     u: User,
     wanted: Option<String>,
     standalone: bool,
+    group: Option<&str>,
+    date: Option<chrono::NaiveDate>,
 ) -> Result<maud::Markup> {
     let mut tx = app.config.pool.begin().await?;
     sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY").execute(&mut *tx).await?;
@@ -298,6 +301,8 @@ pub(in crate::web) async fn content(
     let (name, snapshot) = read(&mut tx, &u, team, false).await?;
     let resolved = features::resolve(&snapshot);
     tx.commit().await?;
+    let groups = features::CATALOG.iter().map(|f| f.group).collect::<std::collections::BTreeSet<_>>();
+    let group = group.filter(|g| groups.contains(g));
     let state = |b: bool| if b { "Activé" } else { "Désactivé" };
     Ok(html! {
         @if standalone{a href="/admin"{"Administration"}}
@@ -308,13 +313,28 @@ pub(in crate::web) async fn content(
         }
         h2{(name)}
         p{"La désactivation bloque les nouvelles utilisations. Les présences ouvertes et les dossiers en cours restent accessibles pour être terminés."}
-        form method="post" action=(path(None)){
+        form.calfilters method="get"{
+            @if standalone{
+                @if let Some(team)=team{input type="hidden" name="teamId" value=(team);}
+            }@else{
+                input type="hidden" name="step" value="tools";
+                @if let Some(date)=date{input type="hidden" name="date" value=(date.to_string());}
+            }
+            label{"Filtrer les fonctionnalités"
+                select name="groupe"{
+                   option value=""{"Toutes les fonctionnalités"}
+                   @for g in groups{option value=(g) selected[group==Some(g)]{(g)}}
+                }
+            }
+            button.secondary{"Filtrer"}
+        }
+        form.features method="post" action=(path(None)){
             @if let Some(team)=team{input type="hidden" name="teamId" value=(team);}
             input type="hidden" name="expectedVersion" value=(resolved.state.version);
             input type="hidden" name="expectedOrganizationVersion" value=(resolved.state.organization_version);
-            @for row in resolved.features{
+            @for row in resolved.features.into_iter().filter(|row|group.is_none_or(|g|g==row.feature.group)){
                 @let item=row.feature;
-                section{
+                section data-group=(item.group){
                     h3{(item.group)" · "(item.label)}
                     p{(item.description)}
                     p{"État actuel · "(state(row.effective))}

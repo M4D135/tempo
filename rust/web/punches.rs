@@ -229,14 +229,18 @@ pub(super) fn duration(millis: i64) -> String {
     format!("{} h {:02}", m / 60, m % 60)
 }
 fn clock_panel(c: &CurrentClock) -> Markup {
-    html! {section{
+    use crate::attendance::AttendanceState::*;
+    html! {section.clock aria-label="Ma badgeuse"{
+        strong class=(match c.state{Working=>"present",Break=>"tentative",Outside=>"outside"}){
+          (match c.state{Working=>"En service",Break=>"En pause",Outside if c.last_point.is_some()=>"Service terminé",Outside=>"Pas encore d’entrée"})
+        }
         h2{(c.team_name)" · "(pages::date_fr(&c.work_date))}
         p{(duration(c.worked_milliseconds))" travaillées · "(duration(c.break_milliseconds))" de pause"}
         @if let Some(reason)=&c.disabled_reason {p{(reason)}}
         @if let Some(other)=&c.open_in_other_team{a href=(format!("/pointage?teamId={}",url_encode(text(other,"id")))){(text(other,"name"))}}
         @if c.stale_session.is_some(){p role="alert"{"Une journée précédente reste ouverte. Vérifiez votre heure de sortie."}}
         @if !c.allowed_kinds.is_empty(){
-            form method="post" action="/pointage"{
+            form.actions method="post" action="/pointage"{
                 input type="hidden" name="operation" value="clock";
                 input type="hidden" name="teamId" value=(c.team_id);
                 input type="hidden" name="eventId" value=(Uuid::new_v4().simple());
@@ -374,7 +378,7 @@ pub(super) async fn page(
                 p role="status"{(message)}
             }
             @if team.is_empty(){p{"Aucune équipe disponible."}}@else{
-                form method="get" action="/pointage"{
+                form.calfilters method="get" action="/pointage"{
                     label{"Équipe" select name="teamId"{@for t in list(&s,"teams"){option value=(text(t,"id")) selected[t["id"]==team]{(text(t,"name"))}}}}
                     label{"Jour" input type="date" name="date" value=(date) required;}
                     @if !team_view && !list(&s,"people").is_empty(){
@@ -386,8 +390,13 @@ pub(super) async fn page(
                     button{"Afficher"}
                     @if manage{button.secondary name="vue" value="equipe"{"Vue équipe"}}
                 }
-                p{a href=(format!("/pointage/bilan?teamId={}&date={}",url_encode(team),date)){"Bilan du pointage"}}
-            @if manage {p{a href=(format!("/equipe-maintenant?teamId={}",url_encode(team))){"Suivi d’équipe"}}p{a href=(format!("/admin/badgeuses?teamId={}",url_encode(team))){"Régler la badgeuse"}}}
+                div.calbar{
+                    a href=(format!("/pointage/bilan?teamId={}&date={}",url_encode(team),date)){"Bilan du pointage"}
+                    @if manage {
+                        a href=(format!("/equipe-maintenant?teamId={}",url_encode(team))){"Suivi d’équipe"}
+                        a href=(format!("/admin/badgeuses?teamId={}",url_encode(team))){"Régler la badgeuse"}
+                    }
+                }
                 @if team_view{
                     h2{"Présences du "(pages::date_fr(date))}
                     table{

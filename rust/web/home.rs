@@ -170,8 +170,8 @@ pub(super) async fn page(
             }
             div.calbar{
                 @if pending>0{a href="/validations"{(pending)" à valider"}}
-                @if unread>0{a href="/notifications"{(unread)" notifications non lues"}}
-                @if messages>0{a href="/messagerie"{(messages)" messages non lus"}}
+                @if unread>0{a href="/notifications"{(unread)(if unread==1{" notification non lue"}else{" notifications non lues"})}}
+                @if messages>0{a href="/messagerie"{(messages)(if messages==1{" message non lu"}else{" messages non lus"})}}
                 (links)
             }
             (actions)(mine)(celebration)(daily)
