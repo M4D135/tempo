@@ -37,7 +37,7 @@ fn virtual_card(prefix: &str) -> bool {
         "52:54:00" | "08:00:27" | "00:50:56" | "00:0c:29" | "00:05:69" | "00:15:5d" | "00:16:3e" | "00:1c:42"
     )
 }
-fn gateway(force: bool) -> Option<Ipv4Addr> {
+pub(super) fn gateway(force: bool) -> Option<Ipv4Addr> {
     let route = output(Command::new("ip").args(["-4", "route", "show", "default"])).ok()?;
     let ip = route.split_whitespace().skip_while(|s| *s != "via").nth(1)?.parse::<Ipv4Addr>().ok()?;
     let mac = || {

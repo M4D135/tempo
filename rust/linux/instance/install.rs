@@ -126,6 +126,7 @@ pub(super) fn run(args: &[String]) -> Result<String> {
         return Err(e);
     }
     i.persist("pret")?;
+    watch::after_install(&i)?;
     Ok(format!("{}\n", i.describe()))
 }
 impl Instance {

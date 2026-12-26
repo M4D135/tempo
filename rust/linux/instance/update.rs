@@ -150,5 +150,6 @@ pub(super) fn run(mut i: Instance, old: Docker, opts: &Options, rollback: bool) 
         phase(&file, &mut record, "failed")?;
         return Err(FAILED);
     }
+    watch::after_install(&next)?;
     Ok(format!("{}\n", json!({"receipt":file,"version":next.state["release"]["version"]})))
 }

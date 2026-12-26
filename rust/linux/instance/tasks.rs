@@ -22,7 +22,7 @@ fn selected(path: &Path) -> Result<Names> {
     let bytes = read(path, true, 8192)?;
     std::str::from_utf8(&bytes).map_err(|_| READ)?.lines().map(job).collect()
 }
-fn unit_arg(path: &Path) -> Result<String> {
+pub(super) fn unit_arg(path: &Path) -> Result<String> {
     let s = path.to_str().ok_or(DIR)?;
     if s.chars().any(|c| c.is_control()) || !path.is_absolute() {
         return Err(DIR);
@@ -56,7 +56,7 @@ fn units(i: &Instance, k: JobName, def: &JobSchedule) -> Result<(String, String)
 fn name(i: &Instance, k: JobName) -> String {
     format!("tempo-{}-job-{}", i.field("instanceId"), job_name_str(k))
 }
-fn system(args: &[&str]) -> Result<()> {
+pub(super) fn system(args: &[&str]) -> Result<()> {
     call(Command::new("systemctl").args(args)).map(|_| ()).map_err(|_| SYSTEM)
 }
 fn status(i: &Instance, selection: &Names) -> Value {
@@ -66,7 +66,7 @@ fn status(i: &Instance, selection: &Names) -> Value {
             "enabled":system(&["is-enabled","--quiet",&timer]).is_ok(),"active":system(&["is-active","--quiet",&timer]).is_ok()})
     }).collect())
 }
-fn configure(i: &Instance, action: &str, changes: &[String]) -> Result<String> {
+pub(super) fn configure(i: &Instance, action: &str, changes: &[String]) -> Result<String> {
     let path = i.private("taches-activees");
     let mut list = selected(&path)?;
     match action {

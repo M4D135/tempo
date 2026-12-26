@@ -16,6 +16,7 @@ mod render;
 mod snapshot;
 mod tasks;
 mod update;
+mod watch;
 use docker::Docker;
 const STAGES: [&str; 3] = ["prod", "dev", "staging"];
 const DIR: &str = "Répertoire d’instance invalide ou non privé.";
@@ -229,11 +230,21 @@ pub(super) fn run(args: &[String]) -> Result<String> {
     } else if cmd == "restore" {
         Options::parse(args, &["from", "env", "confirm-instance"], &["disposable"])?
     } else if cmd == "addresses" {
-        Options::parse(args, &["ajouter", "retirer"], &["appliquer", "surveiller"])?
+        Options::parse(args, &["ajouter", "retirer", "suivi"], &["appliquer", "surveiller"])?
     } else {
         Options::parse(args, &[], &[])?
     };
     let root = opts.state_dir()?;
+    if opts.has("surveiller") || opts.has("suivi") {
+        if opts.0.len() != 2 {
+            return Err(INVALID);
+        }
+        if opts.has("surveiller") {
+            return watch::listen(&root);
+        }
+        let _lock = Instance::lock(&root, false)?;
+        return watch::configure(&Instance::open(root)?, opts.require("suivi")?);
+    }
     let _lock = Instance::lock(&root, false)?;
     let instance = Instance::open(root)?;
     match cmd.as_str() {

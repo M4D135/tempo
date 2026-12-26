@@ -229,6 +229,25 @@ fn config(template: &str, port: u64, gateway: Option<Ipv4Addr>) -> Result<String
     }
     Ok(result)
 }
+pub(super) fn valid(i: &Instance) -> Result<bool> {
+    let (wanted, gateway) = names(i)?;
+    let dir = i.root.join("caddy");
+    let file = dir.join("site.crt");
+    if file.is_symlink() || !file.is_file() || !i.private("tls-site.key").is_file() {
+        return Ok(false);
+    }
+    let ssl = |args: &[&str]| output(Command::new("openssl").current_dir(&dir).args(args));
+    if ssl(&["verify", "-CAfile", CA, "site.crt"]).is_err()
+        || ssl(&["x509", "-noout", "-in", "site.crt", "-checkend", "2592000"]).is_err()
+    {
+        return Ok(false);
+    }
+    let san = parse_san(&ssl(&["x509", "-noout", "-in", "site.crt", "-ext", "subjectAltName"])?);
+    let current = optional(&dir.join("Caddyfile"))?;
+    let template = String::from_utf8(read(&i.current()?.join("deploy/linux/proxy/Caddyfile.in"), false, 500_000)?)
+        .map_err(|_| TLS)?;
+    Ok(wanted.is_subset(&san) && current == config(&template, i.state["httpsPort"].as_u64().ok_or(TLS)?, gateway)?)
+}
 fn escape(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&#39;")
 }
