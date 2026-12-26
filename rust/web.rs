@@ -21,6 +21,7 @@ mod featureadmin;
 mod jobalerts;
 mod leave_types;
 mod planload;
+mod recharges;
 mod reconcile;
 mod reports;
 mod teamadmin;
@@ -32,7 +33,9 @@ mod reminders;
 mod retention;
 mod tasks;
 mod timereminder;
-pub use tasks::{attendance_reminders_job, email_job, monthly_job, reminders_job, retention_job, swap_expiry_job};
+pub use tasks::{
+    attendance_reminders_job, email_job, monthly_job, recharge_job, reminders_job, retention_job, swap_expiry_job,
+};
 mod acl;
 mod actions;
 mod adjudicate;
@@ -439,6 +442,7 @@ pub fn router(config: Config) -> Router {
         .route("/admin/modules", get(ambience::legacy))
         .route("/admin/types", get(leave_types::page).post(leave_types::save))
         .route("/admin/soldes", get(allocation::page).post(allocation::save))
+        .route("/admin/recharges", get(recharges::page).post(recharges::save))
         .route("/admin/ambiances", get(ambience::page).post(ambience::save))
         .route("/admin/messages-du-jour", get(banner::page).post(banner::edit))
         .layer(middleware::from_fn_with_state(app.clone(), guard))

@@ -22,7 +22,8 @@ async fn track(pool: &PgPool, job: JobName, work: impl Future<Output = Result<Va
     }
     let (summary, error) = match work.await {
         Ok(data) => {
-            let failures = ["failed", "errors"].iter().any(|k| data[*k].as_u64().unwrap_or_default() > 0);
+            let failures =
+                ["failed", "errors", "programs_failed"].iter().any(|k| data[*k].as_u64().unwrap_or_default() > 0);
             let metrics = serde_json::from_value(data.clone()).unwrap_or_default();
             let sanitized = jobs::sanitize_job_summary(&metrics);
             // Préserver les compteurs entiers dans le résultat et le journal.
@@ -95,4 +96,7 @@ pub async fn attendance_reminders_job(c: &Config, now: chrono::DateTime<Utc>) ->
 
 pub async fn swap_expiry_job(c: &Config, now: chrono::DateTime<Utc>) -> Outcome<Value> {
     track(&c.pool, JobName::ShiftSwapExpiry, schedule::exchange::expire(&c.pool, now)).await
+}
+pub async fn recharge_job(c: &Config, now: chrono::DateTime<Utc>) -> Outcome<Value> {
+    track(&c.pool, JobName::Recharge, recharges::current(&c.pool, now)).await
 }

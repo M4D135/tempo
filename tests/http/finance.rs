@@ -77,3 +77,96 @@ async fn balances_preview_is_bound_to_eligibility_and_protected_corrections_are_
     let n=sqlx::query_scalar::<_,i64>(r#"SELECT count(*) FROM "AuditEvent" WHERE "organizationId"=$1 AND action IN ('balance.adjust','balance.allocate_bulk')"#).bind(&t.org).fetch_one(&t.db).await.unwrap();
     assert_eq!(n, 2);
 }
+const RECHARGES: &str = "/admin/recharges";
+impl LeaveCase {
+    async fn program(&self, first: &str, cadence: &str) -> (String, String) {
+        let save = |s: String| post(&self.app, RECHARGES, &self.manager_cookie, s);
+        assert_eq!(get(&self.app, RECHARGES, &self.cookie).await.status, 403);
+        assert_eq!(get(&self.app, RECHARGES, &self.manager_cookie).await.status, 200);
+        let draft = format!(
+            "name=Prime&cadence={cadence}&firstDate={first}&quantity=1.5&scope=USERS&userIds={}&leaveTypeId={}",
+            self.owner, self.org
+        );
+        let r = save(format!("action=create&{draft}")).await;
+        let hash = hidden(&r, "previewHash");
+        let confirm = format!("action=create&{draft}&confirm=1&previewHash={hash}");
+        assert_eq!(save(confirm.replace("quantity=1.5", "quantity=2")).await.status, 409);
+        assert_eq!(save(confirm).await.status, 303);
+        let id = sqlx::query_scalar::<_, String>(
+            r#"SELECT id FROM "RechargeProgram" WHERE "organizationId"=$1 AND status='PAUSED'"#,
+        )
+        .bind(&self.org)
+        .fetch_one(&self.db)
+        .await
+        .unwrap();
+        let r = save(format!("action=activation&id={id}")).await;
+        let activate = format!("action=activation&id={id}&confirm=1&previewHash={}", hidden(&r, "previewHash"));
+        assert_eq!(save(activate.clone()).await.status, 303);
+        assert_eq!(save(activate).await.status, 303);
+        (id, draft)
+    }
+}
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn recharge_occurrences_freeze_quantity_defer_and_revoke() {
+    use tempo::web::recharge_job;
+    let t = LeaveCase::new().await;
+    t.promote().await;
+    let (id, draft) = t.program("2031-02-01", "MONTHLY").await;
+    let cfg = config(&test_url(), "300");
+    let now = "2031-02-01T10:00:00Z".parse::<chrono::DateTime<chrono::Utc>>().unwrap();
+    let save = |s: String| post(&t.app, RECHARGES, &t.manager_cookie, s);
+    sqlx::query(r#"INSERT INTO "CloseoutRun"(id,"organizationId",year) VALUES($1,$1,2031)"#)
+        .bind(&t.org)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    let a = recharge_job(&cfg, now).await.unwrap();
+    assert!(a["deferred"].as_i64().unwrap() >= 1);
+    assert_eq!(t.balance().await.0, 0.);
+    let edit = format!("action=edit&id={id}&{}", draft.replace("quantity=1.5", "quantity=2"));
+    let locked = save(edit.replace("2031-02-01", "2031-02-02")).await;
+    assert!(locked.body.contains("Impossible de changer") && !locked.body.contains("name=\"previewHash\""));
+    let r = save(edit.clone()).await;
+    assert_eq!(save(format!("{edit}&confirm=1&previewHash={}", hidden(&r, "previewHash"))).await.status, 303);
+    sqlx::query(r#"UPDATE "CloseoutRun" SET status='FAILED' WHERE id=$1"#).bind(&t.org).execute(&t.db).await.unwrap();
+    let (x, y) = tokio::join!(recharge_job(&cfg, now), recharge_job(&cfg, now));
+    x.unwrap();
+    y.unwrap();
+    assert_eq!(t.balance().await.0, 1.5);
+    let next = now + chrono::Days::new(28);
+    recharge_job(&cfg, next).await.unwrap();
+    assert_eq!(t.balance().await.0, 3.5);
+    sqlx::query(r#"UPDATE "User" SET role='EMPLOYEE' WHERE id=$1"#).bind(&t.manager).execute(&t.db).await.unwrap();
+    assert!(recharge_job(&cfg, next + chrono::Days::new(31)).await.is_err());
+    let status: String = sqlx::query_scalar(r#"SELECT status::text FROM "RechargeProgram" WHERE id=$1"#)
+        .bind(&id)
+        .fetch_one(&t.db)
+        .await
+        .unwrap();
+    assert_eq!(status, "PAUSED");
+    assert_eq!(t.balance().await.0, 3.5);
+}
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn recharge_catchup_uses_initial_recipient_and_cannot_repeat() {
+    let t = LeaveCase::new().await;
+    t.promote().await;
+    let today = chrono::Utc::now().with_timezone(&chrono_tz::Europe::Paris).date_naive();
+    let (id, _) = t.program(&today.to_string(), "ONCE").await;
+    sqlx::query(r#"INSERT INTO "RechargeRun"(id,"organizationId","programId","occurrenceDate","programVersion",quantity,status,"beneficiaryIds","leaveTypeId","updatedAt")
+      VALUES($1,$1,$2,$3,1,1.5,'PARTIAL',$4,$1,now())"#).bind(&t.org).bind(&id).bind(today.to_string()).bind(serde_json::json!([t.owner])).execute(&t.db).await.unwrap();
+    let save = |s: String| post(&t.app, RECHARGES, &t.manager_cookie, s);
+    let action = format!("action=catchup&id={id}&occurrenceDate={today}");
+    let r = save(action.clone()).await;
+    let confirm = format!("{action}&confirm=1&previewHash={}", hidden(&r, "previewHash"));
+    assert_eq!(save(confirm.clone()).await.status, 200);
+    assert_eq!(save(confirm).await.status, 409);
+    let status = sqlx::query_as::<_, (String, i32)>(r#"SELECT status,posted FROM "RechargeRun" WHERE "programId"=$1"#)
+        .bind(&id)
+        .fetch_one(&t.db)
+        .await
+        .unwrap();
+    assert_eq!(status, ("POSTED".into(), 1));
+    assert_eq!(save(format!("action=pause&id={id}")).await.status, 303);
+}

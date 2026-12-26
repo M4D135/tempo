@@ -71,6 +71,17 @@ async fn main() -> Result<(), &'static str> {
             println!("{} lignes {}.", counts["purged"], if dry { "à supprimer en simulation" } else { "supprimées" });
             return Ok(());
         }
+        Some("recharge") => {
+            if env::args().nth(2).is_some() {
+                return Err("Option inconnue pour recharge.");
+            }
+            let summary = tempo::web::recharge_job(&conf, chrono::Utc::now()).await?;
+            println!(
+                "{} échéances traitées, {} crédits, {} différées.",
+                summary["executed"], summary["posted"], summary["deferred"]
+            );
+            return Ok(());
+        }
         Some("accrual") => {
             if env::args().nth(2).is_some() {
                 return Err("Option inconnue pour accrual.");
@@ -103,7 +114,7 @@ async fn main() -> Result<(), &'static str> {
         None | Some("serve") => (),
         _ => {
             return Err(
-                "Commande attendue, serve, migrate, sync-school-holidays, notify-job-failure, email-outbox, shift-swap-expiry, attendance-reminders, reminders, retention, accrual ou arm-setup.",
+                "Commande attendue, serve, migrate, sync-school-holidays, notify-job-failure, email-outbox, shift-swap-expiry, attendance-reminders, reminders, retention, recharge, accrual ou arm-setup.",
             );
         }
     }
