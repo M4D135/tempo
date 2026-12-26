@@ -211,6 +211,25 @@ impl Demo {
             for (file, path) in [("profil", "/profil"), ("accueil", "/accueil"), ("calendrier", &q)] {
                 record(&mut chrome, format!("mobile-{file}.png"), path, None, "main h1", 90)?;
             }
+            if name == "capture-screens" {
+                chrome.click("button.find")?;
+                chrome.wait_for("dialog[open] #query:focus")?;
+                for (key, n) in [("ArrowDown", 40), ("Tab", 9)] {
+                    chrome.call(
+                        "Input.dispatchKeyEvent",
+                        json!({"type":"keyDown","key":key,"code":key,"windowsVirtualKeyCode":n}),
+                    )?;
+                    chrome.wait_for("dialog[open] #query:focus")?;
+                }
+                chrome.call("Input.insertText", json!({"text":"Ro"}))?;
+                chrome.call("Input.insertText", json!({"text":"bin"}))?;
+                chrome.wait_for("#people a[aria-selected=true][href^='/calendrier?equipe=']")?;
+                chrome.call(
+                    "Input.dispatchKeyEvent",
+                    json!({"type":"keyDown","key":"Escape","code":"Escape","windowsVirtualKeyCode":27}),
+                )?;
+                chrome.wait_for("button.find:focus")?;
+            }
         }
         Ok(json!({"files":files}))
     }

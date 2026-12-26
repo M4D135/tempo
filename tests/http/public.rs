@@ -336,3 +336,35 @@ async fn public_home_is_opt_in_and_does_not_expose_internal_documentation() {
     assert!(invalid.body.contains("value=\"no-account@tempo.test\""));
     assert!(!invalid.body.contains("never-show-this-input"));
 }
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable"]
+async fn palette_sees_only_current_eligible_accounts_and_respects_revocation() {
+    let t = LeaveCase::new().await;
+    let other = LeaveCase::new().await;
+    let path = "/api/v1/me/search";
+    for (id, label) in [(&t.owner, "Fleur Interne"), (&other.owner, "Fleur Externe")] {
+        sqlx::query(r#"UPDATE "User" SET "displayName"=$2 WHERE id=$1"#)
+            .bind(id)
+            .bind(label)
+            .execute(&t.db)
+            .await
+            .unwrap();
+    }
+    let search = |s: &str| post(&t.app, path, &t.manager_cookie, format!("q={s}"));
+    assert_eq!(post(&t.app, path, "", "q=Fleur".into()).await.status, 401);
+    let response = search("fLEur").await;
+    assert_eq!(response.status, 200);
+    let items = response.json();
+    assert_eq!(items.as_array().unwrap().len(), 1);
+    assert_eq!(items[0]["name"], "Fleur Interne");
+    assert_eq!(items[0]["url"], format!("/calendrier?equipe={}", t.org));
+    assert_eq!(search("%25%25").await.body, "[]");
+    assert_eq!(search("F").await.body, "[]");
+    for key in ["calendar.view.team", "calendar.view.all"] {
+        sqlx::query(r#"INSERT INTO "UserPermissionOverride"(id,"userId",permission,effect,"updatedAt") VALUES($1,$2,$3,'DENY',now())"#).bind(id()).bind(&t.manager).bind(key).execute(&t.db).await.unwrap();
+    }
+    assert_eq!(search("Fleur").await.body, "[]");
+    let page = get(&t.app, "/accueil", &t.cookie).await;
+    assert!(page.body.contains("Palette de commandes"));
+}

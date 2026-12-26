@@ -250,13 +250,33 @@ pub(super) async fn panel(c: &Config, u: &User, h: &HeaderMap, path: &str) -> Re
             }
         }
         @if !history.is_empty(){
-            details{summary{"Historique"} @for (url,label) in history{a href=(url){(label)}}}
+            details{summary{"Historique"} @for (url,label) in &history{a href=(url){(label)}}}
         }
         @for (label,url) in &shortcuts{@if a.visible(url){a.shortcut href=(url){(label)}}}
         a.editnav href="/profil/navigation"{"Personnaliser le menu"}
     };
     let top = html! {
         @if c.environment!="prod"{span.environment{(c.environment)}}
+        button.find type="button" aria-haspopup="dialog" aria-controls="palette" hidden{"Rechercher " kbd{"⌘ K"}}
+        dialog id="palette" aria-label="Palette de commandes"{
+            input id="query" type="search" maxlength="80" autocomplete="off" autofocus role="combobox" aria-expanded="true" aria-controls="results" aria-autocomplete="list" aria-label="Rechercher une action ou un collaborateur" placeholder="Rechercher une action ou un collaborateur";
+            div id="results" role="listbox" aria-label="Résultats"{
+                @if can_create{a tabindex="-1" role="option" href="/poser"{"Poser un congé"}}
+                @for (id,url,label) in ITEMS {
+                    @if a.allowed(id,counters.pending_approvals)&&a.visible(url){
+                        a tabindex="-1" role="option" href=(url){(label)}
+                    }
+                }
+                @for (url,label) in [("/planning-equipe/echanges","Échanges et remplacements"),("/profil","Profil et préférences"),("/notifications","Notifications")]{
+                    @if a.visible(url){a tabindex="-1" role="option" href=(url){(label)}}
+                }
+                @for (url,label) in &history {a tabindex="-1" role="option" href=(url){(label)}}
+                button tabindex="-1" role="option" type="button" id="switch-theme"{"Basculer le mode sombre"}
+                div id="people" role="group" aria-label="Collaborateurs"{}
+            }
+            p role="status" id="matches"{}
+            form method="dialog"{button type="submit"{"Fermer"}}
+        }
         a href="/notifications"{"Notifications" @if counters.unread_notifications>0{span.count{(counters.unread_notifications)}}}
         a.profilelink href="/profil" aria-label="Mon profil"{(u.display.as_ref().unwrap_or(&u.first))}
         form action="/logout" method="post"{button.secondary type="submit"{"Déconnexion"}}
@@ -382,4 +402,61 @@ mod tests {
         assert_eq!(feature("/planning-equipe/echanges/"), Some("shift_swaps"));
         assert_eq!(feature("/planning-equipe-extra"), None);
     }
+}
+#[derive(serde::Deserialize)]
+pub(super) struct Search {
+    q: String,
+}
+/// L'autocomplétion ne doit pas servir d'annuaire hors du périmètre du calendrier.
+pub(super) async fn search(
+    State(app): State<App>,
+    Extension(u): Extension<Option<User>>,
+    Form(params): Form<Search>,
+) -> Result<Json<Value>> {
+    let u = User::require(u)?;
+    let q = params.q.trim();
+    if !(2..=80).contains(&q.encode_utf16().count()) {
+        return Ok(Json(json!([])));
+    }
+    let mut tx = app.config.pool.begin().await?;
+    sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY").execute(&mut *tx).await?;
+    let permissions = acl::effective(&mut tx, &u).await?;
+    let today = chrono::Utc::now().with_timezone(&u.zone).date_naive();
+    let rows = sqlx::query_as::<_, (String, Option<String>, Option<String>, Option<String>, Option<String>)>(
+        r#"
+       SELECT coalesce(nullif(p."displayName",''),p."firstName"||' '||p."lastName"), t.id,t.name,
+          p."avatarEmoji", CASE WHEN p."avatarImage" IS NOT NULL THEN p.id END
+       FROM "User" p
+       JOIN "User" me ON me."organizationId"=p."organizationId" AND me.id=$2
+       LEFT JOIN "Team" t ON t.id=p."primaryTeamId" AND t."organizationId"=p."organizationId"
+       WHERE p."organizationId"=$1 AND p.status='ACTIVE' AND p."deletedAt" IS NULL
+       AND (CASE WHEN $3 THEN (t.active OR EXISTS(
+           SELECT FROM "TeamMembership" m JOIN "Team" mt ON mt.id=m."teamId"
+           WHERE m."userId"=p.id AND mt."organizationId"=$1 AND mt.active
+            AND (m."startDate" IS NULL OR m."startDate"::date<=$5)
+            AND (m."endDate" IS NULL OR m."endDate"::date>=$5)))
+         WHEN $4 THEN p."managerId"=$2 OR t."managerId"=$2 OR t.id=me."primaryTeamId"
+         ELSE p.id=$2 END)
+       AND (strpos(lower(p."firstName"),lower($6))>0 OR strpos(lower(p."lastName"),lower($6))>0
+         OR strpos(lower(p."displayName"),lower($6))>0)
+       ORDER BY p."firstName",p."lastName",p.id LIMIT 6"#,
+    )
+    .bind(&u.org)
+    .bind(&u.id)
+    .bind(permissions.contains("calendar.view.all"))
+    .bind(permissions.contains("calendar.view.team"))
+    .bind(today)
+    .bind(q)
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(Json(Value::Array(
+        rows.into_iter()
+            .map(|(name, team, label, emoji, img)| {
+                let team = team.as_deref().map(clocking::url_encode).unwrap_or_else(|| "toutes".into());
+                json!({"name":name,"team":label,"url":format!("/calendrier?equipe={team}"),"emoji":emoji,
+          "image":img.map(|v|format!("/avatars/{}",clocking::url_encode(&v)))})
+            })
+            .collect(),
+    )))
 }

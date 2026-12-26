@@ -366,6 +366,7 @@ pub fn router(config: Config) -> Router {
                 )
             }),
         )
+        .route("/api/v1/me/search", axum::routing::post(navigation::search))
         .route("/api/ready", get(probe))
         .route("/api/health", get(probe))
         .route("/api/v1/exports/pointage", get(download::download))

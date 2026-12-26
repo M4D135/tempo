@@ -189,6 +189,13 @@ impl Browser {
         let mut request =
             Request::builder().uri(path).header(header::HOST, "tempo.invalid").header(header::COOKIE, &self.cookie);
         let post = self.override_request.take_if(|(route, _)| route == path).map(|(_, body)| body);
+        let post = match req["method"].as_str() {
+            Some("POST") if path == "/api/v1/me/search" => {
+                Some(req["postData"].as_str().ok_or_else(failure)?.to_string())
+            }
+            Some("GET") => post,
+            _ => return Err(failure()),
+        };
         let body = if let Some(form) = post {
             request = request
                 .method(Method::POST)

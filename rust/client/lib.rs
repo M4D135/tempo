@@ -59,5 +59,10 @@ pub fn start() -> Result {
             Ok(())
         })?;
     }
+    palette::setup(&document)?;
     root.set_attribute("data-tempo", "ready")
+}
+mod palette;
+fn element(doc: &Document, id: &str) -> Result<Element> {
+    doc.get_element_by_id(id).ok_or(JsValue::NULL)
 }
