@@ -85,7 +85,7 @@ impl Catalog {
     fn get(&self, key: &str) -> Result<&Value> {
         self.files.get(key).ok_or(BAD)
     }
-    fn validate(&self, name: &str, reference: &str) -> Result<(String, String)> {
+    fn validate(&self, name: &str, reference: &str, arch: &str) -> Result<(String, String)> {
         let [m] = self.get("manifest.json")?.as_array().ok_or(BAD)?.as_slice() else { return Err(BAD) };
         let path = m["Config"].as_str().ok_or(BAD)?;
         let config = self.get(path)?;
@@ -93,7 +93,8 @@ impl Catalog {
         if !self.blobs.contains(path)
             || !m["RepoTags"].as_array().is_some_and(|list| list.iter().any(|tag| tag == reference))
             || config["os"] != "linux"
-            || config["architecture"] != "amd64"
+            || !matches!(arch, "amd64" | "arm64")
+            || config["architecture"] != arch
         {
             return Err(BAD);
         }
@@ -127,11 +128,14 @@ impl Catalog {
     }
 }
 pub(super) fn inspect(path: &Path, name: &str, reference: &str, sum: &str) -> Result<Value> {
+    inspect_arch(path, name, reference, sum, "amd64")
+}
+pub(crate) fn inspect_arch(path: &Path, name: &str, reference: &str, sum: &str, arch: &str) -> Result<Value> {
     site::image(reference)?;
     if !sha(sum) || crate::artifacts::file_digest(path).map_err(|_| BAD)? != sum {
         return Err(BAD);
     }
-    let (config, manifest) = Catalog::read(path)?.validate(name, reference)?;
+    let (config, manifest) = Catalog::read(path)?.validate(name, reference, arch)?;
     Ok(
         json!({"ref":reference,"archive":format!("images/{name}.tar.gz"),"sha256":sum,"config_digest":config,"manifest_digest":manifest}),
     )

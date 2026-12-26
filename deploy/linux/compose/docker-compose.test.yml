@@ -21,6 +21,7 @@ name: ${TEMPO_TEST_PROJECT_NAME}
 
 x-tempo-test: &tempo-test
   image: ${TEMPO_TEST_IMAGE}
+  pull_policy: ${TEMPO_PULL_POLICY:-missing}
   init: true
   user: "1001:1001"
   cap_drop: [ALL]
@@ -44,6 +45,7 @@ services:
   db-init:
     profiles: [initialisation]
     image: ${TEMPO_TEST_IMAGE}
+    pull_policy: ${TEMPO_PULL_POLICY:-missing}
     user: "1001:1001"
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
@@ -60,6 +62,7 @@ services:
 
   postgres:
     image: ${TEMPO_PG_IMAGE}
+    pull_policy: ${TEMPO_PULL_POLICY:-missing}
     user: "999:999"
     shm_size: 64mb
     env_file: [./secrets/env.postgres.test]
@@ -106,6 +109,7 @@ services:
   # qui partage le même espace réseau.
   proxy-test:
     image: ${TEMPO_CADDY_IMAGE}
+    pull_policy: ${TEMPO_PULL_POLICY:-missing}
     container_name: ${TEMPO_TEST_PREFIX}-proxy
     init: true
     network_mode: service:postgres

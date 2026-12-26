@@ -76,6 +76,10 @@ pub(super) fn run(mut i: Instance, old: Docker, opts: &Options, rollback: bool) 
     if i.state["release"]["imageId"].is_null() {
         return Err(SCOPE);
     }
+    let media = offline::requested(opts, &release::verify(&docker.pack)?.manifest)?;
+    if !rollback && i.offline()? && media.is_none() {
+        return Err(offline::BAD);
+    }
     old.image(&i)?;
     check_images(&i, &old)?;
     old.health(&i)?;
@@ -99,6 +103,9 @@ pub(super) fn run(mut i: Instance, old: Docker, opts: &Options, rollback: bool) 
         ("disposable".into(), String::new()),
     ]));
     snapshot::restore(&i, &old, &control)?;
+    if let Some(media) = media {
+        media.load(&mut next, &docker, true)?;
+    }
     let image = docker.image(&next)?;
     next.state["release"]["imageId"] = json!(image);
     state::validate(&next.state)?;

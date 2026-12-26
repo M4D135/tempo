@@ -21,6 +21,7 @@ name: ${TEMPO_PROJECT_NAME}
 
 x-tempo-app: &tempo-app
   image: ${TEMPO_IMAGE}
+  pull_policy: ${TEMPO_PULL_POLICY:-missing}
   restart: unless-stopped
   init: true
   user: "1001:1001"
@@ -47,6 +48,7 @@ services:
   db-init:
     profiles: [initialisation]
     image: ${TEMPO_IMAGE}
+    pull_policy: ${TEMPO_PULL_POLICY:-missing}
     user: "1001:1001"
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
@@ -63,6 +65,7 @@ services:
 
   postgres:
     image: ${TEMPO_PG_IMAGE}
+    pull_policy: ${TEMPO_PULL_POLICY:-missing}
     restart: unless-stopped
     user: "999:999"
     shm_size: 128mb
@@ -106,6 +109,7 @@ services:
 
   proxy:
     image: ${TEMPO_CADDY_IMAGE}
+    pull_policy: ${TEMPO_PULL_POLICY:-missing}
     container_name: ${TEMPO_CONTAINER_PREFIX}-proxy
     restart: unless-stopped
     env_file: [./secrets/env.proxy]

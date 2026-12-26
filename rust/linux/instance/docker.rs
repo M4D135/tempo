@@ -224,6 +224,9 @@ impl Docker {
             }
             return Ok(found);
         }
+        if i.offline()? {
+            return Err(offline::BAD);
+        }
         let source = &self.pack;
         let mut c = self.cmd();
         c.args(["build", "--tag", image, "--file"]).arg(source.join("deploy/linux/Dockerfile")).arg(source);

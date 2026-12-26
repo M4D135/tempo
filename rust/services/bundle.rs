@@ -292,4 +292,4 @@ pub(super) fn build(args: &[String]) -> Result<()> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

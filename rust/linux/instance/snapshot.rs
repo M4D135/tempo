@@ -186,7 +186,7 @@ impl<'a> Context<'a> {
     fn ids(&self, release: &Value) -> Result<Value> {
         let mut ids = json!({});
         for (k, key) in [("app", "image"), ("postgres", "postgresImage"), ("proxy", "caddyImage")] {
-            ids[k] = json!(self.image(release[key].as_str().ok_or(SCOPE)?)?);
+            ids[k] = json!(self.image(&self.i.reference(release, key)?)?);
         }
         if !release["imageId"].is_null() && release["imageId"] != ids["app"] {
             return Err(SCOPE);
@@ -197,6 +197,7 @@ impl<'a> Context<'a> {
         let mut cmd = self.d.cmd();
         cmd.args([
             "run",
+            "--pull=never",
             "--rm",
             "-i",
             "--network",

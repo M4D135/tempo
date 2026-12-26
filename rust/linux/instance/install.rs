@@ -59,6 +59,10 @@ pub(super) fn run(args: &[String]) -> Result<String> {
     {
         return Err(SCOPE);
     }
+    let media = offline::requested(&opts, &checked.manifest)?;
+    if i.offline()? && media.is_none() && i.state["release"]["imageId"].is_null() {
+        return Err(offline::BAD);
+    }
     if plan {
         return Ok(format!("{}\n", i.describe()));
     }
@@ -96,6 +100,9 @@ pub(super) fn run(args: &[String]) -> Result<String> {
     i.render(true)?;
     let docker = Docker::new(pack)?;
     i.persist("installant")?;
+    if let Some(media) = media {
+        media.load(&mut i, &docker, false)?;
+    }
     let id = docker.image(&i)?;
     i.state["release"]["imageId"] = json!(id);
     i.persist("installant")?;

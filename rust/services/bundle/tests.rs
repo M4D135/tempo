@@ -26,7 +26,7 @@ fn tar(entries: Vec<(&str, Vec<u8>)>) -> Vec<u8> {
 fn bytes(v: Value) -> Vec<u8> {
     serde_json::to_vec(&v).unwrap()
 }
-fn image(tag: &str, corrupt: bool, arch: &str) -> Vec<u8> {
+pub(crate) fn image(tag: &str, corrupt: bool, arch: &str) -> Vec<u8> {
     let config =
         bytes(json!({"os":"linux","architecture":arch,"config":{"User":"tempo","Cmd":["/app/tempo","serve"]}}));
     let layer = vec![42; 18];

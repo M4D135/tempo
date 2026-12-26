@@ -9,6 +9,7 @@ use std::{
 mod addresses;
 mod docker;
 mod install;
+pub(super) mod offline;
 mod proxy;
 mod render;
 mod snapshot;
@@ -219,7 +220,7 @@ pub(super) fn run(args: &[String]) -> Result<String> {
         return install::run(args);
     }
     let opts = if cmd == "update" {
-        Options::parse(args, &["package"], &["plan"])?
+        Options::parse(args, &["package", "offline-dir"], &["plan"])?
     } else if cmd == "rollback" {
         Options::parse(args, &["receipt"], &["plan"])?
     } else if cmd == "backup" {

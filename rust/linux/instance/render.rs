@@ -97,14 +97,18 @@ impl Instance {
             ("NETWORK_NAME", "network"),
             ("VOLUME_PREFIX", "volumePrefix"),
             ("IMAGE", "release.image"),
-            ("PG_IMAGE", "release.postgresImage"),
-            ("CADDY_IMAGE", "release.caddyImage"),
             ("LAN_BIND", "lanBind"),
             ("HTTPS_PORT", "httpsPort"),
             ("HTTP_PORT", "httpPort"),
             ("INSTANCE_ID", "instanceId"),
         ] {
             map.insert(format!("TEMPO_{k}"), scalar(&release::nested(&self.state, name)?)?);
+        }
+        for (k, key) in [("PG", "postgresImage"), ("CADDY", "caddyImage")] {
+            map.insert(format!("TEMPO_{k}_IMAGE"), self.reference(&self.state["release"], key)?);
+        }
+        if self.offline()? {
+            map.insert("TEMPO_PULL_POLICY".into(), "never".into());
         }
         Ok(map)
     }

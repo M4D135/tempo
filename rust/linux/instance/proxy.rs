@@ -35,6 +35,7 @@ impl Work {
                 let file = format!("/data/caddy/pki/authorities/local/root.{ext}");
                 let data = call(d.cmd().args([
                     "run",
+                    "--pull=never",
                     "--rm",
                     "--network",
                     "none",
@@ -42,7 +43,7 @@ impl Work {
                     &volume,
                     "--entrypoint",
                     "cat",
-                    i.state["release"]["caddyImage"].as_str().ok_or(TLS)?,
+                    &i.reference(&i.state["release"], "caddyImage")?,
                     &file,
                 ]))?;
                 if data.is_empty()
@@ -276,21 +277,26 @@ impl Docker {
         }
         public(&root.join("tempo/www/certificat.html"), page.as_bytes())?;
         public(&root.join("Caddyfile"), conf.as_bytes())?;
-        let image = i.state["release"]["caddyImage"].as_str().ok_or(TLS)?;
+        let image = i.reference(&i.state["release"], "caddyImage")?;
         let mount = |name: &str, dest: &str| format!("type=bind,src={},dst={dest},readonly", root.join(name).display());
-        call(self.cmd().args(["run", "--rm", "--network", "none", "--env-file"]).arg(i.private("env.proxy")).args([
-            "--mount",
-            &mount("Caddyfile", "/etc/caddy/Caddyfile"),
-            "--mount",
-            &mount("tempo", "/data/tempo"),
-            image,
-            "caddy",
-            "validate",
-            "--config",
-            "/etc/caddy/Caddyfile",
-            "--adapter",
-            "caddyfile",
-        ]))?;
+        call(
+            self.cmd()
+                .args(["run", "--pull=never", "--rm", "--network", "none", "--env-file"])
+                .arg(i.private("env.proxy"))
+                .args([
+                    "--mount",
+                    &mount("Caddyfile", "/etc/caddy/Caddyfile"),
+                    "--mount",
+                    &mount("tempo", "/data/tempo"),
+                    &image,
+                    "caddy",
+                    "validate",
+                    "--config",
+                    "/etc/caddy/Caddyfile",
+                    "--adapter",
+                    "caddyfile",
+                ]),
+        )?;
         let active = caddy.join("Caddyfile");
         let crt = read(&root.join("tempo/tls/site.crt"), false, 65536)?;
         let key = read(&root.join("tempo/tls/site.key"), false, 65536)?;

@@ -17,6 +17,9 @@ mod control;
 pub(crate) use control::migrate_linux;
 mod guide;
 mod oci;
+#[cfg(test)]
+pub(crate) use bundle::tests::image as test_image;
+pub(crate) use oci::inspect_arch;
 mod scheduler;
 mod site;
 mod templates;
