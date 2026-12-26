@@ -2535,3 +2535,101 @@ async fn personal_export_owns_data_hides_transfers_and_limits_frequency() {
     assert_eq!(audit.len(), 5);
     assert!(audit.iter().all(|v| v["counts"]["balanceTransactions"] == 4 && !v.to_string().contains("confidentielle")));
 }
+
+impl LeaveCase {
+    async fn rules(&self) {
+        let rules = "/admin/regles-conges";
+        let data = "sickCarryoverRegime=LEGAL_DEFAULT&splittingRegime=LEGAL_DEFAULT&departureOrderRegime=LEGAL_DEFAULT&dayUnit=OUVRES";
+        assert_eq!(get(&self.app, rules, &self.cookie).await.status, 403);
+        assert_eq!(get(&self.app, rules, &self.manager_cookie).await.status, 200);
+        assert_eq!(post(&self.app, rules, &self.manager_cookie, data.into()).await.status, 422);
+        for _ in 0..2 {
+            assert_eq!(post(&self.app, rules, &self.manager_cookie, format!("{data}&confirm=on")).await.status, 303);
+        }
+    }
+    fn case_data(&self, person: &str, kind: &str) -> String {
+        format!(
+            "clientRequestId={}&kind={kind}&userId={person}&leaveTypeId={}&sourcePeriodStart=2021-01-01&quantity=2&basis=Calcul+joint",
+            uuid::Uuid::new_v4(),
+            self.org
+        )
+    }
+    async fn case_open(&self, data: String) -> Reply {
+        post(&self.app, "/admin/droits", &self.manager_cookie, data).await
+    }
+    async fn case_change(&self, url: &str, choice: &str) -> Reply {
+        post(&self.app, url, &self.manager_cookie, format!("expectedVersion=1&confirm=on&decision={choice}")).await
+    }
+}
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn splitting_concurrent_decisions_and_same_submission() {
+    let t = LeaveCase::new().await;
+    t.promote().await;
+    let data = t.case_data(&t.owner, "SPLITTING");
+    assert_eq!(t.case_open(data.clone()).await.status, 409);
+    t.rules().await;
+    assert_eq!(get(&t.app, "/admin/droits", &t.cookie).await.status, 403);
+    assert_eq!(get(&t.app, "/admin/droits", &t.manager_cookie).await.status, 200);
+    let (a, b) = tokio::join!(t.case_open(data.clone()), t.case_open(data.clone()));
+    assert_eq!((a.status, b.status), (303, 303));
+    let url = a.headers["location"].to_str().unwrap();
+    assert_eq!(url, b.headers["location"]);
+    assert_eq!(t.case_open(data.replace("quantity=2", "quantity=3")).await.status, 409);
+    let other = LeaveCase::new().await;
+    other.promote().await;
+    assert_eq!(get(&other.app, url, &other.manager_cookie).await.status, 404);
+    let preview = get(&t.app, url, &t.manager_cookie).await;
+    assert_eq!(preview.status, 200);
+    assert!(preview.body.contains("Créditer le compte"));
+    let (a, b) = tokio::join!(t.case_change(url, "CREDIT"), t.case_change(url, "CREDIT"));
+    let mut codes = [a.status, b.status];
+    codes.sort();
+    assert_eq!(codes, [303, 409]);
+    let second = t.case_open(t.case_data(&t.owner, "SPLITTING")).await;
+    let path = second.headers["location"].to_str().unwrap();
+    assert_eq!(t.case_change(path, "CREDIT").await.json()["code"], "splitting_already_credited");
+    assert_eq!(t.case_change(path, "NO_CREDIT").await.status, 303);
+    let own = t.case_open(t.case_data(&t.manager, "SPLITTING")).await;
+    let path = own.headers["location"].to_str().unwrap();
+    assert_eq!(t.case_change(path, "NO_CREDIT").await.status, 403);
+    assert_eq!(t.case_change(path, "CANCEL").await.status, 303);
+    assert_eq!(t.case_change(path, "CANCEL").await.status, 409);
+    let r = get(&t.app, "/api/v1/me/export", &t.cookie).await;
+    assert_eq!(r.json()["counts"]["leaveEntitlementCases"], 2);
+    let n:i64=sqlx::query_scalar(r#"SELECT count(*) FROM "LeaveBalanceTransaction" tr JOIN "LeaveBalanceAccount" a ON a.id=tr."accountId" WHERE a."userId"=$1 AND tr."sourceKey" LIKE 'leave-entitlement:%:credit' AND tr.quantity=2"#).bind(&t.owner).fetch_one(&t.db).await.unwrap();
+    assert_eq!(n, 1);
+}
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn sick_carryover_requires_declaration_and_never_exceeds_expired() {
+    let t = LeaveCase::new().await;
+    t.promote().await;
+    t.rules().await;
+    let create = || t.case_open(t.case_data(&t.owner, "SICK_CARRYOVER"));
+    let first = create().await;
+    let url = first.headers["location"].to_str().unwrap();
+    assert_eq!(t.case_change(url, "CREDIT").await.json()["code"], "source_not_closed");
+    sqlx::query(r#"UPDATE "LeavePolicy" SET "carryoverLimit"=2.5 WHERE id=$1"#)
+        .bind(&t.org)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    let account = id();
+    sqlx::query(r#"INSERT INTO "LeaveBalanceAccount"(id,"userId","leaveTypeId","periodStart","periodEnd") VALUES($1,$2,$3,'2021-01-01','2021-12-31')"#)
+        .bind(&account).bind(&t.owner).bind(&t.org).execute(&t.db).await.unwrap();
+    sqlx::query(r#"INSERT INTO "LeaveBalanceTransaction"(id,"accountId",type,quantity,"effectiveDate") VALUES($1,$1,'ADJUSTMENT',5,'2021-01-01')"#).bind(&account).execute(&t.db).await.unwrap();
+    assert_eq!(
+        post(&t.app, "/admin/cloture", &t.manager_cookie, "action=close&year=2021&confirmed=on".into()).await.status,
+        200
+    );
+    assert!(get(&t.app, url, &t.manager_cookie).await.body.contains("Créditer le compte"));
+    assert_eq!(t.case_change(url, "CREDIT").await.json()["code"], "carry_status_required");
+    assert_eq!(t.case_change(url, "CREDIT&rightsAlreadyCarried=true").await.json()["code"], "rights_already_carried");
+    assert_eq!(t.case_change(url, "CREDIT&rightsAlreadyCarried=false").await.status, 303);
+    let next = create().await;
+    let url = next.headers["location"].to_str().unwrap();
+    assert_eq!(t.case_change(url, "CREDIT&rightsAlreadyCarried=false").await.json()["code"], "exceeds_expired");
+}

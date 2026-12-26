@@ -44,11 +44,13 @@ mod current_team;
 mod detail;
 mod download;
 mod drafts;
+mod entitlements;
 mod expected;
 mod handovers;
 mod help;
 mod holidayadmin;
 mod mydata;
+mod rights_pages;
 pub use holidayadmin::sync_school_catalogs;
 mod identity;
 mod impact;
@@ -286,6 +288,9 @@ pub fn router(config: Config) -> Router {
         .route("/equipe/absences", get(teamrecord::page).post(teamrecord::submit))
         .route("/equipe/absences/{id}/annuler", post(teamrecord::revoke))
         .route("/admin", get(admin::page))
+        .route("/admin/droits", get(rights_pages::cases).post(rights_pages::open))
+        .route("/admin/droits/{id}", get(rights_pages::case).post(rights_pages::decide))
+        .route("/admin/regles-conges", get(rights_pages::rules_page).post(rights_pages::rules_save))
         .route("/admin/feries", get(holidayadmin::page).post(holidayadmin::save))
         .route("/admin/fonctionnalites", get(featureadmin::page).post(featureadmin::update))
         .route("/admin/taches", get(jobalerts::page).post(jobalerts::save))
