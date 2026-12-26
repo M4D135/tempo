@@ -205,6 +205,7 @@ pub(in crate::web) async fn page(
                     button{"Afficher"}
                 }
             }
+            @if features.get("shift_handovers")==Some(&true){p{a href=(format!("/releve?teamId={id}&date={a}")){"Cahier de relève"}}}
             p{a href=(format!("/planning-equipe/echanges?equipe={id}&debut={a}&fin={b}")){"Échanges et remplacements"}}
             section{h2{"Services publiés"}
                 @if !current.covered{p{"Aucune publication sur cette période."}}

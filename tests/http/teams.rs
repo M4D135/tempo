@@ -480,3 +480,69 @@ async fn swap_replacement_rechecks_membership_and_expires_related_requests() {
     assert_eq!(p.owners().await, [third, p.peer.clone()]);
     assert_eq!(p.current().await.1, "STALE");
 }
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn logbook_versions_require_team_readers_and_survive_deactivation() {
+    let t = LeaveCase::new().await;
+    let (stranger, stranger_cookie) = t.other_manager().await;
+    sqlx::query(r#"INSERT INTO "UserPermissionOverride"(id,"userId",permission,effect,"updatedAt") VALUES($1,$1,'calendar.view.all','ALLOW',now())"#).bind(&stranger).execute(&t.db).await.unwrap();
+    let path = "/releve";
+    let view = format!("{path}?teamId={}&date=2031-02-03", t.org);
+    let send = |cookie, data: &str| post(&t.app, path, cookie, format!("teamId={}&workDate=2031-02-03&{data}", t.org));
+    let manage = |data: &str| send(&t.manager_cookie, data);
+    let write = "action=save&title=Essai&instructions=Consigne+matinale&incidents=&followUp=";
+    assert_eq!(manage(write).await.status, 403);
+    sqlx::query(r#"INSERT INTO "OrganizationFeatureConfig"(id,"organizationId","values","updatedAt") VALUES($1,$1,'{"shift_handovers":true}',now())"#).bind(&t.org).execute(&t.db).await.unwrap();
+    assert_eq!(send(&t.cookie, write).await.status, 403);
+    assert_eq!(manage(&format!("{write}&slotCode=ABSENT")).await.status, 422);
+    let saved = manage(write).await;
+    assert_eq!(saved.status, 303);
+    let id = saved.headers[header::LOCATION].to_str().unwrap().split("#releve-").last().unwrap();
+    let draft = get(&t.app, &view, &t.cookie).await;
+    assert_eq!(draft.status, 200);
+    assert!(!draft.body.contains("Consigne matinale"));
+    let publish = format!("action=publish&id={id}&expectedVersion=1");
+    let (a, b) = tokio::join!(manage(&publish), manage(&publish));
+    assert_eq!([a.status, b.status], [303, 303]);
+    let n: i64 = sqlx::query_scalar(
+        r#"SELECT count(*) FROM "Notification" WHERE type='shift_handover_published' AND "userId"=$1"#,
+    )
+    .bind(&t.owner)
+    .fetch_one(&t.db)
+    .await
+    .unwrap();
+    assert_eq!(n, 1);
+    let published = get(&t.app, &view, &t.cookie).await;
+    assert_eq!(published.status, 200);
+    assert!(published.body.contains("Consigne matinale"));
+    let revision = hidden(&published, "revisionId");
+    let hash = hidden(&published, "digest");
+    let expected=Sha256::digest(br#"{"title":"Essai","instructions":"Consigne matinale","incidents":"","followUp":"","slotCode":null,"slotLabel":null}"#);
+    assert_eq!(hash, format!("{expected:x}"));
+    let read = format!("action=acknowledge&revisionId={revision}&digest={hash}");
+    assert_eq!(get(&t.app, &view, &stranger_cookie).await.status, 403);
+    assert_eq!(send(&stranger_cookie, &read).await.status, 403);
+    assert_eq!(send(&t.cookie, &format!("{read}x")).await.status, 409);
+    let (a, b) = tokio::join!(send(&t.cookie, &read), send(&t.cookie, &read));
+    assert_eq!([a.status, b.status], [303, 303]);
+    let current = get(&t.app, &view, &t.manager_cookie).await;
+    assert!(current.status == 200 && current.body.contains("Lectures confirmées (1)"));
+    assert_eq!(manage(&format!("{write}&id={id}&expectedVersion=1")).await.status, 303);
+    assert_eq!(manage(&publish).await.status, 409);
+    sqlx::query(
+        r#"UPDATE "OrganizationFeatureConfig" SET "values"='{"shift_handovers":false}' WHERE "organizationId"=$1"#,
+    )
+    .bind(&t.org)
+    .execute(&t.db)
+    .await
+    .unwrap();
+    let withdraw = format!("action=withdraw&revisionId={revision}");
+    assert_eq!(send(&t.cookie, &withdraw).await.status, 403);
+    assert_eq!(manage(&withdraw).await.status, 303);
+    assert_eq!(manage(&withdraw).await.status, 409);
+    assert_eq!(send(&t.cookie, &read).await.status, 404);
+    assert!(!get(&t.app, &view, &t.cookie).await.body.contains("Consigne matinale"));
+    let (count,leak):(i64,bool)=sqlx::query_as(r#"SELECT count(*) FILTER(WHERE action='shift_handover.read'),bool_or(data::text LIKE '%matinale%') FROM "AuditEvent" WHERE "organizationId"=$1 AND "subjectId"=$2"#).bind(&t.org).bind(id).fetch_one(&t.db).await.unwrap();
+    assert_eq!((count, leak), (1, false));
+}

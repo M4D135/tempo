@@ -49,3 +49,5 @@ select,textarea{display:block;width:100%;margin-top:.4rem;padding:.7rem;font:inh
 .day a{color:var(--ink)}.marker,.absence{font-size:.9em;margin:.35rem 0}.marker{border-left:3px solid var(--accent);padding-left:.3rem}
 @media(max-width:44rem){.cal th[scope=row]{min-width:6.5rem;max-width:8rem}.calbar,.calfilters{gap:.4rem}.calfilters label{flex-basis:8rem}}
 .preview{width:100%;height:auto;border:1px solid var(--edge);margin:1rem 0}
+
+.multiline { white-space: pre-wrap; overflow-wrap: anywhere; }
