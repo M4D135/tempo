@@ -21,6 +21,7 @@ mod featureadmin;
 mod jobalerts;
 mod leave_types;
 mod planload;
+mod projections;
 mod recharges;
 mod reconcile;
 mod reports;
@@ -35,8 +36,8 @@ mod retention;
 mod tasks;
 mod timereminder;
 pub use tasks::{
-    attendance_reminders_job, email_job, monthly_job, offboarding_job, recharge_job, reminders_job, retention_job,
-    swap_expiry_job,
+    attendance_reminders_job, email_job, monthly_job, offboarding_job, projection_job, recharge_job, reminders_job,
+    retention_job, swap_expiry_job,
 };
 mod acl;
 mod actions;
@@ -420,6 +421,11 @@ pub fn router(config: Config) -> Router {
         .route("/pointage", get(punches::page).post(punches::save))
         .route("/admin/badgeuses", get(punches::settings).post(punches::save))
         .route("/accueil", get(pages::home))
+        .route(
+            "/equipe",
+            get(|| async { axum::response::Redirect::temporary("/calendrier?affichage=compact&periode=semaine") }),
+        )
+        .route("/projection-equipe", get(projections::team))
         .route("/mes-conges", get(pages::home))
         .route("/notifications", get(inbox::notifications).post(inbox::read_notification))
         .route("/messagerie", get(inbox::conversations).post(inbox::manage))

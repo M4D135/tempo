@@ -206,6 +206,7 @@ pub(super) async fn home(
     let celebration = if dashboard { Some(ambience::dashboard(c, &u).await?) } else { None };
     let daily = if dashboard { Some(banner::dashboard(c, &u).await?) } else { None };
     let shortcut = if dashboard { punches::shortcut(c, &u).await? } else { None };
+    let forecast = if dashboard { None } else { projections::personal(c, &u).await? };
     let title = if dashboard { "Accueil" } else { "Mes congés" };
     Ok(layout(
         title,
@@ -220,6 +221,7 @@ pub(super) async fn home(
                 @if permissions.contains("request.record.team"){p{a href="/equipe/absences"{"Enregistrer une absence pour l’équipe"}}}
                 @if let Some(link)=shortcut{p{a href=(link){"Pointer"}}}
                 @if permissions.contains("team.assign.self"){p{a href="/mes-equipes"{"Mes équipes"}}}
+                @if permissions.contains("projection.view.team"){p{a href="/projection-equipe"{"Projections de congés"}}}
                 p{a href="/planning-equipe"{"Planning d’équipe"}}
                 p{a href="/agences"{"Sites et agences"}}
                 p{a href="/pointage"{"Historique des pointages"}}
@@ -236,6 +238,7 @@ pub(super) async fn home(
                 }@if accounts.is_empty(){p{"Aucun solde pour la période en cours."}}
             }
             @if permissions.contains("balance.adjustment.request.self"){a href="/mes-conges/ajustements"{"Corrections de solde"}}
+            @if let Some(view)=forecast{(view)}
             h2{"Mes demandes"}
             @if can_create {a href="/poser"{"Poser un congé"}}
             section{

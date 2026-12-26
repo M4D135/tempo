@@ -59,6 +59,14 @@ async fn main() -> Result<(), &'static str> {
             );
             return Ok(());
         }
+        Some("projection") => {
+            if env::args().nth(2).is_some() {
+                return Err("Option inconnue pour projection.");
+            }
+            let n = tempo::web::projection_job(&conf, chrono::Utc::now()).await?;
+            println!("{} alertes créées.", n["sent"]);
+            return Ok(());
+        }
         Some("offboarding-sweep") => {
             if env::args().nth(2).is_some() {
                 return Err("Option inconnue pour offboarding-sweep.");
@@ -144,7 +152,7 @@ async fn main() -> Result<(), &'static str> {
         None | Some("serve") => (),
         _ => {
             return Err(
-                "Commande attendue, serve, migrate, migrate-identity-host, sync-school-holidays, notify-job-failure, email-outbox, offboarding-sweep, shift-swap-expiry, attendance-reminders, reminders, retention, recharge, accrual ou arm-setup.",
+                "Commande attendue, serve, migrate, migrate-identity-host, sync-school-holidays, notify-job-failure, email-outbox, projection, offboarding-sweep, shift-swap-expiry, attendance-reminders, reminders, retention, recharge, accrual ou arm-setup.",
             );
         }
     }

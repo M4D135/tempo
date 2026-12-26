@@ -104,3 +104,7 @@ pub async fn recharge_job(c: &Config, now: chrono::DateTime<Utc>) -> Outcome<Val
 pub async fn offboarding_job(c: &Config) -> Outcome<Value> {
     track(&c.pool, JobName::OffboardingSweep, users::sweep(c)).await
 }
+
+pub async fn projection_job(c: &Config, now: chrono::DateTime<Utc>) -> Outcome<Value> {
+    track(&c.pool, JobName::Projection, projections::alerts(c, now)).await
+}

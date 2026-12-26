@@ -170,3 +170,61 @@ async fn recharge_catchup_uses_initial_recipient_and_cannot_repeat() {
     assert_eq!(status, ("POSTED".into(), 1));
     assert_eq!(save(format!("action=pause&id={id}")).await.status, 303);
 }
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn projections_only_count_days_and_use_active_manager_scope() {
+    let t = LeaveCase::new().await;
+    let (other, _) = t.other_manager().await;
+    let path = "/projection-equipe";
+    let c = &t.manager_cookie;
+    assert_eq!(get(&t.app, path, &t.cookie).await.status, 403);
+    let response = get(&t.app, "/equipe", c).await;
+    assert_eq!(response.headers["location"], "/calendrier?affichage=compact&periode=semaine");
+    sqlx::query(r#"UPDATE "User" SET "displayName"='Hors périmètre' WHERE id=$1"#)
+        .bind(&other)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    sqlx::query(r#"UPDATE "LeavePolicy" SET "carryoverLimit"=2 WHERE "leaveTypeId"=$1"#)
+        .bind(&t.org)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    let page = get(&t.app, path, c).await;
+    assert_eq!(page.status, 200);
+    assert!(!page.body.contains("Hors périmètre"));
+    assert!(page.body.contains("9,5 j à utiliser") && page.body.contains("11,5 j au"));
+    sqlx::query(r#"INSERT INTO "TeamMembership"(id,"userId","teamId","startDate","endDate") VALUES($1,$1,$2,current_date-2,current_date-1)"#).bind(&other).bind(&t.org).execute(&t.db).await.unwrap();
+    assert!(!get(&t.app, path, c).await.body.contains("Hors périmètre"));
+    sqlx::query(r#"UPDATE "TeamMembership" SET "endDate"=current_date WHERE id=$1"#)
+        .bind(&other)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    assert!(get(&t.app, path, c).await.body.contains("Hors périmètre"));
+    sqlx::query(r#"UPDATE "LeaveType" SET unit='HOURS' WHERE id=$1"#).bind(&t.org).execute(&t.db).await.unwrap();
+    let page = get(&t.app, "/mes-conges", &t.cookie).await;
+    assert_eq!(page.status, 200);
+    assert!(page.body.contains("0 j au") && page.body.contains("11,5 h"));
+    sqlx::query(r#"UPDATE "LeaveType" SET unit='DAYS' WHERE id=$1"#).bind(&t.org).execute(&t.db).await.unwrap();
+    let now = "2031-02-01T10:00:00Z".parse::<chrono::DateTime<chrono::Utc>>().unwrap();
+    t.fund().await;
+    sqlx::query(r#"INSERT INTO "LeavePolicy"(id,"leaveTypeId",name,"validFrom","accrualRate","carryoverLimit") VALUES ($1,$2,'Projection datée','2031-01-01',1.5,4)"#)
+        .bind(id()).bind(&t.org).execute(&t.db).await.unwrap();
+    let conf = config(&test_url(), "300");
+    for _ in 0..2 {
+        tempo::web::projection_job(&conf, now).await.unwrap();
+    }
+    let report=sqlx::query_as::<_,(i64,f64)>(r#"SELECT count(*),max((data->>'lostDays')::float8) FROM "AuditEvent" WHERE "organizationId"=$1 AND "subjectId"=$2 AND action='projection.calculate'"#)
+        .bind(&t.org).bind(&t.owner).fetch_one(&t.db).await.unwrap();
+    assert_eq!(report, (1, 15.));
+    let count = sqlx::query_scalar::<_, i64>(
+        r#"SELECT count(*) FROM "Notification" WHERE type='projection_team_alert' AND "userId"=$1 AND "sourceKey"=$2"#,
+    )
+    .bind(&t.manager)
+    .bind(format!("projection:manager:{}:2031-12-31:2031-02", t.owner))
+    .fetch_one(&t.db)
+    .await
+    .unwrap();
+    assert_eq!(count, 1);
+}
