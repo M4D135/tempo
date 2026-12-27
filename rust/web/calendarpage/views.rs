@@ -44,6 +44,14 @@ fn badge(m: &Member, c: Cell, short: bool) -> Markup {
     @else{(text)}
     }}
 }
+fn compact_date(v: &View, date: NaiveDate) -> String {
+    let mut label = home::long_date(date);
+    for marker in v.labels.get(&date).into_iter().flatten() {
+        label.push_str(" · ");
+        label.push_str(&marker.label);
+    }
+    label
+}
 fn member(m: &Member) -> Markup {
     html! {(&m.person.name)@if m.temporary{span.meta{" · contrat temporaire"}}}
 }
@@ -285,7 +293,7 @@ fn table(v: &View, links: &[String]) -> Result<Markup> {
                 @let now=week.days.contains(&v.today.to_string());
                 th scope="colgroup" colspan=(week.days.len()) .today[compact && now] .this-week[now]{
                     a href=(href) aria-label={"Semaine "(week.week)" du "(pages::date_fr(start))}{
-                        @if week.days.len()>2{"S"}(week.week)
+                        @if !compact && week.days.len()>2{"S"}(week.week)
                     }
                 }
             }
@@ -314,13 +322,17 @@ fn table(v: &View, links: &[String]) -> Result<Markup> {
     @let days=&v.data.days[*a..*b];
     @let marked=|kind:&str|days.iter().any(|d|v.labels.get(d).is_some_and(|list|list.iter().any(|m|m.kind==kind)));
     th scope="col" .weekend[!wide && days[0].weekday().number_from_monday()>=6] .today[days.contains(&v.today)] .vacation[marked("Vacances scolaires")] .holiday[marked("Férié")]{
-    a href=(href){
+    a href=(href) title=[compact.then(||compact_date(v, days[0]))]{
         @if wide{(label)}
-        @else if compact{(weekday(days[0]).to_lowercase())". "(days[0].day())}
+        @else if compact{
+            @if v.data.days.len()==7{(weekday(days[0]))". "}
+            @else{span{(weekday(days[0]).chars().take(2).collect::<String>())}}
+            (days[0].day())
+        }
         @else{(days[0].day()) small{(weekday(days[0]).to_lowercase())"."}}
     }
-    @if marked("Férié"){small.holiday-title{(icons::icon("PartyPopper"))"Férié"}}
-    @if marked("Vacances scolaires"){small.school-title title="Vacances scolaires"{(icons::icon("GraduationCap"))"Vac."}}
+    @if (!compact||v.data.days.len()==7)&&marked("Férié"){small.holiday-title{(icons::icon("PartyPopper"))"Férié"}}
+    @if (!compact||v.data.days.len()==7)&&marked("Vacances scolaires"){small.school-title title="Vacances scolaires"{(icons::icon("GraduationCap"))"Vac."}}
     @if marked("Anniversaire"){small title="Anniversaire"{"🎂"}}
     @if marked("Événement") || marked("Période sensible"){small title="Repère du calendrier"{" •"}}
     }
@@ -354,11 +366,22 @@ fn table(v: &View, links: &[String]) -> Result<Markup> {
     @let j=index[&place.member.id];
     @let m=&v.data.members[j];
     tr{th scope="row"{
-    @if let Some(face)=v.data.portraits.get(&m.person.id){(face)}
+    @let face=v.data.portraits.get(&m.person.id);
+    @let record=html!{
     @if v.recordable.contains(&m.person.id){
         a.quick-record aria-label={"Enregistrer un congé pour "(&m.person.name)} href={"/equipe/absences?personne="(clocking::url_encode(&m.person.id))"&debut="(&record_day)"&fin="(&record_day)}{(icons::icon("Plus"))}
     }
-    (member(m))
+    };
+    @if compact{
+        div.member-line{
+            @if let Some(face)=face{(face)}
+            span.member-label title=(&m.person.name){(member(m))}
+            (record)
+        }
+    }@else{
+        @if let Some(face)=face{(face)}
+        (record)(member(m))
+    }
     @if place.secondary{span.meta{" · renfort"}}
     @if !place.also_in.is_empty(){div.meta{"Également dans "(place.also_in.join(", "))}}
     }

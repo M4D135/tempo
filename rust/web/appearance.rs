@@ -88,7 +88,7 @@ pub(super) fn picker() -> Markup {
                     @for (key,label) in items{
                         button.secondary name=(id) value=(key) aria-pressed=(*key==selected){
                             @if id=="theme"{
-                                span.theme-label{span.swatch data-theme=(key) aria-hidden="true"{i{}i{}}(label)}
+                                span.theme-label{span.swatch data-theme=(key) aria-hidden="true"{i{}i{}}span{(label)}}
                                 span.swatch.theme-bars data-theme=(key) aria-hidden="true"{i{}i{}i{}}
                             }
                             @else{span.swatch data-font=(key) aria-hidden="true"{"Aa"}(label)}
