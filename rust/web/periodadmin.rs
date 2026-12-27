@@ -5,7 +5,7 @@ use maud::{Markup, html};
 use sqlx::{PgConnection, Row};
 
 pub(super) fn modes(mode: &str) -> Markup {
-    html! {label{"En cas de conflit" select name="mode"{
+    html! {label{"Mode de couverture" select name="mode"{
         @for (key,label) in [("OFF","Ne rien signaler"),("WARN","Avertir"),("BLOCK","Bloquer")]{
             option value=(key) selected[mode==key]{(label)}
         }
@@ -67,7 +67,7 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
         html! {
             (crate::web::pages::back_to_admin()) h1{"Périodes sensibles"}
             p{"Définissez les périodes où la couverture est renforcée."}
-            div.editor-pick role="group" aria-label="Période à modifier"{
+            div.editor-pick.sensitive-periods role="group" aria-label="Période à modifier"{
             @for p in &periods{
                 label{input type="radio" name="sensitive-panel" checked[p.id.is_empty()] value=(&p.id);
                     @if p.id.is_empty(){"Nouvelle période sensible"}@else{(&p.title)}

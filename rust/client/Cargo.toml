@@ -14,7 +14,7 @@ wasm-bindgen = "=0.2.130"
 wasm-bindgen-futures = "=0.4.80"
 js-sys = "=0.3.107"
 web-sys = { version = "=0.3.107", features = [
-  "Document", "Window", "Performance", "Url", "FileList", "DomParser", "SupportedType", "RequestMode", "RequestRedirect", "ShareData", "File", "FilePropertyBag", "Blob", "Location", "Storage", "Event", "EventInit", "EventTarget", "KeyboardEvent",
+  "Document", "CssStyleDeclaration", "Window", "Performance", "Url", "FileList", "DomParser", "SupportedType", "RequestMode", "RequestRedirect", "ShareData", "File", "FilePropertyBag", "Blob", "Location", "Storage", "Event", "EventInit", "EventTarget", "KeyboardEvent",
   "Node", "NodeList", "Element", "DomTokenList", "HtmlElement", "HtmlDialogElement",
   "HtmlButtonElement", "HtmlTextAreaElement", "HtmlInputElement", "HtmlSelectElement", "HtmlFormElement",
   "HtmlImageElement", "PointerEvent", "MouseEvent", "Response", "Request", "RequestInit",

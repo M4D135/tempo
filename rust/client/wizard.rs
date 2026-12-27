@@ -70,6 +70,8 @@ impl Wizard {
         }
         self.invalidate();
         self.step.set(n);
+        element(&self.doc, "next")?
+            .toggle_attribute_with_force("disabled", n == 1 && field(&data, "leaveTypeId").is_empty())?;
         for (i, p) in self.all("section[data-step]")?.iter().enumerate() {
             p.dyn_ref::<HtmlElement>().ok_or(JsValue::NULL)?.set_hidden(i + 1 != n);
         }

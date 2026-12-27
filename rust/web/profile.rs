@@ -25,7 +25,9 @@ fn portrait_for(row: &PgRow, team: bool, menu: bool) -> Result<Markup> {
     if menu && !emoji.is_empty() && zoom == 1.0 && x == 0 && y == 0 {
         return Ok(html! {
             i.portrait.menu-portrait aria-hidden="true"{
-                svg width="32" height="32"{rect width="32" height="32" fill=(color) fill-opacity="0.3"{}}
+                svg width="32" height="32"{
+                    rect width="32" height="32" fill={"color-mix(in srgb, "(color)" 30%, var(--sunken))"}{}
+                }
                 i{(&emoji)}
             }
         });

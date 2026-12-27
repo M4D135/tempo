@@ -332,7 +332,7 @@ async fn editor(
                     }
                     div.actions{
                         button.secondary type="button" id="prev" hidden{"Retour"}
-                        button type="button" id="next" hidden{"Continuer"}
+                        button type="button" id="next" hidden{"Continuer"(icons::icon("ArrowRight"))}
                         a href="/mes-conges"{"Retour à mes congés"}
                         button.secondary type="submit" name="command" value="save" id="save-later"{"Enregistrer et reprendre plus tard"}
                     }

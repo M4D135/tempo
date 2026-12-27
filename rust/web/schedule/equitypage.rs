@@ -134,16 +134,37 @@ impl Data {
     }
     fn rows(self) -> Result<maud::Markup> {
         let rows = self.summaries()?;
-        let decimal = |n: Option<f64>, factor: f64, suffix: &str| {
-            n.map_or_else(|| "—".to_owned(), |v| format!("{:.1}{suffix}", v * factor).replace('.', ","))
+        let hours = |minutes: f64| {
+            format!("{:.2}", minutes / 60.).trim_end_matches('0').trim_end_matches('.').replace('.', ",")
         };
+        let intensity = |v: f64| format!("{:.1}", v).trim_end_matches(".0").replace('.', ",");
         Ok(html! {
             @if rows.is_empty(){p{"Aucun créneau publié ni membre à comparer sur cette période."}}
             @else{div.scroll{table{
                 caption{"Charge prévue par membre de l’équipe"}
-                thead{tr{th{"Personne"}th{"Créneaux"}th{"Heures prévues"}th{"Capacité"}th{"Charge"}th{"Nuits"}th{"Week-ends"}th{"Nuits / 100 h"}th{"Week-ends / 100 h"}}}
+                thead{tr{
+                    @for title in ["Personne","Créneaux","Heures prévues","Charge / rythme","Nuits","Week-ends"]{
+                        th scope="col"{(title)}
+                    }
+                }}
                 tbody{@for Summary{person,row,burden:n} in rows{
-                    tr{th scope="row"{(person)}td{(row.shifts)}td{(decimal(Some(f64::from(row.minutes)),1./60.," h"))}td{(decimal(n.capacity_minutes,1./60.," h"))}td{(decimal(n.load_ratio,100.," %"))}td{(row.nights)}td{(row.weekends)}td{(decimal(n.nights_per_100_hours,1.,""))}td{(decimal(n.weekends_per_100_hours,1.,""))}}
+                    tr{
+                        th scope="row"{(person)}
+                        td{(row.shifts)}
+                        td{(hours(row.minutes.into()))}
+                        td{
+                            @if let Some(load)=n.load_ratio{
+                                details{
+                                    summary{((load*100.).round() as i64)" %"}
+                                    @if let Some(capacity)=n.capacity_minutes{small{"Capacité · "(hours(capacity))" h"}}
+                                    small{"Charge · "(format!("{:.1}",load*100.).replace('.',","))" %"}
+                                    @if let Some(ratio)=n.weekends_per_100_hours{small{"Week-ends · "(intensity(ratio))" / 100 h de rythme"}}
+                                }
+                            }@else{"Rythme à renseigner"}
+                        }
+                        td{(row.nights) @if let Some(ratio)=n.nights_per_100_hours{small{(intensity(ratio))" / 100 h de rythme"}}}
+                        td{(row.weekends)}
+                    }
                 }}
             }}}
         })
@@ -196,11 +217,11 @@ pub(in crate::web) async fn page(
             }
             section.record.equity aria-label="Répartition du planning"{
                 @if team.manage {p{"Créneaux publiés, rattachés à leur date de début. Période de 366 jours maximum. Les heures excluent les pauses prévues. "
-                    "Une nuit recouvre au moins 3 h de la plage 22 h–6 h. Un créneau de week-end touche un samedi ou un dimanche. "
+                    "Une nuit recouvre au moins 3 h de la plage 22 h–6 h ; un créneau de week-end touche un samedi ou un dimanche. "
                     "Un créneau couvert par une absence confirmée n’est pas compté. "
                     "La période de chacun commence au plus tôt au premier paramétrage de l’équipe et, en cycle, à sa première affectation. "
-                    "La charge est rapportée aux cycles datés ou au rythme bureau actuel, hors absences confirmées et fériés configurés. "
-                    "Ce repère ne représente pas un contrat de travail. Un rythme incomplet est signalé."}}
+                    "La charge est rapportée aux cycles datés ou au rythme bureau actuel, hors absences confirmées et fériés configurés ; "
+                    "ce repère ne représente pas un contrat de travail. Un rythme incomplet est signalé."}}
                 (rows)
             }
         },

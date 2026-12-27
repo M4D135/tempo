@@ -414,6 +414,88 @@ fn member_search(doc: &Document, form: Element) -> Result {
 }
 
 // Sans le client, chaque volet reste accessible par son titre.
+#[path = "../banner_ink.rs"]
+mod banner_ink;
+
+fn banner_preview(form: Element) -> Result {
+    let preview = get(&form, ".banner-preview")?.dyn_into::<web_sys::HtmlElement>()?;
+    let title = get(&preview, "strong")?;
+    let scope = form.closest("details[data-team]")?.ok_or(JsValue::NULL)?;
+    let state = scope.query_selector(".banner-state")?;
+    let label = input(&form, "label")?;
+    let bg = input(&form, "bgColor")?;
+    let ink = input(&form, "textColor")?;
+    let enabled = input(&form, "enabled")?;
+    let size = input(&form, "fontScale")?;
+    let font = get(&form, "select[name=fontFamily]")?.dyn_into::<HtmlSelectElement>()?;
+    let height = get(&form, "select[name=height]")?.dyn_into::<HtmlSelectElement>()?;
+    let update = move |_: Event| {
+        let color = |el: &HtmlInputElement| {
+            let value = el.value();
+            (value.len() == 7 && value.starts_with('#') && value.as_bytes()[1..].iter().all(u8::is_ascii_hexdigit))
+                .then_some(value)
+        };
+        let bg = color(&bg).unwrap_or_else(|| "#101624".into());
+        let ink = banner_ink::readable(&bg, color(&ink).as_deref());
+        preview.style().set_property("background-color", &bg)?;
+        preview.style().set_property("color", &ink)?;
+        preview.style().set_property("font-size", &format!("{}%", size.value_as_number().clamp(70.0, 160.0)))?;
+        preview.set_attribute("data-font", &font.value())?;
+        preview.set_attribute("data-height", &height.value())?;
+        title.set_text_content(Some(label.value().trim()));
+        if let Some(state) = &state {
+            state.set_text_content(Some(if enabled.checked() { "Visible" } else { "Masqué" }));
+            state.class_list().toggle_with_force("visible", enabled.checked())?;
+        }
+        preview.remove_attribute("hidden")
+    };
+    update(Event::new("input")?)?;
+    listen(&form, "input", update.clone())?;
+    listen(&form, "change", update.clone())?;
+    listen(&form, "click", update)?;
+    let Some(count) = scope.query_selector(".selection-count")? else { return Ok(()) };
+    let mut tags = Vec::new();
+    each(&form, "option[data-tags]", |option| {
+        let value = option.get_attribute("data-tags").ok_or(JsValue::NULL)?;
+        tags.push(
+            serde_json::from_str::<[Option<String>; 5]>(&value)
+                .map_err(|_| JsValue::NULL)?
+                .map(|s| s.unwrap_or_default().trim().to_lowercase()),
+        );
+        Ok(())
+    })?;
+    let mut fields = Vec::new();
+    each(&form, ".draw-filter textarea", |field| {
+        fields.push(field.dyn_into::<web_sys::HtmlTextAreaElement>()?);
+        Ok(())
+    })?;
+    let recount = move |_: Event| {
+        let filters = fields
+            .iter()
+            .map(|field| {
+                field
+                    .value()
+                    .split([',', '\n'])
+                    .map(|s| s.trim().to_lowercase())
+                    .filter(|s| !s.is_empty())
+                    .collect::<Vec<_>>()
+            })
+            .collect::<Vec<_>>();
+        let n = tags
+            .iter()
+            .filter(|row| {
+                row.iter().zip(&filters).all(|(value, allowed)| allowed.is_empty() || allowed.contains(value))
+            })
+            .count();
+        let plural = if n > 1 { "s" } else { "" };
+        count.set_text_content(Some(&format!("{n} message{plural} disponible{plural} avec ces critères")));
+        Ok(())
+    };
+    recount(Event::new("input")?)?;
+    let filters = get(&form, ".draw-filter")?;
+    listen(&filters, "input", recount)
+}
+
 fn banner_scope(doc: &Document, scope: Element) -> Result {
     let panels = element(doc, "banner-panels")?;
     each(&panels, ".banner-ink", bind_color)?;
@@ -428,6 +510,7 @@ fn banner_scope(doc: &Document, scope: Element) -> Result {
         slider.set_type("range");
         Ok(())
     })?;
+    each(&panels, "form:has(.banner-preview)", banner_preview)?;
     let select = scope.clone().dyn_into::<HtmlSelectElement>()?;
     let apply = move |_: Event| {
         let team = select.value();

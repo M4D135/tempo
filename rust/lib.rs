@@ -1,6 +1,8 @@
 //! Règles de Tempo. Aucune horloge, lecture de base ou décision d'accès implicite.
 pub mod accrual;
 pub mod assistance;
+#[cfg(not(target_arch = "wasm32"))]
+mod banner_ink;
 pub mod blocks;
 pub mod bridge;
 pub mod coverage;

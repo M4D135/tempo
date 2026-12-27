@@ -300,9 +300,8 @@ main>.auth.signup h1{margin-top:0}
 .admin-groups a>.glyph{color:var(--muted);opacity:0}.admin-groups a:is(:hover,:focus-visible)>.glyph{opacity:1}
 .admin-groups a b{font-size:.75rem;background:var(--coral);color:var(--on-coral);border-radius:1rem;margin-left:.5rem;padding:.1rem .375rem}
 @media(max-width:63.99rem){.admin-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.admin-groups{grid-template-columns:100%}}
-.connected .workspace>main:has(#wizard){max-width:60rem}
 .connected main .wizard-period{font-size:.75rem;line-height:1rem;margin-top:2rem}
-.connected main #wizard{margin-top:1.5rem}
+.connected main #wizard{max-width:48rem;margin-top:1.5rem}
 #wizard [data-step="1"]{background:transparent;padding:0;border:0;box-shadow:none}
 #wizard [data-step="1"] h2{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 #wizard .choice{position:relative;display:grid;grid-template-columns:2.25rem 1fr;grid-template-rows:auto auto;gap:0 .75rem;align-content:center;background:var(--paper);border-radius:1.125rem;min-height:4.375rem;box-shadow:var(--card-shadow)}
@@ -313,7 +312,14 @@ main>.auth.signup h1{margin-top:0}
 #wizard .choice span:only-of-type:nth-last-child(2){grid-row:1/3}
 #wizard .choice svg{grid-column:1;grid-row:1/3;font-weight:650}
 #wizard .choice small{grid-column:2;line-height:1rem;text-transform:none;font-weight:400;letter-spacing:0;font-size:.75rem}
-#wizard .cards{gap:.75rem}
+#wizard .cards{grid-template-columns:minmax(0,1fr);gap:.75rem}
+@media(min-width:40rem){#wizard .cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#wizard .actions{margin-top:1.25rem}
+#wizard #next:not([hidden]){display:inline-flex;align-items:center;justify-content:center;gap:.5rem;padding:0 1rem;border:0;height:2.5rem;margin:0;font-size:.875rem;line-height:1.25rem;font-weight:600;box-shadow:var(--primary-shadow)}
+#wizard #next:disabled{opacity:.5}
+#wizard #next .glyph{width:1rem;height:1rem;pointer-events:none}
+#wizard:has([data-step="1"]:not([hidden])) .actions #next:not([hidden]){margin-left:auto}
+#wizard:has([data-step="1"]:not([hidden])) .actions:has(#next:not([hidden])) a{display:none}
 #wizard #steps{align-items:start;gap:.375rem;margin:0 -.25rem 1.25rem;padding:0 .25rem .25rem;overflow:auto;scrollbar-width:none;flex-wrap:nowrap}
 #wizard #steps .glyph{width:.75rem;height:.75rem;margin-top:.5rem;color:var(--faint)}
 #wizard #steps button{min-height:1.75rem;background:none;color:var(--muted);font-size:.75rem;line-height:1rem;margin:0;padding:.375rem .625rem;border:0;white-space:nowrap;flex:none;font-weight:500}
@@ -781,7 +787,7 @@ a.back,.leave-impact h2{display:inline-flex;align-items:center;gap:.45rem;color:
 .policy-team{display:flex;flex-wrap:wrap;align-items:end;gap:.75rem;max-width:42rem;margin:0 0 1.5rem}
 .connected main .policy-team label{flex:1;min-width:0;margin:0;line-height:1.25rem;font-weight:400}
 .connected main .policy-team label select{font-weight:400;margin-top:.25rem;min-height:2.375rem;height:2.375rem}
-.connected main .policy-team .secondary{margin:0;padding:0 1rem;min-height:2.5rem;color:var(--ink);font-weight:600;line-height:1.25rem;font-size:.875rem;box-shadow:0 1px 2px rgb(22 24 29/.15);border-color:var(--control-border)}
+.connected main .policy-team .secondary{margin:0;padding:0 1rem;min-height:2.5rem;color:var(--ink);font-weight:600;line-height:1.25rem;font-size:.875rem;box-shadow:0 1px 2px rgb(22 24 29/.15);border-color:light-dark(#cfd4e0,#363b4a)}
 .connected main :is(.policy-editor,.policy-summary,.policy-history){margin:1.5rem 0 0}
 .connected main :is(.policy-editor,.policy-summary,.policy-history) h2{margin:0}
 .connected main .policy-editor p{margin:.25rem 0 0;line-height:1.25rem}
@@ -851,7 +857,7 @@ main:has(>.missing){width:min(100%,28rem)}
 #rotation-create h2 svg{color:var(--accent)}
 #rotation-create form{margin-top:1.25rem}
 .rotation fieldset{margin:0;border:none;padding:0;min-width:0}
-.connected main section.banner-switch{padding:1.25rem 1.25rem 1.875rem}
+.connected main section.banner-switch{padding:1.25rem 1.25rem 2rem}
 .banner-switch form{display:flex;align-items:center;margin:0;gap:1rem}
 .banner-switch form>div:nth-last-child(2){flex:1}
 .banner-switch .banner-icon{border-radius:.75rem;padding:.75rem;line-height:1;background:var(--sunken);color:var(--muted)}
@@ -859,12 +865,12 @@ main:has(>.missing){width:min(100%,28rem)}
 .connected main .banner-switch :is(h2,p){margin:0;line-height:1.5rem}
 .connected main .banner-switch p{margin-top:.25rem;line-height:1.25rem}
 .banner-switch h2 span{margin-left:.5rem;font-size:.75rem;font-weight:500;vertical-align:middle;border-radius:1rem;background:var(--sunken);color:var(--muted);padding:.25rem .5rem}
-.banner-switch button{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;min-height:2.5rem;padding:.5rem 1rem;margin:0}
+.connected main .banner-switch button{box-shadow:var(--primary-shadow);font-weight:600;font-size:.875rem;line-height:1.25rem;display:inline-flex;align-items:center;justify-content:center;gap:.5rem;min-height:2.5rem;padding:.5rem 1rem;margin:0}
 .banner-switch button .glyph{height:1rem;width:1rem}
 .connected .banner-heading{display:flex;align-items:center;gap:.5rem;font-size:1.125rem;margin:2rem 0 0}
 .banner-heading svg{color:var(--accent)}
-.connected .banner-heading+p{margin:.25rem 0 .75rem;line-height:1.25rem}
-.connected label[for=banner-scope]{font-size:.75rem;color:var(--muted);margin:0}
+.connected .banner-heading+p{margin:0 0 .75rem;line-height:1.25rem}
+.connected label[for=banner-scope]{font-size:.75rem;font-weight:600;line-height:1rem;color:var(--muted);margin:0}
 #banner-scope{width:100%;margin:.25rem 0 0;max-width:22.5rem;height:2.5rem}
 .connected :is(label[for=banner-scope],#banner-scope,.banner-panels details)[hidden]{display:none}
 .banner-panels details{border:1px solid var(--edge);border-radius:1rem;background:var(--paper);margin:.75rem 0;padding:1rem}
@@ -1440,12 +1446,20 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 .equity table{border-collapse:collapse;line-height:1.25rem;width:100%}
 .equity caption{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .equity :is(th,td){overflow-wrap:normal;white-space:nowrap;text-align:left;padding:.75rem;border-bottom:1px solid var(--edge);font-variant-numeric:tabular-nums}
-.equity thead th{color:var(--muted);font-size:.75rem}
+.equity thead th{color:var(--muted);font-size:.75rem;line-height:1rem}
+.equity :is(th,td):first-child{padding-left:0}
+.equity :is(th,td):last-child{padding-right:0}
+.equity tbody tr:last-child>*{border-bottom:0}
+.equity tbody th{font-weight:500;font-variant-numeric:normal}
+.equity small{display:block;color:var(--muted);font-size:.75rem;line-height:1rem}
+.equity summary{font-weight:400;color:inherit;cursor:pointer}
+.connected main .equity-period:not(.exchange-filter) button{font-weight:500;font-size:.875rem}
+@media(min-width:40rem){.connected main section.record.equity{padding:1.5rem}}
 @media(max-width:40rem){.equity-period{grid-template-columns:100%}.accounts-search form{flex-basis:100%}}
 
 /* Remplacements et échanges */
 .connected .workspace>main:has(>.exchange-filter){max-width:61rem}
-.connected .workspace>main:has(>.record.equity){max-width:69rem}
+.connected .workspace>main:has(>.record.equity){max-width:61rem}
 .connected main:has(>.equity-period) .equity-back{line-height:1.25rem}
 @media(min-width:64rem){
   .connected main:has(>.equity-period)>h1+p{max-width:calc(100% - 10rem)}
@@ -1952,16 +1966,29 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 .connected .banner-panels>details>summary{font-size:1rem;line-height:1.5rem}
 .connected main .banner-panels>details>p{margin:.25rem 0;line-height:1.25rem}
 .shared-banner{padding:0;margin:1.25rem 0 0;min-width:0;border:none}
-.shared-banner legend{border-left:.25rem solid var(--button);padding:0 .875rem;margin-bottom:1.25rem;font-size:1rem;line-height:1.5rem;font-weight:600}
+.shared-banner>legend{width:100%;display:flex;align-items:center;gap:.75rem;padding:0;margin-bottom:1.25rem;font-size:1rem;line-height:1.5rem;font-weight:600}
+.shared-banner>legend::before{content:"";width:.375rem;height:2.5rem;border-radius:1rem;background:#5b5bd6}
+.banner-state{margin-left:auto;font-size:.75rem;font-weight:500;line-height:1.375;box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 12%,transparent);color:var(--muted);border-radius:2rem;padding:.25rem .625rem;background:var(--sunken)}
+.banner-state.visible{background:light-dark(#e6f6ee,#143327);color:light-dark(#157a4a,#4cc98a)}
+.connected .banner-panels em{font-style:normal;font-weight:400;color:var(--muted)}
+.connected .banner-panels input::placeholder{color:var(--faint)}
+.banner-preview:not([hidden]){display:flex;align-items:center;flex-wrap:wrap;gap:.75rem;min-height:3.75rem;border-radius:.875rem;padding:.75rem 1rem;border:1px solid var(--control-border);overflow-wrap:anywhere;background-image:radial-gradient(#ffffff0c 1px,transparent 1px);background-size:4px 4px;box-shadow:inset 0 0 1.5rem #5b5bd622}
+.banner-preview[data-font=SERIF]{font-family:Georgia,"Times New Roman",serif}
+.banner-preview[data-font=MONO]{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+.banner-preview[data-font=ROUNDED]{font-family:"Comic Sans MS","Segoe UI Rounded",ui-rounded,sans-serif}
+.banner-preview[data-height=COMPACT]{min-height:2.5rem;padding-block:.5rem}
+.banner-preview[data-height=LARGE]{min-height:6rem;padding-block:1.875rem}
+.banner-preview strong:empty{display:none}
+.banner-preview strong:not(:empty)::after{content:" ·"}
 .connected .banner-panels small{display:block;color:var(--muted);font-size:.75rem;line-height:1rem;font-weight:400;text-transform:none;letter-spacing:normal}
 .banner-title small{margin-top:.375rem}
-.connected .banner-panels .banner-ink>div{display:flex;align-items:center;gap:.375rem;border:1px solid var(--edge);border-radius:.7rem;background:var(--paper);margin-top:.375rem;padding:0 .5rem;min-height:2.5rem}
+.connected .banner-panels .banner-ink>div{display:flex;align-items:center;gap:.5rem;border:1px solid var(--edge);border-radius:.7rem;background:var(--paper);margin-top:.375rem;padding:0 .5rem;min-height:2.5rem}
 .connected .banner-ink input{margin:0;min-width:0;border:0;padding:0;min-height:0;height:2rem}
-.connected .banner-ink input[type=color]{width:2.25rem;flex:none}
-.connected .banner-ink button.secondary{margin:0;font-size:.75rem;color:var(--ink);padding:0;min-height:2rem;border:0;background:transparent;flex:none;width:auto}
+.connected .banner-ink input[type=color]{width:2.25rem;height:1.75rem;flex:none}
+.connected .banner-ink button.secondary{margin:0;font-size:.75rem;color:var(--muted);padding:0;min-height:2rem;border:0;background:transparent;flex:none;width:auto}
 .connected .banner-ink [hidden]{display:none}
 .connected .banner-scale output{float:right;color:var(--muted);font-weight:400}
-.connected .banner-scale input[type=range]{accent-color:var(--button);padding:0;margin:.375rem 0;min-height:1rem;height:1rem;display:block;width:100%}
+.connected .banner-scale input[type=range]{accent-color:var(--button);padding:0;margin:.4375rem 0;min-height:1rem;height:1rem;display:block;width:100%}
 .connected .shared-banner .form>p{grid-column:1/-1;order:2;margin:0}
 .connected .shared-banner .form>button:disabled{opacity:.5;cursor:default}
 
@@ -1972,7 +1999,7 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 @media(min-width:64rem){
   .connected .banner-heading+p{max-width:calc(100% - 19rem);margin-bottom:0}
   .connected main .banner-heading{margin-top:2.75rem;line-height:1.75rem}
-  .connected label[for=banner-scope],#banner-scope{display:block;margin-left:auto;width:17rem}
+  .connected label[for=banner-scope],#banner-scope{display:block;margin-left:auto;width:14rem}
   .connected label[for=banner-scope]{margin-top:-3.75rem}
 }
 
@@ -2019,19 +2046,22 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
   .connected main .record.workbook,.connected main .schedule-period{padding:1.5rem}
 }
 .connected .shared-banner .form{display:grid;grid-template-columns:minmax(0,1fr);margin:0;align-items:start;row-gap:1.25rem}
-.shared-banner .form label>span{display:flex;align-items:center;gap:.5rem;height:2.5rem}
+.shared-banner .form label>span{display:flex;align-items:center;gap:.5rem;height:2.5rem;margin-top:.375rem;border:1px solid var(--edge);background:color-mix(in oklab,var(--sunken) 40%,transparent);border-radius:.6875rem;padding:0 .75rem}
+.shared-banner .form input[type=checkbox]{width:1rem;height:1rem;margin:0;accent-color:var(--button)}
+.shared-banner .form label,.shared-banner .banner-ink{line-height:1.25rem;font-size:.875rem;font-weight:500}
+.shared-banner .form input[name=label]{display:block;margin-top:.375rem;height:2.5rem}
+.banner-panels fieldset.appearance{margin:0;padding:.875rem;border:1px solid var(--edge);border-radius:1.125rem;background:color-mix(in oklab,var(--sunken) 25%,transparent);min-width:0;grid-column:1/-1}
+.banner-panels fieldset.appearance legend{padding:0 .25rem;font-weight:500;line-height:1.25rem}
+.banner-panels .banner-preview{margin-top:.75rem}
 .connected .shared-banner .form details{grid-column:1/-1;width:100%;margin:0}
 .shared-banner .form .draw-filter{order:1}
 .shared-banner .form>button{grid-column:1/-1;order:2}
-.connected .shared-banner .form .appearance{background:color-mix(in oklab,var(--sunken) 25%,transparent);padding:.875rem}
-.connected .shared-banner .form select{font-size:.875rem;font-weight:400;line-height:1.25rem;min-height:2.5rem;margin-top:.25rem}
-.connected .shared-banner .appearance[open]{display:block}
+.connected .shared-banner .form select{font-size:.875rem;font-weight:400;line-height:1.25rem;min-height:2.5rem;margin-top:.375rem}
 .banner-colors{margin:.75rem 0;display:grid;gap:.75rem;grid-template-columns:repeat(auto-fit,minmax(min(12rem,100%),1fr))}
 .banner-colors label{min-width:0}
-.shared-banner .appearance summary{grid-column:1/-1}
 .connected .shared-banner .appearance{min-width:0}
 @media(min-width:64rem){
-  .connected .shared-banner .form{grid-template-columns:minmax(0,1fr) 13.5rem 10rem}
+  .connected .shared-banner .form{grid-template-columns:minmax(0,1fr) 13rem 10rem}
   .shared-banner label:has([name=manualMessageId]){grid-column:1/-1}
 }
 
@@ -2039,7 +2069,16 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 .connected main .record.users-workbook p{margin:.25rem 0 0}
 .users-workbook .import input[type=file]{min-height:2.25rem;height:2.25rem;padding:.25rem 1rem}
 .users-workbook a{text-decoration:underline}
-.editor-card .dates-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
+.editor-card .dates-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}
+.connected main .sensitive-periods>label:first-child{padding-inline:.8125rem;font-weight:600;box-shadow:var(--primary-shadow)}
+.connected main .sensitive-periods>label:not(:has(:checked)){background:none}
+.connected main .sensitive-periods .editor-card form label textarea{height:6rem}
+.sensitive-periods textarea::placeholder{color:var(--faint)}
+.sensitive-periods .dates-pair label{min-width:0}
+.sensitive-periods .holders{padding:0 0 0 .75rem;display:flex;flex-direction:column;gap:.5rem}
+.sensitive-periods .holders legend{margin-bottom:.5rem}
+.sensitive-periods .holders label{min-height:1.25rem}
+.sensitive-periods input[type=checkbox]{accent-color:auto}
 .connected main :is(.retention-days,.retention-preview) h2{margin-bottom:.75rem;font-size:.875rem;line-height:1.25rem}
 .connected .retention-days label{color:var(--muted);font-weight:400;line-height:1.25rem;margin:0}
 .connected main .retention-days form{display:grid;grid-template-columns:minmax(0,1fr);gap:1rem;margin:0}
@@ -2078,29 +2117,33 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 .connected main .message-return{display:flex;width:fit-content;margin:2rem 0 1.4375rem}
 .connected main .compose-message form{margin:0}
 .connected main section.compose-message{max-width:42rem;padding:1.25rem}
+@media(min-width:40rem){.connected main section.compose-message{padding:1.5rem}}
 .connected main .compose-message form>label{display:block;color:var(--muted);font-size:.75rem;line-height:1rem;margin:1.25rem 0 0}
 .compose-message form>label :is(input,textarea){display:block;font-size:.875rem;line-height:1.25rem;margin:.5rem 0 0;min-height:2.25rem;padding:.5rem .75rem;color:var(--ink)}
 .compose-message form>label input{height:2.25rem}
-.compose-message form>label textarea{min-height:8rem}
+.compose-message form>label textarea{min-height:8rem;resize:none}
 #recipients{position:relative}
-#recipients [role=listbox]{position:absolute;inset:auto 0 auto;z-index:5;max-height:14rem;background:var(--paper);box-shadow:0 .75rem 1.5rem #0002}
-#recipients [aria-selected=true],#recipients .selected-person{background:var(--soft)}
+#recipients [role=listbox]{position:absolute;inset:auto 0 auto;z-index:5;max-height:14rem;background:var(--paper);box-shadow:var(--pop-shadow);border-radius:1.125rem}
+#recipients [aria-selected=true],#recipients .selected-person{background:var(--sunken)}
 #recipients .selected-person:not([hidden]){display:flex;align-items:center;justify-content:space-between;border:1px solid var(--edge);border-radius:.75rem;padding:.5rem .75rem}
 #recipients .selected-person button{margin:0;padding:.25rem;min-height:0;border:0;background:transparent}
 #recipients,#adjust-request fieldset{margin:0;padding:0;min-width:0;border:0}
-#recipients legend{padding-top:.25rem;color:var(--muted);font-size:.75rem;line-height:1rem;margin-bottom:.5rem}
+#recipients legend{padding:.25rem 0 0;font-weight:500;color:var(--muted);font-size:.75rem;line-height:1rem;margin-bottom:.5rem}
 #recipients input[type=search]{height:2.25rem;min-height:2.25rem;margin:0;padding:0 .75rem}
 .recipient-list{overflow:auto;max-height:12.625rem;background:var(--sunken);border:1px solid var(--edge);margin-top:.25rem;border-radius:.6875rem}
 .connected main .recipient-list label{position:relative;display:flex;align-items:center;gap:.5rem;min-height:2.5rem;padding:.25rem .75rem;cursor:pointer;margin:0}
 .connected main .recipient-list label[hidden],#recipients [hidden],#adjust-request output[hidden]{display:none}
-.recipient-list label+label{border-top:1px solid var(--edge)}
+#recipients input::placeholder,.compose-message :is(input,textarea)::placeholder{color:var(--faint)}
+.connected main .recipient-list [role=option]{font-weight:400;padding:.5rem .75rem;line-height:1.25rem}
+.connected main .recipient-list [role=status]{padding:1rem .75rem;margin:0;text-align:center}
+.recipient-list label+label:not([role=option]){border-top:1px solid var(--edge)}
 .recipient-list input[type=radio]{position:absolute;width:1px;height:1px;opacity:0}
-.recipient-list label:hover,.recipient-list label:has(:checked){background:var(--soft)}
+.recipient-list label:hover,.recipient-list label:has(:checked){background:var(--sunken)}
 .recipient-list label:focus-within{outline:2px solid var(--accent);outline-offset:-2px}
-.recipient-list label svg{width:1.75rem;height:1.75rem;flex:none;border-radius:50%}
-.recipient-list label small{margin-left:auto;color:var(--muted);text-transform:none;letter-spacing:normal;font-size:.75rem;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;min-width:0;max-width:48%}
-.connected .compose-message form button[type=submit]{display:flex;align-items:center;gap:.5rem;margin:1.5rem 0 0 auto;min-height:2.5rem;padding:.5rem 1.25rem}
-.compose-message button:disabled{opacity:.55;cursor:default}
+.recipient-list label svg{width:1.5rem;height:1.5rem;flex:none;border-radius:50%}
+.recipient-list label small{margin-left:auto;color:var(--faint);line-height:1rem;text-transform:none;letter-spacing:normal;font-size:.75rem;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;min-width:0}
+.connected .compose-message form button[type=submit]{display:flex;align-items:center;gap:.5rem;border:0;margin:1.4375rem 0 0 auto;height:2.5rem;padding:.5rem 1rem;font-weight:600;line-height:1.25rem;font-size:.875rem;box-shadow:var(--primary-shadow)}
+.compose-message button:disabled{opacity:.5;cursor:default}
 .request-header{display:flex;gap:.75rem;align-items:flex-start;margin-bottom:1.25rem}
 .request-header .glyph{background:var(--soft);color:var(--accent);width:2.5rem;height:2.5rem;padding:.625rem;border-radius:.6875rem}
 .connected main .request-header :is(h2,p){margin:0}

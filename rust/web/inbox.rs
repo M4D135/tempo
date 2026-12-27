@@ -235,7 +235,7 @@ pub(super) async fn compose(State(app): State<App>, Extension(u): Extension<Opti
                                 small{(row.try_get::<&str,_>("email")?)}
                             }
                         }
-                        p role="status" hidden{"Aucun résultat"}
+                        p role="status" hidden{"Aucune personne ne correspond à cette recherche."}
                     }
                 }
             }))}}

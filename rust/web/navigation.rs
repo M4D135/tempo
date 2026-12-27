@@ -41,7 +41,7 @@ fn group(id: &str) -> (&'static str, &'static str) {
         "pilotage" => ("Management", "LayoutDashboard"),
         "validations" => ("Management", "CheckSquare"),
         "mes-equipes" => ("Management", "UsersRound"),
-        "equipe-maintenant" => ("Management", "Users"),
+        "equipe-maintenant" => ("Management", "UsersRound"),
         "absence-equipe" => ("Management", "ClipboardPlus"),
         "admin" => ("Admin", "Settings"),
         "audit" => ("Admin", "ScrollText"),
