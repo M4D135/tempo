@@ -2891,9 +2891,10 @@ body:has(main>.auth)>header .brand small{display:block;color:var(--faint);letter
 .connected main :is(.now-links a:last-child,.team-switch button,#team-search button,form[action="/pointage/bilan"] button,.feature-intro .profile-buttons button.secondary){
  border-color:var(--secondary-edge);box-shadow:var(--secondary-shadow);line-height:1.25rem
 }
+@media screen{.planning-frame .cal.short-week tbody{will-change:transform;transform:translateZ(0)}}
 /* Isoler la peinture du bandeau de la grille défilante, en conservant les menus au-dessus des filtres. */
 @media screen and (max-width:63.99rem){
-  main:has(.planning-frame) .cal-heading:not(:has(details[open])){transform:translateZ(0)}
+  main:has(.planning-frame) .cal-heading:not(:has(details[open])){will-change:transform;transform:translateZ(0)}
 }
 @media screen and (min-width:64rem){
   main:has(.planning-frame .cal:not(.short-week)) .cal-heading:not(:has(details[open])){transform:translateZ(0)}
