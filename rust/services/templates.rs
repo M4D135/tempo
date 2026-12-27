@@ -97,6 +97,7 @@ fn service(mode: &str) -> Value {
         }
         "planificateur" => {
             s["profiles"] = json!(["horloge"]);
+            s["environment"][scheduler::RECHARGE_ENABLED] = json!("${TEMPO_SCHEDULER_RECHARGE_ENABLED:-0}");
             s["restart"] = json!("unless-stopped");
         }
         _ => s["profiles"] = json!(["ponctuel"]),
@@ -178,6 +179,7 @@ pub(super) fn model(prod: bool, pg: &str) -> Result<Files> {
         let mut crons = vec![];
         let mut tsv = String::from("Tâche\tCron Europe/Paris\tLimite (s)\tCommande dans /app avec contrôle\n");
         comp["services"]["planificateur"] = service("planificateur");
+        let suspended = crate::jobs::default_off_jobs();
         for (job_name, task) in scheduler::tasks()? {
             let name = job_name_str(job_name);
             let seconds = task.timeout.as_secs();
@@ -187,6 +189,7 @@ pub(super) fn model(prod: bool, pg: &str) -> Result<Files> {
                 "CronJob",
                 &format!("tempo-{name}"),
                 json!({
+                    "suspend":suspended.contains(&job_name),
                     "schedule":expr,"timeZone":"Europe/Paris","concurrencyPolicy":"Forbid","startingDeadlineSeconds":if expr.starts_with("*/"){180}else{3600},
                     "successfulJobsHistoryLimit":2,"failedJobsHistoryLimit":3,"jobTemplate":{"spec":job(name,seconds)}
                 }),

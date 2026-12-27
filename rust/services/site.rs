@@ -209,6 +209,33 @@ mod tests {
             let compose: Value = serde_json::from_str(files["compose.yaml"].strip_prefix("---\n").unwrap()).unwrap();
             let services = compose["services"].as_object().unwrap();
             assert_eq!(services.len(), if stage == "prod" { 14 } else { 3 });
+            if stage == "prod" {
+                assert_eq!(services["tempo-web"]["restart"], "unless-stopped");
+                assert_eq!(services["tempo-web"]["expose"], serde_json::json!(["3000"]));
+                assert_eq!(services["migration"]["restart"], "no");
+                assert_eq!(services["migration"]["profiles"], serde_json::json!(["ponctuel"]));
+                assert_eq!(services["initialisation"]["profiles"], serde_json::json!(["ponctuel"]));
+                assert_eq!(services["planificateur"]["profiles"], serde_json::json!(["horloge"]));
+                assert_eq!(services["planificateur"]["restart"], "unless-stopped");
+                assert_eq!(
+                    services["planificateur"]["command"],
+                    serde_json::json!(["/app/tempo", "services", "scheduler"])
+                );
+                let tsv = files.get("taches.tsv").unwrap();
+                assert_eq!(tsv.lines().count(), 11);
+                assert!(tsv.lines().skip(1).all(|line| line.split('\t').count() == 4));
+                assert_eq!(
+                    services["planificateur"]["environment"]["TEMPO_SCHEDULER_RECHARGE_ENABLED"],
+                    "${TEMPO_SCHEDULER_RECHARGE_ENABLED:-0}"
+                );
+                assert!(tsv.lines().any(|line| line.starts_with("recharge\t45 1 * * *\t1800\t")));
+                assert!(tsv.lines().any(|line| line.starts_with("closeout\t5 4 * * *\t1800\t")));
+                for row in tsv.lines().skip(1) {
+                    let name = row.split_once('\t').unwrap().0;
+                    assert_eq!(services[name]["profiles"], serde_json::json!(["ponctuel"]));
+                    assert_eq!(services[name]["command"], serde_json::json!(["/app/tempo", "services", "task", name]));
+                }
+            }
             for (name, s) in services {
                 assert!(s.get("ports").is_none() && s.get("build").is_none());
                 assert_eq!(s["user"], "1001:1001");
@@ -239,6 +266,7 @@ mod tests {
                         r["metadata"]["name"].as_str().unwrap().strip_prefix("tempo-").unwrap()
                     };
                     if kind == "CronJob" {
+                        assert_eq!(spec["suspend"], name == "recharge");
                         assert_eq!(spec["timeZone"], "Europe/Paris");
                         assert_eq!(spec["concurrencyPolicy"], "Forbid");
                         assert!(crons.insert(name.to_owned()));

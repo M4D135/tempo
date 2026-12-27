@@ -211,3 +211,217 @@ async fn planning_import_checks_snapshot_and_never_charges_a_balance() {
     assert_eq!(r.status, 200);
     assert!(r.body.contains("Rien à enregistrer.") && !r.body.contains("name=\"fingerprint\""));
 }
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn planning_import_2030_preview_apply_and_replay() {
+    use rust_xlsxwriter::Format;
+    let t = LeaveCase::new().await;
+    let foreign = LeaveCase::new().await;
+    t.promote().await;
+    // Cette organisation a les profils système de l’installation initiale.
+    sqlx::query(
+        r#"INSERT INTO "AclRole"(id,"organizationId",name,"isSystem","sortOrder",permissions,"updatedAt")
+        VALUES($1,$1,'Administration',true,0,'["user.manage","role.manage","request.approve.any"]',now()),
+              ($2,$1,'Employé',true,200,'[]',now())"#,
+    )
+    .bind(&t.org)
+    .bind(id())
+    .execute(&t.db)
+    .await
+    .unwrap();
+    sqlx::query(r#"INSERT INTO "UserAclRole"(id,"userId","roleId") VALUES($1,$2,$3)"#)
+        .bind(id())
+        .bind(&t.manager)
+        .bind(&t.org)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    sqlx::query(r#"UPDATE "User" SET "firstName"='Alice',"lastName"='Martin',"displayName"=NULL WHERE id=$1"#)
+        .bind(&t.owner)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    sqlx::query(r#"UPDATE "User" SET "firstName"='Bruno',"lastName"='Étranger',"displayName"=NULL WHERE id=$1"#)
+        .bind(&foreign.owner)
+        .execute(&foreign.db)
+        .await
+        .unwrap();
+    sqlx::query(
+        r#"INSERT INTO "Holiday"(id,"holidayCalendarId",date,name) VALUES($1,$2,'2030-01-01','Jour de test 2030')"#,
+    )
+    .bind(id())
+    .bind(&t.org)
+    .execute(&t.db)
+    .await
+    .unwrap();
+    let existing = id();
+    sqlx::query(
+        r#"INSERT INTO "LeaveRequest"(id,"organizationId","userId","leaveTypeId","startDate","endDate","chargedQuantity",status,"updatedAt")
+           VALUES($1,$2,$3,$4,'2030-01-03','2030-01-03',1,'APPROVED'::"LeaveRequestStatus",now())"#,
+    )
+    .bind(&existing)
+    .bind(&t.org)
+    .bind(&t.owner)
+    .bind(&t.org)
+    .execute(&t.db)
+    .await
+    .unwrap();
+    let mut book = Workbook::new();
+    let s = book.add_worksheet();
+    s.set_name("2030").unwrap();
+    let red = Format::new().set_background_color(0xAA0011u32);
+    let grey = Format::new().set_background_color(0xD9D9D9u32);
+    s.write_string(0, 0, "Janvier 2030").unwrap();
+    for day in 1..=31usize {
+        s.write_string(0, (day * 2 - 1) as u16, day.to_string()).unwrap();
+        s.write_string(0, (day * 2) as u16, "").unwrap();
+    }
+    for (row, name) in [(1, "Alice"), (2, "Bruno")] {
+        s.write_string(row, 0, name).unwrap();
+        for day in 1..=31u16 {
+            for half in 0..=1 {
+                let col = day * 2 - 1 + half;
+                let absent = if row == 1 { day <= 4 } else { day == 8 || (day == 7 && half == 1) };
+                if absent {
+                    s.write_blank(row, col, &red).unwrap();
+                } else if matches!(day % 7, 5 | 6) {
+                    s.write_blank(row, col, &grey).unwrap();
+                } else {
+                    s.write_string(row, col, "M").unwrap();
+                }
+            }
+        }
+    }
+    let x = book.save_to_buffer().unwrap();
+    async fn counts(t: &LeaveCase) -> (i64, i64, i64, i64, i64) {
+        sqlx::query_as(r#"SELECT
+            (SELECT count(*) FROM "User" WHERE "organizationId"=$1),
+            (SELECT count(*) FROM "LeaveRequest" WHERE "organizationId"=$1),
+            (SELECT count(*) FROM "ImportJob" WHERE "organizationId"=$1),
+            (SELECT count(*) FROM "LeaveRequestEvent" e JOIN "LeaveRequest" r ON r.id=e."requestId" WHERE r."organizationId"=$1),
+            (SELECT count(*) FROM "LeaveBalanceTransaction" b JOIN "LeaveBalanceAccount" a ON a.id=b."accountId"
+             JOIN "User" u ON u.id=a."userId" WHERE u."organizationId"=$1)"#)
+             .bind(&t.org).fetch_one(&t.db).await.unwrap()
+    }
+    let untouched = counts(&foreign).await;
+    let original = counts(&t).await;
+    let path = "/admin/import-planning";
+    let c = &t.manager_cookie;
+    assert_eq!(get(&t.app, path, c).await.status, 200);
+    assert_eq!(upload(&t.app, path, &t.cookie, "planning.xlsx", &x, &[("action", "inspect")]).await.status, 403);
+    let r = upload(&t.app, path, c, "planning.xlsx", &x, &[("action", "inspect")]).await;
+    assert_eq!(r.status, 200);
+    let digest = hidden(&r, "fileHash").to_owned();
+    let fields = vec![
+        ("action", "preview"),
+        ("fileHash", digest.as_str()),
+        ("sheet", "0"),
+        ("from", "2030-01-01"),
+        ("to", "2030-01-31"),
+        ("createMissing", "1"),
+        ("defaultLeaveTypeId", t.org.as_str()),
+        ("absenceColors", "AA0011"),
+        ("code0", ""),
+    ];
+    let r = upload(&t.app, path, c, "planning.xlsx", &x, &fields).await;
+    assert_eq!(r.status, 200);
+    assert!(r.body.contains("3 absence(s) à enregistrer, soit 3.5") && r.body.contains("1 compte(s) à créer"));
+    let fingerprint = hidden(&r, "fingerprint").to_owned();
+    let mut apply_fields = fields.clone();
+    apply_fields[0] = ("action", "apply");
+    apply_fields.push(("fingerprint", fingerprint.as_str()));
+    assert_eq!(counts(&t).await, original);
+    assert_eq!(upload(&t.app, path, &t.cookie, "planning.xlsx", &x, &apply_fields).await.status, 403);
+    assert_eq!(counts(&t).await, original);
+    let mut stale = apply_fields.clone();
+    stale.push(("excluded", "Alice"));
+    assert_eq!(upload(&t.app, path, c, "planning.xlsx", &x, &stale).await.status, 409);
+    assert_eq!(counts(&t).await, original);
+    let before = t.balance().await;
+    let r = upload(&t.app, path, c, "planning.xlsx", &x, &apply_fields).await;
+    assert_eq!(r.status, 200);
+    assert!(r.body.contains("3 absence(s) enregistrée(s)") && r.body.contains("1 compte(s) créé(s)"));
+    let imported = sqlx::query_as::<_, (String, String, String, String, String, String, f64, String)>(
+        r#"SELECT l.id,l."userId",l."startDate"::text,l."endDate"::text,l."startPart"::text,l."endPart"::text,l."chargedQuantity"::float8,l.status::text
+           FROM "LeaveRequest" l JOIN "LeaveRequestEvent" e ON e."requestId"=l.id
+           WHERE l."organizationId"=$1 AND e.type='imported_from_planning'
+           ORDER BY l."userId" ASC,l."startDate" ASC"#,
+    )
+    .bind(&t.org)
+    .fetch_all(&t.db)
+    .await
+    .unwrap();
+    assert_eq!(imported.len(), 3);
+    let bruno_id = sqlx::query_scalar::<_, String>(
+        r#"SELECT id FROM "User" WHERE "organizationId"=$1 AND "firstName"='Bruno' AND "mustChangePassword" AND role='EMPLOYEE' AND "displayName"='Bruno' AND "primaryTeamId" IS NULL"#,
+    )
+    .bind(&t.org)
+    .fetch_one(&t.db)
+    .await
+    .unwrap();
+    let mut rows = imported
+        .iter()
+        .map(|r| (r.2.as_str(), r.3.as_str(), r.4.as_str(), r.5.as_str(), r.6, r.7.as_str(), r.1.as_str()))
+        .collect::<Vec<_>>();
+    rows.sort_by_key(|r| r.0);
+    assert_eq!(
+        rows,
+        [
+            ("2030-01-02", "2030-01-02", "FULL", "FULL", 1., "APPROVED", t.owner.as_str()),
+            ("2030-01-04", "2030-01-04", "FULL", "FULL", 1., "APPROVED", t.owner.as_str()),
+            ("2030-01-07", "2030-01-08", "AFTERNOON", "FULL", 1.5, "APPROVED", bruno_id.as_str())
+        ]
+    );
+    assert_eq!(imported.iter().map(|r| r.6).sum::<f64>(), 3.5);
+    let ids = imported.iter().map(|r| r.0.clone()).collect::<Vec<_>>();
+    let no_balance =
+        sqlx::query_scalar::<_, i64>(r#"SELECT count(*) FROM "LeaveBalanceTransaction" WHERE "requestId"=ANY($1)"#)
+            .bind(&ids)
+            .fetch_one(&t.db)
+            .await
+            .unwrap();
+    assert_eq!(no_balance, 0);
+    let events = sqlx::query_scalar::<_, i64>(
+        r#"SELECT count(*) FROM "LeaveRequestEvent" WHERE "requestId"=ANY($1) AND type='imported_from_planning'"#,
+    )
+    .bind(&ids)
+    .fetch_one(&t.db)
+    .await
+    .unwrap();
+    assert_eq!(events, 3);
+    let acl = sqlx::query_scalar::<_, i64>(
+        r#"SELECT count(*) FROM "UserAclRole" a JOIN "AclRole" r ON r.id=a."roleId"
+            WHERE a."userId"=$1 AND r."organizationId"=$2 AND r."isSystem" AND r."sortOrder"=200"#,
+    )
+    .bind(&bruno_id)
+    .bind(&t.org)
+    .fetch_one(&t.db)
+    .await
+    .unwrap();
+    assert_eq!(acl, 1);
+    let job = sqlx::query_scalar::<_, i64>(r#"SELECT count(*) FROM "ImportJob" WHERE "organizationId"=$1 AND type='absences' AND status='APPLIED' AND "validRows"=3"#)
+        .bind(&t.org)
+        .fetch_one(&t.db)
+        .await
+        .unwrap();
+    assert_eq!(job, 1);
+    let audit: String = sqlx::query_scalar(
+        r#"SELECT data::text FROM "AuditEvent" WHERE "organizationId"=$1 AND action='planning.import_apply'"#,
+    )
+    .bind(&t.org)
+    .fetch_one(&t.db)
+    .await
+    .unwrap();
+    assert!(!audit.contains("Alice") && !audit.contains("Bruno"));
+    assert_eq!(t.balance().await, before);
+    let expected = (original.0 + 1, original.1 + 3, original.2 + 1, original.3 + 3, original.4);
+    assert_eq!(counts(&t).await, expected);
+    assert_eq!(counts(&foreign).await, untouched);
+    assert_eq!(upload(&t.app, path, c, "planning.xlsx", &x, &apply_fields).await.status, 409);
+    let r = upload(&t.app, path, c, "planning.xlsx", &x, &fields).await;
+    assert_eq!(r.status, 200);
+    assert!(r.body.contains("Rien à enregistrer.") && !r.body.contains(r#"name="fingerprint""#));
+    assert_eq!(counts(&t).await, expected);
+    assert_eq!(counts(&foreign).await, untouched);
+}

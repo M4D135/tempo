@@ -23,7 +23,7 @@ Une fiche par instance. Conserver les preuves dans l’outil d’exploitation du
 - [ ] Les chemins réservés sont bloqués sur le frontal pour toutes les méthodes HTTP.
 - [ ] L’administrateur se connecte et l’assistant est fermé. Le code initial est retiré.
 - [ ] Un avatar de recette existe encore après remplacement du conteneur.
-- [ ] En production, un seul ordonnanceur gère les dix tâches. Les trois traitements fréquents ont réussi.
+- [ ] En production, un seul ordonnanceur gère les dix tâches disponibles. Neuf sont automatisées par défaut. La recharge reste désactivée sauf activation explicite. Les trois traitements fréquents ont réussi.
 - [ ] Le relais SMTP est testé ou la désactivation des courriels est acceptée.
 - [ ] Sauvegarde, alerte en cas d’échec et restauration sur copie sont opérationnelles.
 

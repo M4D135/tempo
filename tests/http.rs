@@ -3887,3 +3887,207 @@ async fn streamed_fallbacks_never_expose_the_restricted_resource() {
         assert_eq!(post(&t.app, &detail, &cookie, "version=1&decision=approve".into()).await.status, 403);
     }
 }
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn simulation_may_2027_counts_holiday_and_requires_year() {
+    let t = LeaveCase::new().await;
+
+    let url = format!("/api/v1/coverage/simulation?leaveTypeId={}&startDate=2027-05-17&endDate=2027-05-21", t.org);
+    let missing = get(&t.app, &url, &t.cookie).await;
+    assert_eq!(missing.status, 409);
+    assert_eq!(missing.json()["code"], "holiday_year_missing");
+
+    sqlx::query(r#"INSERT INTO "Holiday"(id,"holidayCalendarId",date,name) VALUES($1,$2,'2027-01-01','Jour de test')"#)
+        .bind(id())
+        .bind(&t.org)
+        .execute(&t.db)
+        .await
+        .unwrap();
+
+    // Comme dans la référence, une seule date connue suffit pour accepter l’année.
+    let only_january = get(&t.app, &url, &t.cookie).await;
+    assert_eq!(only_january.status, 200);
+    assert_eq!(only_january.json()["duration"]["chargedDays"].as_f64(), Some(5.));
+
+    use tempo::holidays::{Years, catalogue};
+    let year = Years { start_year: 2027, end_year: 2027 };
+    let holidays = catalogue(year, "metropole").unwrap();
+    assert_eq!(holidays.len(), 11);
+    for holiday in holidays {
+        let date = holiday.date.to_string();
+        if date != "2027-01-01" {
+            sqlx::query(r#"INSERT INTO "Holiday"(id,"holidayCalendarId",date,name) VALUES($1,$2,$3,$4)"#)
+                .bind(id())
+                .bind(&t.org)
+                .bind(date)
+                .bind(holiday.name)
+                .execute(&t.db)
+                .await
+                .unwrap();
+        }
+    }
+
+    let with_holiday = get(&t.app, &url, &t.cookie).await;
+    assert_eq!(with_holiday.status, 200);
+    assert_eq!(with_holiday.json()["duration"]["calendarDays"].as_i64(), Some(5));
+    assert_eq!(with_holiday.json()["duration"]["chargedDays"].as_f64(), Some(4.));
+    assert_eq!(with_holiday.json()["duration"]["holidaysSkipped"], serde_json::json!(["2027-05-17"]));
+}
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn cross_year_afternoon_to_morning_uses_two_distinct_accounts() {
+    let t = LeaveCase::new().await;
+    let endpoint = "/api/v1/leave-requests";
+
+    sqlx::query(r#"INSERT INTO "Holiday"(id,"holidayCalendarId",date,name) VALUES($1,$2,'2030-01-01','Jour de test')"#)
+        .bind(id())
+        .bind(&t.org)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    let body = serde_json::json!({
+        "leaveTypeId": t.org,
+        "startDate": "2030-12-31",
+        "endDate": "2031-01-02",
+        "startPart": "AFTERNOON",
+        "endPart": "MORNING"
+    });
+
+    let created = post(&t.app, endpoint, &t.cookie, body.to_string()).await;
+    assert_eq!(created.status, 201);
+    let request = created.json();
+    let request_id = request["id"].as_str().unwrap().to_owned();
+    assert_eq!(request["status"], "DRAFT");
+    assert_eq!(request["version"], 1);
+    let account_2030 = id();
+    sqlx::query(
+        r#"INSERT INTO "LeaveBalanceAccount"(id,"userId","leaveTypeId","periodStart","periodEnd") VALUES($1,$2,$3,'2030-01-01','2030-12-31')"#,
+    )
+    .bind(&account_2030)
+    .bind(&t.owner)
+    .bind(&t.org)
+    .execute(&t.db)
+    .await
+    .unwrap();
+    sqlx::query(
+        r#"INSERT INTO "LeaveBalanceTransaction"(id,"accountId",type,quantity,"effectiveDate") VALUES($1,$2,'ALLOCATION',4,'2030-01-01'),($3,$4,'ALLOCATION',4,'2031-01-01')"#,
+    )
+    .bind(id())
+    .bind(&account_2030)
+    .bind(id())
+    .bind(&t.account)
+    .execute(&t.db)
+    .await
+    .unwrap();
+
+    let actions = format!("/api/v1/leave-requests/{request_id}/actions");
+    let act = |action: &str, version: i32, manager: bool| {
+        let cookie = if manager { &t.manager_cookie } else { &t.cookie };
+        post(
+            &t.app,
+            &actions,
+            cookie,
+            serde_json::json!({"action":action,"version":version,"comment":"Contrôle"}).to_string(),
+        )
+    };
+
+    // Le 31 décembre après-midi et le 2 janvier au matin sont débités sur deux exercices.
+    let balances = |total, consumed, restored| {
+        ["2030-01-01", "2031-01-01"].map(|date| (date.to_owned(), total, consumed, restored))
+    };
+    let submitted = act("submit", 1, false).await;
+    assert_eq!(submitted.status, 200);
+    assert_eq!(submitted.json()["status"], "PENDING");
+    assert_eq!(submitted.json()["version"], 2);
+
+    assert_eq!(ledger(&t, &account_2030).await, balances(3.5, 0., 0.));
+    let approved = act("approve", 2, true).await;
+    assert_eq!(approved.status, 200);
+    assert_eq!(approved.json()["status"], "APPROVED");
+    assert_eq!(approved.json()["version"], 3);
+
+    async fn ledger(t: &LeaveCase, earlier: &str) -> Vec<(String, f64, f64, f64)> {
+        sqlx::query_as(
+            r#"SELECT a."periodStart",sum(b.quantity)::float8,
+            coalesce(sum(b.quantity) FILTER (WHERE b.type='CONSUMPTION'),0)::float8,
+            coalesce(sum(b.quantity) FILTER (WHERE b.type='RESTITUTION'),0)::float8
+            FROM "LeaveBalanceAccount" a JOIN "LeaveBalanceTransaction" b ON b."accountId"=a.id
+            WHERE a.id IN ($1,$2) GROUP BY a."periodStart" ORDER BY a."periodStart""#,
+        )
+        .bind(earlier)
+        .bind(&t.account)
+        .fetch_all(&t.db)
+        .await
+        .unwrap()
+    }
+    async fn calendar(t: &LeaveCase, present: bool) {
+        for (day, n) in [("2030-12-31", 1), ("2031-01-02", 2)] {
+            let path =
+                format!("/calendrier?mois={}&jour={day}&equipe={}&affichage=liste&periode=mois", &day[..7], t.org);
+            let r = get(&t.app, &path, &t.manager_cookie).await;
+            assert_eq!(r.status, 200);
+            assert!(r.body.contains(r#"id="calendrier-surface""#));
+            // La liste civile inclut le 1er janvier férié, sans le débiter.
+            assert_eq!(r.body.matches(r#"<div class="absence""#).count(), if present { n } else { 0 }, "{day}");
+        }
+    }
+
+    assert_eq!(ledger(&t, &account_2030).await, balances(3.5, -0.5, 0.));
+    calendar(&t, true).await;
+
+    let csv = get(&t.app, "/api/v1/exports/demandes?format=interop-v1&du=2030-12-31&au=2031-01-02", &t.cookie).await;
+    assert_eq!(csv.status, 200);
+    assert!(csv.body.contains(";2030-12-31;AFTERNOON;2031-01-02;MORNING;1;APPROVED;"));
+
+    let pending = act("request-cancellation", 3, false).await;
+    assert_eq!(pending.status, 200);
+    assert_eq!(pending.json()["status"], "CANCELLATION_PENDING");
+    assert_eq!(ledger(&t, &account_2030).await, balances(3.5, -0.5, 0.));
+    let cancelled = act("approve-cancellation", 4, true).await;
+    assert_eq!(cancelled.status, 200);
+    assert_eq!(cancelled.json()["status"], "CANCELLED");
+    assert_eq!(ledger(&t, &account_2030).await, balances(4., -0.5, 0.5));
+    calendar(&t, false).await;
+
+    let audit: Vec<(String, String)> = sqlx::query_as(
+        r#"SELECT action,"actorId" FROM "AuditEvent" WHERE "organizationId"=$1 AND "subjectId"=$2
+           AND action IN ('leave_request.submit','leave_request.approve','leave_request.request_cancellation',
+                          'leave_request.cancellation_approve') ORDER BY action"#,
+    )
+    .bind(&t.org)
+    .bind(&request_id)
+    .fetch_all(&t.db)
+    .await
+    .unwrap();
+    assert_eq!(
+        audit,
+        [
+            ("leave_request.approve".into(), t.manager.clone()),
+            ("leave_request.cancellation_approve".into(), t.manager),
+            ("leave_request.request_cancellation".into(), t.owner.clone()),
+            ("leave_request.submit".into(), t.owner),
+        ]
+    );
+}
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn calendar_today_follows_the_local_midnight_in_paris() {
+    let t = LeaveCase::new().await;
+    for (time, label) in [
+        ("2027-05-16T21:59:59Z", "16 mai 2027"),
+        ("2027-05-16T22:00:00Z", "17 mai 2027"),
+        ("2026-12-27T16:00:00Z", "27 décembre 2026"),
+    ] {
+        let now = time.parse::<chrono::DateTime<chrono::Utc>>().unwrap();
+        let app = t.app.clone().layer(axum::Extension(now));
+        let list = get(&app, "/calendrier?affichage=liste&periode=mois", &t.manager_cookie).await;
+        assert_eq!(list.status, 200);
+        let marker = r#"id="liste-aujourdhui""#;
+        assert_eq!(list.body.matches(marker).count(), 1);
+        let today = list.body.split_once(marker).unwrap().1.split_once("</article>").unwrap().0;
+        assert!(today.contains(label), "{time}");
+    }
+}

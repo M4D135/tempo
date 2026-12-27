@@ -105,6 +105,7 @@ fn window(
 pub(super) async fn page(
     State(app): State<App>,
     Extension(u): Extension<Option<User>>,
+    instant: Option<Extension<chrono::DateTime<Utc>>>,
     h: HeaderMap,
     RawQuery(q): RawQuery,
 ) -> Result<Response> {
@@ -113,7 +114,9 @@ pub(super) async fn page(
         Err(r) => return Ok(r.into_response()),
     };
     let (q, duplicate) = fields(q);
-    let today = Utc::now().with_timezone(&u.zone).date_naive();
+    // Le banc de rendu peut fournir un instant dans les extensions internes de la requête.
+    let now = instant.map(|Extension(value)| value).unwrap_or_else(Utc::now);
+    let today = now.with_timezone(&u.zone).date_naive();
     let mut tx = app.config.pool.begin().await?;
     sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ").execute(&mut *tx).await?;
     let permissions = acl::effective(&mut tx, &u).await?;

@@ -2895,6 +2895,8 @@ body:has(main>.auth)>header .brand small{display:block;color:var(--faint);letter
 /* Isoler la peinture du bandeau de la grille défilante, en conservant les menus au-dessus des filtres. */
 @media screen and (max-width:63.99rem){
   main:has(.planning-frame) .cal-heading:not(:has(details[open])){will-change:transform;transform:translateZ(0)}
+  /* La grille défilante et ses filtres ont des calques de peinture distincts sur mobile. */
+  main:has(.planning-frame .cal) #cal-options .calbar{will-change:opacity}
 }
 @media screen and (min-width:64rem){
   main:has(.planning-frame .cal:not(.short-week)) .cal-heading:not(:has(details[open])){transform:translateZ(0)}

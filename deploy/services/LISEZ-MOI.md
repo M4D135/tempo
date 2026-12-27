@@ -133,7 +133,11 @@ Ouvrir `/premiere-installation`, saisir le code, créer l’organisation puis le
 
 ## 5. Production après création du compte
 
-Activer exactement un ordonnanceur. Les horaires et les durées limites figurent dans `site/taches.tsv`. Interdire le chevauchement d’une même tâche. Pour Kubernetes, appliquer le fichier suivant uniquement après la recette.
+Activer exactement un ordonnanceur. Neuf des dix tâches applicatives sont automatiques par défaut. La recharge des soldes reste disponible à la demande. N’activer son exécution quotidienne à 01 h 45 qu’après accord explicite de l’exploitant.
+
+Pour Kubernetes, le manifeste installe `tempo-recharge` avec `spec.suspend` à `true`. Pour activer la recharge, définir cette valeur à `false` dans la configuration gérée de l’instance. Préserver ce choix lors des mises à jour et des reprises après maintenance.
+
+Les horaires et les durées limites figurent dans `site/taches.tsv`. Interdire le chevauchement d’une même tâche. Pour Kubernetes, appliquer le fichier suivant uniquement après la recette.
 
 ```sh
 kubectl -n "$NS" apply -f "$K/04-taches.yaml"
@@ -141,14 +145,14 @@ kubectl -n "$NS" get cronjob -l app=tempo-taches
 kubectl -n "$NS" get jobs --sort-by=.metadata.creationTimestamp
 ```
 
-Pour Compose, le service planificateur exécute les dix scripts de l’image selon le calendrier Europe/Paris. Garder une seule instance. Il ne rejoue pas les créneaux manqués après une interruption. Le profil ponctuel sert à lancer une commande ciblée. Ne jamais démarrer globalement ce profil.
+Pour Compose, le planificateur utilise le fuseau Europe/Paris. La variable `TEMPO_SCHEDULER_RECHARGE_ENABLED` vaut `0` par défaut. Pour activer la recharge, fournir `1` à Compose et recréer le planificateur. Pour la désactiver, rétablir `0` et le recréer. Garder une seule instance. Il ne rejoue pas les créneaux manqués après une interruption. Le profil ponctuel sert à lancer une commande ciblée. Ne jamais démarrer globalement ce profil.
 
 ```sh
 docker compose -f site/compose.yaml --profile horloge up -d planificateur
 docker compose -f site/compose.yaml logs --tail 30 planificateur
 ```
 
-Un ordonnanceur tiers peut remplacer les deux variantes. Pour chaque tâche, lancer le service Compose portant son nom ou reproduire le conteneur du CronJob correspondant. Les deux opérations de sauvegarde et de test de restauration doivent être programmées sur la plateforme. Elles ne sont pas incluses dans les dix tâches métier.
+Un ordonnanceur tiers peut remplacer les deux variantes. Pour chaque tâche activée, lancer le service Compose portant son nom ou reproduire le conteneur du CronJob correspondant. Les deux opérations de sauvegarde et de test de restauration doivent être programmées sur la plateforme. Elles ne sont pas incluses dans les dix tâches métier.
 
 ## 6. Maintenance
 

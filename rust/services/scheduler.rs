@@ -21,6 +21,19 @@ impl Task {
         Ok(true)
     }
 }
+pub(super) const RECHARGE_ENABLED: &str = "TEMPO_SCHEDULER_RECHARGE_ENABLED";
+
+fn automated_tasks(recharge: &str) -> Result<BTreeMap<JobName, Task>> {
+    let mut all = tasks()?;
+    match recharge {
+        "" | "0" => {
+            all.remove(&JobName::Recharge);
+        }
+        "1" => {}
+        _ => return Err("Activation de la recharge invalide (0 ou 1)."),
+    }
+    Ok(all)
+}
 pub(super) fn tasks() -> Result<BTreeMap<JobName, Task>> {
     let mut schedules = jobs::job_schedules();
     jobs::tracked_jobs()
@@ -72,7 +85,7 @@ pub async fn scheduler(shutdown: impl Future<Output = ()>) -> Result<()> {
         return Err("Planificateur réservé à la production.");
     }
     control::check("taches").await?;
-    let mut tasks = tasks()?;
+    let mut tasks = automated_tasks(&env(RECHARGE_ENABLED))?;
     println!("Tempo | planificateur | Europe/Paris | {} tâches", tasks.len());
     let (exit, stop) = watch::channel(false);
     let mut children = JoinSet::new();
@@ -116,6 +129,43 @@ mod tests {
         assert_eq!(tasks.len(), 10);
         assert!(tasks.values().all(|t| !t.timeout.is_zero()));
         assert_eq!(tasks[&JobName::Closeout].command, "close-year");
+    }
+    #[test]
+    fn recharge_requires_explicit_activation() {
+        for setting in ["", "0"] {
+            let default = automated_tasks(setting).unwrap();
+            assert_eq!(default.len(), 9);
+            assert!(!default.contains_key(&JobName::Recharge));
+        }
+        let enabled = automated_tasks("1").unwrap();
+        assert_eq!(enabled.len(), 10);
+        assert!(enabled.contains_key(&JobName::Recharge));
+        assert!(automated_tasks("yes").is_err());
+    }
+    #[test]
+    fn ten_application_commands_match_the_original_schedules() {
+        let tasks = tasks().unwrap();
+        let original = [
+            ("accrual", "accrual", "*-*-01 01:30:00 Europe/Paris", 120, 1800),
+            ("attendance-reminders", "attendance-reminders", "*:0/5", 30, 240),
+            ("closeout", "close-year", "*-*-* 04:05:00 Europe/Paris", 120, 1800),
+            ("email-outbox", "email-outbox", "*:0/5", 30, 1500),
+            ("offboarding-sweep", "offboarding-sweep", "*-*-* 03:45:00 Europe/Paris", 120, 1800),
+            ("projection", "projection", "*-*-01 02:10:00 Europe/Paris", 120, 1800),
+            ("recharge", "recharge", "*-*-* 01:45:00 Europe/Paris", 120, 1800),
+            ("reminders", "reminders", "*-*-* 08:00:00 Europe/Paris", 120, 1800),
+            ("retention", "retention", "*-*-* 04:30:00 Europe/Paris", 120, 1800),
+            ("shift-swap-expiry", "shift-swap-expiry", "*:0/5", 30, 240),
+        ];
+        assert_eq!(tasks.len(), original.len());
+        for (name, command, calendar, grace, timeout) in original {
+            let job = jobs::parse_job_name(name).unwrap();
+            let task = &tasks[&job];
+            assert_eq!(task.command, command);
+            assert_eq!(task.cadence, jobs::parse_on_calendar(calendar).unwrap(), "{name}");
+            assert_eq!(task.timeout, Duration::from_secs(timeout));
+            assert_eq!(jobs::schedule_for(job).grace_minutes, grace);
+        }
     }
     #[test]
     fn no_replay_or_late_start_after_clock_adjustment() {
