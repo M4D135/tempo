@@ -132,10 +132,14 @@ pub(super) async fn queue(State(app): State<App>, Extension(u): Extension<Option
             @for row in pending {
                 section.account-request{
                     div{
-                        h2{(row.try_get::<&str,_>("firstName")?)" "(row.try_get::<&str,_>("lastName")?)}
-                        p{(row.try_get::<&str,_>("email")?)}
-                        @let created=row.civil::<chrono::NaiveDateTime>("created")?.and_utc().with_timezone(&u.zone);
-                        p{(created.format("%-d"))" "(crate::calendar::MONTH_NAMES[chrono::Datelike::month0(&created) as usize])" à "(created.format("%H:%M"))}
+                        div.request-identity{
+                            div{
+                                h2{(row.try_get::<&str,_>("firstName")?)" "(row.try_get::<&str,_>("lastName")?)}
+                                p{(row.try_get::<&str,_>("email")?)}
+                            }
+                            @let created=row.civil::<chrono::NaiveDateTime>("created")?.and_utc().with_timezone(&u.zone);
+                            p{(created.format("%-d"))" "(crate::calendar::MONTH_NAMES[chrono::Datelike::month0(&created) as usize])" à "(created.format("%H:%M"))}
+                        }
                         @if let Some(message)=row.try_get::<Option<&str>,_>("message")?{blockquote{"« "(message)" »"}}
                     }
                     form method="post" action=(format!("/admin/comptes/{}",row.try_get::<&str,_>("id")?)){
