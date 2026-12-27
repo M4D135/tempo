@@ -33,7 +33,7 @@ pub(in crate::web) async fn page(State(app): State<App>, Extension(u): Extension
             p{"Réglez les seuils des activités dont vous êtes responsable ou suppléant."}
             @if teams.is_empty(){
                 div.empty-mail.continuity-empty{
-                    (crate::web::icons::icon("ShieldCheck"))
+                    div.empty-icon{(crate::web::icons::icon("ShieldCheck"))}
                     h2{"Aucune activité assignée"}
                     p{"Un administrateur peut vous désigner responsable ou suppléant d’une activité."}
                 }

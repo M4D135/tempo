@@ -349,9 +349,18 @@ fn table(v: &View, links: &[String]) -> Result<Markup> {
         }
         @else{(days[0].day()) small{(weekday(days[0]).to_lowercase())"."}}
     }
-    @if (!compact||v.data.days.len()==7)&&marked("Férié"){small.holiday-title{(icons::icon("PartyPopper"))"Férié"}}
-    @if (!compact||v.data.days.len()==7)&&marked("Vacances scolaires"){small.school-title title="Vacances scolaires"{(icons::icon("GraduationCap"))"Vac."}}
-    @if marked("Anniversaire"){small title="Anniversaire"{"🎂"}}
+    @if !compact||v.data.days.len()==7{
+        @let holiday=marked("Férié");
+        @let school=marked("Vacances scolaires");
+        @if holiday||school{
+            div.day-markers{
+                @if holiday{small.holiday-title{(icons::icon("PartyPopper"))"Férié"}}
+                @if school{small.school-title title="Vacances scolaires"{(icons::icon("GraduationCap"))"Vac."}}
+            }
+        }
+    }
+    @let birthdays=days.iter().filter_map(|d|v.labels.get(d)).flatten().filter(|m|m.kind=="Anniversaire").count();
+    @if birthdays>0{small.day-birthday title="Anniversaire"{"🎂"@if birthdays>1&&(!compact||v.data.days.len()==7){" ×"(birthdays)}}}
     @if marked("Événement") || marked("Période sensible"){small title="Repère du calendrier"{" •"}}
     }
     }}
@@ -477,10 +486,10 @@ fn absences(entries: &[DayAbsence<'_>]) -> Markup {
 fn legend(v: &View) -> Markup {
     html! {
             div.list-key{
-                span.key-away{"Absence confirmée (couleur de la personne)"}
-                span.key-pending{b{"NV"}i{}" NV = demande en attente de pré-validation (y compris renvoyée pour modification) — la personne reste comptée présente"}
-                span.key-rest{"Non travaillé"}span.key-out{"Hors équipe sur ces dates"}span.key-today{"Aujourd’hui"}@if v.data.can_contract{span.key-temporary{"repère : contrat temporaire"}}
-                div.marker-key{span{b{"Jour férié"}}span{b{"Vacances scolaires"}}}
+                span.key-away{" Absence confirmée (couleur de la personne)"}
+                span.key-pending{b aria-hidden="true"{"NV"} " " i aria-hidden="true"{}" NV = demande en attente de pré-validation (y compris renvoyée pour modification) — la personne reste comptée présente"}
+                span.key-rest{" Non travaillé"}span.key-out{" Hors équipe sur ces dates"}span.key-today{" Aujourd’hui"}@if v.data.can_contract{span.key-temporary{" repère : contrat temporaire"}}
+                div.marker-key role="list" aria-label="Légende des repères calendaires"{span role="listitem"{b{"Jour férié"}}span role="listitem"{b{"Vacances scolaires"}}}
                 span{"🎂 Anniversaire · 📅 Moment d’équipe"}
             }
     }

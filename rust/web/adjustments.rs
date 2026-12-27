@@ -613,7 +613,7 @@ pub(super) async fn mine(State(app): State<App>, Extension(u): Extension<Option<
                         div.adjust-note.reply{span{"Réponse du manager"}p{(comment)}}
                     }
                     div.adjust-by{
-                        (profile::portrait(&row,false)?)
+                        (profile::menu_portrait(&row)?)
                         @if status=="PENDING"{"En attente de "(name)}
                         @else{"Décision de "(row.try_get::<Option<&str>,_>("decider")?.unwrap_or(name))}
                     }

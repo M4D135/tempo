@@ -148,7 +148,7 @@ pub(in crate::web) async fn page(
             nav.accounts aria-label="Comptes des collaborateurs"{
                 @for ((id,name,team),row) in users.iter().zip(&people){
                     a href=(format!("{PATH}?u={}",clocking::url_encode(id))) aria-current=[(Some(id)==q.u.as_ref()).then_some("page")]{
-                        (profile::portrait(row,false)?) div{(name) @if let Some(team)=team{small{(team)}}}
+                        (profile::menu_portrait(row)?) div{(name) @if let Some(team)=team{small{(team)}}}
                     }
                 }
             }

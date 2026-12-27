@@ -291,6 +291,11 @@ impl Demo {
                 chrome.wait_for(".shell[data-collapsed] #fold-nav:enabled")?;
                 chrome.click("#fold-nav")?;
                 chrome.wait_for(".shell:not([data-collapsed]) #fold-nav:enabled")?;
+                chrome.wait_for("#profil-apparence button[value=frame]:disabled")?;
+                chrome.click("#profil-apparence input[name=zoom]")?;
+                chrome.wait_for("#profil-apparence button[value=frame]:enabled")?;
+                chrome.click("#profil-apparence .recenter")?;
+                chrome.wait_for("#profil-apparence button[value=frame]:disabled")?;
                 chrome.click("#profil-apparence [data-group='animals-nature']")?;
                 chrome.click("#profil-apparence .results [data-emoji]")?;
                 chrome.wait_for("#profil-apparence .results [data-emoji][aria-pressed=true]")?;

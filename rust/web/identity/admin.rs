@@ -65,9 +65,14 @@ async fn display(c: &Config, u: &User, message: Option<&str>) -> Result<Response
                 }
             }
             @if c.environment=="dev"&&!c.identity.host&&founder{
-                h2{"Administration locale de développement"}
-                p{"L’opération utilise les paramètres de l’environnement. Elle déconnecte les sessions du compte local existant."}
-                form method="post" action=(PATH){button name="action" value="provision"{"Provisionner le compte admin local"}}
+                section.record.identity-state{
+                    h2{"Compte admin local de développement"}
+                    p{"Ce compte reste utilisable quand l’autorité partagée est injoignable. Le provisionnement utilise les paramètres de l’environnement et déconnecte les sessions du compte local existant."}
+                    form method="post" action=(PATH){
+                        button.secondary name="action" value="provision"{(crate::web::icons::icon("KeyRound"))"Provisionner le compte admin local"}
+                    }
+                    p{"Réservé au développement. Le mot de passe est fourni hors dépôt."}
+                }
             }
         },
         true,

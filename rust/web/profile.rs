@@ -10,6 +10,16 @@ pub(super) fn portrait(row: &PgRow, team: bool) -> Result<Markup> {
 pub(super) fn menu_portrait(row: &PgRow) -> Result<Markup> {
     portrait_for(row, false, true)
 }
+fn initials(name: &str) -> String {
+    name.split_whitespace().take(2).filter_map(|word| word.chars().next()).flat_map(char::to_uppercase).collect()
+}
+
+#[test]
+fn avatar_uses_the_first_two_initials_after_reset() {
+    assert_eq!(initials("Éva  de Mûr"), "ÉD");
+    assert_eq!(initials("lou"), "L");
+}
+
 fn portrait_for(row: &PgRow, team: bool, menu: bool) -> Result<Markup> {
     let id: String = row.try_get("id")?;
     let image = row.try_get::<String, _>("kind")? == "IMAGE";
@@ -35,12 +45,12 @@ fn portrait_for(row: &PgRow, team: bool, menu: bool) -> Result<Markup> {
     let picture = if team { format!("/team-avatars/{id}") } else { format!("/avatars/{id}") };
     let transform = format!("translate({} {}) scale({zoom}) translate(-50 -50)", 50 + x, 50 + y);
     Ok(html! {
-                svg.portrait.emoji-face[!image && !emoji.is_empty()] width="60" height="60" viewBox="0 0 100 100" aria-hidden="true"{
+                svg.portrait.emoji-face[!image && !emoji.is_empty()].initials[!image && emoji.is_empty()] data-color=(&color) width="60" height="60" viewBox="0 0 100 100" aria-hidden="true"{
                     rect width="100" height="100" fill=(color){}
                     g transform=(transform){
                         @if image {image width="100" height="100" preserveAspectRatio="xMidYMid slice" href=(picture){}}
                         text x="50" y="52" text-anchor="middle" dominant-baseline="central" font-size="72" display=[image.then_some("none")] fill="white" {
-                          @if emoji.is_empty(){(name.chars().next().unwrap_or('T'))}@else{(&emoji)}
+                          @if emoji.is_empty(){(initials(&name))}@else{(&emoji)}
                         }
                     }
                 }
@@ -120,7 +130,10 @@ pub(super) fn avatar(row: &PgRow, team: bool, expanded: bool) -> Result<Markup> 
                         label{(icons::icon("ZoomIn"))" Zoom " output{((zoom*100.).round() as i32)" %"} input type="range" min="0.7" max="2.5" step="0.01" value=(zoom) name="zoom";}
                         label{"Horizontal" input type="range" min="-100" max="100" value=(x) name="offsetX";}
                         label{"Vertical" input type="range" min="-100" max="100" value=(y) name="offsetY";}
-                        button.secondary.recenter type="button" hidden{(icons::icon("RotateCcw"))" Recentrer"}
+                        div.frame-actions{
+                            button.secondary.recenter type="button" hidden{(icons::icon("RotateCcw"))" Recentrer"}
+                            button name="action" value="frame"{(icons::icon("Check"))"Enregistrer le cadrage"}
+                        }
                     }
                 }
                 fieldset{legend{"Couleur"}
@@ -134,11 +147,10 @@ pub(super) fn avatar(row: &PgRow, team: bool, expanded: bool) -> Result<Markup> 
                     label{"Libre" input name="color" type="color" value=(color);}
                 }
                 div.avatar-upload{
-                    label{(icons::icon("ImagePlus"))"Importer une image"
+                    label{(icons::icon("ImageUp"))"Importer une image"
                         input type="file" name="avatar" accept="image/png,image/jpeg,image/webp,image/gif";}
-                    button name="action" value="image"{"Envoyer l’image"}
-                    button.secondary name="action" value="reset"{(icons::icon("Shuffle"))@if team{"Réattribuer un emoji"}@else{"Réinitialiser mon avatar"}}
-                    button.secondary name="action" value="frame"{"Enregistrer le cadrage"}
+                    button name="action" value="image"{(icons::icon("Check"))"Utiliser cette image"}
+                    button.secondary name="action" value="reset"{(icons::icon("Trash2"))@if team{"Réattribuer un emoji"}@else{"Revenir aux initiales"}}
                 }
                 p.file-hint{"PNG, JPEG, WebP ou GIF animé, 5 Mo maximum. Le cadrage reste modifiable."}
                 p.image-status role="status"{}
@@ -162,7 +174,7 @@ pub(super) async fn page(
         Err(r) => return Ok(r.into_response()),
     };
     let mut tx = app.config.pool.begin().await?;
-    let row=sqlx::query(r#"SELECT id,"identitySource","identitySubjectId","isSuperAdmin",'Mon avatar' AS name,"avatarColor" as color,CASE WHEN "avatarImage" IS NULL THEN 'EMOJI' ELSE 'IMAGE' END AS kind,"avatarEmoji" AS value,
+    let row=sqlx::query(r#"SELECT id,"identitySource","identitySubjectId","isSuperAdmin",COALESCE("displayName","firstName"||' '||"lastName") AS name,"avatarColor" as color,CASE WHEN "avatarImage" IS NULL THEN 'EMOJI' ELSE 'IMAGE' END AS kind,"avatarEmoji" AS value,
         "avatarZoom","avatarOffsetX","avatarOffsetY","notifyDecisions","notifyApprovals","notifyReminders","calendarView","calendarTeamId",
         (SELECT name FROM "Team" t WHERE t.id=u."primaryTeamId" AND t."organizationId"=u."organizationId") AS team,
         (SELECT name FROM "Site" s WHERE s.id=u."siteId" AND s."organizationId"=u."organizationId") AS site,

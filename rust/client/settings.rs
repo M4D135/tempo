@@ -428,9 +428,19 @@ fn member_search(doc: &Document, form: Element) -> Result {
 #[path = "../banner_ink.rs"]
 mod banner_ink;
 
+fn is_valid_hex_color(value: &str) -> bool {
+    value.len() == 7 && value.starts_with('#') && value.as_bytes()[1..].iter().all(u8::is_ascii_hexdigit)
+}
+
+// Fond inférieur : 1 - 0.45, comme mixWithBlack(base, 0.45) de l'original.
 fn banner_preview(form: Element) -> Result {
     let preview = get(&form, ".banner-preview")?.dyn_into::<web_sys::HtmlElement>()?;
-    let title = get(&preview, "strong")?;
+    let viewport = get(&preview, ".banner-preview__viewport")?;
+    let title = get(&preview, ".banner-preview__title")?;
+    let separator = get(&preview, ".banner-preview__separator")?;
+    let message_text = get(&preview, ".banner-preview__text")?;
+    let sr_only = get(&preview, ".sr-only")?;
+    let team_color = preview.get_attribute("data-team-color").unwrap_or_default();
     let scope = form.closest("details[data-team]")?.ok_or(JsValue::NULL)?;
     let state = scope.query_selector(".banner-state")?;
     let label = input(&form, "label")?;
@@ -443,17 +453,39 @@ fn banner_preview(form: Element) -> Result {
     let update = move |_: Event| {
         let color = |el: &HtmlInputElement| {
             let value = el.value();
-            (value.len() == 7 && value.starts_with('#') && value.as_bytes()[1..].iter().all(u8::is_ascii_hexdigit))
-                .then_some(value)
+            is_valid_hex_color(&value).then_some(value)
         };
-        let bg = color(&bg).unwrap_or_else(|| "#101624".into());
-        let ink = banner_ink::readable(&bg, color(&ink).as_deref());
-        preview.style().set_property("background-color", &bg)?;
-        preview.style().set_property("color", &ink)?;
-        preview.style().set_property("font-size", &format!("{}%", size.value_as_number().clamp(70.0, 160.0)))?;
+        let custom_bg = color(&bg);
+        let custom_ink = color(&ink);
+        let (calculated_ink, bottom) =
+            banner_ink::preview::preview_colors(&team_color, custom_bg.as_deref(), custom_ink.as_deref());
+        let style = preview.style();
+        if let Some((top, bottom)) = custom_bg.zip(bottom) {
+            style.set_property("--led-bg-top", &top)?;
+            style.set_property("--led-bg-bottom", &bottom)?;
+        } else {
+            style.remove_property("--led-bg-top")?;
+            style.remove_property("--led-bg-bottom")?;
+        }
+        if is_valid_hex_color(&team_color) {
+            style.set_property("--led-accent", &team_color)?;
+        }
+        style.set_property("--led-ink", &calculated_ink)?;
+        let scale = size.value_as_number();
+        let scale = if scale.is_finite() { scale.clamp(70.0, 160.0) / 100.0 } else { 1.0 };
+        style.set_property("--led-font-scale", &scale.to_string())?;
+        let preview_title = label.value().trim().to_owned();
+        let preview_message = message_text.text_content().unwrap_or_default().trim().to_owned();
+        let full_text =
+            if preview_title.is_empty() { preview_message } else { format!("{preview_title} — {preview_message}") };
+        let duration_seconds = ((full_text.encode_utf16().count() as f64 * 0.24).round().clamp(18.0, 46.0)) as u32;
+        preview.style().set_property("--led-duration", &format!("{duration_seconds}s"))?;
         preview.set_attribute("data-font", &font.value())?;
         preview.set_attribute("data-height", &height.value())?;
-        title.set_text_content(Some(label.value().trim()));
+        title.set_text_content(Some(&preview_title));
+        separator.toggle_attribute_with_force("hidden", preview_title.is_empty())?;
+        viewport.set_attribute("aria-label", &full_text)?;
+        sr_only.set_text_content(Some(&full_text));
         if let Some(state) = &state {
             state.set_text_content(Some(if enabled.checked() { "Visible" } else { "Masqué" }));
             state.class_list().toggle_with_force("visible", enabled.checked())?;

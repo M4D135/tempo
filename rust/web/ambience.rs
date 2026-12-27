@@ -126,7 +126,13 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
                         ("seasonsEnabled","Décorations saisonnières","Halo coloré statique et cadré en haut de l’accueil (Noël, Pâques, saisons…), sans pictogramme derrière les contenus.") ]{
                         label.celebration-row{span{strong{(label)}small{(help)}}input type="checkbox" role="switch" name=(k) checked[s[k]==true];}
                     }
-                    label{"Intensité" select name="seasonDensity"{option value="normal"{"Normale"}option value="subtle" selected[s["seasonDensity"]=="subtle"]{"Discrète"}}}
+                    div.season-density.celebration-row{
+                        span{strong{"Intensité du décor"}small{"Discrète atténue encore les halos et les lignes d’accent."}}
+                        div.season-density-options role="radiogroup" aria-label="Intensité du décor"{
+                            label.season-density-option{input type="radio" name="seasonDensity" value="normal" checked[s["seasonDensity"]!="subtle"];span{"Normale"}}
+                            label.season-density-option{input type="radio" name="seasonDensity" value="subtle" checked[s["seasonDensity"]=="subtle"];span{"Discrète"}}
+                        }
+                    }
                     button name="action" value="birthday"{"Enregistrer les célébrations"}
                     (card(&s,&u.first))
                 }

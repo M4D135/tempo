@@ -61,6 +61,18 @@ impl Studio {
             root,
         })
     }
+    // Ne proposer le cadrage seul que pour l’avatar enregistré.
+    fn frame_action(&self) -> Result {
+        let changed = [&self.zoom, &self.x, &self.y, &self.color]
+            .iter()
+            .any(|field| !field.value().eq_ignore_ascii_case(&field.default_value()));
+        let same = self.emoji.value() == self.emoji.default_value()
+            && (!self.emoji.value().is_empty()
+                || self.preview.query_selector("image:not([data-local]):not([display=none])")?.is_some());
+        let local = self.preview.query_selector("image[data-local]")?.is_some();
+        find(&self.root, "button[value=frame]")?.toggle_attribute_with_force("disabled", !changed || !same || local)?;
+        Ok(())
+    }
     fn frame(&self) -> Result {
         let zoom = self.zoom.value_as_number();
         find(&self.root, "output")?.set_text_content(Some(&format!("{} %", (zoom * 100.).round())));
@@ -71,13 +83,16 @@ impl Studio {
                 50. + self.x.value_as_number(),
                 50. + self.y.value_as_number()
             ),
-        )
+        )?;
+        self.frame_action()
     }
     fn recolor(&self) -> Result {
         self.preview.set_attribute("data-color", &self.color.value())?;
+        find(&self.preview, "svg.portrait")?.set_attribute("data-color", &self.color.value())?;
         find(&self.preview, "rect")?.set_attribute("fill", &self.color.value())?;
         find(&self.preview, ".aura circle")?.set_attribute("fill", &self.color.value())?;
-        pressed(&self.root, "button[data-color]", "data-color", &self.color.value())
+        pressed(&self.root, "button[data-color]", "data-color", &self.color.value())?;
+        self.frame_action()
     }
     fn clear_upload(&self) -> Result {
         if let Some(img) = self.preview.query_selector("image[data-local]")? {
@@ -87,7 +102,7 @@ impl Studio {
             img.remove();
         }
         find(&self.root, ".image-status")?.set_text_content(None);
-        find(&self.root, "button[value=frame]")?.remove_attribute("disabled")?;
+        self.frame_action()?;
         find(&self.root, "button[value=image]")?.set_attribute("disabled", "")?;
         Ok(())
     }
@@ -121,13 +136,17 @@ impl Studio {
         self.clear_upload()?;
         input(&self.root, "avatar")?.set_value("");
         self.emoji.set_value(&glyph);
+        let face = find(&self.preview, "svg.portrait")?;
+        face.class_list().remove_1("initials")?;
+        face.class_list().add_1("emoji-face")?;
         let text = find(&self.preview, "text")?;
         text.remove_attribute("display")?;
         text.set_text_content(Some(&glyph));
         if let Some(img) = self.preview.query_selector("image")? {
             img.set_attribute("display", "none")?;
         }
-        pressed(&self.root, "button[data-emoji]", "data-emoji", &glyph)
+        pressed(&self.root, "button[data-emoji]", "data-emoji", &glyph)?;
+        self.frame_action()
     }
     fn filter(&self) -> Result {
         let query = String::from(js_sys::JsString::from(self.search.value()).normalize("NFD"))

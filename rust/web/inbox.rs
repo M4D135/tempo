@@ -170,7 +170,7 @@ pub(super) async fn conversations(State(app): State<App>, Extension(u): Extensio
             @if !u.messaging{p{"La messagerie est désactivée. Vos conversations restent consultables."}}
             @if rows.iter().any(|r|r.4>0){form method="post" action="/messagerie"{button name="action" value="all"{"Tout marquer comme lu"}}}
             section.empty-mail[rows.is_empty()]{
-                @if rows.is_empty(){(icons::icon("Send"))h2{"Aucun message"}
+                @if rows.is_empty(){div.empty-icon{(icons::icon("Send"))}h2{"Aucun message"}
                     p{"Votre messagerie est vide. Les échanges avec votre équipe apparaîtront ici."}
                     @if allowed{a href="/messagerie/envoyer"{(icons::icon("Plus"))"Premier message"}}
                 }

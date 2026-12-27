@@ -139,18 +139,18 @@ pub(in crate::web) async fn page(State(app): State<App>, Extension(u): Extension
         "Recharges programmées",
         html! {
             h1{"Programmes de recharge"}
-            p{"Crédits récurrents planifiés. OFF par défaut. Un programme ne crédite qu’une fois activé, et le minuteur reste désactivé tant que l’exploitation ne l’a pas allumé."}
+            p{"Crédits récurrents planifiés. OFF par défaut : un programme ne crédite qu’une fois activé, et le minuteur reste non activé tant que l’exploitation ne l’a pas allumé."}
             section.recharge-state{
                 h2{"Minuteur d’exécution"}
                 @if let Some(view)=timer{
                     @if let Some(task)=view.tasks.iter().find(|t| t.job == crate::jobs::JobName::Recharge && t.available) {
                         @if task.enabled && task.active{
-                            p{"Minuteur activé. Les occurrences échues sont exécutées automatiquement."}
+                            p{"Minuteur activé : les occurrences échues sont exécutées automatiquement."}
                         } @else {
-                            p{"Minuteur désactivé ("(&task.state)"). Les programmes actifs ne créditeront qu’après activation explicite du minuteur."}
+                            p{"Minuteur désactivé ("(&task.state)") : les programmes actifs ne créditeront qu’après activation explicite du minuteur."}
                         }
                     } @else{
-                        p{"Minuteur non installé ou verrouillé. Les programmes actifs ne seront pas exécutés tant que l’unité tempo-recharge.timer n’est pas installée."}
+                        p{"Minuteur non installé ou verrouillé : les programmes actifs ne seront pas exécutés tant que l’unité tempo-recharge.timer n’est pas installée."}
                     }
                 } @else {
                     p{"État du minuteur indisponible dans cet environnement. Seule l’exploitation peut activer le minuteur de recharge."}

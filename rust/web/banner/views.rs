@@ -80,6 +80,16 @@ fn form(d: &Library, t: Option<&Team>) -> Markup {
     let fallback = empty(team.unwrap_or("__shared__"));
     let p = current.unwrap_or(&fallback);
     let a = &p.appearance;
+    let preview_message = if team.is_none() {
+        "Aperçu en direct du bandeau partagé — celui de toutes les équipes."
+    } else {
+        "Aperçu en direct du bandeau de l’équipe — réglez les couleurs, la police et la hauteur."
+    };
+    let preview_team = t.map_or("Toutes les équipes", |team| team.name.as_str());
+    let preview_initial: String =
+        preview_team.split_whitespace().take(2).filter_map(|s| s.chars().next()).flat_map(char::to_uppercase).collect();
+    let preview_team_color = t.map_or("#5B5BD6", |team| team.color.as_str());
+    let preview_title = p.label.as_deref().unwrap_or_default().trim();
     html! {
         form.form method="post" action=(PATH){
             @if let Some(id)=team{input type="hidden" name="teamId" value=(id);}
@@ -112,9 +122,18 @@ fn form(d: &Library, t: Option<&Team>) -> Markup {
                     input type="number" min="70" max="160" name="fontScale" value=(a.font_scale);
                     small{"Entre 70 et 160 %. Une paire texte/fond illisible est automatiquement remplacée par l’encre calculée."}
                 }
-                div.banner-preview aria-label="Aperçu en direct du bandeau" hidden{
-                    strong{(p.label.as_deref().unwrap_or_default())}
-                    span{(if team.is_none(){"Aperçu en direct du bandeau partagé — celui de toutes les équipes."}else{"Aperçu en direct du bandeau de l’équipe — réglez les couleurs, la police et la hauteur."})}
+                div.banner-preview aria-label="Aperçu en direct du bandeau" data-team-color=(preview_team_color) hidden {
+                    span.banner-preview__identity title=(preview_team) aria-label=(preview_team) {
+                        span.banner-preview__avatar aria-hidden="true"{(preview_initial)}
+                    }
+                    div.banner-preview__viewport tabindex="0" title="Survolez ou sélectionnez le panneau pour mettre le défilement en pause." {
+                        span.sr-only{}
+                        span.banner-preview__track aria-hidden="true" {
+                            span.banner-preview__title{(preview_title)}
+                            span.banner-preview__separator hidden[preview_title.is_empty()]{"◆"}
+                            span.banner-preview__text{(preview_message)}
+                        }
+                    }
                 }
             }
             @if team.is_some(){button name="action" value="config"{"Enregistrer ce bandeau"}}

@@ -80,7 +80,7 @@ pub(super) async fn rules_page(State(app): State<App>, Extension(u): Extension<O
         html! {
             (pages::back_to_admin()) h1{"Règles de congés applicables"}
             p{"Enregistre les choix explicites de l’organisation. Aucun calcul n’est déduit tant qu’un sujet reste non défini."}
-            div.info-panel{"Tant qu’un sujet est « Non défini », Tempo ne calcule ni ne crédite rien pour ce sujet. Ce réglage ne constitue ni un avis juridique ni une preuve de conformité. Aucune valeur n’est choisie à la place de l’organisation."}
+            div.info-panel{(icons::icon("Info"))"Tant qu’un sujet est « Non défini », Tempo ne calcule ni ne crédite rien pour ce sujet. Ce réglage ne constitue ni un avis juridique ni une preuve de conformité. Aucune valeur n’est choisie à la place de l’organisation."}
             @for (key,label) in SUBJECTS{
                 section.record{
                     h2{(label)}

@@ -74,7 +74,7 @@ pub(super) async fn inbox(c: &Config, u: &User, filters: Filters) -> Result<Inbo
                 requested_at: row.civil::<NaiveDateTime>("requested")?.and_utc().to_rfc3339(),
             },
             name: row.try_get("name")?,
-            portrait: profile::portrait(&row, false)?,
+            portrait: profile::menu_portrait(&row)?,
             label: row.try_get("label")?,
             quantity: row.try_get("qty")?,
             delegated: row.try_get("delegated")?,

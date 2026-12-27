@@ -65,6 +65,18 @@ fn saved(h: &HeaderMap, key: &str, list: &'static [(&'static str, &'static str)]
     list.iter().find(|p| Some(p.0) == value.as_deref()).unwrap_or(&list[0]).0
 }
 impl Style {
+    pub(super) fn font_file(self) -> &'static str {
+        match self.font {
+            "ronde" => "nunito",
+            "serif" => "source-serif-4",
+            "mono" => "geist-mono",
+            "grotesque" => "space-grotesk",
+            "jetbrains" => "jetbrains-mono",
+            "sora" | "lora" => self.font,
+            _ => "geist",
+        }
+    }
+
     pub(super) fn from(h: &HeaderMap) -> Self {
         Self { color: saved(h, "theme", COLORS), font: saved(h, "police", FONTS) }
     }
@@ -155,6 +167,16 @@ mod tests {
             }
         }
     }
+    #[test]
+    fn preloaded_fonts_follow_the_selected_typeface() {
+        let css = include_str!("appearance.css");
+        for &(font, _) in FONTS {
+            let file = Style { color: "tempo", font }.font_file();
+            assert!(css.contains(&format!("html[data-font={font}]{{font-family:'{file}'")));
+            assert!(css.contains(&format!("src:url('/fonts/{file}.woff2')")));
+        }
+    }
+
     #[test]
     fn stored_appearance_is_limited_to_known_values() {
         let mut h = HeaderMap::new();

@@ -49,7 +49,13 @@ fn group(id: &str) -> (&'static str, &'static str) {
     }
 }
 fn selected(path: &str, url: &str) -> bool {
-    path == url || path.strip_prefix(url).is_some_and(|s| s.starts_with('/'))
+    let url = url.split_once('?').map_or(url, |(path, _)| path);
+    let in_section = |prefix: &str| path == prefix || path.strip_prefix(prefix).is_some_and(|s| s.starts_with('/'));
+    match url {
+        "/admin" => in_section(url) && !in_section("/admin/audit"),
+        "/mes-conges" => in_section(url) || path.starts_with("/demandes/"),
+        _ => in_section(url),
+    }
 }
 fn feature(path: &str) -> Option<&'static str> {
     let path = path.split(['?', '#']).next()?.trim_end_matches('/');
@@ -286,7 +292,7 @@ pub(super) async fn panel(c: &Config, u: &User, h: &HeaderMap, path: &str) -> Re
         @if a.enabled("balance_projection")&&a.permissions.contains("projection.view.team"){a href="/projection-equipe"{"Projections de congés"}}
         a href="/agences"{"Sites et agences"}
     };
-    let face=sqlx::query(r#"SELECT id, "firstName" AS name, "avatarColor" as color,CASE WHEN "avatarImage" IS NULL THEN 'EMOJI' ELSE 'IMAGE' END AS kind,"avatarEmoji" AS value,
+    let face=sqlx::query(r#"SELECT id, COALESCE("displayName","firstName"||' '||"lastName") AS name, "avatarColor" as color,CASE WHEN "avatarImage" IS NULL THEN 'EMOJI' ELSE 'IMAGE' END AS kind,"avatarEmoji" AS value,
         "avatarZoom","avatarOffsetX","avatarOffsetY" FROM "User" WHERE id=$1 AND "organizationId"=$2"#).bind(&u.id).bind(&u.org).fetch_one(&c.pool).await?;
     let portrait = profile::menu_portrait(&face)?;
     let env = html! { @if c.environment!="prod"{span.environment{(c.environment)}} };
@@ -372,7 +378,7 @@ pub(super) async fn panel(c: &Config, u: &User, h: &HeaderMap, path: &str) -> Re
             if can_create{("poser","/poser","Poser","Plus")}else{("profil","/profil","Profil","UserCircle")},
             if fourth=="pointage"{("pointage",a.mobile_clock.as_deref().unwrap_or("/pointage"),"Badgeuse","Clock3")}else{("calendrier","/calendrier","Calendrier","CalendarDays")}
           ]{
-            a href=(url) aria-label=[(id=="poser").then_some("Poser un congé")] aria-current=[(url.split('?').next()==Some(path)).then_some("page")]{span aria-hidden="true"{(icon(mark))} @if id!="poser"{(label)}}
+            a href=(url) aria-label=[(id=="poser").then_some("Poser un congé")] aria-current=[selected(path,url).then_some("page")]{span aria-hidden="true"{(icon(mark))} @if id!="poser"{(label)}}
           }
           button.secondary.active[more_active] type="button" aria-controls="more-nav" aria-haspopup="dialog" aria-expanded="false"{
               span aria-hidden="true"{(icon("Menu"))}"Plus"
@@ -524,6 +530,18 @@ pub(super) async fn save(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn current_section_follows_audit_and_leave_details() {
+        assert!(selected("/pointage", "/pointage?equipe=1"));
+        assert!(selected("/admin/audit", "/admin/audit"));
+        assert!(!selected("/admin/audit", "/admin"));
+        assert!(selected("/admin/equipes", "/admin"));
+        assert!(selected("/demandes/one", "/mes-conges"));
+        assert!(!selected("/demandes", "/mes-conges"));
+        assert!(!selected("/admin-extra", "/admin"));
+    }
+
     #[test]
     fn internal_only() {
         for value in ["//example.org", "https://example.org", "/a\\b", "/a\nb", "/a:b"] {

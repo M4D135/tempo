@@ -42,7 +42,7 @@ select,textarea{display:block;width:100%;margin-top:.4rem;padding:.7rem;font:inh
 .doc-body :is(ul,ol){padding-left:1.25rem;margin:.75rem 0}
 .doc-body li{margin:.375rem 0}
 .doc-body .scroll{border:1px solid var(--edge);border-radius:1.125rem;margin:.75rem 0}
-.doc-body table{width:100%;border-collapse:collapse;font-size:.875rem;line-height:1.25rem}
+.doc-body table{width:100%;border-collapse:collapse;overflow-wrap:normal;font-size:.875rem;line-height:1.25rem}
 .doc-body :is(td,th){border-bottom:1px solid color-mix(in oklab,var(--edge) 60%,transparent);text-align:left;vertical-align:top;padding:.5rem .75rem}
 .doc-body td:last-child{border-bottom:0}
 .doc-body th{background:var(--sunken);border-color:var(--edge);text-transform:uppercase;font-size:.75rem;line-height:1rem;font-weight:600;letter-spacing:.025em}

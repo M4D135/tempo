@@ -50,6 +50,7 @@
 .connected .homegrid{grid-template-columns:100%;margin-block:1.25rem;gap:1.25rem}
 .connected .homegrid>section{position:relative;padding:1.5rem}
 .connected .homegrid>section>h2{font-size:.875rem;letter-spacing:normal;padding-right:6.25rem}
+.connected :is(#carte-prochaine-absence,#carte-demandes)>h2{letter-spacing:-.015em}
 .homegrid .widget-link{position:absolute;top:1.5rem;right:1.5rem;font-size:.75rem}
 .connected #carte-soldes{padding:0;border:0;background:none;box-shadow:none}
 #carte-soldes .widget-link{top:0;right:.125rem}
@@ -57,6 +58,7 @@
 #carte-soldes .amount{position:relative;margin:0;display:block;padding:1.25rem;background:var(--paper);border:1px solid var(--edge);border-radius:1.125rem;box-shadow:var(--card-shadow);color:var(--muted)}
 #carte-soldes .amount h3{font-size:.68rem;line-height:1.5;text-transform:uppercase;font-weight:600;letter-spacing:.025em;margin:0 2.5rem .375rem 0}
 #carte-soldes .amount>div{line-height:1.25rem}
+#carte-soldes .amount>div:has(strong){letter-spacing:-.0375rem}
 #carte-soldes .amount strong{font-size:1.5rem;line-height:2rem;color:var(--ink);font-weight:600;letter-spacing:-.025em;font-variant-numeric:tabular-nums}
 #carte-soldes .amount small{font-size:.68rem;line-height:1.5;letter-spacing:0;text-transform:none;margin-top:.75rem}
 #carte-soldes .amount b{font-size:inherit;color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}

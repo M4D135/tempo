@@ -21,6 +21,7 @@ pub(super) fn assets() -> Markup {
         link rel="manifest" href="/manifest.webmanifest";
         link rel="apple-touch-icon" sizes="180x180" href="/apple-icon";
         link rel="icon" href="/icon.svg" type="image/svg+xml";
+        link rel="preload" href={"/fonts/"(appearance::current().font_file())".woff2"} as="font" type="font/woff2" crossorigin="anonymous";
         link rel="stylesheet" href="/tempo.css";
         script type="module" src="/tempo_ui.js"{}
     }

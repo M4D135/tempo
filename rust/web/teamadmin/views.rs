@@ -199,10 +199,19 @@ pub(in crate::web) async fn members(
             section.member-list id="member-list"{
                 @for (row,kind,a,b,active) in matching{
                     div.member-row{details{
-                        summary{(profile::portrait(row,false)?)
+                        summary{(profile::menu_portrait(row)?)
                             span{(row.try_get::<&str,_>("name")?)small{(row.try_get::<&str,_>("email")?)}}
-                            @if let Some(team)=row.try_get::<Option<&str>,_>("current_team")?{small.current-team{(team)}}
-                            span.member-kind{(match kind{"PRIMARY"=>"Principale","SECONDARY"=>"Secondaire",_=>"Sans rattachement"}) @if !active{" · compte inactif"}}}
+                            @if kind=="PRIMARY"{
+                                small.current-team{(icons::icon("UserRoundCheck"))"repère principal"}
+                            }@else if kind=="SECONDARY"{
+                                small.current-team{
+                                    (icons::icon("CalendarRange"))
+                                    @if let Some(start)=a{(start)}@else{"sans début"}
+                                    " → "
+                                    @if let Some(end)=b{(end)}@else{"sans fin"}
+                                }
+                            }
+                            span.member-kind.neutral[kind!="PRIMARY"]{(match kind{"PRIMARY"=>"Principale","SECONDARY"=>"Secondaire",_=>"Hors équipe"}) @if !active{" · compte inactif"}}}
                         p{(row.try_get::<Option<&str>,_>("current_team")?.unwrap_or("Sans équipe principale"))}
                         form method="post" action=(&path){
                             input type="hidden" name="userId" value=(row.try_get::<&str,_>("id")?);

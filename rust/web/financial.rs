@@ -399,7 +399,13 @@ async fn closing(
             (crate::web::pages::back_to_admin())
             h1{"Clôture annuelle des soldes"}
             p{"Expiration des jours non pris et report sur l’année suivante, avec aperçu préalable. Opération idempotente : une année clôturée n’est jamais rejouée."}
-            p.close-year{"Exercice sélectionné : "(start)" → "(end)". Les comptes utilisent l’année de début."}
+            details.other-exercise{
+                summary.close-year title="Autre exercice"{"Exercice sélectionné : "(start)" → "(end)". Les comptes utilisent l’année de début."}
+                form method="get" action=(CLOSE){
+                    label{"Année de début de l’exercice" input type="number" name="annee" min="2000" max="2100" value=(year) required;}
+                    button{"Choisir cet exercice"}
+                }
+            }
             nav.close-years aria-label="Exercice"{@for y in years{
                 a href=(format!("{CLOSE}?annee={y}")) aria-current=[(year==y).then_some("page")]{(y)}
             }}
@@ -422,18 +428,12 @@ async fn closing(
                     @if year<current{
                         form method="post" action=(CLOSE){
                             input type="hidden" name="year" value=(year);
-                            button name="action" value="preview" disabled[closed]{(icons::icon("CircleCheck"))"Lancer la clôture "(year)}
+                            button name="action" value="preview" disabled[closed]{(icons::icon("CirclePlay"))"Lancer la clôture "(year)}
                         }
                     }
                 }
             }
             (result)
-            details.other-exercise{summary{"Autre exercice"}
-                form method="post" action=(CLOSE){
-                    label{"Année de début de l’exercice" input type="number" name="year" min="2000" max="2100" value=(year) required;}
-                    button name="action" value="preview"{"Calculer l’aperçu"}
-                }
-            }
             @if !history.is_empty(){
                 section{h2{"Historique"}
                     @for (year,status,date) in history{

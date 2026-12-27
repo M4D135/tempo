@@ -273,9 +273,9 @@ pub(super) async fn page(
             div.rules-notice.period-notice{
                 (icons::icon("Info"))
                 span{
-                    (t.open_days)" journée(s) ouverte(s). "(duration(t.provisional_milliseconds))" min supplémentaires estimées à la dernière lecture, exclues du temps enregistré. "
-                    (t.unknown_days)" journée(s) échue(s) sans temps réalisé connu, dont "(t.missing_days)" service(s) terminé(s) sans aucun pointage. "
-                    "Elles ne sont ni des zéros validés ni des absences. Repos et jours à venir n’y figurent pas. Les écarts excluent les journées incomplètes ou sans prévu."
+                    (t.open_days)" journée(s) ouverte(s) : "(duration(t.provisional_milliseconds))" min supplémentaires estimées à la dernière lecture, exclues du temps enregistré. "
+                    (t.unknown_days)" journée(s) échue(s) sans temps réalisé connu, dont "(t.missing_days)" service(s) terminé(s) sans aucun pointage ; elles "
+                    "ne sont ni des zéros validés ni des absences. Repos et jours à venir n’y figurent pas. Les écarts excluent les journées incomplètes ou sans prévu."
                 }
             }
             section.period-report{
@@ -295,7 +295,7 @@ pub(super) async fn page(
                 @if r.page<r.pages{a href=(href(r.page+1)){"Suivante"}}
             }}
             }
-            p.meta{"Lecture du "(now.with_timezone(&u.zone).format("%d/%m/%Y %H:%M"))". Les journées suivent le fuseau de leurs sources. Les services de nuit restent rattachés au jour de leur début. Les soldes de congés et la paie ne sont pas modifiés."}
+            p.meta{"Lecture du "(now.with_timezone(&u.zone).format("%d/%m/%Y %H:%M"))". Les journées suivent le fuseau de leurs sources ; les services de nuit restent rattachés à leur date de début. Les soldes de congés et la paie ne sont pas modifiés."}
         },
         true,
     ))
