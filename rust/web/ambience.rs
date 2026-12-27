@@ -65,26 +65,70 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
     }
     let s = read(&mut tx, &u.org).await?;
     let features = store::organization_features(&mut tx, &u.org).await?;
+    let holidays = p.contains("holiday.manage");
+    let zone = if holidays {
+        holidayadmin::org_zone(&mut tx, &u.org).await?.as_deref().and_then(crate::school::SchoolHolidayZone::parse)
+    } else {
+        None
+    };
     Ok(pages::layout(
         "Modules et ambiances",
         html! {
             (crate::web::pages::back_to_admin())h1{"Ambiances & célébrations"}
             p{"Personnalisez les célébrations et les décors. Leur activation se règle dans Fonctionnalités."}
-            @if daily{p{a href="/admin/messages-du-jour"{"Messages du jour"}@if features.enabled["daily_messages"]{" · activés"}@else{" · désactivés"}}}
-            @if p.contains("holiday.manage"){p{a href="/admin/feries"{"Jours fériés et vacances scolaires"}}}
             @if admin{
                 link rel="stylesheet" href="/ambiances.css";
-                p{"Messagerie "@if features.enabled["messaging"]{"activée"}@else{"désactivée"}" · " a href="/admin/fonctionnalites"{"Gérer les fonctionnalités"}}
+                section.record.ambience-intro{
+                    h2{"Activer les outils de Tempo"}
+                    p{"Les activations sont centralisées pour l’entreprise et les équipes. La messagerie est actuellement "@if features.enabled["messaging"]{"activée."}@else{"désactivée."}}
+                    a href="/admin/fonctionnalites"{"Ouvrir Fonctionnalités →"}
+                }
+            }
+            div.ambience-links{
+                @if daily{
+                    a href="/admin/messages-du-jour"{
+                        strong{"Messages du jour"}span{ @if features.enabled["daily_messages"]{"Activé"}@else{"Désactivé"} }" →"
+                        small{"Catalogue, configuration par équipe, apparence du bandeau et interrupteur."}
+                    }
+                }
+                @if holidays{
+                    a href="/admin/feries"{
+                        strong{"Vacances scolaires"}span{(zone.map_or("Désactivé",|z|z.label()))}" →"
+                        small{"Zone A/B/C/Corse, génération officielle et corrections manuelles."}
+                    }
+                }
+            }
+            @if admin{
                 h2{"Célébrations"}
-                (card(&s,&u.first))
-                form.form method="post" action=(PATH){
-                    label{"Emoji d’anniversaire" input name="birthdayEmoji" value=(s["birthdayEmoji"].as_str().unwrap_or_default());}
-                    label{"Couleur (facultative)" input name="birthdayColor" value=(s["birthdayColor"].as_str().unwrap_or_default()) placeholder="#ffaa22";}
-                    @for (k,label) in [("birthdaySelfCard","Souhaiter son anniversaire à la personne"),("birthdayTeamAlert","Informer ses équipes avec son accord"),("seasonsEnabled","Décorer l’accueil")]{
-                        label{input type="checkbox" name=(k) checked[s[k]==true];(label)}
+                form.record id="celebrations" method="post" action=(PATH){
+                    div{
+                        label for="birthday-symbol"{"Emoji d’anniversaire"}
+                        div.glyph-picker hidden{
+                            @for emoji in ["🎂","🎉","🥳","🎈","🧁","🎁","✨"]{
+                                button.secondary type="button" data-symbol=(emoji){(emoji)}
+                            }
+                        }
+                        input id="birthday-symbol" name="birthdayEmoji" aria-describedby="birthday-help" value=(s["birthdayEmoji"].as_str().unwrap_or_default());
+                        small id="birthday-help"{"Utilisé sur la carte du jour J et l’alerte collègues."}
+                    }
+                    div.birthday-ink data-default="#f5aa22"{
+                        label for="birthday-color"{"Couleur d’accent"}
+                        div{
+                            input type="color" aria-label="Choisir la couleur d’accent" value=(s["birthdayColor"].as_str().unwrap_or("#f5aa22")) hidden;
+                            input id="birthday-color" name="birthdayColor" value=(s["birthdayColor"].as_str().unwrap_or_default()) placeholder="Teinte solaire du thème (défaut)";
+                            button.secondary type="button" hidden{"Défaut"}
+                        }
+                        small{"Bordure et fond des cartes et alertes d’anniversaire."}
+                    }
+                    @for (k,label,help) in [
+                        ("birthdaySelfCard","Carte du jour J","La personne concernée voit une carte dédiée le jour de son anniversaire."),
+                        ("birthdayTeamAlert","Alerte collègues","« Pensez à souhaiter » pour les anniversaires visibles des collègues, uniquement avec leur accord."),
+                        ("seasonsEnabled","Décorations saisonnières","Halo coloré et décor du moment sur l’accueil, selon les fêtes et les saisons.") ]{
+                        label.celebration-row{span{strong{(label)}small{(help)}}input type="checkbox" role="switch" name=(k) checked[s[k]==true];}
                     }
                     label{"Intensité" select name="seasonDensity"{option value="normal"{"Normale"}option value="subtle" selected[s["seasonDensity"]=="subtle"]{"Discrète"}}}
                     button name="action" value="birthday"{"Enregistrer les célébrations"}
+                    (card(&s,&u.first))
                 }
                 h2{"Laboratoire des ambiances"}
                 p{"Désactiver une fête conserve le décor de la saison. Désactiver la saison retire ce décor."}
@@ -111,7 +155,7 @@ fn glyphs(o: &Value) -> Vec<&str> {
     o["glyphs"].as_array().into_iter().flatten().filter_map(Value::as_str).collect()
 }
 fn card(s: &Value, first: &str) -> Markup {
-    html! {section.birthday{strong{(s["birthdayEmoji"].as_str().unwrap_or("🎂"))" Joyeux anniversaire, "(first)" !"}}}
+    html! {section.birthday{strong{span{(s["birthdayEmoji"].as_str().unwrap_or("🎂"))}" Joyeux anniversaire, "(first)" !"}}}
 }
 fn sample(m: &joy::Moment, s: &Value) -> Markup {
     let mut chars = glyphs(&s["ambience"][&m.id]);

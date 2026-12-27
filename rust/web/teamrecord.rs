@@ -554,11 +554,12 @@ pub(super) async fn page(
     Extension(u): Extension<Option<User>>,
     axum::extract::Query(q): axum::extract::Query<std::collections::BTreeMap<String, String>>,
 ) -> Result<Response> {
-    let date = q.get("date").filter(|d| crate::people::is_valid_iso_date(d)).map_or("", String::as_str);
     let u = match pages::signed(u) {
         Ok(u) => u,
         Err(r) => return Ok(r.into_response()),
     };
+    let today = chrono::Utc::now().with_timezone(&u.zone).date_naive().to_string();
+    let date = q.get("date").filter(|d| crate::people::is_valid_iso_date(d)).unwrap_or(&today);
     let mut conn = app.config.pool.acquire().await?;
     let perms = permissions(&mut conn, &u).await?;
     let rights = recording::recording_rights(Some(&perms));
@@ -589,30 +590,30 @@ pub(super) async fn page(
         html! {
             a.back href="/calendrier"{(icons::icon("ArrowLeft"))"Calendrier"}
             h1{"Poser un congé ou une absence pour un collaborateur"}
-            p{"Enregistrez directement, sans pré-validation, un congé ou une absence pour un membre de votre équipe."}
-            section{
+            p{"Enregistrez directement, sans pré-validation, un congé ou une absence pour un membre de votre périmètre. Vérifiez la saisie, puis confirmez."}
+            section.team-record{
                 @if people.is_empty(){p{"Aucune personne dans votre périmètre."}}
                 @else if types.is_empty(){p{"Aucun type d’absence disponible."}}
                 @else{
-                    p{"La saisie est directement validée. La personne reçoit une notification."}
                     form method="post" action="/equipe/absences"{
                         label{"Personne" select name="targetUserId" required{
-                            option value=""{"Choisir"}
+                            option value=""{"Choisir un membre"}
                             @for (id,name) in people{option value=(id){(name)}}
                         }}
-                        label{"Type d’absence" select name="leaveTypeId" required{
-                            option value=""{"Choisir"}
+                        label{"Type de congé ou d’absence" select name="leaveTypeId" required{
+                            option value=""{"Choisir le type"}
                             @for (id,label,debit) in types{option value=(id){(label)(if debit{" · Avec décompte"}else{" · Sans décompte"})}}
                         }}
                         label{"Du" input type="date" name="startDate" required value=(date);}
                         label{"Au" input type="date" name="endDate" required value=(date);}
-                        label{"Pour un seul jour" select name="dayPart"{
+                        label{"Créneau" select name="dayPart"{
                             option value="FULL"{"Toute la journée"} option value="MORNING"{"Matin"} option value="AFTERNOON"{"Après-midi"}
                         }}
                         details{summary{"Pour une absence de plusieurs jours"}
                             label{"Premier jour" select name="startBoundary"{option value="FULL"{"Journée entière"}option value="AFTERNOON"{"Après-midi"}}}
                             label{"Dernier jour" select name="endBoundary"{option value="FULL"{"Journée entière"}option value="MORNING"{"Matin"}}}
                         }
+                        p.meta{"La saisie est directement validée après confirmation. La personne reçoit une notification."}
                         button name="intent" value="preview"{"Vérifier cette absence"}
                     }
                 }

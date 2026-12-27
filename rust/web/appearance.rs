@@ -77,10 +77,11 @@ pub(super) fn picker() -> Markup {
     let style = current();
     html! {
         section id="apparence"{
-            h2{"Thème et police"}
-            p{"Les réglages s’appliquent à ce navigateur. Utilisez le bouton dans l’en-tête pour passer du mode clair au mode sombre."}
+            div.profile-heading{(super::icons::icon("Paintbrush"))
+                div{h2{"Thème et police"}p{"Votre interface, à votre goût · chaque mode a sa teinte dédiée."}}}
             @for (id,title,items,selected) in [("theme","Couleurs",COLORS,style.color),("police","Police",FONTS,style.font)]{
                 h3{(title)}
+                @if id=="theme"{p{"Les réglages s’appliquent à ce navigateur. Utilisez le bouton dans l’en-tête pour passer du mode clair au mode sombre."}}
                 form.palettes method="post" action="/profil/apparence"{
                     @if id=="theme"{input type="hidden" name="police" value=(style.font);}
                     @else{input type="hidden" name="theme" value=(style.color);}

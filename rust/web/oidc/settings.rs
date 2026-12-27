@@ -64,16 +64,16 @@ pub(in crate::web) async fn page(State(app): State<App>, Extension(u): Extension
                         input type="checkbox" role="switch" aria-label="Activer la connexion SSO" name="enabled" checked[enabled];
                     }
                 }
-                section{
+                section.sso-credentials{
                     label{"Émetteur (URL de découverte)" input type="url" name="issuer" placeholder="https://login.microsoftonline.com/VOTRE-TENANT/v2.0" value=(field(&v,"issuer"));}
-                    p.meta{"Entra ID : https://login.microsoftonline.com/<tenant>/v2.0 — le gabarit {tenantid} est accepté."}
+                    p.meta{"Entra ID · https://login.microsoftonline.com/" wbr; "<tenant>/v2.0 — le gabarit {tenantid} est accepté."}
                     label{"Identifiant client" input name="clientId" placeholder="00000000-0000-0000-0000-000000000000" value=(field(&v,"clientId"));}
-                    label{"Secret client" input type="password" name="clientSecret" autocomplete="new-password";}
-                    @if saved{p{"Secret enregistré. Laissez ce champ vide pour le conserver."}}
+                    label{"Secret client" input type="password" name="clientSecret" autocomplete="new-password";
+                        @if saved{span.meta{"Secret enregistré. Laissez ce champ vide pour le conserver."}}}
                     label{"Scopes" input name="scopes" value=(scopes(field(&v,"scopes")));}
                     div{"URL de retour à déclarer chez le fournisseur" code{(redirect(c))}}
-                    button{"Enregistrer la configuration"}
-                    p.meta{"L’appariement se fait par adresse email du compte Tempo, unique et vérifiée par le fournisseur. Sans activation, la connexion reste locale."}
+                    div.sso-save{button{"Enregistrer la configuration"}
+                    p.meta{"L’appariement se fait par adresse email du compte Tempo, unique et vérifiée par le fournisseur. Sans activation, la connexion reste locale."}}
                 }
             }
         },

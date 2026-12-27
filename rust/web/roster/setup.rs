@@ -132,12 +132,12 @@ pub(in crate::web) async fn page(
             h1{"Configurer · "(&t.name)}
             p{"Un parcours unique pour les outils, les horaires, les affectations et la badgeuse. Chaque étape enregistre ses propres réglages."}
             section.record.setup-card{
-                h2{(icons::icon("SlidersHorizontal"))"Configuration de l’équipe"}
-                p{"Les vérifications suivent la date choisie et les règles réellement enregistrées."}
+                div.setup-heading{div{h2{(icons::icon("SlidersHorizontal"))"Configuration de l’équipe"}
+                p{"Les vérifications suivent la date choisie et les règles réellement enregistrées."}}
                 span.setup-status role="status"{
                     @if data.missing.is_empty(){"Toutes les vérifications sont satisfaites."}
                     @else{(data.missing.len())" point(s) à examiner"}
-                }
+                }}
                 form action=(&path) method="get"{
                     input type="hidden" name="step" value=(code(step));
                     label{"Vérifier pour le" input name="date" type="date" value=(date) required;}
@@ -154,9 +154,11 @@ pub(in crate::web) async fn page(
                     }
                 }}
             }
-            h2{(label)}
-            @if step!=Step::Review && let Some(c)=data.checks.iter().find(|c|c.step==step){p{(&c.detail)}}
-            div id="setup-panel"{(body)}
+            @if step!=Step::Tools {
+                h2{(label)}
+                @if step!=Step::Review && let Some(c)=data.checks.iter().find(|c|c.step==step){p{(&c.detail)}}
+            }
+            div id="setup-panel" role="region" aria-label=(label){(body)}
             nav aria-label="Étape suivante"{
                 @if pos>0{a href=(href(steps[pos-1].0)){"Étape précédente"}}
                 @if let Some((s,label))=steps.get(pos+1){a href=(href(*s)){"Continuer vers "(label)}}

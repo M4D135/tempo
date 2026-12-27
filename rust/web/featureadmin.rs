@@ -376,28 +376,32 @@ pub(in crate::web) async fn content(
                 span role="status"{}
                 button{"Enregistrer les fonctionnalités"}
             }
-            @for row in resolved.features.into_iter().filter(|row|group.is_none_or(|g|g==row.feature.group)){
-                @let item=row.feature;
-                section data-group=(item.group) data-key=(item.key) data-parent=[item.parent_key] data-label=(item.label)
-                    data-initial=(if team.is_some(){row.organization_enabled}else{row.initial_enabled})
-                    data-current=(row.configured.map(|v|v.to_string()).unwrap_or_else(||"inherit".into())){
-                    h3{(item.group)" · "(item.label)}
-                    p{(item.description)}
-                    p{"État actuel · "(state(row.effective))}
-                    @if let Some(block)=row.blocked_by.filter(|&b|b!=item.key)
-                       && let Some(parent)=features::CATALOG.iter().find(|f|f.key==block){
-                        p{"Dépend de « "(parent.label)" », actuellement désactivé."}
-                    }
-                    @if team.is_none()||item.team_scoped{
-                        label{(item.label)
-                            select name=(item.key){
-                                option value="keep"{"Conserver · "(row.configured.map(state).unwrap_or("Hérité"))}
-                                option value="inherit"{"Hériter · "(state(if team.is_some(){row.organization_enabled}else{row.initial_enabled}))}
-                                @if team.is_none()||row.organization_enabled{option value="true"{"Activer"}}
-                                option value="false"{"Désactiver"}
+            @for rows in resolved.features.chunk_by(|a,b| a.feature.group==b.feature.group){
+                @if group.is_none_or(|g|g==rows[0].feature.group){
+                    h2.feature-section{(rows[0].feature.group)}
+                    @for row in rows{
+                        @let item=row.feature;
+                        section data-group=(item.group) data-key=(item.key) data-parent=[item.parent_key] data-label=(item.label)
+                            data-initial=(if team.is_some(){row.organization_enabled}else{row.initial_enabled})
+                            data-current=(row.configured.map(|v|v.to_string()).unwrap_or_else(||"inherit".into())){
+                            h3{(item.label)span.active[row.effective]{(state(row.effective))}}
+                            p{(item.description)}
+                            @if let Some(block)=row.blocked_by.filter(|&b|b!=item.key)
+                               && let Some(parent)=features::CATALOG.iter().find(|f|f.key==block){
+                                p{"Dépend de « "(parent.label)" », actuellement désactivé."}
                             }
+                            @if team.is_none()||item.team_scoped{
+                                label{(item.label)
+                                    select name=(item.key){
+                                        option value="keep"{"Conserver · "(row.configured.map(state).unwrap_or("Hérité"))}
+                                        option value="inherit"{"Hériter · "(state(if team.is_some(){row.organization_enabled}else{row.initial_enabled}))}
+                                        @if team.is_none()||row.organization_enabled{option value="true"{"Activer"}}
+                                        option value="false"{"Désactiver"}
+                                    }
+                                }
+                            }@else{p.meta{"Réglage réservé à l’entreprise."}}
                         }
-                    }@else{p.meta{"Réglage réservé à l’entreprise."}}
+                    }
                 }
             }
             button.save-features{"Enregistrer les modifications"}

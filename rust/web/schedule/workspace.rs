@@ -238,16 +238,11 @@ pub(in crate::web) async fn page(
         html! {
             h1{"Planning d’équipe"}
             p{"Horaires publiés, cycles et continuité d’activité réunis au même endroit."}
-            nav aria-label="Accès associés"{
-                a href="/calendrier"{"Calendrier et absences"}
-                @if team.manage{a href=(format!("/admin/equipes/{id}/rotations")){"Groupes de rotation"}}
-                @if features.get("attendance")==Some(&true){
-                    a href=(format!("/pointage?teamId={id}")){"Badgeuse"}
-                    @if team.manage{a href=(format!("/equipe-maintenant?teamId={id}")){"Suivi d’équipe"}}
-                }
+            @if team.manage{
+                a.schedule-setup href=(format!("/admin/equipes/{id}/organisation")){"Organisation de l’équipe"}
             }
             @if invalid_range{p.error role="alert"{"Choisissez une période de 1 à 62 jours. Les deux prochaines semaines sont affichées."}}
-            section{
+            section.schedule-period{
                 form.calfilters method="get" action="/planning-equipe"{
                     label{"Équipe" select name="equipe"{@for t in &teams{option value=(&t.id) selected[t.id==id]{(&t.name)}}}}
                     label{"Du" input type="date" name="debut" value=(a.to_string()) required;}
@@ -255,29 +250,45 @@ pub(in crate::web) async fn page(
                     button{"Afficher"}
                 }
             }
-            @if features.get("shift_handovers")==Some(&true){p{a href=(format!("/releve?teamId={id}&date={a}")){"Cahier de relève"}}}
-            p{a href=(format!("/planning-equipe/echanges?equipe={id}&debut={a}&fin={b}")){"Échanges et remplacements"}}
-            section aria-label="Planning publié"{h2{"Services publiés"}
-                @if !current.covered{p{"Aucune publication sur cette période."}}
+            nav.schedule-links aria-label="Opérations d’équipe"{
+                @if team.manage{a href=(format!("/admin/equipes/{id}/rotations")){"Groupes de rotation"}}
+                a href="/calendrier"{"Calendrier et absences"}
+                @if features.get("shift_handovers")==Some(&true){a href=(format!("/releve?teamId={id}&date={a}")){"Cahier de relève"}}
+                a href=(format!("/planning-equipe/echanges?equipe={id}&debut={a}&fin={b}")){"Échanges et remplacements"}
+                @if team.manage&&features.get("shift_equity")==Some(&true){a href=(format!("/planning-equipe/equite?equipe={id}&debut={a}&fin={b}")){"Équité de répartition"}}
+                @if features.get("attendance")==Some(&true){
+                    a href=(format!("/pointage?teamId={id}")){"Badgeuse"}
+                    @if team.manage{a href=(format!("/equipe-maintenant?teamId={id}")){"Suivi d’équipe"}}
+                }
+            }
+            section.published-schedule aria-label="Planning publié"{
+                h2{(if team.view{"Planning publié de l’équipe"}else{"Mes horaires publiés"})}
+                p{"Une nuit est rattachée au jour où elle commence. Les horaires suivent le fuseau indiqué dans l’organisation de l’équipe."}
+                @if !current.covered{div.no-schedule{(icons::icon("Inbox"))h3{"Aucune donnée publiée sur cette période"}
+                    p{"Les brouillons n’apparaissent qu’après leur publication."}}}
                 @else{(table(published,&names,&revs,Some(&current),None))}
             }
             @if team.manage{
-                @if features.get("shift_equity")==Some(&true){p{a href=(format!("/planning-equipe/equite?equipe={id}&debut={a}&fin={b}")){"Répartition des créneaux"}}}
                 @if let Some(result)=diagnostics{details{summary{"Couverture du planning publié"}(publish::issues(&result))(publish::coverage(&result))}}
-                p{a href=(format!("/admin/equipes/{id}/organisation")){"Horaires, postes et cycles"}}
                 @if enabled{
-                    section{
-                        h2{"Préparer un scénario"}
+                    section.prepare-schedule{
+                        h2{"Préparer la prochaine période"}
+                        @if version==0{
+                            div.info-panel{div{"Définissez d’abord les horaires et les besoins dans " a href=(format!("/admin/equipes/{id}/organisation")){"l’organisation de l’équipe"}"."}}
+                        }
+                        @else{
                         form method="post" action="/planning-equipe"{
                             input type="hidden" name="teamId" value=(id);
                             input type="hidden" name="configVersion" value=(version);
-                            label{"Nom facultatif" input name="name" maxlength="100";}
-                            label{"Début" input type="date" name="startDate" value=(a.max(today+Days::new(1)).to_string());}
-                            label{"Fin" input type="date" name="endDate" value=(b.max(today+Days::new(1)).to_string());}
-                            button name="action" value="generate"{"Générer depuis les cycles"}
+                            label{"Début du brouillon" input type="date" name="startDate" required min=((today+Days::new(1)).to_string()) value=(a.max(today+Days::new(1)).to_string());}
+                            label{"Fin du brouillon" input type="date" name="endDate" required min=((today+Days::new(1)).to_string()) value=(b.max(today+Days::new(1)).to_string());}
+                            label{"Nom du nouveau scénario" input name="name" maxlength="100" placeholder="Facultatif";}
+                            button name="action" value="generate"{"Générer un brouillon"}
                             button.secondary name="action" value="copy"{"Reprendre le planning publié"}
                             button.secondary name="action" value="today"{"Ajuster les services à venir aujourd’hui"}
                         }
+                        }
+                        p.meta{"Le bureau suit les demi-journées individuelles et les cycles suivent les affectations datées. La reprise du publié conserve les ajustements déjà faits sur une période entièrement publiée. Aucun horaire passé n’est réécrit."}
                     }
                 }@else{p{"La préparation de nouveaux plannings est désactivée."}}
                 @if let Some(d)=selected{

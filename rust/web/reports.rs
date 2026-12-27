@@ -44,11 +44,13 @@ pub(super) async fn audit(
     .bind(prefixes)
     .fetch_one(&mut *tx)
     .await?;
+    // L'ordre historique repose sur la date. En cas de pagination, départager
+    // les événements simultanés évite de répéter une ligne sur deux pages.
     let rows=sqlx::query(r#"SELECT e."createdAt",e.action,e."subjectType",e.data,CASE WHEN e."actorId" IS NULL THEN 'Système'
        WHEN u.id IS NULL THEN '—' ELSE coalesce(u."displayName",concat_ws(' ',u."firstName",u."lastName")) END AS actor
        FROM "AuditEvent" e LEFT JOIN "User" u ON u.id=e."actorId" AND u."organizationId"=e."organizationId"
        WHERE e."organizationId"=$1 AND (cardinality($2::text[])=0 OR EXISTS(SELECT FROM unnest($2::text[]) p WHERE starts_with(e.action,p)))
-       ORDER BY e."createdAt" DESC,e.id LIMIT 50 OFFSET $3"#).bind(&u.org).bind(prefixes).bind((page-1)*50).fetch_all(&mut *tx).await?;
+       ORDER BY e."createdAt" DESC,CASE WHEN $4 THEN e.id END LIMIT 50 OFFSET $3"#).bind(&u.org).bind(prefixes).bind((page-1)*50).bind(total>50).fetch_all(&mut *tx).await?;
     tx.commit().await?;
     let count = ((total + 49) / 50).max(1);
     let link = |n| format!("/admin/audit?famille={key}&page={n}");
@@ -72,7 +74,10 @@ pub(super) async fn audit(
                         td{(row.civil::<NaiveDateTime>("createdAt")?.and_utc().with_timezone(&chrono_tz::Europe::Paris).format("%d/%m/%y %H:%M:%S"))}
                         td{(row.try_get::<&str,_>("actor")?)}td{code{(row.try_get::<&str,_>("action")?)}}
                         td{(row.try_get::<&str,_>("subjectType")?)}
-                        td{@if data==json!({}){"—"}@else{details{summary{"Afficher"}pre.multiline{(data)}}}}
+                        td{@if data==json!({}){"—"}@else{
+                            @let text=serde_json::to_string(&download::AuditDetails(&data)).map_err(|_| Problem::internal())?;
+                            details{summary title="Développer les détails"{(text)}}
+                        }}
                     }
                 }}
             }}}

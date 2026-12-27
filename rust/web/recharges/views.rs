@@ -12,7 +12,7 @@ pub(super) fn catchup(p: &Program, date: NaiveDate, c: &run::CatchUp) -> Markup 
         h1{"Rattraper la recharge du "(date)}p{(&p.draft.name)" · exercice "(c.year)" · "(c.count)" déjà crédité(s)"}
         (targets(&c.targets,c.quantity))
         @if c.targets.iter().any(|t|t.reason.is_none()){
-            form.form method="post" action=(PATH){
+            form.form.recharge-form method="post" action=(PATH){
                 input type="hidden" name="action" value="catchup";
                 input type="hidden" name="id" value=(&p.id);
                 input type="hidden" name="occurrenceDate" value=(date);
@@ -62,12 +62,12 @@ struct Options {
     teams: Vec<(String, String)>,
     users: Vec<(String, String)>,
 }
-fn editor(o: &Options, old: Option<&Program>, today: NaiveDate) -> Markup {
+fn editor(o: &Options, old: Option<&Program>) -> Markup {
     let draft = old.map(|p| &p.draft);
     let spec = draft.map(|d| &d.spec);
     let selected = draft.and_then(|d| d.user_ids.as_deref()).unwrap_or_default();
     html! {
-        form.form method="post" action=(PATH){
+        form.form.recharge-form method="post" action=(PATH){
             @if let Some(p)=old{input type="hidden" name="id" value=(&p.id);}
             label{"Nom" input required maxlength="120" name="name" value=(draft.map_or("",|d|&d.name));}
             label{"Type de congé" select name="leaveTypeId" required{@for (id,name) in &o.types{
@@ -79,13 +79,13 @@ fn editor(o: &Options, old: Option<&Program>, today: NaiveDate) -> Markup {
                     option value=(k) selected[spec.map_or(k=="MONTHLY",|s|json!(s.cadence)==k)]{(name)}
                 }
             }}
-            label{"Jours par personne" input type="number" step="0.5" min="0.5" max="365" required name="quantity" value=[draft.map(|d|d.quantity)];}
-            label{"Première attribution" input type="date" name="firstDate" value=(spec.map_or(today,|s|s.first_date)) required;}
-            label{"Fin incluse" input type="date" name="endDate" value=[spec.and_then(|s|s.end_date)];}
-            label{"Jour du mois (facultatif)" input type="number" name="dayOfMonth" min="1" max="31" value=[spec.and_then(|s|s.day_of_month)];}
-            label{"Mois de la recharge annuelle" input type="number" name="monthOfYear" min="1" max="12" value=[spec.and_then(|s|s.month_of_year)];}
-            label{"Périmètre" select name="scope"{
-                @for (k,name) in [("ALL_ACTIVE","Tous les comptes actifs"),("TEAM","Une équipe"),("USERS","Une sélection")]{
+            label{"Première attribution" input type="date" name="firstDate" value=[spec.map(|s|s.first_date)] required;}
+            label{"Fin (optionnelle)" input type="date" name="endDate" value=[spec.and_then(|s|s.end_date)];}
+            label{span.month-day{"Jour du mois (1–31)"} span.year-day{"Jour annuel (1–31)"} input type="number" name="dayOfMonth" min="1" max="31" value=[spec.map_or(Some(15),|s|s.day_of_month)];}
+            label{"Mois de la recharge annuelle" input type="number" name="monthOfYear" min="1" max="12" value=[spec.map_or(Some(1),|s|s.month_of_year)];}
+            label{"Quantité (jours)" input type="number" step="0.5" min="0.5" max="365" required name="quantity" value=(draft.map_or(2.,|d|d.quantity));}
+            label{"Portée" select name="scope"{
+                @for (k,name) in [("ALL_ACTIVE","Tous les actifs"),("TEAM","Une équipe"),("USERS","Personnes choisies")]{
                     option value=(k) selected[draft.is_some_and(|d|json!(d.scope)==k)]{(name)}
                 }
             }}
@@ -95,7 +95,11 @@ fn editor(o: &Options, old: Option<&Program>, today: NaiveDate) -> Markup {
             details{summary{"Sélection de personnes"}@for (id,name) in &o.users{
                 label{input type="checkbox" name="userIds" value=(id) checked[selected.contains(id)];(name)}
             }}
-            button name="action" value=(if old.is_some(){"edit"}else{"create"}){"Vérifier le programme"}
+            div.recharge-actions{
+                button.secondary name="action" value=(if old.is_some(){"edit"}else{"create"}){"Prévisualiser"}
+                button type="button" disabled { @if old.is_some(){"Enregistrer"}@else{"Créer (en pause)"} }
+                p{"Lancez ou relancez l’aperçu pour confirmer la saisie exacte."}
+            }
         }
     }
 }
@@ -130,38 +134,39 @@ pub(in crate::web) async fn page(State(app): State<App>, Extension(u): Extension
             .fetch_one(&mut *tx)
             .await?;
     tx.commit().await?;
-    let timer = if admin {
-        crate::web::jobalerts::get_scheduled_tasks(&app.config.pool, &u)
-            .await
-            .ok()
-            .and_then(|view| view.tasks.into_iter().find(|t| t.job == crate::jobs::JobName::Recharge))
-    } else {
-        None
-    };
+    let timer = if admin { crate::web::jobalerts::get_scheduled_tasks(&app.config.pool, &u).await.ok() } else { None };
     Ok(pages::layout(
         "Recharges programmées",
         html! {
             h1{"Programmes de recharge"}
-            p{"Crédits récurrents planifiés. Un programme ne crédite qu’une fois activé. Les dates antérieures ne sont pas créditées automatiquement."}
+            p{"Crédits récurrents planifiés. OFF par défaut. Un programme ne crédite qu’une fois activé, et le minuteur reste désactivé tant que l’exploitation ne l’a pas allumé."}
             section.recharge-state{
                 h2{"Minuteur d’exécution"}
-                @if let Some(task)=timer{
-                    p{(task.state)}
-                } @else{
-                    p{"Minuteur non installé, verrouillé ou inaccessible. Les programmes actifs nécessitent une tâche de recharge planifiée par l’exploitation."}
+                @if let Some(view)=timer{
+                    @if let Some(task)=view.tasks.iter().find(|t| t.job == crate::jobs::JobName::Recharge && t.available) {
+                        @if task.enabled && task.active{
+                            p{"Minuteur activé. Les occurrences échues sont exécutées automatiquement."}
+                        } @else {
+                            p{"Minuteur désactivé ("(&task.state)"). Les programmes actifs ne créditeront qu’après activation explicite du minuteur."}
+                        }
+                    } @else{
+                        p{"Minuteur non installé ou verrouillé. Les programmes actifs ne seront pas exécutés tant que l’unité tempo-recharge.timer n’est pas installée."}
+                    }
+                } @else {
+                    p{"État du minuteur indisponible dans cet environnement. Seule l’exploitation peut activer le minuteur de recharge."}
                 }
                 @if admin{a href="/admin/taches"{"Piloter les tâches"}}
             }
-            h2{"Nouveau programme"}
-            section.recharge-editor{(editor(&options,None,today))}
-            p{a href="/admin/soldes"{"Gestion des soldes"}}
+            h2.recharge-heading{"Nouveau programme"}
+            section.recharge-editor{(editor(&options,None))}
+            h2.recharge-heading{"Programmes"}
             @for (p,label) in &programs{
                 @let active=p.status=="ACTIVE";
                 section{
                     h2{(&p.draft.name)" · "@if active{"Actif"}@else{"En pause"}}
                     p{(label)" · "(p.draft.quantity)" j · version "(p.version)}
                     @if let Ok(Some(next))=next_occurrence(&p.draft.spec,today,None){p{"Prochaine échéance le "(next)}}
-                    details{summary{"Modifier le programme"}(editor(&options,Some(p),today))}
+                    details{summary{"Modifier le programme"}(editor(&options,Some(p)))}
                     form method="post" action=(PATH){
                         input type="hidden" name="id" value=(&p.id);
                         label{"Motif facultatif" input name="reason" maxlength="500";}
@@ -182,6 +187,7 @@ pub(in crate::web) async fn page(State(app): State<App>, Extension(u): Extension
                     }
                 }
             }
+            p{a href="/admin/soldes"{"Gestion des soldes"}}
         },
         true,
     ))

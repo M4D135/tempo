@@ -195,7 +195,7 @@ async fn requests(tx: &mut PgConnection, u: &User, q: &str, can_export: bool) ->
 
 // Le CSV historique reprend l’ordre des clés JSONB (longueur puis octets)
 // après lecture par JavaScript. Les clés d’index passent avant les autres.
-struct AuditDetails<'a>(&'a Value);
+pub(super) struct AuditDetails<'a>(pub(super) &'a Value);
 
 impl serde::Serialize for AuditDetails<'_> {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {

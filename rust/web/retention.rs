@@ -398,13 +398,13 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
         html! {
             (crate::web::pages::back_to_admin())
             h1{"Rétention RGPD"}
-            p{"Supprime les données au-delà des durées fixées ci-dessous. Faites valider ces durées par votre organisation."}
-            section{
-                h2{"Durées en jours"}
+            p{"Supprime les données au-delà des durées fixées ci-dessous. Ces durées sont celles de votre organisation. Faites-les valider par votre délégué à la protection des données."}
+            section.retention-days{
+                h2{"Durées de conservation"}
                 form method="post" action=(PATH){
                     input type="hidden" name="organizationId" value=(u.org);
                     @for (name,label,value,min,max) in fields{
-                        label{(label) input type="number" name=(name) value=(value) min=(min) max=(max) required;}
+                        label{(label)" (jours)" input type="number" name=(name) value=(value) min=(min) max=(max) required;}
                     }
                     button{"Enregistrer les durées"}
                 }

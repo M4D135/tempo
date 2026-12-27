@@ -74,6 +74,18 @@ fn item(d: &Library, m: Option<&Entry>) -> Markup {
         @else{button name="action" value="create"{"Ajouter au catalogue"}}
     }}
 }
+fn color_control(label: &str, name: &str, value: Option<&str>, fallback: &str) -> Markup {
+    html! {
+        div.banner-ink data-default=(fallback) {
+            span{(label)}
+            div{
+                input type="color" aria-label={"Choisir la couleur · "(label)} value=(value.unwrap_or(fallback)) hidden;
+                input name=(name) value=(value.unwrap_or_default()) aria-label={(label)" en hexadécimal"} placeholder=(fallback) maxlength="7";
+                button.secondary type="button" aria-label={"Rétablir la couleur · "(label)} hidden {"Défaut"}
+            }
+        }
+    }
+}
 fn form(d: &Library, t: Option<&Team>) -> Markup {
     let team = t.map(|t| t.id.as_str());
     let current = match team {
@@ -86,31 +98,39 @@ fn form(d: &Library, t: Option<&Team>) -> Markup {
     html! {
         form.form method="post" action=(PATH){
             @if let Some(id)=team{input type="hidden" name="teamId" value=(id);}
-            label{input type="checkbox" name="enabled" checked[p.enabled];"Afficher le bandeau"}
-            (input("Titre","label",p.label.as_deref()))
+            label.banner-title{"Titre (facultatif)" input name="label" placeholder="Message du jour" value=(p.label.as_deref().unwrap_or_default());
+                small{"Si le titre reste vide, seul le message s’affiche, sans séparateur."}
+            }
             label{"Sélection" select name="mode"{
                 option value="DAILY_RANDOM"{"Tirage quotidien"}
                 option value="MANUAL" selected[p.mode==DailyMessageMode::Manual]{"Message fixe"}
             }}
+            label{"Affichage" span{input type="checkbox" name="enabled" checked[p.enabled];"Afficher"}}
             label{"Message fixe" select name="manualMessageId"{
                 option value=""{"Choisir"}
                 @for m in &d.messages{@if m.active && (m.team_id.is_none() || m.team_id.as_deref()==team){
                     option value=(&m.id) selected[p.manual_message_id.as_ref()==Some(&m.id)]{(&m.text)}
                 }}
             }}
-            details{summary{"Filtres du tirage"}p{"Séparez les valeurs par des virgules ou des retours à la ligne."}
+            details.draw-filter{summary{"Filtres du tirage"}p{"Séparez les valeurs par des virgules ou des retours à la ligne."}
                 @for (label,k,values) in [("Thèmes","filterThemes",&p.filter_themes),("Tons","filterTones",&p.filter_tones),("Origines","filterOrigins",&p.filter_origins),("Cultures","filterCultures",&p.filter_cultures),("Pays","filterCountries",&p.filter_countries)]{
                     label{(label)textarea name=(k){(values.join("\n"))}}
                 }}
-            details{summary{"Apparence"}
-                (input("Fond (#rrvvbb)","bgColor",a.bg_color.as_deref()))
-                (input("Texte (#rrvvbb)","textColor",a.text_color.as_deref()))
+            details.appearance open{summary{"Apparence du bandeau"}
+                div.banner-colors{
+                (color_control("Fond","bgColor",a.bg_color.as_deref(),"#05080b"))
+                (color_control("Texte","textColor",a.text_color.as_deref(),"#ffffff"))
                 label{"Police" select name="fontFamily"{@for (k,label) in LED_FONT_FAMILY_LABELS{option value=(k) selected[json!(a.font_family)==k]{(label)}}}}
-                label{"Taille en %" input type="number" min="70" max="160" name="fontScale" value=(a.font_scale);}
                 label{"Hauteur" select name="height"{@for (k,label) in LED_BANNER_HEIGHT_LABELS{option value=(k) selected[json!(a.height)==k]{(label)}}}}
+                }
+                label.banner-scale{"Corps du texte" output{(a.font_scale)" %"}
+                    input type="number" min="70" max="160" name="fontScale" value=(a.font_scale);
+                    small{"De 70 à 160 %. Une police plus grande remplace la hauteur minimale si nécessaire."}
+                }
             }
             @if team.is_some(){button name="action" value="config"{"Enregistrer ce bandeau"}}
-            @else{button name="action" value="shared"{"Remplacer les réglages de toutes les équipes actives"}}
+            @else{@if !d.enabled{p{"Activez le module pour enregistrer un bandeau commun."}}
+                button name="action" value="shared" disabled[!d.enabled]{"Remplacer les réglages de toutes les équipes actives"}}
         }
         @if let Some(id)=team && current.is_some() && d.enabled && d.all{
             (action("copy",id,"Copier ce bandeau dans les autres équipes"))
@@ -155,9 +175,13 @@ pub(super) fn management(d: &Library) -> Markup {
             @if d.all{
                 details open name="banner-scope" data-team=""{
                     summary{"Bandeau partagé — toutes les équipes"}
-                    p{"Une seule configuration pour tout le monde. L’enregistrement applique ces réglages à chaque équipe active."}
-                    @if d.enabled{(form(d,None))}
-                    @else{p{"Activez le module pour enregistrer un bandeau commun."}}
+                    p{"Une seule configuration pour tout le monde. L’enregistrement applique ces réglages à chaque équipe active et remplace leurs personnalisations. Un message manuel ne peut être qu’un message commun."}
+                    fieldset.shared-banner{
+                        legend{"Toutes les équipes"
+                            small{(d.messages.iter().filter(|m|m.active && m.team_id.is_none()).count())" message(s) commun(s) disponible(s)"}
+                        }
+                        (form(d,None))
+                    }
                 }
             }
             @for t in &d.teams{details name="banner-scope" data-team=(&t.id){summary{(&t.name) @if !t.enabled{" · module désactivé"}}(form(d,Some(t)))}}

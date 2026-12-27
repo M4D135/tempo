@@ -462,6 +462,7 @@ pub(super) struct New {
     leave_type_id: String,
     effective_date: String,
     quantity: String,
+    direction: Option<String>,
     reason: String,
     client_request_id: String,
 }
@@ -480,6 +481,13 @@ pub(super) async fn submit(
         .ok()
         .filter(|q| q.is_finite())
         .ok_or_else(|| Problem::rule(StatusCode::UNPROCESSABLE_ENTITY, "invalid_quantity", "Quantité invalide."))?;
+    // Les formulaires antérieurs envoient directement une quantité signée.
+    let q = match d.direction.as_deref() {
+        None => q,
+        Some("add") if q > 0.0 => q,
+        Some("remove") if q > 0.0 => -q,
+        _ => return Err(Problem::rule(StatusCode::UNPROCESSABLE_ENTITY, "invalid_quantity", "Quantité invalide.")),
+    };
     let input = json!({"leaveTypeId":d.leave_type_id,"quantity":q,"reason":d.reason,"effectiveDate":d.effective_date,"clientRequestId":d.client_request_id});
     store::serializable(&app.config.pool, &(u, input), |tx, (u, input)| Box::pin(create(tx, u, input))).await?;
     Ok(Redirect::to("/mes-conges/ajustements"))
@@ -525,6 +533,14 @@ pub(super) async fn mine(State(app): State<App>, Extension(u): Extension<Option<
     .bind(&u.org)
     .fetch_all(&mut *tx)
     .await?;
+    let today = chrono::Utc::now().with_timezone(&u.zone).date_naive();
+    let balances = if enabled && !types.is_empty() {
+        let (period, _) = org_period(&mut tx, &u.org).await?;
+        let (start, _) = period.bounds(period.year(today)).map_err(domain)?;
+        api::balances_in(&mut tx, &u, &u.id, start).await?
+    } else {
+        Vec::new()
+    };
     tx.commit().await?;
     Ok(pages::layout(
         "Corrections de solde",
@@ -532,19 +548,30 @@ pub(super) async fn mine(State(app): State<App>, Extension(u): Extension<Option<
          a.back href="/mes-conges"{(icons::icon("ArrowLeft"))"Mes congés"}
             h1{"Corriger un solde"}
             p{"Signalez un écart à votre manager. Le grand livre ne change qu’après validation."}
-         @if enabled && !types.is_empty(){section{
-           h2{"Nouvelle demande"}
-           form method="post" action="/mes-conges/ajustements"{
+         @if enabled && !types.is_empty(){section.adjust-request{
+           div.request-header{(icons::icon("Scale"))div{h2{"Nouvelle demande"}p{"Indiquez le delta exact, pas le solde final souhaité."}}}
+           form id="adjust-request" method="post" action="/mes-conges/ajustements"{
             input type="hidden" name="clientRequestId" value=(Uuid::new_v4().to_string());
-            label{"Solde à corriger" select required name="leaveTypeId"{@for (id,label) in types{option value=(id){(label)}}}}
-            label{"Date d’effet" input required type="date" name="effectiveDate" value=(chrono::Utc::now().with_timezone(&u.zone).date_naive().to_string());}
-            label{"Jours à ajouter ou à retirer" input required type="number" step="0.5" name="quantity" placeholder="−0,5";}
-            label{"Justification" textarea required name="reason" minlength="3" maxlength="500" rows="3"{}}
-            button{"Envoyer à mon responsable"}
+            label{"Solde concerné" select required name="leaveTypeId"{@for (id,label) in types{
+                @let available=balances.iter().find(|b|b.leave_type.id==id).map_or(0.0,|b|b.summary.available);
+                option value=(id) data-available=(available){(label)}
+            }}}
+            label{"Date d’effet" input required type="date" name="effectiveDate" value=(today.to_string());}
+            fieldset{legend{"Sens"}
+                div{
+                    label{input type="radio" name="direction" value="add" checked;"↑ Ajouter"}
+                    label{input type="radio" name="direction" value="remove";"↓ Retirer"}
+                }
+            }
+            label{"Quantité en jours" input required type="number" step="0.5" min="0.5" name="quantity" placeholder="Ex. 1,5";}
+            output hidden{"Aperçu sur le solde courant" strong{}}
+            label{"Pourquoi ce solde doit-il être corrigé ?" textarea required name="reason" minlength="3" maxlength="500" rows="3" placeholder="Ex. un jour travaillé pendant un congé, une erreur de décompte…"{}}
+            p.meta{"Votre manager peut lire cette justification avant de rendre sa décision."}
+            button{(icons::icon("Send"))"Envoyer la demande"}
            }
          }}
-         section{
-            h2{"Historique"}
+         section.adjust-history{
+            h2{"Mes demandes"}
             @if list.is_empty(){p{"Aucune demande."}}
             @for row in list{article{div{
                 h3{(row.try_get::<&str,_>("label")?)" · "(format_fr(row.try_get("quantity")?))" j"}

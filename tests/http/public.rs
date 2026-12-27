@@ -229,6 +229,10 @@ async fn qualification_history_is_scoped_and_versioned() {
         .fetch_one(&t.db)
         .await
         .unwrap();
+    let editor = get(&t.app, path, &t.manager_cookie).await;
+    assert_eq!(editor.status, 200);
+    assert_eq!(editor.body.matches(r#"name="skill-panel""#).count(), 2);
+    assert!(editor.body.contains(r#"value="2" selected>2 – Important"#));
     let data = || {
         sqlx::query_as::<_, (i32, Value)>(
             r#"SELECT version,validity FROM "UserSkill" WHERE "userId"=$1 AND "skillId"=$2"#,

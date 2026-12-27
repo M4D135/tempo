@@ -172,7 +172,10 @@ async fn messaging_and_notifications() {
     let cp = login(&peer).await.cookie();
     let form = |recipient: &str| format!("recipientId={recipient}&subject=Rappel&body=Confidentiel");
     let compose = "/messagerie/envoyer";
-    assert!(!get(&app, compose, &ca).await.body.contains(&b));
+    let contacts = get(&app, compose, &ca).await;
+    assert_eq!(contacts.status, 200);
+    assert!(!contacts.body.contains(&b));
+    assert!(contacts.body.contains(&format!(r#"name="recipientId" required value="{peer}""#)));
     assert_eq!(post(&app, compose, &ca, form(&b)).await.status, 404);
     assert_eq!(post(&app, compose, &ca, form(&peer)).await.status, 303);
     let message: String = sqlx::query_scalar(
@@ -1027,9 +1030,14 @@ async fn adjustment_replay_and_account_credit() {
             format!("leaveTypeId={}&quantity={q}&reason=Reprise&clientRequestId={client}&effectiveDate={date}", t.org),
         )
     };
+    assert!(me.body.contains("data-available="));
     assert_eq!(send("1.2").await.status, 422);
+    assert_eq!(send("-1&direction=remove").await.status, 422);
+    assert_eq!(send("1&direction=unknown").await.status, 422);
     let (a, b) = tokio::join!(send("1.5"), send("1,5"));
     assert_eq!((a.status, b.status), (303, 303));
+    assert_eq!(send("1.5&direction=add").await.status, 303);
+    assert_eq!(send("1.5&direction=remove").await.status, 409);
     assert_eq!(send("2").await.status, 409);
     let rows:Vec<String>=sqlx::query_scalar(r#"SELECT id FROM "BalanceAdjustmentRequest" WHERE "organizationId"=$1 AND "requesterId"=$2 AND status='PENDING'"#).bind(&t.org).bind(&t.owner).fetch_all(&t.db).await.unwrap();
     assert_eq!(rows.len(), 1);
@@ -1217,6 +1225,11 @@ async fn closeout_carries_debt_expires_credit_and_replays() {
     let admin = &t.manager_cookie;
     let close = || post(&t.app, path, admin, "action=close&year=2021&confirmed=on".into());
     assert_eq!(get(&t.app, path, &t.cookie).await.status, 403);
+    let yearly = get(&t.app, "/admin/cloture?annee=2021", admin).await;
+    assert_eq!(yearly.status, 200);
+    assert!(yearly.body.contains("Lancer la clôture 2021") && !yearly.body.contains(r#"value="close""#));
+    let future = get(&t.app, "/admin/cloture?annee=2100", admin).await;
+    assert!(!future.body.contains("Lancer la clôture 2100"));
     assert_eq!(get(&t.app, path, admin).await.status, 200);
     assert_eq!(
         post(&t.app, path, admin, "action=close&year=2100&confirmed=on".into()).await.json()["code"],
@@ -1965,6 +1978,9 @@ async fn current_team_scope_clock_and_search() {
     assert_eq!(first.status, 200);
     assert!(first.body.contains("Hélène Test"));
     assert!(first.body.contains("Tous les états") && first.body.contains("Sessions ouvertes ici"));
+    assert!(first.body.contains("Voir la journée") && first.body.contains("Service prévu"));
+    let none = get(&t.app, "/equipe-maintenant?query=introvable", &t.manager_cookie).await;
+    assert!(none.body.contains("Tous les états · 0") && !none.body.contains("Hélène Test"));
     let all = get(&t.app, "/equipe-maintenant?filter=&query=helene", &t.manager_cookie).await;
     assert!(all.body.contains("Hélène Test"));
     assert_eq!(get(&t.app, "/equipe-maintenant?filter=inconnu", &t.manager_cookie).await.status, 400);
@@ -3064,6 +3080,11 @@ async fn calendar_displays_markers_and_privacy() {
         .await
         .unwrap();
     sqlx::query(r#"INSERT INTO "SensitivePeriod"(id,"organizationId",title,"startDate","endDate") VALUES($1,$1,'Inventaire','2031-02-10','2031-02-12')"#).bind(&t.org).execute(&t.db).await.unwrap();
+    let list = get(&t.app, "/calendrier?affichage=liste&periode=annee", &viewer).await;
+    assert_eq!(list.status, 200);
+    assert_eq!(list.body.matches(r#"id="liste-aujourdhui""#).count(), 1);
+    assert!(list.body.contains(r##"href="#liste-aujourdhui""##));
+    assert!(list.body.contains("Liste de l’année"));
     let base = format!("/calendrier?mois=2031-02&jour=2031-02-11&equipe={}", t.org);
     for display in ["planning", "compact", "liste", "calendrier", "chaleur"] {
         for period in ["semaine", "mois", "trimestre", "semestre", "annee"] {
@@ -3071,6 +3092,11 @@ async fn calendar_displays_markers_and_privacy() {
             let r = get(&t.app, &path, &viewer).await;
             assert_eq!(r.status, 200, "{display}");
             assert!(r.body.contains(r#"id="calendrier-surface""#));
+            if display == "chaleur" {
+                assert!(r.body.contains(r#"role="tablist""#));
+                assert!(r.body.contains(r#"aria-selected="true" aria-label="Membres""#));
+                assert!(r.body.contains("Densité de la grille"));
+            }
             if display != "liste" {
                 assert!(r.body.contains("Repères de la période"));
             }
@@ -3532,12 +3558,28 @@ async fn browser_navigation_does_not_change_permissions_or_api_responses() {
             .unwrap();
         t.app.clone().oneshot(req)
     };
-    let restricted = visit("/admin/utilisateurs", &t.cookie).await.unwrap();
-    assert_eq!(restricted.status(), 307);
-    assert_eq!(restricted.headers()[header::LOCATION], "/accueil");
-    let anonymous = visit("/admin/droits", "").await.unwrap();
-    assert_eq!(anonymous.status(), 307);
-    assert_eq!(anonymous.headers()[header::LOCATION], "/login");
+    for (path, target) in [
+        ("/admin/utilisateurs", "/accueil"),
+        ("/admin/modules", "/accueil"),
+        ("/demandes/one-click", "/accueil"),
+        ("/demandes?filtre=attente&annee=2026", "/mes-conges?filtre=attente&amp;annee=2026"),
+        ("/equipe", "/calendrier?affichage=compact&amp;periode=semaine"),
+        ("/rapprochement-excel", "/admin/rapprochement-excel"),
+    ] {
+        let response = visit(path, &t.cookie).await.unwrap();
+        assert_eq!(response.status(), 200, "{path}");
+        assert!(!response.headers().contains_key(header::LOCATION));
+        assert_eq!(response.headers()[header::CACHE_CONTROL], "private, no-store");
+        let body = axum::body::to_bytes(response.into_body(), 1024).await.unwrap();
+        let html = std::str::from_utf8(&body).unwrap();
+        assert!(html.contains(&format!(r#"http-equiv="refresh" content="0;url={target}""#)), "{path}");
+        assert!(html.contains(&format!(r#"href="{target}""#)));
+    }
+    for path in ["/admin/droits", "/admin/modules", "/equipe", "/demandes", "/rapprochement-excel"] {
+        let anonymous = visit(path, "").await.unwrap();
+        assert_eq!(anonymous.status(), 307);
+        assert_eq!(anonymous.headers()[header::LOCATION], "/login");
+    }
     let connected = visit("/login", &t.cookie).await.unwrap();
     assert_eq!(connected.status(), 307);
     assert_eq!(connected.headers()[header::LOCATION], "/accueil");

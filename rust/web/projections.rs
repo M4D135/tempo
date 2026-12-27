@@ -4,7 +4,7 @@ use super::*;
 use crate::{ledger, period::Period};
 use chrono::{DateTime, Datelike, Days, Utc};
 use maud::{Markup, html};
-use sqlx::PgConnection;
+use sqlx::{PgConnection, Row};
 use std::collections::HashMap;
 #[derive(Default)]
 struct Totals {
@@ -147,7 +147,7 @@ pub(super) async fn personal(c: &Config, u: &User) -> Result<Option<Markup>> {
     let report = load(&mut tx, &u.org, Scope::SelfOnly(&u.id), Utc::now()).await?;
     tx.commit().await?;
     Ok(report.people.first().map(|person|html!{
-        section{h2{"Projection en fin de période"}(card(person,&report.end))
+        section.personal-forecast{h2{"Projection en fin de période"}(card(person,&report.end))
         @if p.contains("projection.view.team"){a href="/projection-equipe"{(if p.contains("request.view.all"){"Voir les projections de l’organisation"}else{"Voir les projections de mes équipes"})}}
         }
     }))
@@ -163,21 +163,60 @@ pub(super) async fn team(State(app): State<App>, Extension(u): Extension<Option<
     let all = permissions.contains("request.view.all");
     let mut report =
         load(&mut tx, &u.org, if all { Scope::Organization } else { Scope::Manager(&u.id) }, Utc::now()).await?;
+    // Charger les portraits en une fois, uniquement pour les membres visibles.
+    // Les calculs individuels et les alertes ne sollicitent pas les images.
+    let ids = report.people.iter().map(|p| p.id.as_str()).collect::<Vec<_>>();
+    let faces = sqlx::query(
+        r#"SELECT id, "firstName" AS name, "avatarColor" as color,
+            CASE WHEN "avatarImage" IS NULL THEN 'EMOJI' ELSE 'IMAGE' END AS kind,
+            "avatarEmoji" AS value, "avatarZoom","avatarOffsetX","avatarOffsetY"
+            FROM "User" WHERE "organizationId"=$1 AND id=ANY($2)"#,
+    )
+    .bind(&u.org)
+    .bind(&ids)
+    .fetch_all(&mut *tx)
+    .await?;
+    let mut portraits = HashMap::new();
+    for row in &faces {
+        portraits.insert(row.try_get::<&str, _>("id")?, profile::portrait(row, false)?);
+    }
     tx.commit().await?;
     report.people.sort_by_key(|p| (p.totals.lost <= 0., !p.inactive));
     let title = if all { "Repères de repos de l’organisation" } else { "Repères de repos de mes équipes" };
+    let end = pages::date_fr(&report.end);
     Ok(pages::layout(
         title,
         html! {
             h1{(title)}
-            p{"Les soldes prévisionnels sont indiqués en jours. Les demandes en attente et les congés approuvés sont pris en compte."}
-            @if report.people.is_empty(){p{"Aucun compte actif à afficher dans ce périmètre."}}
-            div.cards{
+            p{(if all{"Une vue globale pour anticiper les jours à utiliser et les périodes encore non planifiées."}
+               else{"Une aide factuelle sur les équipes dont vous avez la responsabilité."})}
+            @if report.people.is_empty(){
+                section{h2{"Aucun collaborateur dans votre périmètre"}
+                    p{(if all{"Les comptes actifs de l’organisation apparaîtront ici."}
+                    else{"Les membres apparaîtront dès qu’une responsabilité d’équipe ou hiérarchique sera configurée."})}}
+            }
+            div.rest-forecasts{
                 @for p in &report.people{
+                    @let forecast = p.totals.scenario(0.);
+                    @let lost = forecast.lost_days>0.;
+                    @let balance = days(forecast.projected_balance);
+                    @let risk = days(forecast.lost_days);
                     section{
-                        h2{(&p.name)}
-                        p{(if p.totals.lost>0.{"Jours à utiliser"}else if p.inactive{"À planifier"}else{"Planifié"})}
-                        (card(p,&report.end))
+                        @if let Some(face)=portraits.get(p.id.as_str()){(face)}
+                        div{
+                            div.forecast-heading{
+                                h2{(&p.name)}
+                                span.loss[lost].inactive[!lost && p.inactive]{
+                                    (if lost{"Jours à utiliser"}else if p.inactive{"À planifier"}else{"Planification présente"})
+                                }
+                            }
+                            dl{
+                                div{dt{"Solde projeté"} dd title=(format!("{balance} au {end} · acquisitions futures {}", days(p.totals.accrual))){(&balance)}}
+                                div{dt{"Risque de perte"} dd.loss[lost] title=[lost.then(||format!("{risk} à utiliser avant la clôture"))]{(risk)}}
+                            }
+                            p{"Projection jusqu’au "(&end)
+                                (if p.inactive{" · aucun congé à venir dans l’horizon configuré."}else{" · au moins une absence est déjà planifiée."})}
+                        }
                     }
                 }
             }

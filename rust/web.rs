@@ -298,6 +298,18 @@ async fn inspect(app: &App, mut req: Request, next: Next) -> Result<Response> {
     if let Err(seconds) = app.limits.take(scope, app.config.limit, app.config.window) {
         return Ok(limited(seconds));
     }
+    // Les anciens favoris héritent de la garde de leur espace avant de
+    // résoudre leur alias. Un visiteur anonyme va directement à la connexion.
+    if document && matches!(route, "/admin/modules" | "/demandes" | "/equipe" | "/rapprochement-excel") {
+        let target = match account.as_ref() {
+            None => Some("/login"),
+            Some(u) if u.must_change => Some("/mot-de-passe-provisoire"),
+            _ => None,
+        };
+        if let Some(target) = target {
+            return Ok(axum::response::Redirect::temporary(target).into_response());
+        }
+    }
     if let Some(u) = account.as_ref()
         && !u.must_change
         && !route.starts_with("/api/")

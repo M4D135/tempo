@@ -67,23 +67,28 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
         html! {
             (crate::web::pages::back_to_admin()) h1{"Périodes sensibles"}
             p{"Définissez les périodes où la couverture est renforcée."}
+            div.editor-pick role="group" aria-label="Période à modifier"{
             @for p in &periods{
-                section{details open[p.id.is_empty()]{
-                    summary{@if p.id.is_empty(){"Nouvelle période sensible"}@else{(&p.title)" · "(pages::date_fr(&p.start))" – "(pages::date_fr(&p.end))@if !p.active{" · Inactive"}}}
+                label{input type="radio" name="sensitive-panel" checked[p.id.is_empty()] value=(&p.id);
+                    @if p.id.is_empty(){"Nouvelle période sensible"}@else{(&p.title)}
+                }
+                section.editor-card{
+                    h3{@if p.id.is_empty(){"Nouvelle période sensible"}@else{(&p.title)" · "(pages::date_fr(&p.start))" – "(pages::date_fr(&p.end))}}
                     form method="post" action="/admin/periodes"{
                         input type="hidden" name="id" value=(&p.id);
                         label{"Titre" input name="title" value=(&p.title) maxlength="120" required;}
-                        label{"Description" textarea name="description" maxlength="600"{(&p.description)}}
-                        label{"Début" input type="date" name="startDate" value=(&p.start) required;}
-                        label{"Fin incluse" input type="date" name="endDate" value=(&p.end) required;}
+                        label{"Description" textarea name="description" maxlength="600" placeholder="Optionnel"{(&p.description)}}
+                        div.dates-pair{label{"Début" input type="date" name="startDate" value=(&p.start) required;}
+                        label{"Fin" input type="date" name="endDate" value=(&p.end) required;}}
                         (modes(&p.mode))
-                        fieldset{legend{"Équipes concernées"} p{"Une sélection vide applique la règle à toute l’organisation."}
+                        label{input type="checkbox" name="active" checked[p.active];"Active"}
+                        fieldset.holders{legend{"Équipes concernées"}
                             @for (id,name,active) in &teams{
                                @if *active || p.teams.contains(id){label{input type="checkbox" name="teamIds" value=(id) checked[p.teams.contains(id)];" "(name)@if !*active{" · inactive"}}}
                             }
+                            p{"Une sélection vide applique la règle à toute l’organisation."}
                         }
-                        label{input type="checkbox" name="active" checked[p.active]; " Période active"}
-                        button{"Enregistrer"}
+                        button{(if p.id.is_empty(){"Créer"}else{"Enregistrer"})}
                     }
                 }}
             }

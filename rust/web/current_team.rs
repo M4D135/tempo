@@ -298,18 +298,39 @@ fn time(t: i64, tz: &str, fmt: &str) -> String {
     instant.with_timezone(&zone).format(fmt).to_string()
 }
 fn row(team: &str, r: &TeamNowRow) -> Markup {
+    let initials: String = r.name.split_whitespace().take(2).filter_map(|s| s.chars().next()).collect();
     html! {
-        section data-state=(json!(r.state).as_str().unwrap_or_default()) data-name=(normalize_review_name(&r.name)){
-            article{
-                h3{a href=(punches::person_link(team,&r.work_date,&r.user_id)){(&r.name)}}
-                strong{(label(r.state))}
-                @if let Some(name)=&r.other_team_name{span{(name)}}
-                @if let Some(t)=r.worked_milliseconds{span{(punches::duration(t))" travaillées"}}
+        section data-state=(json!(r.state).as_str().unwrap_or_default()) data-name=(normalize_review_name(&r.name)) data-pending=(r.pending_corrections){
+            div.now-person{
+                span aria-hidden="true"{(initials)}
+                div{h3{(&r.name)}
+                    small{"Service du "(pages::date_fr(&r.work_date))}
+                    small{(&r.time_zone)}
+                }
             }
-            p{(source(r.source))" · "(&r.note)}
-            @if let Some(e)=&r.last_event{p{(event(e.kind))" le "(time(e.at,&r.time_zone,"%d/%m/%Y à %H:%M"))}}
-            @if let Some(p)=&r.planned{p{"Service prévu le "(pages::date_fr(&p.date))" de "(time(p.starts_at,&p.time_zone,"%H:%M"))" à "(time(p.ends_at,&p.time_zone,"%H:%M"))}}
-            @for day in &r.correction_dates{p{a href=(punches::person_link(team,day,&r.user_id)){"Correction du "(pages::date_fr(day))}}}
+            div.now-state{
+                strong{(label(r.state))}
+                p{(&r.note)}
+                small{"Source · "(source(r.source))}
+                @if let Some(name)=&r.other_team_name{small{(name)}}
+                @if let Some(e)=&r.last_event{small{(event(e.kind))" le "(time(e.at,&r.time_zone,"%d/%m/%Y à %H:%M"))}}
+            }
+            div.now-planned{
+                strong{(icons::icon("CalendarDays"))"Service prévu"}
+                @if let Some(p)=&r.planned{
+                    p{(time(p.starts_at,&p.time_zone,"%H:%M"))" – "(time(p.ends_at,&p.time_zone,"%H:%M"))}
+                    small{"Début le "(pages::date_fr(&p.date))" · "(&p.time_zone)}
+                }@else{
+                    small{@if r.state==TeamNowState::Rest{"Aucun service attribué"}@else{"Aucun horaire publié affichable"}}
+                }
+                @if let Some(t)=r.worked_milliseconds{small{"Temps calculé · "(punches::duration(t))
+                    @if matches!(r.state,TeamNowState::Working|TeamNowState::Break){" · provisoire"}
+                }}
+            }
+            div.now-detail{
+                a href=(punches::person_link(team,&r.work_date,&r.user_id)) aria-label={"Voir la journée de "(&r.name)}{"Voir la journée"}
+                @for day in &r.correction_dates{a href=(punches::person_link(team,day,&r.user_id)){"Correction du "(pages::date_fr(day))}}
+            }
         }
     }
 }
@@ -317,6 +338,8 @@ fn row(team: &str, r: &TeamNowRow) -> Markup {
 fn board(b: &Board, f: &Filters, now: DateTime<Utc>, queue: Markup) -> Markup {
     let query = normalize_review_name(f.query.trim());
     let people = b.state.rows.iter().filter(|r| normalize_review_name(&r.name).contains(&query)).collect::<Vec<_>>();
+    let count = |state| people.iter().filter(|r| r.state == state).count();
+    let visible = people.iter().filter(|r| f.filter.is_none_or(|s| s == r.state)).count();
     let limit = f.pending_limit.unwrap_or(20).clamp(20, 5000);
     let status =
         |s: TeamNowState| serde_json::to_value(s).ok().and_then(|v| v.as_str().map(str::to_owned)).unwrap_or_default();
@@ -349,18 +372,27 @@ fn board(b: &Board, f: &Filters, now: DateTime<Utc>, queue: Markup) -> Markup {
             @else{"Le pointage est désactivé pour cette équipe. Les services publiés, les absences confirmées et les traces existantes restent consultables."}
         }
         div.now-counts{
-            section{(icons::icon("UsersRound"))h2{"Sessions ouvertes ici"}strong{(b.state.counts.working+b.state.counts.break_)} p{(b.state.counts.working)" en service · "(b.state.counts.break_)" en pause"}}
-            section{(icons::icon("Clock3"))h2{"Attendus sans entrée"}strong{(b.state.counts.expected)}p{"Selon le planning publié"}}
-            section{h2{(icons::icon("ClipboardPlus"))"Corrections en attente"}strong title="Toutes les équipes gérées"{(b.pending.len())}}
+            @let working=count(TeamNowState::Working);
+            @let paused=count(TeamNowState::Break);
+            section{(icons::icon("UsersRound"))h2{"Sessions ouvertes ici"}
+                strong id="now-open"{(working+paused)}
+                p id="now-present"{(working)" en service · "(paused)" en pause"}
+            }
+            section{(icons::icon("Clock3"))h2{"Attendus sans entrée"}
+                strong id="now-expected"{(count(TeamNowState::Expected))}p{"Selon le planning publié"}
+            }
+            section{(icons::icon("ClipboardPlus"))h2{"Corrections en attente"}
+                strong id="now-pending"{(people.iter().map(|r|r.pending_corrections).sum::<usize>())}
+                p{"Personnes de la sélection"}
+            }
         }
         form id="team-search" method="get" action="/equipe-maintenant"{
             input type="hidden" name="teamId" value=(b.team.id);
             label{"Rechercher une personne" input type="search" name="query" placeholder="Nom ou prénom" value=(&f.query) maxlength="128";}
             label{"État" select name="filter"{
-                option value="" selected[f.filter.is_none()]{"Tous les états · "(b.state.rows.len())}
+                option value="" data-label="Tous les états" selected[f.filter.is_none()]{"Tous les états · "(people.len())}
                 @for state in TEAM_NOW_STATES{
-                    @let count=b.state.rows.iter().filter(|r|r.state==state).count();
-                    option value=(status(state)) selected[f.filter==Some(state)]{(label(state))" · "(count)}
+                    option value=(status(state)) data-label=(label(state)) selected[f.filter==Some(state)]{(label(state))" · "(count(state))}
                 }
             }}
             button.secondary{"Filtrer"}
@@ -368,9 +400,11 @@ fn board(b: &Board, f: &Filters, now: DateTime<Utc>, queue: Markup) -> Markup {
                 a href=(format!("/equipe-maintenant?teamId={}",url_encode(&b.team.id))){"Effacer les filtres"}
             }
         }
+        p.now-results aria-live="polite"{
+            "Personnes affichées · " span id="now-visible"{(visible)}" sur "(b.state.rows.len())" dans l’équipe. Les compteurs suivent la recherche. Le filtre d’état réduit la liste."
+        }
         div id="team-people" role="region" aria-label="Situation des personnes"{
-            @let empty=people.iter().all(|r|f.filter.is_some_and(|s|s!=r.state));
-            p role="status" hidden[!empty]{
+            p role="status" hidden[visible!=0]{
                 @if b.state.rows.is_empty(){"Aucune personne rattachée à cette équipe pour la situation actuelle."}
                 @else{"Aucune personne ne correspond à cette recherche et à cet état."}
             }

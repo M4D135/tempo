@@ -184,10 +184,10 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
         html! {
            (crate::web::pages::back_to_admin())h1{"Import utilisateurs"}
             p{"Créez des comptes en lot à partir d’un classeur Excel, avec analyse et aperçu avant application."}
-           p{"Cet import crée des comptes utilisateurs à partir d’une liste de personnes au format Excel (.xlsx) "
-             "ou d’un fichier .csv. Pour reprendre les absences d’un planning Excel, utilisez l’import du planning. "
+           p.users-help{"Cet import crée des comptes utilisateurs à partir d’une liste de personnes au format Excel (.xlsx). "
+             "Un fichier .csv est aussi accepté. Pour reprendre les absences d’un planning Excel, utilisez l’import du planning. "
              "Aucun import ne reprend les soldes."}
-           section.record.workbook{
+           section.record.workbook.users-workbook{
                h2{"Importer des utilisateurs"}
                p{"Classeur Excel dont une feuille porte les colonnes "strong{"email, prénom, nom"}
                    " (et éventuellement " strong{"équipe, manager, rôle"} "). Un mot de passe provisoire est généré pour chaque compte créé."}

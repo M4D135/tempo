@@ -247,13 +247,6 @@ pub(super) async fn page(
                     }
                 }
             }
-            @if year.years.len()>1{
-                nav.yearlinks aria-label="Année civile des absences"{
-                    @for y in year.years.iter().rev(){
-                        a aria-current=[(*y==selected).then_some("page")] href={"/mes-conges?annee="(y)}{(y)}
-                    }
-                }
-            }
             div.cards.totals.personal-totals{
                 section{small{"Posés en "(selected)}strong{(number(consumed))} " j"}
                 section{small{"En pré-validation"}strong{(number(pending))} " j"}
@@ -273,7 +266,14 @@ pub(super) async fn page(
                 }
             }@else{p{"Aucun solde pour la période en cours."}}
             @if let Some(card)=projection{(card)}
-            h2{"Mes demandes"}
+            @if year.years.len()>1{
+                nav.yearlinks aria-label="Année civile des absences"{
+                    @for y in year.years.iter().rev(){
+                        a aria-current=[(*y==selected).then_some("page")] href={"/mes-conges?annee="(y)}{(y)}
+                    }
+                }
+            }
+            h2.personal-requests{"Mes demandes"}
             nav.yearlinks aria-label="Période des demandes"{
                 a aria-current=[future.then_some("page")] href={"/mes-conges?annee="(selected)"&tab=upcoming"}{"À venir ("(upcoming.len())")"}
                 a aria-current=[(!future).then_some("page")] href={"/mes-conges?annee="(selected)"&tab=history"}{"Historique ("(history.len())")"}

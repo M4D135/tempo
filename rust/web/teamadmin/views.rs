@@ -34,7 +34,7 @@ fn form(team: Option<&Team>, people: &[(String, String, bool)]) -> Markup {
     let person = |field: &str, title: &str, current: Option<&str>| {
         html! {
             label{(title) select name=(field){
-                option value=""{"Non attribué"}
+                option value=""{"Aucun"}
                 @for (id,name,eligible) in people{
                     @if field!="managerId"||*eligible{option value=(id) selected[current==Some(id)]{(name)}}
                 }
@@ -46,12 +46,23 @@ fn form(team: Option<&Team>, people: &[(String, String, bool)]) -> Markup {
         form method="post" action=(BASE){
             @if let Some(t)=team{input type="hidden" name="teamId" value=(&t.id);}
             label{"Nom" input name="name" maxlength="80" required value=(team.map_or("",|t|&t.name));}
-            label{"Description" textarea name="description" maxlength="400"{(team.and_then(|t|t.description.as_deref()).unwrap_or_default())}}
+            label{"Description" textarea name="description" placeholder="Optionnel" maxlength="400"{(team.and_then(|t|t.description.as_deref()).unwrap_or_default())}}
+            div{
+                (person("managerId","Responsable d’équipe",team.and_then(|t|t.manager_id.as_deref())))
+                p{"Ce rattachement opérationnel est indépendant de l’accès Administration."
+                    @if navigation::current(|p|p.home.permissions.contains("user.manage")&&p.home.permissions.contains("role.manage")).unwrap_or(false){
+                        " " a href="/admin/utilisateurs"{"Attribuer le grade Manager"} " sur le compte si nécessaire."
+                    }
+                }
+            }
+            fieldset.continuity{
+                legend{"Responsables de continuité"}
+                p{"Le référent et son suppléant peuvent régler les seuils de cette activité. Leur accès effectif dépend aussi de leur grade et de leur niveau d’accès."}
+                (person("continuityOwnerId","Référent",editor("OWNER")))
+                (person("continuityDeputyId","Suppléant",editor("DEPUTY")))
+            }
             label{"Couleur" input name="color" type="color" value=(team.map_or("#5B5BD6",|t|&t.color));}
             label{input name="active" type="checkbox" checked[team.is_none_or(|t|t.active)];" Équipe active"}
-            (person("managerId","Responsable",team.and_then(|t|t.manager_id.as_deref())))
-            (person("continuityOwnerId","Référent de continuité",editor("OWNER")))
-            (person("continuityDeputyId","Suppléant de continuité",editor("DEPUTY")))
             (coverage(team))
             button{@if team.is_some(){"Enregistrer les modifications"}@else{"Créer l’équipe"}}
         }
@@ -81,12 +92,18 @@ pub(in crate::web) async fn index(
         "Équipes",
         html! {
             (crate::web::pages::back_to_admin())h1{"Équipes"}
-            @if navigation::current(|p|p.home.permissions.contains("user.manage")&&p.home.permissions.contains("role.manage")).unwrap_or(false){a href="/admin/utilisateurs"{"Attribuer le grade Manager"}}
-            section{details open[teams.is_empty()||edit.is_some()]{
-                summary{@if let Some(t)=edit{"Modifier "(&t.name)}@else{"Nouvelle équipe"}}
+            p{"Composition, responsables, continuité et seuils de chaque activité."}
+            nav.editor-pick aria-label="Équipe à modifier"{
+                a href=(BASE) aria-current=[edit.is_none().then_some("page")]{"Nouvelle équipe"}
+                @for t in &teams{
+                    a href=(format!("{BASE}?modifier={}",t.id)) aria-current=[edit.is_some_and(|e|e.id==t.id).then_some("page")]{(&t.name)}
+                }
+            }
+            section.editor-card{
+                h3{@if let Some(t)=edit{"Modifier "(&t.name)}@else{"Nouvelle équipe"}}
                 (form(edit,&people))
                 @if edit.is_some(){p{a href=(BASE){"Annuler"}}}
-            }}
+            }
             @for t in &teams{
                 @let path=format!("{BASE}/{}",t.id);
                 section{
@@ -126,38 +143,57 @@ pub(in crate::web) async fn members(
     let search = q.q.trim().chars().take(120).collect::<String>();
     let day = chrono::Utc::now().with_timezone(&u.zone).date_naive();
     let rows=sqlx::query(r#"SELECT p.id,p.email,p.status::text AS status,coalesce(p."displayName",concat_ws(' ',p."firstName",p."lastName")) AS name,
-       g.name AS current_team,CASE WHEN g.id=$2 THEN 'PRIMARY' WHEN m.id IS NOT NULL THEN 'SECONDARY' ELSE 'NONE' END AS kind,
+       p."avatarColor" as color,p."avatarEmoji" as value,p."avatarZoom",p."avatarOffsetX",p."avatarOffsetY",
+       CASE WHEN p."avatarImage" IS NULL THEN 'EMOJI' ELSE 'IMAGE' END AS kind,
+       g.name AS current_team,CASE WHEN g.id=$2 THEN 'PRIMARY' WHEN m.id IS NOT NULL THEN 'SECONDARY' ELSE 'NONE' END AS membership,
        m."startDate"::date AS a,m."endDate"::date AS b FROM "User" p LEFT JOIN "Team" g ON g.id=p."primaryTeamId" AND g."organizationId"=p."organizationId"
        LEFT JOIN "TeamMembership" m ON m."teamId"=$2 AND m."userId"=p.id WHERE p."organizationId"=$1
         AND ($3='' OR position(lower($3) IN lower(concat_ws(' ',p."firstName",p."lastName",p."displayName",p.email,g.name)))>0)
-       ORDER BY p.status,p."firstName",p."lastName",p.id"#).bind(&u.org).bind(&id).bind(&search).fetch_all(&mut *tx).await?;
+       ORDER BY (g.id=$2) DESC NULLS LAST,(m.id IS NOT NULL) DESC,p.status,p."firstName",p."lastName",p.id"#).bind(&u.org).bind(&id).bind(&search).fetch_all(&mut *tx).await?;
     tx.commit().await?;
     let path = format!("{BASE}/{id}");
+    let members = q.statut.is_empty() || q.statut == "MEMBERS";
+    let mut matching = Vec::new();
+    for row in &rows {
+        let kind = row.try_get::<&str, _>("membership")?;
+        let a = row.optional_civil::<NaiveDate>("a")?;
+        let b = row.optional_civil::<NaiveDate>("b")?;
+        let active = row.try_get::<&str, _>("status")? == "ACTIVE";
+        let current = active
+            && (kind == "PRIMARY" || kind == "SECONDARY" && a.is_none_or(|d| d <= day) && b.is_none_or(|d| d >= day));
+        if (members && kind != "NONE") || q.statut == "ALL" || q.statut == kind || q.statut == "ACTIVE" && current {
+            matching.push((row, kind, a, b, active));
+        }
+    }
+    let found = !matching.is_empty();
     Ok(pages::layout(
         "Membres de l’équipe",
         html! {
             a.back href=(BASE){(icons::icon("ArrowLeft"))"Équipes"}h1{"Membres · "(&t.name)}
             p{"Gérez l’équipe principale et les participations secondaires sans compter deux fois une même personne."}
-            (badge(&t))
-            a href=(format!("{path}/avatar")){"Avatar de l’équipe"}
-            p{(t.count)" membres actifs aujourd’hui"}
-            form method="get" action=(&path){
-                label{"Nom, adresse ou équipe" input name="q" value=(&search);}
-                label{"Rattachement" select name="statut"{@for (value,label) in [("","Tous"),("ACTIVE","Dans l’équipe aujourd’hui"),("PRIMARY","Principal"),("SECONDARY","Secondaire"),("NONE","Hors de l’équipe")]{
-                    option value=(value) selected[value==q.statut]{(label)}
-                }}}
-                button{"Rechercher"}
+            section.member-total{
+                div.member-face{(badge(&t))}
+                div{h2{(t.count)" membres aujourd’hui"}p{"Effectif unique · principaux + secondaires actifs."}}
+                a href=(format!("{path}/avatar")){(icons::icon("Palette"))"Avatar de l’équipe"}
             }
-            @for row in rows{
-                @let kind=row.try_get::<&str,_>("kind")?;
-                @let a=row.optional_civil::<NaiveDate>("a")?;
-                @let b=row.optional_civil::<NaiveDate>("b")?;
-                @let active=row.try_get::<&str,_>("status")?=="ACTIVE";
-                @let current=active&&(kind=="PRIMARY"||kind=="SECONDARY"&&a.is_none_or(|d|d<=day)&&b.is_none_or(|d|d>=day));
-                @if q.statut.is_empty()||q.statut==kind||q.statut=="ACTIVE"&&current{
-                    section{details{
-                        summary{(row.try_get::<&str,_>("name")?)" · "(match kind{"PRIMARY"=>"Principal","SECONDARY"=>"Secondaire",_=>"Sans rattachement"}) @if !active{" · compte inactif"}}
-                        p{(row.try_get::<&str,_>("email")?)" · "(row.try_get::<Option<&str>,_>("current_team")?.unwrap_or("Sans équipe principale"))}
+            section.member-filter{form id="member-search" method="get" action=(&path){
+                (icons::icon("Search"))
+                input type="search" aria-label="Nom, adresse ou équipe" placeholder="Rechercher une personne…" name="q" value=(&search);
+                button hidden name="statut" value=(&q.statut){"Rechercher"}
+                div.member-scope{
+                    button name="statut" value="MEMBERS" aria-pressed=(members){"Membres"}
+                    button name="statut" value="ALL" aria-pressed=(q.statut=="ALL"){"Toute l’organisation"}
+                }
+            }
+            p{"Une personne peut participer à plusieurs équipes. Son équipe principale reste distincte. Les rattachements secondaires peuvent être bornés dans le temps."}}
+            section.member-list id="member-list"{
+                @for (row,kind,a,b,active) in matching{
+                    div.member-row{details{
+                        summary{(profile::portrait(row,false)?)
+                            span{(row.try_get::<&str,_>("name")?)small{(row.try_get::<&str,_>("email")?)}}
+                            @if let Some(team)=row.try_get::<Option<&str>,_>("current_team")?{small.current-team{(team)}}
+                            span.member-kind{(match kind{"PRIMARY"=>"Principale","SECONDARY"=>"Secondaire",_=>"Sans rattachement"}) @if !active{" · compte inactif"}}}
+                        p{(row.try_get::<Option<&str>,_>("current_team")?.unwrap_or("Sans équipe principale"))}
                         form method="post" action=(&path){
                             input type="hidden" name="userId" value=(row.try_get::<&str,_>("id")?);
                             label{"Rattachement" select name="kind"{@for (v,label) in [("NONE","Aucun"),("PRIMARY","Principal"),("SECONDARY","Secondaire")]{option value=(v) selected[kind==v]{(label)}}}}
@@ -166,6 +202,19 @@ pub(in crate::web) async fn members(
                             button{"Enregistrer"}
                         }
                     }}
+                }
+                p role="status" hidden[found]{"Aucune personne dans cette sélection."}
+            }
+            details.member-more{
+                summary{"Filtrer par rattachement"}
+                form method="get" action=(&path){
+                    input type="hidden" name="q" value=(&search);
+                    label{"Rattachement" select name="statut"{
+                        @for (value,label) in [("ALL","Tous"),("ACTIVE","Dans l’équipe aujourd’hui"),("PRIMARY","Principal"),("SECONDARY","Secondaire"),("NONE","Hors de l’équipe")]{
+                            option value=(value) selected[value==q.statut]{(label)}
+                        }
+                    }}
+                    button{"Filtrer"}
                 }
             }
         },

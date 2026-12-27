@@ -156,12 +156,19 @@ impl LeaveCase {
 async fn publish_after_simulation_rechecks_inputs_and_replaces_once() {
     let t = LeaveCase::new().await;
     let first = "2031-02-03";
+    let path = format!("{PLAN}?equipe={}&debut={first}&fin=2031-02-09", t.org);
+    let unconfigured = get(&t.app, &path, &t.manager_cookie).await;
+    assert_eq!(unconfigured.status, 200);
+    assert!(unconfigured.body.contains("Définissez d’abord les horaires"));
+    assert!(!unconfigured.body.contains(r#"value="generate""#));
     assert_eq!(t.save_schedule(first, 0).await.status, 303);
     assert_eq!(t.assign(first).await.status, 303);
     let id = t.scenario("generate").await;
     let view = format!("{PLAN}?equipe={}&debut={first}&fin=2031-02-09&brouillon={id}", t.org);
     let manager = get(&t.app, &view, &t.manager_cookie).await;
     assert_eq!(manager.status, 200);
+    assert!(manager.body.contains(r#"value="generate""#));
+    assert!(!manager.body.contains("Définissez d’abord les horaires"));
     assert_eq!(manager.body.matches("data-draft-shift=").count(), 5);
     assert!(manager.body.contains("Vue compacte"));
     assert!(
@@ -680,6 +687,12 @@ async fn team_admin_membership_and_editor_scope() {
     assert_eq!(save(&format!("{form}&teamId={team}")).await.status, 303);
     let edit = get(&t.app, &format!("{base}?modifier={team}"), &t.manager_cookie).await;
     assert!(edit.status == 200 && edit.body.contains("Modifier Renfort"));
+    let members = get(&t.app, &path, &t.manager_cookie).await;
+    assert_eq!(members.status, 200);
+    assert!(!members.body.contains(&format!(r#"name="userId" value="{}""#, t.owner)));
+    let all = get(&t.app, &format!("{path}?statut=ALL"), &t.manager_cookie).await;
+    assert!(all.body.contains(&format!(r#"name="userId" value="{}""#, t.owner)));
+    assert!(!all.body.contains(&other.owner));
     let assign =
         |person: &str, kind: &str| post(&t.app, &path, &t.manager_cookie, format!("userId={person}&kind={kind}"));
     assert_eq!(assign(&other.owner, "PRIMARY").await.status, 404);

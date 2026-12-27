@@ -158,15 +158,15 @@ async fn period_forms(c: &Config, u: &User) -> Result<Markup> {
                 options.push((kind, label.clone()));
             }
             policies.push(html!{
-                section{
+                div.rate-line{
                     h3{(label)" · "(r.try_get::<&str,_>("name")?)}
                     form method="post" action="/admin/periode-conges/taux"{
                         input type="hidden" name="policyId" value=(r.try_get::<&str,_>("id")?);
-                        label{"Jours acquis par mois" input type="number" step="0.5" min="0" max="31" name="accrualRate" value=(r.try_get::<Option<f64>,_>("accrualRate")?.unwrap_or_default()) required;}
-                        label{"Début de validité" input type="date" name="validFrom" value=(r.try_get::<Option<&str>,_>("validFrom")?.unwrap_or("")) required;}
-                        label{"Fin de validité" input type="date" name="validTo" value=(r.try_get::<Option<&str>,_>("validTo")?.unwrap_or(""));}
+                        label{"Jours/mois" input type="number" step="0.5" min="0" max="31" name="accrualRate" value=(r.try_get::<Option<f64>,_>("accrualRate")?.unwrap_or_default()) required;}
+                        label{"Valide depuis" input type="date" name="validFrom" value=(r.try_get::<Option<&str>,_>("validFrom")?.unwrap_or("")) required;}
+                        label{"Jusqu’au" input type="date" name="validTo" value=(r.try_get::<Option<&str>,_>("validTo")?.unwrap_or(""));}
                         label{input type="checkbox" name="confirmValidity";"Je confirme le refus des absences hors période si ces dates excluent aujourd’hui."}
-                        button{"Enregistrer le taux"}
+                        button{"Mettre à jour"}
                     }
                 }
             });
@@ -204,6 +204,11 @@ async fn period_forms(c: &Config, u: &User) -> Result<Markup> {
             }
         }
         @if credit{
+            section.record.acquisition{
+                h2{"Acquisition mensuelle"}
+                p{"La période de validité s’applique à toute la politique du type (prévenance, durée maximale, découvert, plafond de report). Une absence hors de cette période sera refusée."}
+                @for form in policies{(form)}
+            }
             section{
                 h2{"Rattrapage des acquisitions"}
                 p.meta{"12 mois et 500 lignes maximum. Les crédits existants sont conservés."}
@@ -215,9 +220,6 @@ async fn period_forms(c: &Config, u: &User) -> Result<Markup> {
                     button name="action" value="preview"{"Calculer l’aperçu"}
                 }
             }
-            h2{"Règles d’acquisition"}
-            p{"Les dates de validité s’appliquent à l’ensemble de la politique du type de congé."}
-            @for form in policies{(form)}
         }
     })
 }
@@ -338,6 +340,7 @@ async fn closing(
     if !permissions.contains("balance.adjust") || !permissions.contains("balance.allocate") {
         return Err(Problem::denied("Accès refusé."));
     }
+    let show_run = f.is_none();
     let mut result = html! {};
     if let Some(Form(f)) = f {
         let year = f.year;
@@ -395,18 +398,42 @@ async fn closing(
         html! {
             (crate::web::pages::back_to_admin())
             h1{"Clôture annuelle des soldes"}
-            p{"Expiration des jours non pris et report sur l’année suivante, avec aperçu préalable. Une année clôturée n’est jamais rejouée."}
-            p{"Exercice sélectionné du " (pages::date_fr(&start.to_string())) " au " (pages::date_fr(&end.to_string())) ". Les comptes utilisent l’année de début."}
-            nav aria-label="Exercice"{@for y in years{
+            p{"Expiration des jours non pris et report sur l’année suivante, avec aperçu préalable. Opération idempotente : une année clôturée n’est jamais rejouée."}
+            p.close-year{"Exercice sélectionné : "(start)" → "(end)". Les comptes utilisent l’année de début."}
+            nav.close-years aria-label="Exercice"{@for y in years{
                 a href=(format!("{CLOSE}?annee={y}")) aria-current=[(year==y).then_some("page")]{(y)}
             }}
-            section{h2{"Aperçu "(year)}
-                p{"Vérifiez les jours expirés, reportés ou portés en découvert pour chaque compte. La simulation ne modifie aucun solde."}
+            section.close-action{
+                div{h2{(icons::icon("Eye"))"Aperçu "(year)}
+                    p{"Simulation à effet nul : ce qui serait expiré, reporté ou porté en découvert, compte par compte."
+                        @if year>=current{" Projection : l’année n’est pas terminée."}}}
                 form method="post" action=(CLOSE){
-                label{"Année de début de l’exercice" input type="number" name="year" min="2000" max="2100" value=(year) required;}
-                button name="action" value="preview"{"Calculer l’aperçu"}
-            }}
+                    input type="hidden" name="year" value=(year);
+                    button.secondary name="action" value="preview"{(icons::icon("Eye"))"Calculer l’aperçu"}
+                }
+            }
+            @if show_run{
+                @let closed=history.iter().any(|(y,state,_)|*y==year&&state=="COMPLETED");
+                section.close-action{
+                    div{h2{(icons::icon("Archive"))"Exécution "(year)}
+                        p{@if closed{"L’année "(year)" est déjà clôturée. Elle ne sera pas rejouée."}
+                        @else if year>=current{"L’année "(year)" n’est pas terminée. Sa clôture pourra s’exécuter à partir du "(end.succ_opt().ok_or_else(Problem::internal)?)"."}
+                        @else{"Écrit les expirations, les reports et les découverts au grand livre, verrouille les comptes clôturés et notifie les collaborateurs."}}}
+                    @if year<current{
+                        form method="post" action=(CLOSE){
+                            input type="hidden" name="year" value=(year);
+                            button name="action" value="preview" disabled[closed]{(icons::icon("CircleCheck"))"Lancer la clôture "(year)}
+                        }
+                    }
+                }
+            }
             (result)
+            details.other-exercise{summary{"Autre exercice"}
+                form method="post" action=(CLOSE){
+                    label{"Année de début de l’exercice" input type="number" name="year" min="2000" max="2100" value=(year) required;}
+                    button name="action" value="preview"{"Calculer l’aperçu"}
+                }
+            }
             @if !history.is_empty(){
                 section{h2{"Historique"}
                     @for (year,status,date) in history{

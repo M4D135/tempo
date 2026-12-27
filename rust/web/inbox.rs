@@ -4,6 +4,7 @@ use chrono::NaiveDateTime;
 use maud::{Markup, html};
 use pages::{layout, signed};
 use serde::Deserialize;
+use sqlx::Row;
 
 fn destination(value: Option<&str>) -> &str {
     value
@@ -153,9 +154,9 @@ pub(super) async fn conversations(State(app): State<App>, Extension(u): Extensio
 fn editor(options: Markup) -> Markup {
     html! {form method="post" action="/messagerie/envoyer"{
         (options)
-        label{"Objet" input name="subject" maxlength="200";}
-        label{"Message" textarea name="body" maxlength="5000" rows="5" required{}}
-        button{"Envoyer"}
+        label{"Objet (optionnel)" input name="subject" maxlength="200" placeholder="Objet du message";}
+        label{"Message" textarea name="body" maxlength="5000" rows="5" placeholder="Votre message…" required{}}
+        button type="submit"{(icons::icon("Send"))"Envoyer"}
     }}
 }
 
@@ -178,18 +179,34 @@ pub(super) async fn compose(State(app): State<App>, Extension(u): Extension<Opti
             true,
         ));
     }
-    let users=sqlx::query_as::<_,(String,String,String)>(r#"SELECT id,coalesce("displayName","firstName"||' '||"lastName"),email FROM "User" WHERE "organizationId"=$1 AND id<>$2 AND status='ACTIVE' AND "deletedAt" IS NULL ORDER BY "firstName","lastName",id"#)
+    let users=sqlx::query(r#"SELECT id,coalesce("displayName","firstName"||' '||"lastName") AS name,email,
+      "avatarColor" AS color,"avatarEmoji" AS value,"avatarZoom","avatarOffsetX","avatarOffsetY",
+      CASE WHEN "avatarImage" IS NULL THEN 'EMOJI' ELSE 'IMAGE' END AS kind FROM "User" WHERE "organizationId"=$1 AND id<>$2 AND status='ACTIVE' AND "deletedAt" IS NULL ORDER BY "firstName","lastName",id"#)
         .bind(&u.org).bind(&u.id).fetch_all(&c.pool).await?;
     Ok(layout(
         "Nouveau message",
         html! {
-            h1{"Nouveau message"} a href="/messagerie"{"Retour"}
-            section{(editor(html!{
-                label{"Destinataire" select name="recipientId" required{
-                    option value=""{"Choisissez une personne"}
-                    @for (id,name,email) in users {option value=(id){(name)" · "(email)}}
-                }}
-            }))}
+            h1{"Nouveau message"}
+            a.back.message-return href="/messagerie"{(icons::icon("ArrowLeft"))"Retour"}
+            @if users.is_empty(){p{"Aucun destinataire disponible."}}
+            @else{section.compose-message{(editor(html!{
+                fieldset id="recipients"{
+                    legend{"Destinataire"}
+                    input type="search" aria-label="Rechercher une personne" placeholder="Rechercher une personne…" autocomplete="off" hidden;
+                    div.selected-person hidden{span{}button.secondary type="button" aria-label="Retirer le destinataire"{(icons::icon("X"))}}
+                    div.recipient-list id="recipient-options"{
+                        @for (i,row) in users.iter().enumerate(){
+                            label id={"recipient-"(i)}{
+                                input type="radio" name="recipientId" required value=(row.try_get::<&str,_>("id")?);
+                                (profile::portrait(row,false)?)
+                                span{(row.try_get::<&str,_>("name")?)}
+                                small{(row.try_get::<&str,_>("email")?)}
+                            }
+                        }
+                        p role="status" hidden{"Aucun résultat"}
+                    }
+                }
+            }))}}
         },
         true,
     ))
@@ -204,7 +221,12 @@ pub(super) async fn conversation(
         Err(r) => return Ok(r.into_response()),
     };
     let c = &app.config;
-    let (name,active)=sqlx::query_as::<_,(String,bool)>(r#"SELECT coalesce("displayName","firstName"||' '||"lastName"),status='ACTIVE' AND "deletedAt" IS NULL FROM "User" WHERE id=$1 AND "organizationId"=$2"#)
+    let (name,active,roles)=sqlx::query_as::<_,(String,bool,String)>(r#"SELECT coalesce("displayName","firstName"||' '||"lastName"),status='ACTIVE' AND "deletedAt" IS NULL,
+        coalesce((SELECT string_agg(r.name,' · ' ORDER BY r."sortOrder",r.name,r.id) FROM "UserAclRole" a JOIN "AclRole" r ON r.id=a."roleId"
+                  WHERE a."userId"=$1 AND r."organizationId"=$2),
+                 CASE WHEN role='ADMIN' AND NOT EXISTS(SELECT FROM "AclRole" WHERE "organizationId"=$2)
+                      THEN 'Administration' ELSE 'Collaborateur' END)
+        FROM "User" WHERE id=$1 AND "organizationId"=$2"#)
         .bind(&other).bind(&u.org).fetch_optional(&c.pool).await?.ok_or_else(missing)?;
     let rows = sqlx::query_as::<_, (String, String, String, String, Option<PgCivil<NaiveDateTime>>, bool)>(
         r#"
@@ -225,15 +247,16 @@ pub(super) async fn conversation(
         "Conversation",
         html! {
             h1{(name)}
-            p{a href="/messagerie"{"Toutes les conversations"}}
+            p{(roles)}
+            a.back.message-return href="/messagerie"{(icons::icon("ArrowLeft"))"Retour"}
             @if rows.iter().any(|r|r.1==other && r.5){
                 form method="post" action="/messagerie"{
                     input type="hidden" name="id" value=(other);
                     button name="action" value="thread"{"Marquer la conversation comme lue"}
                 }
             }
-            section{
-                @if rows.is_empty(){p{"Aucun message."}}
+            section.conversation{
+                @if rows.is_empty(){p{"Aucun message. Commencez la conversation ci-dessous."}}
                 @for (id,sender,subject,body,at,unread) in rows{
                     article{div{
                         small{(if sender==u.id{"Moi"}else{&name}) @if let Some(at)=at{" · "(when(at.0,&u))} @if unread && sender!=u.id {" · Non lu"}}
@@ -247,7 +270,14 @@ pub(super) async fn conversation(
                     }}}
                 }
             }
-            @if allowed{h2{"Répondre"}section{(editor(html!{input type="hidden" name="recipientId" value=(other);} ))}}
+            @if allowed{
+                form.reply-message method="post" action="/messagerie/envoyer"{
+                    input type="hidden" name="recipientId" value=(other);
+                    label{"Objet (optionnel)" input name="subject" maxlength="200" placeholder="Objet de votre réponse";}
+                    label{"Message" textarea name="body" maxlength="5000" rows="3" placeholder="Votre message…" required{}}
+                    button type="submit" aria-label="Envoyer"{(icons::icon("Send"))}
+                }
+            }
         },
         true,
     ))

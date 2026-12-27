@@ -297,7 +297,7 @@ pub(super) async fn page(
             .get("leave_requests")
             == Some(&true);
     let review = path.as_str().starts_with("/validations/");
-    let summary = summary(&app.config, &u, &d, review).await?;
+    let summary = summary(&app.config, &u, &d, review, can_cancel).await?;
     Ok(pages::layout(
         if review { "Pré-valider une demande" } else { "Demande de congé" },
         html! {
@@ -369,9 +369,6 @@ pub(super) async fn page(
                     }
                 }
             }
-            @if can_cancel{form method="post" action=(format!("/demandes/{id}/annuler")){
-                input type="hidden" name="version" value=(d.version);button type="submit"{"Annuler la demande"}
-            }}
             @if can_edit{
                 form method="post" action=(format!("/demandes/{id}/soumettre")){
                    input type="hidden" name="version" value=(d.version);button type="submit"{"Soumettre la demande"}
@@ -402,7 +399,7 @@ pub(super) async fn page(
     ))
 }
 
-async fn summary(c: &Config, u: &User, d: &Detail, review: bool) -> Result<Markup> {
+async fn summary(c: &Config, u: &User, d: &Detail, review: bool, can_cancel: bool) -> Result<Markup> {
     let period = crate::duration::Period {
         start_date: d.start_date.parse().map_err(|_| Problem::internal())?,
         end_date: d.end_date.parse().map_err(|_| Problem::internal())?,
@@ -470,6 +467,12 @@ async fn summary(c: &Config, u: &User, d: &Detail, review: bool) -> Result<Marku
             }
             @if let Some(comment)=&d.public_comment {div.leave-note{span{@if review{"Commentaire du collaborateur"}@else{"Commentaire"}}(comment)}}
             @if let Some(reason)=&d.private_reason {div.leave-note{span{"Motif privé" @if d.user.id==u.id{" (visible de vous et de l’administration)"}@else{" · Votre consultation est enregistrée dans le journal d’audit"}}(reason)}}
+            @if can_cancel{
+                form.leave-cancel method="post" action=(format!("/demandes/{}/annuler",d.id)){
+                    input type="hidden" name="version" value=(d.version);
+                    button.secondary type="submit"{(icon("Trash2"))"Annuler la demande"}
+                }
+            }
             @if review && let Some(person)=&d.backup_user {p{"Relais proposé "(person.first_name)}}
             @if review{
                 dl{

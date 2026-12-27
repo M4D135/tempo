@@ -127,17 +127,21 @@ pub(super) async fn queue(State(app): State<App>, Extension(u): Extension<Option
         "Demandes de compte",
         html! {
             (crate::web::pages::back_to_admin()) h1{"Demandes de compte"}
+            p{"Chaque compte est créé par validation — jamais automatiquement."}
             @if pending.is_empty(){p{"Aucune demande en attente."}}
             @for row in pending {
-                section{
-                    h2{(row.try_get::<&str,_>("firstName")?)" "(row.try_get::<&str,_>("lastName")?)}
-                    p{(row.try_get::<&str,_>("email")?)" · "(row.try_get::<&str,_>("created")?)}
-                    @if let Some(message)=row.try_get::<Option<&str>,_>("message")?{p{(message)}}
+                section.account-request{
+                    div{
+                        h2{(row.try_get::<&str,_>("firstName")?)" "(row.try_get::<&str,_>("lastName")?)}
+                        p{(row.try_get::<&str,_>("email")?)}
+                        p{(row.try_get::<&str,_>("created")?)}
+                        @if let Some(message)=row.try_get::<Option<&str>,_>("message")?{blockquote{"« "(message)" »"}}
+                    }
                     form method="post" action=(format!("/admin/comptes/{}",row.try_get::<&str,_>("id")?)){
-                        label{"Équipe" select name="teamId"{option value=""{"Sans équipe"} @for (id,name) in &teams{option value=(id){(name)}}}}
-                        label{"Note de décision" textarea name="note" maxlength="2000"{}}
-                        button name="decision" value="approve"{"Créer le compte employé"}
-                        button.secondary name="decision" value="reject"{"Refuser"}
+                        label{"Équipe " select name="teamId"{option value=""{"— À rattacher plus tard —"} @for (id,name) in &teams{option value=(id){(name)}}}}
+                        button name="decision" value="approve"{(icons::icon("Check"))"Approuver et créer le compte"}
+                        button.secondary name="decision" value="reject"{(icons::icon("X"))"Refuser"}
+                        details{summary{"Note de décision"}label{"Note" textarea name="note" maxlength="2000"{}}}
                     }
                 }
             }

@@ -177,8 +177,8 @@ async fn load_leaves(
     let ids: Vec<_> = members.iter().map(|m| m.person.id.clone()).collect();
     let by_id: HashMap<_, _> = ids.iter().enumerate().map(|(i, k)| (k.as_str(), i)).collect();
     // Les motifs personnels ne font jamais partie des données de cette vue.
-    let rows=sqlx::query(r#"SELECT a."userId",a."startDate",a."endDate",a."startPart"::text,a."endPart"::text,a.status::text,l."privacyLevel"::text,l.label,l.code,l.color
- FROM "LeaveRequest" a JOIN "LeaveType" l ON l.id=a."leaveTypeId" AND l."organizationId"=a."organizationId"
+    let rows=sqlx::query(r#"SELECT a."userId",a."startDate",a."endDate",a."startPart"::text,a."endPart"::text,a.status::text,l."privacyLevel"::text,l.label,l.code,l.color,u."avatarColor"
+ FROM "LeaveRequest" a JOIN "User" u ON u.id=a."userId" AND u."organizationId"=a."organizationId" JOIN "LeaveType" l ON l.id=a."leaveTypeId" AND l."organizationId"=a."organizationId"
  WHERE a."organizationId"=$1 AND a."userId"=ANY($2) AND a."startDate"<=$4 AND a."endDate">=$3 AND a.status::text=ANY($5)
  ORDER BY a."startDate",a.id"#).bind(&u.org).bind(&ids).bind(w.start.to_string()).bind(w.end.to_string()).bind(CALENDAR_REQUEST_STATUSES.as_slice()).fetch_all(tx).await?;
     for r in rows {
@@ -204,7 +204,11 @@ async fn load_leaves(
             },
             label: if reveal { r.try_get("label")? } else { "Absent".into() },
             code: if reveal { r.try_get("code")? } else { None },
-            color: if reveal { r.try_get("color")? } else { None },
+            color: if internal { r.try_get::<Option<String>, _>("avatarColor")? } else { None }.or(if reveal {
+                r.try_get("color")?
+            } else {
+                None
+            }),
         };
         m.absences.extend(m.visible.iter().filter_map(|&p| absence.clipped(p)));
     }

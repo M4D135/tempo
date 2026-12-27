@@ -1,7 +1,7 @@
 //! Les changements sont évalués dans la transaction avant sa validation.
 //! Les permissions héritées se calculent avec le même moteur que la session.
 use super::*;
-use crate::web::fields::Fields;
+use crate::web::{fields::Fields, icons::icon};
 use axum::{Form, extract::Path, response::Redirect};
 use maud::{Markup, html};
 use sqlx::PgConnection;
@@ -326,13 +326,13 @@ pub(in crate::web) async fn overrides(
                     @let n=override_list.len();
                     span{(n) (if n>1{" surcharges individuelles"}else{" surcharge individuelle"})}
                 }
-                div.permission-info{
+                div.permission-info{(icon("Info"))div{
                     @if protected{"Ce compte fondateur dispose de toutes les permissions."}
                     @else{
                         strong{"Hérité"} " suit les rôles du compte. " strong{"Autoriser"} " accorde la fonctionnalité à ce compte seul. "
-                        strong{"Refuser"} " la lui retire quels que soient ses rôles. Les équipes restent toujours cloisonnées à l’organisation."
+                        strong{"Refuser"} " la lui retire quels que soient ses rôles — comme une entrée de refus Active Directory. Les équipes restent toujours cloisonnées à l’organisation."
                     }
-                }
+                }}
                 p role="status" hidden{"Aucune fonctionnalité ne correspond à la recherche."}
                 @for group in PERMISSIONS.chunk_by(|a,b|permission_group(a.0)==permission_group(b.0)){
                     section{
@@ -362,6 +362,50 @@ pub(in crate::web) async fn overrides(
         true,
     ))
 }
+fn role_card(role: &Value) -> Markup {
+    let name = role["name"].as_str().unwrap_or_default();
+    let grade = role["kind"] == "GRADE";
+    let system = role["isSystem"] == true;
+    let grants = role["permissions"].as_array().map(Vec::as_slice).unwrap_or_default();
+    let assignments = role["assignments"].as_i64().unwrap_or_default();
+    let all = grants.iter().any(|key| key == "calendar.view.all");
+    html! {
+        section.role-card{
+            div.role-heading{
+                (icon(if grade{"Users"}else{"Shield"}))
+                div{
+                    h3{(name)
+                        span{@if grade{"Grade · niveau "(role["level"].as_i64().unwrap_or_default())}@else{"Responsabilité"}}
+                        @if system{span.system{"Système"}}
+                    }
+                    @if let Some(description)=role["description"].as_str(){p{(description)}}
+                    p{(grants.len())" permission"@if grants.len()>1{"s"}" · "(assignments)" assignation"@if assignments>1{"s"}}
+                }
+            }
+            details.role-edit{summary aria-label=(format!("Modifier le rôle {name}")) title="Modifier le rôle"{(icon("Pencil"))}
+                (role_form(role))}
+            div.role-counts{
+                @for group in PERMISSIONS.chunk_by(|x,y|permission_group(x.0)==permission_group(y.0)){
+                    @let count=group.iter().filter(|(k,_)|grants.iter().any(|v|v==*k)).count();
+                    @if count>0{span{(permission_group(group[0].0))" ("(count)"/"(group.len())")"}}
+                }
+            }
+            @if system{
+                form.role-calendar method="post" action=(PATH){
+                    input type="hidden" name="roleId" value=(role["id"].as_str().unwrap_or_default());
+                    @if !all{input type="hidden" name="enabled" value="1";}
+                    (icon("CalendarRange"))
+                    div{strong{"Calendriers de toutes les équipes"}
+                        p{@if all{"Les membres de ce profil voient toutes les équipes actives."}
+                          @else if grants.iter().any(|key|key=="calendar.view.team"){"Le calendrier reste borné aux équipes liées à chaque membre."}
+                          @else{"Ce profil n’a plus accès aux calendriers d’équipe."}}}
+                    button.secondary name="action" value="calendar" aria-pressed=(all.to_string()){(if all{"Désactiver"}else{"Activer"})}
+                }
+            }
+        }
+    }
+}
+
 fn role_form(r: &Value) -> Markup {
     let key = r["id"].as_str();
     let system = r["isSystem"] == true;
@@ -374,11 +418,6 @@ fn role_form(r: &Value) -> Markup {
                     label{"Niveau du grade" input type="number" min="0" max="1000" name="level" required value=(r["level"].as_i64().unwrap_or_default());}
                     button name="action" value="grade"{"Modifier le niveau"}
                 }
-            }
-            form method="post" action=(PATH){
-                input type="hidden" name="roleId" value=[key];
-                label{input type="checkbox" name="enabled" checked[grants.iter().any(|k|k=="calendar.view.all")];"Voir tous les calendriers"}
-                button name="action" value="calendar"{"Enregistrer la visibilité"}
             }
             ul{@for (k,label) in PERMISSIONS{@if grants.iter().any(|v|v==*k){li{(label)}}}}
         }@else{
@@ -409,7 +448,10 @@ pub(in crate::web) async fn page(State(app): State<App>, Extension(u): Extension
     let founder = require(&mut tx, &u, false).await?;
     let personal = effective(&mut tx, &u).await?.contains("user.manage");
     let roles = sqlx::query_scalar::<_, Value>(
-        r#"SELECT to_jsonb(r) FROM "AclRole" r WHERE "organizationId"=$1 ORDER BY kind,level DESC,"sortOrder",name"#,
+        r#"SELECT to_jsonb(r) || jsonb_build_object('assignments',(
+          SELECT count(*) FROM "UserAclRole" a JOIN "User" u ON u.id=a."userId"
+          WHERE a."roleId"=r.id AND u."organizationId"=$1))
+          FROM "AclRole" r WHERE r."organizationId"=$1 ORDER BY kind,level DESC,"sortOrder",name"#,
     )
     .bind(&u.org)
     .fetch_all(&mut *tx)
@@ -426,20 +468,17 @@ pub(in crate::web) async fn page(State(app): State<App>, Extension(u): Extension
             p{"Le grade le plus élevé définit les droits hiérarchiques. Les responsabilités application se cumulent."}
             a.return-link href="/admin"{(crate::web::icons::icon("ArrowLeft"))"Administration"}
             section.role-guide{
-                h2{(crate::web::icons::icon("Users"))"Grades hiérarchiques"}
-                p{"Une personne peut recevoir plusieurs grades, mais seul le niveau le plus élevé s’applique. Les grades ex æquo se cumulent."}
-                h2{(crate::web::icons::icon("KeyRound"))"Responsabilités application"}
-                p{"Elles ajoutent des capacités précises et se cumulent toujours au grade effectif, sans modifier la position hiérarchique."}
+                div{h2{(icon("Users"))"Grades hiérarchiques"}
+                    p{"Une personne peut recevoir plusieurs grades, mais seul le niveau le plus élevé s’applique. Les grades ex æquo se cumulent."}}
+                div{h2{(icon("KeyRound"))"Responsabilités application"}
+                    p{"Elles ajoutent des capacités précises et se cumulent toujours au grade effectif, sans modifier la position hiérarchique."}}
             }
-            h2{"Configuration des accès"}
+            h2.role-config{"Configuration des accès"}
             p{"Créez un grade ou une responsabilité, puis assignez-le aux personnes concernées."}
-            details.role-new{summary{(crate::web::icons::icon("Plus"))"Nouveau"}(role_form(&Value::Null))}
+            details.role-new{summary{(icon("Plus"))"Nouveau"}(role_form(&Value::Null))}
             @for (kind,title) in [("GRADE","Grades"),("APP","Responsabilités application")]{
-                h2{(title)" ("(roles.iter().filter(|r| r["kind"]==kind).count())")"}
-                @for r in roles.iter().filter(|r| r["kind"]==kind){
-                    details.role-edit{summary{(r["name"].as_str().unwrap_or_default()) @if r["isSystem"]==true{" · système"} @if kind=="GRADE"{" · niveau "(r["level"].as_i64().unwrap_or(0))}}
-                        (role_form(r))}
-                }
+                h2.role-category{(icon(if kind=="GRADE"{"Users"}else{"Shield"}))(title)span{(roles.iter().filter(|r| r["kind"]==kind).count())}}
+                @for r in roles.iter().filter(|r| r["kind"]==kind){(role_card(r))}
             }
             h2{"Attributions"}
             @for (person,name,protected,ids) in people{

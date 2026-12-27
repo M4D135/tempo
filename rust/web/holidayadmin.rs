@@ -207,7 +207,7 @@ async fn sync_french_holiday_calendar(
     })
 }
 
-async fn org_zone(tx: &mut PgConnection, org: &str) -> Result<Option<String>> {
+pub(super) async fn org_zone(tx: &mut PgConnection, org: &str) -> Result<Option<String>> {
     Ok(sqlx::query_scalar(r#"SELECT "schoolHolidaysZone" FROM "Organization" WHERE id=$1"#)
         .bind(org)
         .fetch_one(tx)

@@ -456,9 +456,10 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
         html! {
             (crate::web::pages::back_to_admin())
             h1{"Tâches automatiques"}
-            p{"Sauvegardes, maintenance et traitements planifiés de toute la plateforme. Vous choisissez quand les activer. Une installation n’active aucune planification."}
-            a href="/admin/taches"{"Actualiser l’état"}
-            @if !status.available {p{"Le pilotage des tâches est disponible sur la production du VPS."}}
+            p{"Sauvegardes, maintenance et traitements planifiés de toute la plateforme. Vous choisissez quand les activer."}
+            p.tasks-explanation{"Une installation n’active aucune tâche. Désactiver la planification empêche les prochains passages et ne coupe pas une exécution déjà en cours."}
+            a.task-refresh href="/admin/taches"{"Actualiser l’état"}
+            @if !status.available {p.tasks-warning{(icons::icon("ShieldAlert"))"Le pilotage des tâches est disponible sur la production du VPS."}}
             @for t in status.tasks {
                 section{
                     h2{(jobs::schedule_for(t.job).label)}

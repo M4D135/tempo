@@ -70,19 +70,32 @@ impl Holder {
 }
 impl Skill {
     fn form(&self, people: &[(String, String)], today: &str) -> Markup {
-        html! {section{
-            @if !self.id.is_empty(){h2{(&self.name) @if !self.active{" · Inactive"}} p{(&self.description)}}
-            details{
-                summary{@if self.id.is_empty(){"Nouvelle compétence"}@else{"Modifier la règle et les détenteurs"}}
+        let new = self.id.is_empty();
+        html! {
+            label{
+                input type="radio" name="skill-panel" checked[new] value=(&self.id);
+                @if new{"Nouvelle compétence"}@else{(&self.name) @if !self.active{" · Inactive"}}
+            }
+            section.editor-card {
+                h3{@if new{"Nouvelle compétence"}@else{"Modifier la compétence"}}
                 form method="post" action="/admin/competences"{
                     input type="hidden" name="id" value=(&self.id);
                     label{"Nom" input name="name" maxlength="80" value=(&self.name) required;}
-                    label{"Description" textarea name="description" maxlength="400"{(&self.description)}}
-                    label{"Criticité" input type="number" min="1" max="3" name="criticality" value=(self.criticality) required;}
+                    label{"Description" textarea name="description" placeholder="Optionnel" maxlength="400"{(&self.description)}}
+                    label{"Criticité" select name="criticality" required{
+                        @for (i,label) in [(1,"1 – Info"),(2,"2 – Important"),(3,"3 – Critique")]{
+                            option value=(i) selected[self.criticality==i]{(label)}
+                        }
+                    }}
                     label{"Minimum disponible" input type="number" min="0" max="100" name="minimumAvailable" value=(self.minimum) required;}
-                    (periodadmin::modes(&self.mode))
-                    label{input type="checkbox" name="active" checked[self.active];" Compétence active"}
-                    fieldset{legend{"Détenteurs actuels ou futurs"}
+                    label{"Mode de couverture" select name="mode"{
+                        @for (code,title) in [("OFF","Désactivé"),("WARN","Avertir"),("BLOCK","Bloquer")]{
+                            option value=(code) selected[self.mode==code]{(title)}
+                        }
+                    }}
+                    label{input type="checkbox" name="active" checked[self.active];"Active"}
+                    fieldset.holders{legend{"Détenteurs actuels ou à venir"}
+                        p{"Une nouvelle attribution commence aujourd’hui. Retirer une personne clôture sa validité à hier et annule ses périodes futures."}
                         @for (id,name) in people{
                             @let selected=self.holders.get(id).is_some_and(|h|skill_has_present_or_future_validity(&h.value,today));
                             label{input type="checkbox" name="holderIds" value=(id) checked[selected];" "(name)}
@@ -90,7 +103,6 @@ impl Skill {
                     }
                     button name="action" value="definition"{"Enregistrer la compétence"}
                 }
-            }
             @if !self.holders.is_empty(){
                 h3{"Dates de validité"}
                 @for (id,h) in &self.holders{(h.form(self,id,today))}
@@ -165,7 +177,12 @@ pub(in crate::web) async fn page(State(app): State<App>, Extension(u): Extension
     let today = Utc::now().with_timezone(&u.zone).date_naive().to_string();
     Ok(pages::layout(
         "Compétences",
-        html! {(crate::web::pages::back_to_admin()) h1{"Compétences"} @for skill in skills{(skill.form(&people,&today))}},
+        html! {(crate::web::pages::back_to_admin()) h1{"Compétences"}
+            p{"Gérez les compétences critiques et leurs détenteurs."}
+            div.editor-pick role="group" aria-label="Compétence à modifier"{
+                @for skill in skills{(skill.form(&people,&today))}
+            }
+        },
         true,
     ))
 }

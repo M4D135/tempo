@@ -1,4 +1,5 @@
 use super::*;
+use sqlx::Row;
 pub(super) fn preview(a: &Allocation, d: &Distribution) -> Markup {
     let eligible = d.targets.iter().filter(|t| t.eligible).count();
     html! {
@@ -24,14 +25,16 @@ pub(super) fn preview(a: &Allocation, d: &Distribution) -> Markup {
 pub(in crate::web) struct Selection {
     u: Option<String>,
 }
-fn common(types: &[(String, String)], year: i32, day: NaiveDate, single: bool) -> Markup {
+fn common(types: &[(String, String)], year: i32, day: NaiveDate, scope: Option<Markup>) -> Markup {
+    let single = scope.is_none();
     html! {
         input type="hidden" name="clientRequestId" value=(Uuid::new_v4());
-        label{"Type d’absence" select name="leaveTypeId" required{@for (id,name) in types{option value=(id){(name)}}}}
-        label{"Année de début d’exercice" input type="number" min="2000" max="2100" name="year" required value=(year);}
-        label{"Jours" input type="number" name="quantity" step="0.5" min=[(!single).then_some("0.5")] max=[(!single).then_some("366")] required;}
-        label{"Date d’effet" input type="date" name="effectiveDate" required[single] value=[single.then_some(day)];}
-        label{"Justification" textarea name="reason" minlength="3" maxlength="500" required{}}
+        label{"Type" select name="leaveTypeId" required{@for (id,name) in types{option value=(id){(name)}}}}
+        label{"Exercice (année de début)" input type="number" min="2000" max="2100" name="year" required value=(year);}
+        label{(if single{"Date d’effet"}else{"Date d’attribution"}) input type="date" name="effectiveDate" required[single] value=(day);}
+        @if let Some(select)=scope{(select)}
+        label{(if single{"Jours"}else{"Jours / personne"}) input type="number" placeholder="Ex. 10 ou 7,5" name="quantity" step="0.5" min=[(!single).then_some("0.5")] max=[(!single).then_some("366")] required;}
+        label{"Justification" textarea rows="1" name="reason" placeholder="Ex. dotation de congés, accord d’entreprise…" minlength="3" maxlength="500" required{}}
     }
 }
 pub(in crate::web) async fn page(
@@ -52,10 +55,22 @@ pub(in crate::web) async fn page(
     let period = crate::period::Period::parse(&u.settings);
     let year = period.year(today);
     let (from, to) = period.bounds(year).map_err(planstore::domain)?;
-    let users=sqlx::query_as::<_,(String,String,Option<String>)>(r#"SELECT a.id,coalesce(nullif(a."displayName",''),concat_ws(' ',a."firstName",a."lastName")),t.name FROM "User" a
+    let people=sqlx::query(r#"SELECT a.id,coalesce(nullif(a."displayName",''),concat_ws(' ',a."firstName",a."lastName")) AS name,t.name AS team,
+        a."avatarColor" AS color,a."avatarEmoji" AS value,a."avatarZoom",a."avatarOffsetX",a."avatarOffsetY",
+        CASE WHEN a."avatarImage" IS NULL THEN 'EMOJI' ELSE 'IMAGE' END AS kind FROM "User" a
         LEFT JOIN "Team" t ON a."primaryTeamId"=t.id AND t."organizationId"=a."organizationId"
         WHERE a."organizationId"=$1 AND a.status='ACTIVE' AND a."deletedAt" IS NULL ORDER BY a."firstName",a."lastName",a.id"#)
         .bind(&u.org).fetch_all(&c.pool).await?;
+    let users = people
+        .iter()
+        .map(|row| {
+            Ok((
+                row.try_get::<String, _>("id")?,
+                row.try_get::<String, _>("name")?,
+                row.try_get::<Option<String>, _>("team")?,
+            ))
+        })
+        .collect::<Result<Vec<_>>>()?;
     let types=sqlx::query_as::<_,(String,String)>(r#"SELECT id,label FROM "LeaveType" WHERE "organizationId"=$1 AND active ORDER BY "requiresBalance" DESC,"sortOrder",label"#)
         .bind(&u.org).fetch_all(&c.pool).await?;
     let teams = sqlx::query_as::<_, (String, String)>(
@@ -79,33 +94,39 @@ pub(in crate::web) async fn page(
         html! {
             (crate::web::pages::back_to_admin())h1{"Soldes"}
             p{"Comptes par collaborateur, grand livre immuable, ajustements justifiés."}
-            p{"Exercice du "(from)" au "(to)}
+            p{"Exercice "(year)" · "(from.format("%d/%m/%Y"))" → "(to.format("%d/%m/%Y"))". Soldes indicatifs selon les règles paramétrées."}
             @if p.contains("balance.allocate"){
-                details{summary{"Dotation collective"}
-                    p{"Une date vide reprend la date du jour dans les limites de l’exercice. L’aperçu indique les comptes écartés."}
-                    form.form method="post" action=(PATH){
-                        (common(&types,year,today,false))
-                        label{"Équipe" select name="teamId"{option value=""{"Toutes les équipes"}@for (id,name) in &teams{option value=(id){(name)}}}}
+                details.allocation-bulk open[selected.is_none()]{
+                    summary{(icons::icon("FileText"))span{"Allocation groupée" small{"Créditer plusieurs personnes, une équipe ou tous les collaborateurs actifs en une seule opération."}}}
+                    form method="post" action=(PATH){
+                        @let scope=html!{
+                            label{"Périmètre" select name="teamId"{option value=""{"Tous les actifs ("(users.len())")"}@for (id,name) in &teams{option value=(id){(name)}}}}
+                        };
+                        (common(&types,year,today,Some(scope)))
                         details{summary{"Ou choisir des personnes (500 maximum)"}
                            @for (id,name,team) in &users{label{input type="checkbox" name="userIds" value=(id);(name) @if let Some(team)=team{" · "(team)}}}
                         }
-                        p{"Sans équipe ni personne sélectionnée, la dotation s’adresse à tous les comptes actifs."}
+                        p{"Sans équipe ni personne sélectionnée, la dotation s’adresse à tous les comptes actifs. Si la date reste vide, elle est calculée selon l’exercice choisi."}
                         button name="action" value="preview"{"Vérifier les bénéficiaires"}
                     }
                 }
             }
+            div.ledger-grid{
+            aside.ledger-picker{
             form method="get" action=(PATH){
                 label{"Consulter un compte" select name="u" required{option value=""{"Sélectionner"}@for (id,name,team) in &users{
                     option value=(id) selected[Some(id)==q.u.as_ref()]{(name)@if let Some(team)=team{" · "(team)}}
                 }}}button{"Consulter"}
             }
             nav.accounts aria-label="Comptes des collaborateurs"{
-                @for (id,name,team) in &users{
+                @for ((id,name,team),row) in users.iter().zip(&people){
                     a href=(format!("{PATH}?u={}",clocking::url_encode(id))) aria-current=[(Some(id)==q.u.as_ref()).then_some("page")]{
-                        (name) @if let Some(team)=team{small{(team)}}
+                        (profile::portrait(row,false)?) div{(name) @if let Some(team)=team{small{(team)}}}
                     }
                 }
             }
+            }
+            div.ledger-content{
             @if let Some((id,name,_))=selected{
                 h2{(name)}
                 @if balances.is_empty(){p{"Aucun solde sur cet exercice."}}@else{
@@ -115,7 +136,7 @@ pub(in crate::web) async fn page(
                 @if p.contains("balance.adjust"){
                     details{summary{"Corriger un solde"}form.form method="post" action=(PATH){
                         input type="hidden" name="userId" value=(id);
-                        (common(&types,year,today,true))
+                        (common(&types,year,today,None))
                         label{input type="checkbox" name="allowProtectedPeriod";"Confirmer une correction exceptionnelle sur un solde gelé"}
                         button name="action" value="adjust"{"Inscrire la correction"}
                     }}
@@ -123,6 +144,8 @@ pub(in crate::web) async fn page(
                 h2{"Dernières opérations"}
                 table{thead{tr{th{"Date"}th{"Type"}th{"Opération"}th{"Jours"}th{"Justification"}}}
                     tbody{@for (date,label,kind,qty,reason) in history{tr{td{(date)}td{(label)}td{(kind)}td{(qty)}td{(reason.unwrap_or_default())}}}}}
+            }@else{p{"Sélectionnez un collaborateur pour consulter ses comptes et son grand livre."}}
+            }
             }
         },
         true,

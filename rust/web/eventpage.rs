@@ -29,13 +29,36 @@ fn payload(f: &Fields) -> Value {
     v["active"] = json!(field(f, "active") == "on");
     v
 }
-fn common(id: &str, label: &str, order: i64, active: bool) -> Markup {
+fn config_actions(id: &str, order: i64, active: bool) -> Markup {
     html! {
-     input type="hidden" name="id" value=(id);
-     label{"Libellé" input name="label" required maxlength="80" value=(label);}
-     label{"Ordre" input name="sortOrder" type="number" min="0" max="10000" required value=(order);}
-     label{input type="checkbox" name="active" checked[active];" Actif"}
+        input type="hidden" name="id" value=(id);
+        label{"Ordre" input name="sortOrder" type="number" min="0" max="10000" required value=(order);}
+        label{"Disponibilité" span{input type="checkbox" name="active" checked[active];" Actif"}}
+        div.event-buttons{
+            button.secondary type="submit" name="action" value="save"{@if id.is_empty(){"Ajouter"}@else{"Enregistrer"}}
+            @if !id.is_empty(){details{summary{(icons::icon("Trash2"))"Supprimer"}
+                button type="submit" name="action" value="delete" formnovalidate{"Confirmer la suppression"}}}
+        }
     }
+}
+fn edit_type(t: &TypeRow) -> Markup {
+    html! {form.event-editor method="post"{
+        @if !t.id.is_empty(){h3{span{(&t.emoji)}div{(&t.label)small{"Ordre "(t.sort_order)}}b{(if t.active{"Actif"}else{"Inactif"})}}}
+        input type="hidden" name="kind" value="type";
+        label{"Libellé" input name="label" required maxlength="80" value=(&t.label);}
+        label{"Emoji" input required maxlength="16" name="emoji" value=(&t.emoji);}
+        label{"Couleur" input required type="color" name="color" value=(&t.color);}
+        (config_actions(&t.id,t.sort_order,t.active))
+    }}
+}
+fn edit_reminder(r: &ReminderRow) -> Markup {
+    html! {form.event-editor.reminder method="post"{
+        @if !r.id.is_empty(){h3{span{(icons::icon("Bell"))}div{(&r.label)small{(r.days_before)" jour(s) avant l’événement"}}b{(if r.active{"Actif"}else{"Inactif"})}}}
+        input type="hidden" name="kind" value="reminder";
+        label{"Jours avant" input required type="number" min="0" max="366" name="daysBefore" value=(r.days_before);}
+        label{"Libellé" input name="label" required maxlength="80" value=(&r.label);}
+        (config_actions(&r.id,r.sort_order,r.active))
+    }}
 }
 fn actions(id: &str) -> Markup {
     html! {
@@ -63,20 +86,21 @@ pub(super) async fn config(State(app): State<App>, Extension(u): Extension<Optio
         "Événements du calendrier",
         html! {
         (crate::web::pages::back_to_admin()) h1{"Événements du calendrier"}
-        p{"Désactivez les choix utilisés par des événements existants pour conserver leur historique."}
-        section{h2{"Types d’événements"}
-        @for t in types.iter().chain([&new_type]){
-        form method="post" {input type="hidden" name="kind" value="type";
-        (common(&t.id,&t.label,t.sort_order,t.active))
-        label{"Pictogramme" input required maxlength="16" name="emoji" value=(&t.emoji);}
-        label{"Couleur" input required type="color" name="color" value=(&t.color);}
-        (actions(&t.id))}}}
-        section{h2{"Rappels"}
-        @for r in reminders.iter().chain([&new_reminder]){
-        form method="post" {input type="hidden" name="kind" value="reminder";
-        (common(&r.id,&r.label,r.sort_order,r.active))
-        label{"Jours avant l’événement" input required type="number" min="0" max="366" name="daysBefore" value=(r.days_before);}
-        (actions(&r.id))}}}
+        p{"Configurez le catalogue propre à votre organisation. Les formulaires et le calendrier utilisent directement ces valeurs."}
+        div.event-config{
+            h2{(icons::icon("CalendarCog"))"Types d’événement"}
+            p{"Libellés, symboles, couleurs et ordre affichés aux utilisateurs."}
+            span{(types.len())" type"@if types.len()>1{"s"}}
+            details.event-add{summary{(icons::icon("Plus"))"Ajouter un type"}(edit_type(&new_type))}
+            @for t in &types{(edit_type(t))}
+        }
+        div.event-config{
+            h2{(icons::icon("Bell"))"Options de rappel"}
+            p{"Délais proposés lors de la création d’un événement."}
+            span{(reminders.len())" rappel"@if reminders.len()>1{"s"}}
+            details.event-add{summary{(icons::icon("Plus"))"Ajouter un rappel"}(edit_reminder(&new_reminder))}
+            @for r in &reminders{(edit_reminder(r))}
+        }
         },
         true,
     ))

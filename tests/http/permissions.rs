@@ -24,7 +24,11 @@ async fn permission_grades_protect_management_and_overrides_are_tenant_local() {
         .execute(&t.db)
         .await
         .unwrap();
-    assert_eq!(get(&t.app, path, c).await.status, 200);
+    let roles = get(&t.app, path, c).await;
+    assert_eq!(roles.status, 200);
+    assert!(roles.body.contains("Grade · niveau 10"));
+    assert!(roles.body.contains("3 permissions · 1 assignation"));
+    assert!(roles.body.contains("Calendriers de toutes les équipes"));
     let display = get(&t.app, &personal, c).await;
     assert_eq!(display.status, 200);
     for marker in [

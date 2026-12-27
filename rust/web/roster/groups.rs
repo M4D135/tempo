@@ -232,18 +232,22 @@ fn form(team: &str, people: &[(String, String)], g: Option<&Group>) -> Markup {
                 input type="hidden" name="expectedVersion" value=(row.version);
             }
             label{"Nom du groupe" input name="name" placeholder="Groupe A" required maxlength="60" value=(g.map_or("",|r|&r.name));}
-            label{input type="checkbox" name="active" checked[g.is_none_or(|r|r.active)];" Groupe actif"}
-            fieldset{legend{"Membres"}
+            fieldset aria-label="Membres"{
                 div.members-tools hidden{
-                    label{"Rechercher dans les membres" input type="search" autocomplete="off";}
+                    label{"Rechercher dans les membres" input type="search" placeholder="Nom ou prénom" autocomplete="off";}
+                    output aria-live="polite"{}
                     button.secondary type="button" data-members="all"{"Sélectionner les résultats"}
                     button.secondary type="button" data-members="clear"{"Vider la sélection"}
                 }
-                @for (id,name) in people{label.member{input type="checkbox" name="userIds" value=(id) checked[g.is_some_and(|r|r.users.contains(id))];" "(name)}}
+                div.group-members{
+                    p{"Membres du groupe"}
+                    @for (id,name) in people{label.member{input type="checkbox" name="userIds" value=(id) checked[g.is_some_and(|r|r.users.contains(id))];" "(name)}}
+                }
                 @if let Some(row)=g{@for old in &row.users{@if !people.iter().any(|(id,_)|id==old){
                     label{input type="checkbox" name="userIds" value=(old) checked;" Ancien membre à conserver lors de l’archivage"}
                 }}}
             }
+            label{input type="checkbox" name="active" checked[g.is_none_or(|r|r.active)];" Groupe actif"}
             button name="action" value="save"{"Enregistrer le groupe"}
         }
     }

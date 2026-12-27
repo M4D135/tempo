@@ -82,12 +82,23 @@ impl LeaveCase {
     async fn program(&self, first: &str, cadence: &str) -> (String, String) {
         let save = |s: String| post(&self.app, RECHARGES, &self.manager_cookie, s);
         assert_eq!(get(&self.app, RECHARGES, &self.cookie).await.status, 403);
-        assert_eq!(get(&self.app, RECHARGES, &self.manager_cookie).await.status, 200);
+        let form = get(&self.app, RECHARGES, &self.manager_cookie).await;
+        assert_eq!(form.status, 200);
+        assert!(form.body.contains(r#"name="firstDate" required"#));
+        assert!(form.body.contains(r#"name="quantity" value="2""#));
+        assert!(form.body.contains(r#"name="dayOfMonth" min="1" max="31" value="15""#));
+        assert!(form.body.contains("Créer (en pause)") && form.body.contains("Prévisualiser"));
         let draft = format!(
             "name=Prime&cadence={cadence}&firstDate={first}&quantity=1.5&scope=USERS&userIds={}&leaveTypeId={}",
             self.owner, self.org
         );
-        let r = save(format!("action=create&{draft}")).await;
+        // Les champs masqués ne doivent pas changer l'empreinte de l'aperçu.
+        let extra = match cadence {
+            "ONCE" => "&dayOfMonth=15&monthOfYear=1",
+            "MONTHLY" => "&monthOfYear=1",
+            _ => "",
+        };
+        let r = save(format!("action=create&{draft}{extra}")).await;
         let hash = hidden(&r, "previewHash");
         let confirm = format!("action=create&{draft}&confirm=1&previewHash={hash}");
         assert_eq!(save(confirm.replace("quantity=1.5", "quantity=2")).await.status, 409);
@@ -193,6 +204,8 @@ async fn projections_only_count_days_and_use_active_manager_scope() {
     let page = get(&t.app, path, c).await;
     assert_eq!(page.status, 200);
     assert!(!page.body.contains("Hors périmètre"));
+    assert!(page.body.contains("<dt>Solde projeté</dt>") && page.body.contains(">11,5 j</dd>"));
+    assert!(page.body.contains("<dt>Risque de perte</dt>") && page.body.contains(">9,5 j</dd>"));
     assert!(page.body.contains("9,5 j à utiliser") && page.body.contains("11,5 j au"));
     // Le service projette les soldes au jour civil de l’organisation, qui peut
     // différer du CURRENT_DATE de PostgreSQL autour de minuit.

@@ -80,12 +80,17 @@ impl Draft {
     fn parse(f: &Fields) -> Result<Self> {
         let scope = serde_json::from_value::<RechargeScope>(json!(f.get("scope")))
             .map_err(|_| invalid("Périmètre invalide."))?;
+        let cadence = serde_json::from_value::<RechargeCadence>(json!(f.get("cadence")))
+            .map_err(|_| invalid("Cadence invalide."))?;
+        // Les champs masqués par la cadence restent présents dans le formulaire HTML.
         let spec = RechargeSpec {
-            cadence: serde_json::from_value(json!(f.get("cadence"))).map_err(|_| invalid("Cadence invalide."))?,
+            cadence,
             first_date: date(f.get("firstDate"))?,
             end_date: opt(f.get("endDate")).map(|s| date(&s)).transpose()?,
-            day_of_month: (!f.get("dayOfMonth").is_empty()).then(|| f.number("dayOfMonth", 1, 31)).transpose()?,
-            month_of_year: (!f.get("monthOfYear").is_empty())
+            day_of_month: (cadence != RechargeCadence::Once && !f.get("dayOfMonth").is_empty())
+                .then(|| f.number("dayOfMonth", 1, 31))
+                .transpose()?,
+            month_of_year: (cadence == RechargeCadence::Yearly && !f.get("monthOfYear").is_empty())
                 .then(|| f.number("monthOfYear", 1, 12))
                 .transpose()?
                 .map(|n| n as u32),

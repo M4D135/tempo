@@ -200,13 +200,63 @@ pub(super) fn back_to_admin() -> Markup {
     html! {a.back href="/admin"{(icons::icon("ArrowLeft"))"Administration"}}
 }
 pub(super) fn document_response(route: &str, response: Response) -> Response {
+    let mut response =
+        if route == "/admin/modules" && response.status() == StatusCode::TEMPORARY_REDIRECT && !can_open_admin() {
+            Redirect::temporary("/accueil").into_response()
+        } else {
+            document_error(route, response)
+        };
+    // Le rendu historique de ces pages a déjà envoyé les en-têtes au
+    // moment de la redirection. Seules les navigations HTML authentifiées
+    // de cet espace utilisent un document de transition.
+    if response.status() == StatusCode::TEMPORARY_REDIRECT
+        && let Some(path) = response.headers().get(header::LOCATION).and_then(|v| v.to_str().ok()).and_then(local_path)
+        && matches!(
+            path.split('?').next(),
+            Some(
+                "/accueil"
+                    | "/admin"
+                    | "/admin/ambiances"
+                    | "/mes-conges"
+                    | "/calendrier"
+                    | "/admin/rapprochement-excel"
+            )
+        )
+    {
+        let page = html! {
+            (DOCTYPE)
+            html lang="fr" {
+                head {
+                    meta charset="utf-8";
+                    meta http-equiv="refresh" content=(format!("0;url={path}"));
+                    title {"Redirection · TEMPO"}
+                }
+                body {a href=(path) {"Continuer"}}
+            }
+        };
+        *response.status_mut() = StatusCode::OK;
+        let headers = response.headers_mut();
+        headers.remove(header::LOCATION);
+        headers.remove(header::CONTENT_LENGTH);
+        headers.insert(header::CONTENT_TYPE, "text/html; charset=utf-8".parse().unwrap());
+        headers.insert(header::CACHE_CONTROL, "private, no-store".parse().unwrap());
+        *response.body_mut() = axum::body::Body::from(page.into_string());
+    }
+    response
+}
+
+fn can_open_admin() -> bool {
+    navigation::current(|p| admin::allowed(&p.home.permissions)).unwrap_or(false)
+}
+
+fn document_error(route: &str, response: Response) -> Response {
     use StatusCode as S;
     if !matches!(response.status(), S::FORBIDDEN | S::NOT_FOUND) {
         return response;
     }
-    let admin = navigation::current(|p| admin::allowed(&p.home.permissions)).unwrap_or(false);
+
     let redirect = |path| Redirect::temporary(path).into_response();
-    if (route == "/admin" || route.starts_with("/admin/")) && !admin {
+    if (route == "/admin" || route.starts_with("/admin/")) && !can_open_admin() {
         return redirect("/accueil");
     }
     // Ces vues historiques envoient le document avant de résoudre le droit
@@ -390,4 +440,47 @@ pub(super) async fn one_click(
         },
         true,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_internal_page_transitions_become_documents() {
+        for target in [
+            "/login",
+            "/api/ready",
+            "https://example.invalid/",
+            "//example.invalid/",
+            "/../admin",
+            "/%2fexample.invalid",
+        ] {
+            let response = document_response("/equipe", Redirect::temporary(target).into_response());
+            assert_eq!(response.status(), StatusCode::TEMPORARY_REDIRECT);
+            assert_eq!(response.headers()[header::LOCATION], target);
+        }
+        let post = document_response("/equipe", Redirect::to("/accueil").into_response());
+        assert_eq!(post.status(), StatusCode::SEE_OTHER);
+        assert_eq!(post.headers()[header::LOCATION], "/accueil");
+        let permanent = document_response("/equipe", Redirect::permanent("/admin").into_response());
+        assert_eq!(permanent.status(), StatusCode::PERMANENT_REDIRECT);
+        assert_eq!(permanent.headers()[header::LOCATION], "/admin");
+    }
+
+    #[tokio::test]
+    async fn transition_escapes_query_and_keeps_response_headers() {
+        let mut response = Redirect::temporary("/mes-conges?annee=2026&filtre=%22test%22").into_response();
+        response.headers_mut().insert(header::SET_COOKIE, "theme=clair".parse().unwrap());
+        response.headers_mut().insert(header::CONTENT_LENGTH, "0".parse().unwrap());
+        let response = document_response("/demandes", response);
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(response.headers()[header::SET_COOKIE], "theme=clair");
+        assert!(!response.headers().contains_key(header::LOCATION));
+        assert!(!response.headers().contains_key(header::CONTENT_LENGTH));
+        let body = axum::body::to_bytes(response.into_body(), 1024).await.unwrap();
+        let html = std::str::from_utf8(&body).unwrap();
+        assert_eq!(html.matches("/mes-conges?annee=2026&amp;filtre=%22test%22").count(), 2);
+        assert!(!html.contains("<script"));
+    }
 }

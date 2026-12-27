@@ -52,8 +52,8 @@ async fn history(tx: &mut PgConnection, u: &User, team: &db::Team) -> Result<Mar
     let shifts = services(tx, &u.org, &team.id, &ids, false).await?;
     let now = Utc::now().timestamp_millis();
     Ok(html! {
-        section{h2{"Demandes en attente et historique des 30 derniers jours"}
-            @if list.is_empty(){p{"Aucun échange."}}
+        div.exchange-history{h2{"Échanges à suivre"}
+            @if list.is_empty(){section{p{"Aucun échange en attente ni récent dans votre périmètre."}}}
             @for (swap,requester,recipient) in list{
                @let (a,b)=swap.pair(&shifts)?;
                @let pending=matches!(swap.status,Status::PeerPending|Status::ManagerPending);
@@ -143,17 +143,17 @@ pub(in crate::web) async fn page(
         html! {
             h1{"Remplacements et échanges"}
             p{"Adaptez les créneaux publiés avec des disponibilités vérifiées et des accords explicites."}
-            a href=(route(id,start,end,"")){"Revenir au planning"}
-            form.period-filter method="get" action=(PATH){
+            a.equity-back href=(route(id,start,end,"")){"Revenir au planning"}
+            form.equity-period.exchange-filter method="get" action=(PATH){
                 label{"Équipe" select name="equipe"{@for t in &teams{option value=(&t.id) selected[t.id==id]{(&t.name)}}}}
                 label{"Du" input type="date" name="debut" required value=(start);}
                 label{"Au" input type="date" name="fin" required value=(end);}
                 button{"Afficher"}
             }
-            @if !enabled{p{"Les nouvelles demandes d’échange sont désactivées."}}
+            @if !enabled{p{"Les nouveaux échanges et remplacements sont désactivés pour cette équipe. Les propositions déjà reçues restent à traiter ci-dessous."}}
             @else{
                 @if team.manage{
-                    section{h2{"Préparer un remplacement"}
+                    section.exchange-card aria-label="Préparer un remplacement"{h2{"Préparer un remplacement"}
                         p{"Vérifiez la disponibilité, les compétences et la charge avant de choisir la nouvelle affectation."}
                         form id="replacement" method="post" action=(PATH){
                             input type="hidden" name="teamId" value=(id);
@@ -168,15 +168,16 @@ pub(in crate::web) async fn page(
                                 option value=""{"Choisir un collègue"}
                                 @for (key,name) in &members{option value=(key){(name)}}
                             }}
-                            button.secondary name="action" value="suggest" disabled[visible.is_empty()]{"Comparer les remplaçants disponibles"}
+                            div.exchange-actions{button.secondary name="action" value="suggest" disabled[visible.is_empty()]{"Comparer les remplaçants disponibles"}
                             button name="action" value="preview" disabled[visible.is_empty()||members.is_empty()]{"Prévisualiser le remplacement"}
-                            @if visible.is_empty(){p role="status"{"Aucun service publié à venir sur la période."}}
+                            }
                         }
                     }
                 }
-                @if visible.iter().any(|a|a.shift().user_id==u.id){
-                    section{h2{"Proposer un échange"}
-                        p{"Votre collègue donne d’abord son accord. Un responsable valide ensuite l’échange."}
+                section.exchange-card aria-label="Proposer un échange"{
+                    h2{"Proposer un échange"}
+                    p{"Votre collègue donne d’abord son accord. Un responsable valide ensuite les deux nouvelles affectations."}
+                    @if visible.iter().any(|a|a.shift().user_id==u.id) && visible.iter().any(|a|a.shift().user_id!=u.id){
                         form method="get" action=(PATH){(dates)
                             label{"Mon service" select name="offre" required{@for a in &visible{@if a.shift().user_id==u.id{option value=(&a.shift().id) selected[a.shift().id==q.offre]{(label(a))}}}}}
                             button{"Choisir un service en échange"}
@@ -197,8 +198,8 @@ pub(in crate::web) async fn page(
                             }}
                         }
                     }
+                    @else{p{"Un échange nécessite votre créneau et celui d’un collègue, publiés à venir dans cette équipe."}}
                 }
-                @else{section{h2{"Proposer un échange"} p{"Vous n’avez aucun service publié à échanger sur cette période."}}}
             }
             (list)
         },

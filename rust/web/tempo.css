@@ -12,7 +12,7 @@ input{margin-top:.35rem;width:100%;font-size:1rem;font-weight:400}button{backgro
 :focus-visible{outline:3px solid var(--accent);outline-offset:3px}.error{color:light-dark(#b62131,#ffacb3)}
 @media(max-width:44rem){nav{gap:.7rem 1rem;font-size:.88rem}.brand{width:100%}article{gap:.4rem}nav form{margin-left:auto}}
 select,textarea{display:block;width:100%;margin-top:.4rem;padding:.7rem;font:inherit;color:inherit;background:var(--paper);border:1px solid var(--edge);border-radius:.5rem}textarea{resize:vertical}.message{white-space:pre-wrap;overflow-wrap:anywhere;color:inherit}article>div{min-width:0;overflow-wrap:anywhere}summary{cursor:pointer;color:var(--accent)}form+section,button+button{margin-top:.7rem}
-.connected .docs-tools{display:flex;align-items:end;justify-content:space-between;margin-bottom:2.25rem}
+.connected .docs-tools{display:flex;align-items:end;justify-content:space-between;margin-bottom:2.125rem}
 .connected .docs-tools p{margin:0;line-height:1.425rem}
 .connected .docs-tools #print-page:not([hidden]){display:inline-flex;align-items:center;gap:.5rem;font-size:.8125rem;padding:.5rem .75rem;min-height:2.25rem;margin:-.75rem 0 0;color:var(--muted)}
 .docs-tools svg{width:1rem;height:1rem}
@@ -43,7 +43,7 @@ select,textarea{display:block;width:100%;margin-top:.4rem;padding:.7rem;font:inh
 .docs section .warn{border-color:#e89919}.docs section .danger{border-color:#c63c4b}
 @media(max-width:48rem){
   .docs{grid-template-columns:minmax(0,1fr);gap:1rem}
-  .connected .docs-tools{display:block;margin-bottom:2rem}
+  .connected .docs-tools{display:block;margin-bottom:1.875rem}
   .connected .docs-tools #print-page:not([hidden]){margin:1.25rem 0 0}
   .docs-tools button span{display:none}
   .connected .docs-picker:not([hidden]){display:block;margin:0 0 1.25rem}

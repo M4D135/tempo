@@ -45,8 +45,10 @@ pub(super) async fn catalog() -> impl IntoResponse {
 fn library() -> Markup {
     html! {
         div.library hidden{
-            h3{"Choisir un emoji"}
-            label{"Rechercher" input type="search" placeholder="Nom, mot-clé ou emoji" maxlength="80";}
+            div.emoji-search{
+                div{h3{"Choisir un emoji"}p{"Catalogue Unicode complet, variantes et drapeaux compris."}}
+                label{(icons::icon("Search")) input type="search" aria-label="Rechercher un emoji" placeholder="Rechercher un emoji" maxlength="80";}
+            }
             div.groups{
                 button.secondary type="button" data-group="" aria-pressed="true"{"✨ Sélection"}
                 @for (id,name) in include_str!("emoji/groups.tsv").lines().filter_map(|line|line.split_once('\t')){
@@ -94,13 +96,13 @@ pub(super) fn avatar(row: &PgRow, team: bool, expanded: bool) -> Result<Markup> 
                 div.studio{
                     div{
                         div.preview aria-label="Aperçu de l’avatar. Faites glisser pour le repositionner."{(avatar)}
-                        p{"Glissez pour cadrer"}
+                        p{(icons::icon("Move"))" Glissez pour cadrer"}
                     }
                     div.frame-controls{
-                        label{"Zoom " output{((zoom*100.).round() as i32)" %"} input type="range" min="0.7" max="2.5" step="0.01" value=(zoom) name="zoom";}
+                        label{(icons::icon("ZoomIn"))" Zoom " output{((zoom*100.).round() as i32)" %"} input type="range" min="0.7" max="2.5" step="0.01" value=(zoom) name="zoom";}
                         label{"Horizontal" input type="range" min="-100" max="100" value=(x) name="offsetX";}
                         label{"Vertical" input type="range" min="-100" max="100" value=(y) name="offsetY";}
-                        button.secondary.recenter type="button" hidden{"Recentrer"}
+                        button.secondary.recenter type="button" hidden{(icons::icon("RotateCcw"))" Recentrer"}
                     }
                 }
                 fieldset{legend{"Couleur"}
@@ -113,14 +115,20 @@ pub(super) fn avatar(row: &PgRow, team: bool, expanded: bool) -> Result<Markup> 
                     }
                     label{"Libre" input name="color" type="color" value=(color);}
                 }
-                button name="action" value="frame"{"Enregistrer le cadrage"}
-                label{"Importer une image · PNG, JPEG, WebP ou GIF animé, 5 Mo maximum" input type="file" name="avatar" accept="image/png,image/jpeg,image/webp,image/gif";}
+                div.avatar-upload{
+                    label{(icons::icon("ImagePlus"))"Importer une image"
+                        input type="file" name="avatar" accept="image/png,image/jpeg,image/webp,image/gif";}
+                    button name="action" value="image"{"Envoyer l’image"}
+                    button.secondary name="action" value="reset"{(icons::icon("Shuffle"))@if team{"Réattribuer un emoji"}@else{"Réinitialiser mon avatar"}}
+                    button.secondary name="action" value="frame"{"Enregistrer le cadrage"}
+                }
+                p.file-hint{"PNG, JPEG, WebP ou GIF animé, 5 Mo maximum. Le cadrage reste modifiable."}
                 p.image-status role="status"{}
-                button name="action" value="image"{"Envoyer l’image"}
-                button.secondary name="action" value="reset"{@if team{"Réattribuer un emoji"}@else{"Réinitialiser mon avatar"}}
-                label{"Emoji" input name="emojiValue" maxlength="32" value=(emoji);}
-                button name="action" value="emoji"{"Utiliser cet emoji"}
                 (library())
+                div.avatar-apply{
+                    label{"Emoji" input name="emojiValue" maxlength="32" value=(emoji);}
+                    button name="action" value="emoji"{"Utiliser cet emoji"}
+                }
             }
         }
     })
@@ -185,7 +193,7 @@ pub(super) async fn page(
                 a href="#profil-securite"{"Sécurité"}
             }
             section.profile-card{
-                div.identity{(portrait(&row,false)?) div{h2{(&u.first)" "(&u.last)} p{(&u.email)}} b{(field("roles")?.unwrap_or(role))}}
+                div.identity{(portrait(&row,false)?) div{h2{(&u.first)" "(&u.last)} p{(&u.email)} b{(field("roles")?.unwrap_or(role))}}}
                 dl{
                     div{dt{"Équipe"}dd{(field("team")?.unwrap_or("—"))}}
                     div{dt{"Responsable hiérarchique"}dd{(field("manager")?.unwrap_or("—"))}}
@@ -193,12 +201,14 @@ pub(super) async fn page(
                     div{dt{"Site"}dd{a href="/agences"{(field("site")?.unwrap_or("Sites et agences"))}}}
                 }
             }
-            section id="profil-apparence"{
-                h2{"Avatar et couleur"}
-                p{"Vos repères dans le calendrier et sur l’accueil."}
-                (avatar(&row,false,true)?)
+            div.appearance-options{
+                section id="profil-apparence"{
+                    div.profile-heading{(icons::icon("Palette"))
+                        div{h2{"Avatar et couleur"}p{"Vos repères dans le calendrier et sur l’accueil."}}}
+                    (avatar(&row,false,true)?)
+                }
+                div id="profil-theme"{(appearance::picker())}
             }
-            div id="profil-theme"{(appearance::picker())}
             (calendar)
             section id="profil-informations"{
                 h2{"Informations personnelles"}

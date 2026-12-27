@@ -172,13 +172,14 @@ pub(super) fn body(
                 }
             }
             (scores(b,&inbox))
-            nav aria-label="Vues du pilotage"{
+            nav.pilot-tabs aria-label="Vues du pilotage"{
                 @for(key,label) in [("decisions","Décisions"),("presences","Présences"),("absences","Absences"),("gerer","Gérer")]{
-                    a href={"/pilotage?vue="(key)} aria-current=[(key==tab).then_some("page")]{(label)@if key=="decisions"{" ("(n)")"}}
+                    a href={"/pilotage?vue="(key)} aria-current=[(key==tab).then_some("page")]{(icons::icon(match key{"decisions"=>"CheckSquare","presences"=>"UsersRound","absences"=>"CalendarDays",_=>"Settings"}))
+                        (label)@if key=="decisions"{span{(n)}}@if key=="absences"{span{(b.users.len())}}}
                 }
             }
             @match tab{
-                "decisions"=>{h2{"Décisions en attente"}(inbox.panel)(coverage(b,true))}
+                "decisions"=>{h2.pilot-inbox{"Décisions en attente"}(inbox.panel)(coverage(b,true))}
                 "absences"=>{(absences(b))}
                 "gerer"=>{(manage(b,p,daily))}
                 _=>{(presence(b,p))}

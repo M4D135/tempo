@@ -206,14 +206,19 @@ pub(super) async fn page(
             @if edit{section{details{summary{"Nouveau site"}((Site{active:true,..Default::default()}).form(&calendars))}}}
             @else{(map(&sites))}
             @if sites.is_empty(){p{"Aucun site renseigné."}}
+            div.site-directory[!edit]{
             @for s in &sites{
                 section{h2{(&s.name)@if !s.active{" · Inactif"}}
                     p{@if s.address.is_empty()&&s.postal.is_empty()&&s.city.is_empty(){"Adresse non renseignée"} @else{(&s.address) " " (&s.postal) " " (&s.city)}}
-                    p{(s.users)" compte(s) rattaché(s)"}
-                    @if s.latitude.is_none(){p{"Sans coordonnées"}}
+                    @if edit{
+                        p{(s.users)" compte(s) rattaché(s)"}
+                        @if s.latitude.is_none(){p{"Sans coordonnées"}}
+                    }@else{
+                        span title=(format!("{} compte(s) rattaché(s)",s.users)){(icons::icon("Users"))(s.users)}
+                    }
                     @if edit {details{summary{"Modifier"}(s.form(&calendars))}}
                 }
-            }
+            }}
         },
         true,
     ))

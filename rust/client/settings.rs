@@ -211,6 +211,16 @@ fn groups(form: Element) -> Result {
     let tools = get(&form, ".members-tools")?;
     let search = get(&tools, "input")?.dyn_into::<HtmlInputElement>()?;
     let list = form.clone();
+    let count = get(&tools, "output")?;
+    let owner = form.clone();
+    let update = move |_: Event| {
+        let n = owner.query_selector_all(".member input:checked")?.length();
+        let text =
+            if n > 1 { format!("{n} personnes sélectionnées") } else { format!("{n} personne sélectionnée") };
+        count.set_text_content(Some(&text));
+        Ok(())
+    };
+    listen(&form, "change", update)?;
     let filter = search.clone();
     listen(&search, "input", move |_: Event| {
         let q = filter.value().to_lowercase();
@@ -235,7 +245,8 @@ fn groups(form: Element) -> Result {
         })?;
         changed(&list)
     })?;
-    tools.remove_attribute("hidden")
+    tools.remove_attribute("hidden")?;
+    changed(&form)
 }
 
 fn permissions(root: Element) -> Result {
@@ -336,27 +347,86 @@ fn current_team(doc: &Document, form: Element) -> Result {
     if !query.value().is_empty() || !state.value().is_empty() {
         return Ok(());
     }
+    let board = element(doc, "team-now")?;
     let apply = move |_: Event| {
         let text = String::from(js_sys::JsString::from(query.value().trim()).normalize("NFD")).to_lowercase();
         let needle = text.replace(|c: char| ('\u{300}'..='\u{36f}').contains(&c), "");
         let value = state.value();
-        let mut count = 0;
+        let mut counts = std::collections::BTreeMap::<String, usize>::new();
+        let (mut visible, mut pending) = (0usize, 0usize);
         each(&list, "[data-state]", |el| {
-            let show = (value.is_empty() || el.get_attribute("data-state").as_deref() == Some(&value))
-                && el.get_attribute("data-name").unwrap_or_default().contains(&needle);
+            let code = el.get_attribute("data-state").unwrap_or_default();
+            let found = el.get_attribute("data-name").unwrap_or_default().contains(&needle);
+            let show = found && (value.is_empty() || code == value);
+            if found {
+                *counts.entry(code).or_default() += 1;
+                pending += el.get_attribute("data-pending").and_then(|n| n.parse::<usize>().ok()).unwrap_or_default();
+            }
             el.toggle_attribute_with_force("hidden", !show)?;
-            count += usize::from(show);
+            visible += usize::from(show);
             Ok(())
         })?;
-        get(&list, "[role=status]")?.toggle_attribute_with_force("hidden", count > 0)?;
+        let count = |key: &str| counts.get(key).copied().unwrap_or_default();
+        let (working, paused) = (count("WORKING"), count("BREAK"));
+        for (id, text) in [
+            ("#now-open", (working + paused).to_string()),
+            ("#now-present", format!("{working} en service · {paused} en pause")),
+            ("#now-expected", count("EXPECTED").to_string()),
+            ("#now-pending", pending.to_string()),
+            ("#now-visible", visible.to_string()),
+        ] {
+            get(&board, id)?.set_text_content(Some(&text))
+        }
+        each(&state, "option[data-label]", |opt| {
+            let code = opt.get_attribute("value").unwrap_or_default();
+            let n = if code.is_empty() { counts.values().sum() } else { count(&code) };
+            let label = opt.get_attribute("data-label").unwrap_or_default();
+            opt.set_text_content(Some(&format!("{label} · {n}")));
+            Ok(())
+        })?;
+        get(&list, "[role=status]")?.toggle_attribute_with_force("hidden", visible > 0)?;
         Ok(())
     };
-    listen(&form, "input", apply)
+    listen(&form, "input", apply)?;
+    get(&form, "button")?.set_attribute("hidden", "")
+}
+
+fn member_search(doc: &Document, form: Element) -> Result {
+    let list = element(doc, "member-list")?;
+    let field = input(&form, "q")?;
+    if !field.value().is_empty() {
+        return Ok(());
+    }
+    listen(&form, "input", move |_: Event| {
+        let term = field.value().trim().to_lowercase();
+        let mut found = false;
+        each(&list, ".member-row", |row| {
+            let text = get(&row, "summary")?.text_content().unwrap_or_default();
+            let show = text.to_lowercase().contains(&term);
+            row.toggle_attribute_with_force("hidden", !show)?;
+            found |= show;
+            Ok(())
+        })?;
+        get(&list, "[role=status]")?.toggle_attribute_with_force("hidden", found)?;
+        Ok(())
+    })
 }
 
 // Sans le client, chaque volet reste accessible par son titre.
 fn banner_scope(doc: &Document, scope: Element) -> Result {
     let panels = element(doc, "banner-panels")?;
+    each(&panels, ".banner-ink", bind_color)?;
+    each(&panels, ".banner-scale", |label| {
+        let slider = input(&label, "fontScale")?;
+        let output = get(&label, "output")?;
+        let source = slider.clone();
+        listen(&slider, "input", move |_: Event| {
+            output.set_text_content(Some(&format!("{} %", source.value())));
+            Ok(())
+        })?;
+        slider.set_type("range");
+        Ok(())
+    })?;
     let select = scope.clone().dyn_into::<HtmlSelectElement>()?;
     let apply = move |_: Event| {
         let team = select.value();
@@ -373,7 +443,226 @@ fn banner_scope(doc: &Document, scope: Element) -> Result {
     scope.remove_attribute("hidden")
 }
 
+#[derive(Clone)]
+struct Recipients {
+    search: HtmlInputElement,
+    list: Element,
+    selected: Element,
+}
+impl Recipients {
+    fn close(&self) -> Result {
+        self.list.set_attribute("hidden", "")?;
+        self.search.remove_attribute("aria-activedescendant")?;
+        self.search.set_attribute("aria-expanded", "false")
+    }
+    fn open(&self, delta: i32) -> Result {
+        let text = self.search.value().trim().to_lowercase();
+        let mut matches = Vec::new();
+        each(&self.list, "label", |row| {
+            let show = matches.len() < 20 && row.text_content().unwrap_or_default().to_lowercase().contains(&text);
+            row.toggle_attribute_with_force("hidden", !show)?;
+            row.set_attribute("role", "option")?;
+            if show {
+                matches.push(row)
+            }
+            Ok(())
+        })?;
+        get(&self.list, "[role=status]")?.toggle_attribute_with_force("hidden", !matches.is_empty())?;
+        self.list.remove_attribute("hidden")?;
+        self.search.set_attribute("aria-expanded", "true")?;
+        if matches.is_empty() {
+            return self.search.remove_attribute("aria-activedescendant");
+        }
+        let previous = matches
+            .iter()
+            .position(|row| row.get_attribute("aria-selected").as_deref() == Some("true"))
+            .unwrap_or_default();
+        let index = if delta == 0 { 0 } else { (previous as i32 + delta).rem_euclid(matches.len() as i32) as usize };
+        for (i, row) in matches.iter().enumerate() {
+            row.set_attribute("aria-selected", if i == index { "true" } else { "false" })?;
+        }
+        let active = &matches[index];
+        self.search.set_attribute("aria-activedescendant", &active.id())?;
+        if delta != 0 {
+            let bounds = self.list.get_bounding_client_rect();
+            let item = active.get_bounding_client_rect();
+            if item.top() < bounds.top() || item.bottom() > bounds.bottom() {
+                active.scroll_into_view_with_bool(delta < 0)
+            }
+        } else {
+            self.list.set_scroll_top(0)
+        }
+        Ok(())
+    }
+    fn choose(&self) -> Result {
+        let Some(row) = self.list.query_selector("label:has(input:checked)")? else { return Ok(()) };
+        self.close()?;
+        self.search.set_value("");
+        self.search.set_attribute("hidden", "")?;
+        let name = get(&row, "span")?.text_content();
+        get(&self.selected, "span")?.set_text_content(name.as_deref());
+        self.selected.remove_attribute("hidden")?;
+        get(&self.selected, "button")?.dyn_into::<web_sys::HtmlElement>()?.focus()
+    }
+    fn key(&self, e: web_sys::KeyboardEvent) -> Result {
+        match e.key().as_str() {
+            "Escape" => self.close()?,
+            "ArrowUp" | "ArrowDown" => self.open(if e.key() == "ArrowUp" { -1 } else { 1 })?,
+            "Enter" if !self.list.has_attribute("hidden") => {
+                if let Some(row) = self.list.query_selector("label[aria-selected=true]:not([hidden])")? {
+                    input(&row, "recipientId")?.click()
+                }
+            }
+            _ => return Ok(()),
+        }
+        e.prevent_default();
+        Ok(())
+    }
+}
+fn message_editor(form: &Element) -> Result {
+    let send = get(form, "button[type=submit]")?;
+    let body = get(form, "textarea")?.dyn_into::<web_sys::HtmlTextAreaElement>()?;
+    let fields = form.clone();
+    let update = move |_: Event| {
+        send.toggle_attribute_with_force("disabled", !fields.matches(":valid")? || body.value().trim().is_empty())?;
+        Ok(())
+    };
+    listen(form, "input", update.clone())?;
+    listen(form, "change", update)?;
+    changed(form)
+}
+fn recipients(root: Element) -> Result {
+    let form = root.closest("form")?.ok_or(JsValue::NULL)?;
+    let search = get(&root, "input[type=search]")?.dyn_into::<HtmlInputElement>()?;
+    let list = get(&root, ".recipient-list")?;
+    let selected = get(&root, ".selected-person")?;
+    let picker = Recipients { search: search.clone(), list: list.clone(), selected: selected.clone() };
+    message_editor(&form)?;
+    search.set_attribute("role", "combobox")?;
+    search.set_attribute("aria-autocomplete", "list")?;
+    search.set_attribute("aria-controls", &list.id())?;
+    list.set_attribute("role", "listbox")?;
+    list.set_attribute("aria-label", "Personnes disponibles")?;
+    each(&list, "input", |radio| radio.set_attribute("tabindex", "-1"))?;
+    picker.close()?;
+    search.remove_attribute("hidden")?;
+    if list.query_selector("input:checked")?.is_some() {
+        picker.choose()?
+    } else {
+        // La mise au point initiale laisse le formulaire entier visible.
+        // La saisie, le clic ou les flèches ouvrent les suggestions.
+        search.focus()?;
+    }
+    for event in ["focus", "input", "click"] {
+        let p = picker.clone();
+        listen(&search, event, move |_: Event| p.open(0))?;
+    }
+    let p = picker.clone();
+    listen(&search, "keydown", move |e| p.key(e))?;
+    let p = picker.clone();
+    listen(&search, "blur", move |_: Event| p.close())?;
+    listen(&list, "mousedown", |e: Event| {
+        e.prevent_default();
+        Ok(())
+    })?;
+    let p = picker.clone();
+    listen(&list, "change", move |_: Event| p.choose())?;
+    let remove = get(&selected, "button")?;
+    listen(&remove, "click", move |_: Event| {
+        if let Some(radio) = picker.list.query_selector("input:checked")? {
+            radio.dyn_into::<HtmlInputElement>()?.set_checked(false)
+        }
+        picker.selected.set_attribute("hidden", "")?;
+        picker.search.remove_attribute("hidden")?;
+        changed(&picker.search)?;
+        picker.search.focus()
+    })?;
+    changed(&form)
+}
+
+fn adjustment(form: Element) -> Result {
+    let quantity = input(&form, "quantity")?;
+    let subtract = get(&form, "input[value=remove]")?.dyn_into::<HtmlInputElement>()?;
+    let output = get(&form, "output")?;
+    let preview = get(&output, "strong")?;
+    let fields = form.clone();
+    let update = move |_: Event| {
+        let balance = get(&fields, "option:checked")?
+            .get_attribute("data-available")
+            .and_then(|v| v.parse::<f64>().ok())
+            .ok_or(JsValue::NULL)?;
+        let amount = quantity.value_as_number();
+        let delta = if amount.is_finite() && quantity.check_validity() { amount } else { 0.0 };
+        let projected = if subtract.checked() { balance - delta } else { balance + delta };
+        preview.set_text_content(Some(&format!("{balance} → {projected} j").replace('.', ",")));
+        output.remove_attribute("hidden")
+    };
+    listen(&form, "input", update.clone())?;
+    listen(&form, "change", update)?;
+    changed(&form)
+}
+
+fn bind_color(root: Element) -> Result {
+    let fallback = root.get_attribute("data-default").ok_or(JsValue::NULL)?;
+    let color = get(&root, "input[name]")?.dyn_into::<HtmlInputElement>()?;
+    let swatch = get(&root, "input[type=color]")?.dyn_into::<HtmlInputElement>()?;
+    let reset = get(&root, "button")?;
+    let target = color.clone();
+    let choice = swatch.clone();
+    listen(&swatch, "input", move |_: Event| {
+        target.set_value(&choice.value());
+        changed(&target)
+    })?;
+    let target = swatch.clone();
+    let source = color.clone();
+    listen(&color, "input", move |_: Event| {
+        let text = source.value();
+        if text.is_empty() {
+            target.set_value(&fallback)
+        } else if text.len() == 7 && text.starts_with('#') && text.as_bytes()[1..].iter().all(u8::is_ascii_hexdigit) {
+            target.set_value(&text)
+        }
+        Ok(())
+    })?;
+    listen(&reset, "click", move |_: Event| {
+        color.set_value("");
+        color.dispatch_event(&Event::new("input")?)?;
+        changed(&color)
+    })?;
+    swatch.remove_attribute("hidden")?;
+    reset.remove_attribute("hidden")
+}
+
 pub(super) fn setup(doc: &Document) -> Result {
+    if let Some(form) = doc.get_element_by_id("celebrations") {
+        let picker = get(&form, ".glyph-picker")?;
+        let symbol = input(&form, "birthdayEmoji")?;
+        let refresh = {
+            let symbol = symbol.clone();
+            let buttons = picker.clone();
+            let preview = get(&form, ".birthday strong span")?;
+            move |_: Event| {
+                preview.set_text_content(Some(&symbol.value()));
+                each(&buttons, "button[data-symbol]", |button| {
+                    let active = button.get_attribute("data-symbol").as_deref() == Some(symbol.value().as_str());
+                    button.set_attribute("aria-pressed", if active { "true" } else { "false" })
+                })
+            }
+        };
+        listen(&symbol, "input", refresh)?;
+        each(&picker, "button[data-symbol]", |button| {
+            let emoji = button.get_attribute("data-symbol").ok_or(JsValue::NULL)?;
+            let field = symbol.clone();
+            listen(&button, "click", move |_: Event| {
+                field.set_value(&emoji);
+                field.dispatch_event(&Event::new("input")?)?;
+                changed(&field)
+            })
+        })?;
+        symbol.dispatch_event(&Event::new("input")?)?;
+        picker.remove_attribute("hidden")?;
+        bind_color(get(&form, ".birthday-ink")?)?;
+    }
     for id in ["school-zone", "guide-select"] {
         let Some(select) = doc.get_element_by_id(id) else { continue };
         let picker = select.clone().dyn_into::<HtmlSelectElement>()?;
@@ -385,6 +674,18 @@ pub(super) fn setup(doc: &Document) -> Result {
         } else {
             form.remove_attribute("hidden")?;
         }
+    }
+    if let Some(reply) = doc.query_selector(".reply-message")? {
+        message_editor(&reply)?;
+    }
+    if let Some(root) = doc.get_element_by_id("recipients") {
+        recipients(root)?
+    }
+    if let Some(form) = doc.get_element_by_id("adjust-request") {
+        adjustment(form)?
+    }
+    if let Some(form) = doc.get_element_by_id("member-search") {
+        member_search(doc, form)?
     }
     if let Some(scope) = doc.get_element_by_id("banner-scope") {
         banner_scope(doc, scope)?

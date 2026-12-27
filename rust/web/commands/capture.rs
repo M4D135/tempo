@@ -308,6 +308,25 @@ impl Demo {
                         }
                     }
                 }
+                // Le destinataire peut être remplacé sans effacer le brouillon.
+                chrome.open("/messagerie/envoyer", None)?;
+                chrome.wait_for("html[data-tempo=ready] #recipients [role=combobox]:focus")?;
+                chrome.wait_for(".compose-message [type=submit]:disabled")?;
+                for (key, n) in [("ArrowDown", 40), ("Enter", 13)] {
+                    chrome.call(
+                        "Input.dispatchKeyEvent",
+                        json!({"type":"keyDown","key":key,"code":key,"windowsVirtualKeyCode":n}),
+                    )?;
+                }
+                chrome.wait_for("#recipient-1 input:checked")?;
+                let body = chrome.wait_for(".compose-message textarea")?;
+                chrome.call("DOM.focus", json!({"nodeId":body}))?;
+                chrome.call("Input.insertText", json!({"text":"Brouillon de démonstration"}))?;
+                chrome.wait_for(".compose-message [type=submit]:enabled")?;
+                chrome.click(".selected-person button")?;
+                chrome.wait_for(".compose-message [type=submit]:disabled")?;
+                chrome.wait_for("#recipients [aria-expanded=true]:focus")?;
+                chrome.wait_for(".compose-message textarea:not(:placeholder-shown)")?;
                 chrome.viewport(1280, 720, false)?;
                 chrome.open("/calendrier?mois=2031-02&affichage=chaleur&periode=annee", None)?;
                 chrome.wait_for("html[data-tempo=ready] a[role=tab]")?;

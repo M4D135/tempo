@@ -168,11 +168,11 @@ fn form(t: &Value, p: &Value, write: bool) -> Markup {
     let code = t["code"].as_str();
     let number = |k: &str| p[k].as_f64().map(|n| n.to_string()).unwrap_or_default();
     html! {
-        form.form method="post" action=(PATH){
+        form.type-rule method="post" action=(PATH){
             fieldset disabled[!write]{
                 @if code.is_some(){
                     input type="hidden" name="id" value=(t["id"].as_str().unwrap_or_default());
-                    label{input type="checkbox" name="active" checked[t["active"]==true];"Type actif"}
+
                 }@else{
                     label{"Code" input name="code" maxlength="12" required;}
                     label{"Ordre" input type="number" name="sortOrder" min="0" max="999" value="100";}
@@ -186,6 +186,7 @@ fn form(t: &Value, p: &Value, write: bool) -> Markup {
                 label{input type="checkbox" name="requiresBalance" checked[t["requiresBalance"]==true];"Utilise un solde"}
                 label{input type="checkbox" name="countsAsRest" checked[t["countsAsRest"]==true];"Compter dans les pauses planifiées"}
                 @if code.is_some(){
+                    label{input type="checkbox" name="active" checked[t["active"]==true];"Type actif"}
                     h3{"Politique"}
                     label{input type="checkbox" name="balanceRequired" checked[p["balanceRequired"]!=false];"Contrôler le solde"}
                     label{input type="checkbox" name="allowNegative" checked[p["allowNegative"]==true];"Autoriser un solde négatif"}
@@ -221,18 +222,34 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
         "Types et politiques",
         html! {
             (crate::web::pages::back_to_admin())h1{"Types d’absence & politiques"}
-            p{"Chaque règle est configurable. Vérifiez les paramètres de chaque type d’absence avant de les utiliser."}
-            @if edit{
-                p{"Le catalogue des congés familiaux ajoute les types manquants avec leur durée maximale, sans modifier les types existants."}
-                details open{summary{"Nouveau type"}(form(&Value::Null,&Value::Null,true))}
-                details{summary{"Catalogue des congés familiaux"}p{"Référence du "(FAMILY_LEAVE_VERIFIED_ON)". Les types manquants seront ajoutés et les plafonds inférieurs relevés."}
-                    ul{@for e in FAMILY_LEAVE_CATALOG{li{(e.code)" · "(e.label)" · "(e.max_days)" j"}}}
-                    form method="post" action=(PATH){button name="action" value="family"{"Charger le catalogue"}}
-                }
-            }@else{p{"Consultation seule. Modifier les règles exige les droits sur les types et les politiques."}}
-            @for (t,p) in rows{
-                details{summary{(t["code"].as_str().unwrap_or_default())" · "(t["label"].as_str().unwrap_or_default())@if t["active"]==false{" · inactif"}}
-                    (form(&t,p.as_ref().unwrap_or(&Value::Null),edit))
+            p{"Chaque règle est configurable — Tempo applique vos choix, il ne dit pas le droit."}
+            div.type-settings{
+                @if edit{
+                    div.type-catalog{
+                        p{"Le catalogue légal des congés pour événements familiaux crée les types absents avec leur durée maximale, sans modifier les types existants hors relèvement des plafonds."}
+                        details{summary{"Catalogue des congés familiaux"}p{"Référence du "(FAMILY_LEAVE_VERIFIED_ON)"."}
+                            ul{@for e in FAMILY_LEAVE_CATALOG{li{(e.code)" · "(e.label)" · "(e.max_days)" j"}}}
+                        }
+                        form method="post" action=(PATH){button.secondary name="action" value="family"{"Charger le catalogue légal (événements familiaux)"}}
+                    }
+                }@else{p{"Consultation seule. Modifier les règles exige les droits sur les types et les politiques."}}
+                div.editor-pick.type-list role="group" aria-label="Type d’absence"{
+                    @for (i,(t,p)) in rows.iter().enumerate(){
+                        label title=[t["code"].as_str()]{
+                            input type="radio" name="selected-type" value=[t["id"].as_str()] checked[i==0];
+                            @if let Ok(Some(c))=crate::daily::normalize_hex_color(t["color"].as_str()){
+                                svg width="12" height="12" aria-hidden="true"{circle cx="6" cy="6" r="5" fill=(c){}}
+                            }
+                            (t["label"].as_str().unwrap_or_default())@if t["active"]==false{" · inactif"}
+                        }
+                        section.record{
+                            (form(t,p.as_ref().unwrap_or(&Value::Null),edit))
+                        }
+                    }
+                    @if edit{
+                        label{input type="radio" name="selected-type" value="new" checked[rows.is_empty()];"+ Nouveau type"}
+                        section.record{(form(&Value::Null,&Value::Null,true))}
+                    }
                 }
             }
         },
