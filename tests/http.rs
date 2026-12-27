@@ -1042,6 +1042,13 @@ async fn adjustment_replay_and_account_credit() {
     assert_eq!(send("2").await.status, 409);
     let rows:Vec<String>=sqlx::query_scalar(r#"SELECT id FROM "BalanceAdjustmentRequest" WHERE "organizationId"=$1 AND "requesterId"=$2 AND status='PENDING'"#).bind(&t.org).bind(&t.owner).fetch_all(&t.db).await.unwrap();
     assert_eq!(rows.len(), 1);
+    let history = get(&t.app, path, &t.cookie).await;
+    assert_eq!(history.status, 200);
+    assert!(history.body.contains("En attente de ") && history.body.contains("+1,5 j"));
+    assert!(history.body.contains("Votre justification") && history.body.contains("Reprise"));
+    let separate = get(&t.app, path, &t.manager_cookie).await;
+    assert_eq!(separate.status, 200);
+    assert!(!separate.body.contains("Reprise"));
     let path = format!("/validations/ajustements/{}", rows[0]);
     assert!(get(&t.app, "/validations?kind=balance", &t.manager_cookie).await.body.contains(&path));
     let detail = get(&t.app, &path, &t.manager_cookie).await;
@@ -1075,6 +1082,8 @@ async fn adjustment_replay_and_account_credit() {
     assert!(decided.body.contains("Solde constaté") && !decided.body.contains("Après approbation"));
     assert_eq!(decided.body.matches(">13 j</strong>").count(), 2);
     assert!(!decided.body.contains("Approuver la correction"));
+    let history = get(&t.app, "/mes-conges/ajustements", &t.cookie).await;
+    assert!(history.body.contains("Décision de ") && history.body.contains("Approuvée"));
 }
 
 #[tokio::test]
@@ -3200,6 +3209,22 @@ async fn calendar_teams_assignment_bounds_and_preference() {
     assert!(r.body.contains("11/02/2031"));
     assert!(r.body.contains("class=\"list-date\""));
     assert!(!r.body.contains("data-calendar-group="));
+    // Le samedi couvert est rendu même sans plage travaillée. Le dimanche
+    // suivant reste hors de l'affectation de ce collaborateur.
+    sqlx::query(r#"UPDATE "TeamMembership" SET "startDate"='2031-02-08',"endDate"='2031-02-08' WHERE id=$1"#)
+        .bind(&p)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    sqlx::query(r#"UPDATE "LeaveRequest" SET "startDate"='2031-02-07',"endDate"='2031-02-10' WHERE id=$1"#)
+        .bind(&p)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    let weekend = get(&t.app, &url, &t.cookie).await;
+    assert_eq!(weekend.body.matches("Responsable Test").count(), 1);
+    assert!(weekend.body.contains("08/02/2031"));
+    assert!(!weekend.body.contains("09/02/2031"));
     let save =
         post(&t.app, "/calendrier", &t.cookie, "mois=2031-02&affichage=compact&periode=mois&equipe=mes-equipes".into())
             .await;

@@ -233,11 +233,28 @@ pub(super) fn setup(doc: &Document) -> Result {
     if let Some(row) = doc.get_element_by_id("range-row") {
         Range::setup(doc, row)?;
     }
-    if let Some(today) = calendar.query_selector("article[data-today]")?
-        && web_sys::window().ok_or(JsValue::NULL)?.location().hash()?.is_empty()
-        && doc.get_element_by_id("jour").is_none()
-    {
-        today.scroll_into_view();
+    if let Some(today) = calendar.query_selector("article[data-today]")? {
+        let options = web_sys::ScrollIntoViewOptions::new();
+        options.set_block(web_sys::ScrollLogicalPosition::Center);
+        if web_sys::window().ok_or(JsValue::NULL)?.location().hash()?.is_empty()
+            && doc.get_element_by_id("jour").is_none()
+        {
+            today.scroll_into_view_with_scroll_into_view_options(&options);
+        }
+        if let Some(link) = doc.get_element_by_id("list-today") {
+            listen(&link, "click", move |e: Event| {
+                let click = e.dyn_ref::<web_sys::MouseEvent>();
+                if click.is_some_and(|c| c.ctrl_key() || c.meta_key() || c.shift_key() || c.alt_key()) {
+                    return Ok(());
+                }
+                e.prevent_default();
+                if let Some(date) = today.query_selector(".list-date a")? {
+                    date.dyn_into::<HtmlElement>()?.focus()?;
+                }
+                today.scroll_into_view_with_scroll_into_view_options(&options);
+                Ok(())
+            })?;
+        }
     }
     if let Some(today) = calendar.query_selector("table.cal th.today")?
         && let Some(viewport) = today.closest(".scroll")?

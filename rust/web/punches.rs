@@ -240,7 +240,7 @@ fn clock_panel(c: &CurrentClock, result: Option<&str>, viewed: &str) -> Markup {
     use crate::attendance::AttendanceState::*;
     let local_time = |s: &str| {
         DateTime::parse_from_rfc3339(s)
-            .map(|d| local(d.timestamp_millis(), &c.time_zone, "%d/%m/%Y à %H h %M"))
+            .map(|d| local(d.timestamp_millis(), &c.time_zone, "%d/%m/%Y %H:%M:%S"))
             .unwrap_or_default()
     };
     let day = c.work_date.parse().map(home::long_date).unwrap_or_else(|_| pages::date_fr(&c.work_date));
@@ -256,7 +256,7 @@ fn clock_panel(c: &CurrentClock, result: Option<&str>, viewed: &str) -> Markup {
         h2{(c.team_name)}
         p role="status" id="clock-status"{@if result==Some("attendance_replayed"){"Confirmé par le serveur. Pointage déjà reçu, aucun doublon."}@else if result==Some("attendance_recorded"){"Confirmé par le serveur."}}
         strong class=(match c.state{Working=>"present",Break=>"tentative",Outside=>"outside"}){(label)}
-        p{"Journée de service : " strong{(day)"."}}
+        p.service-date{"Journée de service : " strong{(day)}"."}
         @if c.disabled_reason.is_none(){p{(hint)}}
         @if let Some(point)=&c.last_point{
             p.meta{"Dernière action · "(kind_label(text(point,"kind")))" le "(local_time(text(point,"at")))}
@@ -299,7 +299,7 @@ fn clock_panel(c: &CurrentClock, result: Option<&str>, viewed: &str) -> Markup {
         @if let (Some(a),Some(b))=(c.expected["plannedStartAt"].as_str(),c.expected["plannedEndAt"].as_str()){
             p{"Service prévu du "(local_time(a))" au "(local_time(b))}
         }
-        div.calbar{p.meta{"Heure du serveur · fuseau "(c.time_zone)" · lecture le " time datetime=(&c.server_now){(local_time(&c.server_now))}}
+        div.calbar{p.meta{"Heure du serveur · fuseau "(c.time_zone)" · lecture à " time datetime=(&c.server_now){(local_time(&c.server_now))}"."}
             a href={(&url)"&date="(c.work_date)"#journee"}{"Voir cette journée"}
         }
     }}

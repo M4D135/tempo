@@ -193,8 +193,8 @@ fn period_title(v: &View) -> &'static str {
 }
 fn daily_totals(v: &View) -> Markup {
     html! {
-    tr.daily-totals{th scope="row"{"Présents M/A"}@for totals in &v.data.totals{
-        td{div.halves{@for c in totals{
+    tr.daily-totals{th scope="row"{"Présents M/A"}@for (date,totals) in v.data.days.iter().zip(&v.data.totals){
+        td.current-day[*date==v.today]{div.halves{@for c in totals{
             span.error[c.short()] title={(c.present())" présents sur "(c.scheduled)", "(c.pending)" en attente, minimum "(c.required)}{
                 @if c.scheduled==0{"–"}@else{(c.present())}
             }
@@ -348,7 +348,10 @@ fn table(v: &View, links: &[String]) -> Result<Markup> {
         }
       }
     }
-    tr.half-labels{th scope="row"{(if compact&&v.create{"Sélection M/A"}else{"Demi-journée"})}@for _ in &v.data.days{td{div.halves{span{"M"}span{"A"}}}}}
+    tr.half-labels{th scope="row"{(if compact&&v.create{"Sélection M/A"}else{"Demi-journée"})}@for date in &v.data.days{
+        @let holiday=v.labels.get(date).is_some_and(|labels|labels.iter().any(|m|m.kind=="Férié"));
+        td.current-day[*date==v.today].holiday[holiday]{div.halves{span{"M"}span{"A"}}}
+    }}
     @if !compact{(daily_totals(v))}
     }}
     @for group in &teams{
@@ -414,20 +417,37 @@ fn table(v: &View, links: &[String]) -> Result<Markup> {
     }
     })
 }
-fn absences(v: &View, i: usize) -> Markup {
+// La liste et les cases civiles incluent les jours de repos couverts par une
+// demande. Les cellules de présence, elles, ne décomptent que les jours travaillés.
+// grid a déjà limité les demandes à la visibilité du membre et masqué les motifs.
+type DayAbsence<'a> = (&'a Member, &'a crate::agenda::Absence);
+
+fn day_absences(v: &View, i: usize) -> Vec<DayAbsence<'_>> {
+    let date = v.win.days[i].as_str();
+    let mut entries = Vec::new();
+    for &j in &v.visible {
+        let member = &v.data.members[j];
+        if !member.visible_on(v.data.days[i]) {
+            continue;
+        }
+        if let Some(absence) = crate::agenda::Absence::for_day(&member.absences, date) {
+            entries.push((member, absence));
+        }
+    }
+    entries
+        .sort_by_key(|(member, a)| (crate::calendar::is_pending_leave_status(&a.request.status), &member.person.name));
+    entries
+}
+
+fn absences(entries: &[DayAbsence<'_>]) -> Markup {
     html! {
-    @for &j in &v.visible{
-    @let m=&v.data.members[j];
-    @let [a,b]=v.data.cells[j][i];
-    @if a.absence.is_some()||b.absence.is_some(){
-        @let pending=a.state==Presence::Tentative||b.state==Presence::Tentative;
-        @let label=if a.absence==b.absence{annotation(m,a)}else{
-            format!("Matin · {} / Après-midi · {}",annotation(m,a),annotation(m,b))
-        };
-        @let id=a.absence.or(b.absence);
+    @for &(m,absence) in entries{
+        @let pending=crate::calendar::is_pending_leave_status(&absence.request.status);
+        @let label=if pending{format!("{} · {}",absence.label,pending_leave_label(&absence.request.status))}else{absence.label.clone()};
         @let caption=format!("{} — {}{}",m.person.name,label,if m.temporary{" · contrat temporaire"}else{""});
-        div.absence.pending[pending] title=(&caption){
-            @if let Some(color)=id.and_then(|id|crate::daily::normalize_hex_color(m.absences[id].color.as_deref()).ok().flatten()){
+        @let color=crate::daily::normalize_hex_color(absence.color.as_deref()).ok().flatten();
+        div.absence.pending[pending] data-color=[color.as_deref()] title=(&caption){
+            @if let Some(color)=color{
                 svg width="100%" height="100%" aria-hidden="true"{rect width="100%" height="100%" fill=(color){}}
             }
             @let (first,surname)=m.person.name.split_once(' ').unwrap_or((&m.person.name,""));
@@ -438,7 +458,6 @@ fn absences(v: &View, i: usize) -> Markup {
                 @if m.temporary{span aria-hidden="true"{" ◇"}}
             }
         }
-    }
     }
     }
 }
@@ -463,17 +482,17 @@ fn list(v: &View, links: &[String], actions: &Markup) -> Markup {
         .copied()
         .enumerate()
         .filter_map(|(i, date)| {
-            let absent = v.visible.iter().filter(|&&j| v.data.cells[j][i].iter().any(|c| c.absence.is_some())).count();
+            let entries = day_absences(v, i);
             let event =
                 v.labels.get(&date).is_some_and(|markers| markers.iter().any(|m| m.kind != "Vacances scolaires"));
-            (date == v.today || event || absent > 0).then_some((i, date, absent))
+            (date == v.today || event || !entries.is_empty()).then_some((i, date, entries))
         })
         .collect::<Vec<_>>();
     html! {
         section.calendar-list{
             div.list-heading{
                 h2{"Liste"(period_title(v))
-                    @if v.data.days.contains(&v.today){a href="#liste-aujourdhui"{"Aller à aujourd’hui"}}
+                    @if v.data.days.contains(&v.today){a id="list-today" href="#liste-aujourdhui"{(icons::icon("LocateFixed"))"Aller à aujourd’hui"}}
                 }
                 @if !actions.0.is_empty(){
                     details.list-tools{summary aria-label="Actions et abonnements du calendrier" title="Actions et abonnements du calendrier"{(icons::icon("Ellipsis"))}(actions)}
@@ -501,10 +520,13 @@ fn list(v: &View, links: &[String], actions: &Markup) -> Markup {
                 }
             }
             @for month in days.chunk_by(|a,b|a.1.month()==b.1.month()&&a.1.year()==b.1.year()){
-                h3{(crate::calendar::MONTH_NAMES[month[0].1.month0() as usize])" "(month[0].1.year())}
+                h3{(crate::calendar::MONTH_NAMES[month[0].1.month0() as usize])" "span{(month[0].1.year())}}
                 @for week in month.chunk_by(|a,b|a.1.iso_week()==b.1.iso_week()){
                     @if long{h4{"Semaine "(week[0].1.iso_week().week())}}
-                    @for &(i,d,absent) in week{
+                    @for &(i,d,ref entries) in week{
+                        @let absent=entries.len();
+                        @let pending=entries.iter().filter(|(_,a)|crate::calendar::is_pending_leave_status(&a.request.status));
+                        @let count=pending.clone().count();
                         @let markers=v.labels.get(&d).into_iter().flatten();
                         @let holiday=markers.clone().any(|m|m.kind=="Férié");
                         @let vacation=markers.clone().any(|m|m.kind=="Vacances scolaires");
@@ -518,12 +540,15 @@ fn list(v: &View, links: &[String], actions: &Markup) -> Markup {
                                         _=>{},
                                     }
                                 }
-                                @if absent>0{span{"· "(absent)" absent"@if absent>1{"s"}}}
+                                @if absent>0{span{"· "(absent)" absent"@if absent>1{"s"}
+                                    @if count>1{", "(count)" demandes en attente de pré-validation"}
+                                    @else if let Some((_,a))=pending.clone().next(){", 1 demande "(pending_leave_label(&a.request.status))}
+                                }}
                             }
                             @for m in markers.clone().filter(|m|!matches!(m.kind,"Vacances scolaires"|"Férié")){
                                 p{(m.kind)" · "(&m.label)@if let Some(s)=&m.text{" — "(s)}}
                             }
-                            @if absent>0{(absences(v,i))}
+                            @if absent>0{(absences(entries))}
                             @else if !markers.clone().any(|m|!matches!(m.kind,"Vacances scolaires"|"Férié")){p{"Personne d’absent."}}
                         }
                     }
@@ -566,7 +591,7 @@ fn calendar_day(v: &View, i: usize, link: &str) -> Markup {
                 @if m.kind=="Anniversaire"{a.birthday href=(link) title={"Anniversaire de "(&m.label)}{"🎂 "(m.label.split_whitespace().next().unwrap_or_default())}}
                 @else if m.kind!="Vacances scolaires"{div.marker title=[m.text.as_deref()]{(&m.label)}}
             }
-            (absences(v,i))
+            (absences(&day_absences(v,i)))
         }
     }
 }
@@ -581,9 +606,9 @@ fn detailed_calendar(v: &View, links: &[String]) -> Result<Markup> {
                 p{"Une case par jour : moments d’équipe, anniversaires, absences confirmées et demandes en attente. Cliquez un jour pour le détail."}
             }}
             @if week||month{
-                div.calendar-days.week-only[week]{
+                div.calendar-days.week-only[week].month-only[month]{
                     @if month{
-                        @for name in WEEKDAYS{strong{(name)}}
+                        @for name in WEEKDAYS{strong{(name.to_lowercase())"."}}
                         @for _ in 0..v.data.days[0].weekday().num_days_from_monday(){span.blank aria-hidden="true"{}}
                     }
                     @for (i,link) in links.iter().enumerate(){(calendar_day(v,i,link))}
@@ -594,7 +619,7 @@ fn detailed_calendar(v: &View, links: &[String]) -> Result<Markup> {
                         div{
                             h3{(month_name(&layout.month))" "(&layout.month[..4])}
                             div.calendar-days{
-                                @for name in WEEKDAYS{strong{(name)}}
+                                @for name in WEEKDAYS{strong{(name.to_lowercase())"."}}
                                 @for key in layout.weeks.iter().flatten(){
                                     @if let Ok(i)=v.win.days.binary_search(key){
                                         (calendar_day(v,i,&links[i]))

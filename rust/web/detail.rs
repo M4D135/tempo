@@ -24,6 +24,8 @@ struct Backup {
 }
 #[derive(Serialize)]
 struct Type {
+    #[serde(skip)]
+    color: Option<String>,
     id: String,
     code: String,
     label: String,
@@ -34,6 +36,8 @@ struct Step {
     sequence: i32,
     status: String,
     approver: Person,
+    #[serde(skip)]
+    portrait: Markup,
     #[serde(skip)]
     assigned: bool,
     #[serde(skip)]
@@ -123,7 +127,7 @@ async fn read(c: &Config, u: &User, id: &str, channel: PrivateReasonChannel) -> 
     let permissions = acl::effective(&mut tx, u).await?;
     let row=sqlx::query(r#"SELECT r."userId",r."leaveTypeId",r."startDate",r."endDate",r."startPart"::text,r."endPart"::text,
         r."chargedQuantity"::float8,r.status::text,r.version,r."publicComment",r."privateReason",
-        p."firstName",p."lastName",p."displayName",l.code,l.label,l."requiresBalance",b.id AS backup,b."firstName" AS backup_name,
+        p."firstName",p."lastName",p."displayName",l.code,l.label,l.color AS leave_color,l."requiresBalance",b.id AS backup,b."firstName" AS backup_name,
         p.id,p."firstName" AS name,p."avatarColor" as color,CASE WHEN p."avatarImage" IS NULL THEN 'EMOJI' ELSE 'IMAGE' END AS kind,
         p."avatarEmoji" AS value,p."avatarZoom",p."avatarOffsetX",p."avatarOffsetY",
         (p."managerId" IS NOT DISTINCT FROM $3 OR EXISTS (
@@ -160,11 +164,15 @@ async fn read(c: &Config, u: &User, id: &str, channel: PrivateReasonChannel) -> 
         return Err(Problem::rule(StatusCode::FORBIDDEN, "forbidden", "Vous n’avez pas accès à cette demande."));
     }
     let mut approval_steps = Vec::new();
-    for step in sqlx::query(r#"SELECT a.sequence,a."requestVersion",a."delegatedFromUserId",a.status::text,p.id,p."firstName",p."lastName",a."delegatedFromUserId" IS NOT NULL AS delegated,a.comment,a."actedAt"
+    for step in sqlx::query(r#"SELECT a.sequence,a."requestVersion",a."delegatedFromUserId",a.status::text,p.id,p."firstName",p."lastName",
+        coalesce(p."displayName",p."firstName") AS name,p."avatarColor" as color,p."avatarEmoji" AS value,
+        CASE WHEN p."avatarImage" IS NULL THEN 'EMOJI' ELSE 'IMAGE' END AS kind,
+        p."avatarZoom",p."avatarOffsetX",p."avatarOffsetY",a."delegatedFromUserId" IS NOT NULL AS delegated,a.comment,a."actedAt"
         FROM "ApprovalStep" a JOIN "LeaveRequest" r ON r.id=a."leaveRequestId"
         JOIN "User" p ON p.id=a."approverUserId" AND p."organizationId"=r."organizationId"
         WHERE r.id=$1 AND r."organizationId"=$2 ORDER BY a.sequence,a.id"#).bind(id).bind(&u.org).fetch_all(&mut *tx).await?{
         approval_steps.push(Step{sequence:step.try_get("sequence")?,status:step.try_get("status")?,
+            portrait:if channel==PrivateReasonChannel::Page{profile::menu_portrait(&step)?}else{html!{}},
             approver:Person{id:step.try_get("id")?,first_name:step.try_get("firstName")?,last_name:step.try_get("lastName")?},
             assigned:step.try_get::<Option<&str>,_>("delegatedFromUserId")?==Some(&u.id),version:step.try_get("requestVersion")?,delegated:step.try_get("delegated")?,comment:step.try_get("comment")?,acted_at:step.optional_civil::<NaiveDateTime>("actedAt")?.map(instant)});
     }
@@ -222,7 +230,12 @@ async fn read(c: &Config, u: &User, id: &str, channel: PrivateReasonChannel) -> 
         display_name: row.try_get("displayName")?,
         id: id.into(),
         user: Person { id: owner, first_name: row.try_get("firstName")?, last_name: row.try_get("lastName")? },
-        leave_type: Type { id: row.try_get("leaveTypeId")?, code: row.try_get("code")?, label: row.try_get("label")? },
+        leave_type: Type {
+            color: crate::daily::normalize_hex_color(row.try_get("leave_color")?).ok().flatten(),
+            id: row.try_get("leaveTypeId")?,
+            code: row.try_get("code")?,
+            label: row.try_get("label")?,
+        },
         start_date: row.try_get("startDate")?,
         end_date: row.try_get("endDate")?,
         start_part: row.try_get("startPart")?,
@@ -258,7 +271,8 @@ pub(super) async fn page(
         Err(r) => return Ok(r.into_response()),
     };
     let d = read(&app.config, &u, &id, PrivateReasonChannel::Page).await?;
-    let handover = handovers::panel(&app.config, &u, &id, d.version).await?;
+    let review = path.as_str().starts_with("/validations/");
+    let handover = handovers::panel(&app.config, &u, &id, d.version, !review && d.user.id == u.id).await?;
     let perms = acl::permissions(&app.config, &u).await?;
     let team_cancel = if d.user.id != u.id && d.status == "APPROVED" && perms.contains("request.record.team") {
         teamrecord::cancel_panel(&app.config, &u, &id, d.version).await?
@@ -296,12 +310,11 @@ pub(super) async fn page(
             .enabled
             .get("leave_requests")
             == Some(&true);
-    let review = path.as_str().starts_with("/validations/");
     let summary = summary(&app.config, &u, &d, review, can_cancel).await?;
     Ok(pages::layout(
         if review { "Pré-valider une demande" } else { "Demande de congé" },
         html! {
-            div.leave-detail{
+            div.leave-detail.review[review]{
             @if review || d.user.id != u.id {
                 a.back href="/validations"{(icon("ArrowLeft"))"Pré-validations"}
             }@else{
@@ -354,17 +367,22 @@ pub(super) async fn page(
                 }
             }
             @if can_decide && matches!(d.status.as_str(),"PENDING"|"CANCELLATION_PENDING"){
-                section{h2{"Votre pré-validation"}
+                section.leave-decision{h2{(if d.status=="PENDING"{"Votre pré-validation"}else{"Décision sur l’annulation"})}
                     form method="post" action=(format!("/demandes/{id}/action")){
                         input type="hidden" name="version" value=(d.version);
-                        label{"Commentaire, obligatoire pour refuser ou demander une modification" textarea rows="3" maxlength="2000" name="comment"{}}
-                        @if d.status=="PENDING"{
-                            button name="action" value="approve"{"Pré-valider"}
-                            button.secondary name="action" value="request-changes"{"Demander une modification"}
-                            button.secondary name="action" value="reject"{"Ne pas pré-valider"}
-                        }@else{
-                            @if before_start {button name="action" value="approve-cancellation"{"Accepter l’annulation"}}
-                            button.secondary name="action" value="reject-cancellation"{"Refuser l’annulation"}
+                        label for="decision-comment"{"Commentaire " span{"(visible du collaborateur)"}}
+                        textarea id="decision-comment" rows="2" maxlength="2000" name="comment" aria-describedby="decision-hint"
+                            placeholder=(if d.status=="PENDING"{"Un mot pour accompagner votre décision…"}else{"Motif de votre décision…"}){}
+                        span hidden id="decision-hint"{"Commentaire obligatoire pour refuser ou demander une modification."}
+                        div.decision-options{
+                            @if d.status=="PENDING"{
+                                button name="action" value="approve"{(icon("Check"))"Pré-valider"}
+                                button.secondary name="action" value="request-changes"{(icon("MessageSquare"))"Demander une modification"}
+                                button.reject name="action" value="reject"{(icon("X"))"Ne pas pré-valider"}
+                            }@else{
+                                @if before_start {button name="action" value="approve-cancellation"{(icon("Check"))"Accepter l’annulation"}}
+                                button.reject name="action" value="reject-cancellation"{(icon("X"))"Refuser l’annulation"}
+                            }
                         }
                     }
                 }
@@ -384,14 +402,28 @@ pub(super) async fn page(
                 div.info-panel{(icon("Info"))"Cette demande attend la pré-validation de "(step.map_or("quelqu’un d’autre",|s|&s.approver.first_name))"."}
             }
             @if !review && !d.approval_steps.is_empty(){
-                h2{"Étapes de validation"}
-                section{@for step in d.approval_steps{article{span{(step.approver.first_name)" "(step.approver.last_name)} b{(pages::status(&step.status))} @if let Some(comment)=step.comment{p{(comment)}}}}}
+                section.approval-steps{h2{"Pré-validation"}
+                    ul{@for step in d.approval_steps.into_iter().filter(|s|s.status!="OBSOLETE"){
+                        li{(step.portrait)
+                            div{(step.approver.first_name)" "(step.approver.last_name)
+                                @if let Some(comment)=step.comment{p{(comment)}}
+                            }
+                            span data-status=(&step.status){
+                                @match step.status.as_str(){
+                                    "PENDING"=>{(icon("Clock3"))"À pré-valider"},
+                                    "APPROVED"=>{(icon("CircleCheck"))"Pré-validé"},
+                                    "REJECTED"=>{(icon("X"))"Non pré-validé"},
+                                    _=>(pages::status(&step.status)),
+                                }
+                            }
+                        }
+                    }}
+                }
             }
             @if review{
-                a href=(format!("/demandes/{id}")){"Voir la chronologie complète"}
+                a.history-link href=(format!("/demandes/{id}")){"Voir la chronologie complète"(icon("ArrowRight"))}
             }@else{
                 (timeline(&d.events))
-                @if d.user.id==u.id{a href="/relais"{"Voir les relais qui me sont demandés"}}
             }
             }
         },
@@ -440,7 +472,7 @@ async fn summary(c: &Config, u: &User, d: &Detail, review: bool, can_cancel: boo
         section.leave-card{
             div.leave-who{
                 @if review{(&d.profile)}
-                @else{span.leave-type aria-hidden="true"{(d.leave_type.code.chars().take(2).collect::<String>())}}
+                @else{span.leave-type data-color=[d.leave_type.color.as_deref()] aria-hidden="true"{(d.leave_type.code.chars().take(2).collect::<String>())}}
                 div{
                     h1{@if review{(owner)}@else{(range)}}
                     p{

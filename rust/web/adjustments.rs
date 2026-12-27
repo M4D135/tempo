@@ -524,9 +524,23 @@ pub(super) async fn mine(State(app): State<App>, Extension(u): Extension<Option<
     let mut tx = app.config.pool.begin().await?;
     fresh_permission(&mut tx, &u, "balance.adjustment.request.self").await?;
     let enabled = store::personal_features(&mut tx, &u, false).await?.enabled.get("balance_adjustments") == Some(&true);
-    let list=sqlx::query(r#"SELECT b.id,l.label,b.quantity::float8,b."effectiveDate",b.status::text,b.reason,b."decisionComment" FROM "BalanceAdjustmentRequest" b
-        JOIN "LeaveType" l ON l.id=b."leaveTypeId" AND l."organizationId"=$1 WHERE b."organizationId"=$1 AND b."requesterId"=$2 ORDER BY b."createdAt" DESC,b.id"#)
-        .bind(&u.org).bind(&u.id).fetch_all(&mut *tx).await?;
+    let list = sqlx::query(
+        r#"SELECT l.label,l.color AS "typeColor",b.quantity::float8,b."effectiveDate",b.reason,b.status::text,b."decisionComment",
+        m.id,m."avatarColor" AS color,m."avatarEmoji" AS value,
+        CASE WHEN m."avatarImage" IS NULL THEN 'EMOJI' ELSE 'IMAGE' END AS kind,
+        m."avatarZoom",m."avatarOffsetX",m."avatarOffsetY",
+        coalesce(m."displayName",m."firstName"||' '||m."lastName") AS name,
+        coalesce(d."displayName",d."firstName") AS decider
+        FROM "BalanceAdjustmentRequest" b
+        JOIN "LeaveType" l ON l.id=b."leaveTypeId" AND l."organizationId"=$1
+        JOIN "User" m ON m.id=b."approverUserId" AND m."organizationId"=$1
+        LEFT JOIN "User" d ON d.id=b."decidedById" AND d."organizationId"=$1
+        WHERE b."organizationId"=$1 AND b."requesterId"=$2 ORDER BY b."createdAt" DESC,b.id"#,
+    )
+    .bind(&u.org)
+    .bind(&u.id)
+    .fetch_all(&mut *tx)
+    .await?;
     let types = sqlx::query_as::<_, (String, String)>(
         r#"SELECT id,label FROM "LeaveType" WHERE "organizationId"=$1 AND active AND "requiresBalance" ORDER BY label"#,
     )
@@ -565,19 +579,46 @@ pub(super) async fn mine(State(app): State<App>, Extension(u): Extension<Option<
             }
             label{"Quantité en jours" input required type="number" step="0.5" min="0.5" name="quantity" placeholder="Ex. 1,5";}}
             output hidden{"Aperçu sur le solde courant" strong{}}
-            label{"Pourquoi ce solde doit-il être corrigé ?" textarea required name="reason" minlength="3" maxlength="500" rows="3" placeholder="Ex. un jour travaillé pendant un congé, une erreur de décompte…"{}}
-            p.meta{"Votre manager peut lire cette justification avant de rendre sa décision."}
-            button{(icons::icon("Send"))"Envoyer la demande"}
+            div.adjust-reason{
+                label for="adjust-reason"{"Pourquoi ce solde doit-il être corrigé ?"}
+                textarea id="adjust-reason" required name="reason" minlength="3" maxlength="500" rows="3" aria-describedby="reason-help" placeholder="Ex. une journée acquise n’apparaît pas, une déduction a été comptée deux fois…" {}
+                p.meta id="reason-help"{"Cette justification reste visible uniquement par vous et par le manager chargé de la décision."}
+            }
+            button{(icons::icon("Send"))"Envoyer au manager"}
            }
          }}
-         section.adjust-history{
-            h2{"Mes demandes"}
-            @if list.is_empty(){p{"Aucune demande."}}
-            @for row in list{article{div{
-                h3{(row.try_get::<&str,_>("label")?)" · "(format_fr(row.try_get("quantity")?))" j"}
-                p{(pages::date_fr(row.try_get("effectiveDate")?))" · "(row.try_get::<&str,_>("reason")?)}
-                @if let Some(comment)=row.try_get::<Option<&str>,_>("decisionComment")?{p{(comment)}}
-            }b{(pages::status(row.try_get("status")?))}}}
+         section.adjust-history aria-labelledby="adjustment-history-title"{
+            h2 id="adjustment-history-title"{"Mes demandes"}
+            p{"Le statut et la réponse du manager restent consultables ici."}
+            @if list.is_empty(){
+                div.empty-mail{(icons::icon("EmptyTray"))h3{"Aucune correction demandée"}p{"Votre première demande apparaîtra ici."}}
+            }
+            @for row in list{
+                @let quantity=row.try_get::<f64,_>("quantity")?;
+                @let status=row.try_get::<&str,_>("status")?;
+                @let name=row.try_get::<&str,_>("name")?;
+                @let effective=row.try_get::<&str,_>("effectiveDate")?.parse().map_err(|_|Problem::internal())?;
+                @let color=crate::daily::normalize_hex_color(row.try_get("typeColor")?).ok().flatten();
+                article{
+                    div.adjust-summary{
+                        span.adjust-arrow data-color=[color.as_deref()]{(icons::icon(if quantity>0.0{"ArrowUp"}else{"ArrowDown"}))}
+                        div{
+                            h3{(row.try_get::<&str,_>("label")?) span.credit[quantity>0.0]{@if quantity>0.0{"+"}(format_fr(quantity))" j"}}
+                            p{"Effet au "(home::short_date(effective))}
+                        }
+                        span.leave-status data-status=(status){(pages::status(status))}
+                    }
+                    div.adjust-note{span{"Votre justification"}p{(row.try_get::<&str,_>("reason")?)}}
+                    @if let Some(comment)=row.try_get::<Option<&str>,_>("decisionComment")?{
+                        div.adjust-note.reply{span{"Réponse du manager"}p{(comment)}}
+                    }
+                    div.adjust-by{
+                        (profile::portrait(&row,false)?)
+                        @if status=="PENDING"{"En attente de "(name)}
+                        @else{"Décision de "(row.try_get::<Option<&str>,_>("decider")?.unwrap_or(name))}
+                    }
+                }
+            }
          }
         },
         true,

@@ -24,7 +24,7 @@ fn portrait_for(row: &PgRow, team: bool, menu: bool) -> Result<Markup> {
     let y: i32 = row.try_get("avatarOffsetY")?;
     if menu && !emoji.is_empty() && zoom == 1.0 && x == 0 && y == 0 {
         return Ok(html! {
-            i.portrait.menu-portrait aria-hidden="true"{
+            i.portrait.menu-portrait data-color=(&color) aria-hidden="true"{
                 svg width="32" height="32"{
                     rect width="32" height="32" fill={"color-mix(in srgb, "(color)" 30%, var(--sunken))"}{}
                 }
@@ -111,7 +111,7 @@ pub(super) fn avatar(row: &PgRow, team: bool, expanded: bool) -> Result<Markup> 
             form method="post" action=(action) enctype="multipart/form-data"{
                 div.studio{
                     div{
-                        div.preview aria-label="Aperçu de l’avatar. Faites glisser pour le repositionner."{(avatar)
+                        div.preview data-color=(&color) aria-label="Aperçu de l’avatar. Faites glisser pour le repositionner."{(avatar)
                             svg.aura aria-hidden="true" width="128" height="128" viewBox="0 0 128 128"{circle cx="64" cy="64" r="64" fill=(&color){}}
                         }
                         p{(icons::icon("Move"))" Glissez pour cadrer"}

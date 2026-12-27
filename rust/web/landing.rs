@@ -9,9 +9,11 @@ fn capture(base: &str, label: &str, desc: &str) -> Markup {
     let url = format!("/screenshots/{base}-dark.jpg");
     html! {
         figure{
-            div.shotlabel{span.dot{} (label)}
-            div.frame tabindex="0" role="region" aria-label=(format!("{label}. Faites défiler horizontalement pour explorer l’écran.")){
-                img data-capture=(base) alt=(desc) width="1440" height="900" src=(&url);
+            div.shot-window{
+                div.shotlabel{span.dot{} (label)}
+                div.frame tabindex="0" role="region" aria-label=(format!("{label}. Faites défiler horizontalement pour explorer l’écran.")){
+                    img data-capture=(base) alt=(desc) width="1440" height="900" src=(&url);
+                }
             }
             figcaption{"Écran de Tempo · données fictives"}
         }

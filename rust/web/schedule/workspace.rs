@@ -243,7 +243,7 @@ pub(in crate::web) async fn page(
             }
             @if invalid_range{p.error role="alert"{"Choisissez une période de 1 à 62 jours. Les deux prochaines semaines sont affichées."}}
             section.schedule-period{
-                form.calfilters method="get" action="/planning-equipe"{
+                form.calfilters id="planning-period" method="get" action="/planning-equipe"{
                     label{"Équipe" select name="equipe"{@for t in &teams{option value=(&t.id) selected[t.id==id]{(&t.name)}}}}
                     label{"Du" input type="date" name="debut" value=(a.to_string()) required;}
                     label{"Au" input type="date" name="fin" value=(b.to_string()) required;}
@@ -264,8 +264,8 @@ pub(in crate::web) async fn page(
             section.published-schedule aria-label="Planning publié"{
                 h2{(if team.view{"Planning publié de l’équipe"}else{"Mes horaires publiés"})}
                 p{"Une nuit est rattachée au jour où elle commence. Les horaires suivent le fuseau indiqué dans l’organisation de l’équipe."}
-                @if !current.covered{div.no-schedule{(icons::icon("Inbox"))h3{"Aucune donnée publiée sur cette période"}
-                    p{"Les brouillons n’apparaissent qu’après leur publication."}}}
+                @if !current.covered{div.no-schedule{(icons::icon("EmptyTray"))h3{"Aucun créneau publié sur cette période"}
+                    p{"Les brouillons deviennent visibles à l’équipe après publication."}}}
                 @else{(table(published,&names,&revs,Some(&current),None))}
             }
             @if team.manage{
@@ -274,7 +274,7 @@ pub(in crate::web) async fn page(
                     section.prepare-schedule{
                         h2{"Préparer la prochaine période"}
                         @if version==0{
-                            div.info-panel{div{"Définissez d’abord les horaires et les besoins dans " a href=(format!("/admin/equipes/{id}/organisation")){"l’organisation de l’équipe"}"."}}
+                            div.info-panel{(icons::icon("Info"))div{"Définissez d’abord les horaires et les besoins dans " a href=(format!("/admin/equipes/{id}/organisation")){"l’organisation de l’équipe"}"."}}
                         }
                         @else{
                         form method="post" action="/planning-equipe"{

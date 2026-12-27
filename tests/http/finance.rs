@@ -47,6 +47,10 @@ async fn balances_preview_is_bound_to_eligibility_and_protected_corrections_are_
     assert_eq!(get(&t.app, &format!("{path}?u={}", t.owner), c).await.status, 200);
     let common = format!("leaveTypeId={}&year=2031&reason=Justification&effectiveDate=2031-01-01", t.org);
     let bulk = format!("{common}&quantity=2.5&userIds={}&clientRequestId={}", t.owner, uuid::Uuid::new_v4());
+    let empty =
+        format!("action=preview&{common}&teamId=selection&quantity=2.5&clientRequestId={}", uuid::Uuid::new_v4());
+    assert_eq!(save(&empty).await.status, 422);
+    assert_eq!(save(&format!("action=preview&teamId=selection&{bulk}")).await.status, 200);
     let r = save(&format!("action=preview&{bulk}")).await;
     let preview = hidden(&r, "previewHash");
     assert_eq!(t.balance().await.0, 0.);

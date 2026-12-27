@@ -66,6 +66,14 @@ pub struct Absence {
     pub color: Option<String>,
 }
 impl Absence {
+    /// Une entrée par personne dans le calendrier, avec priorité aux congés validés.
+    pub fn for_day<'a>(absences: &'a [Self], date: &str) -> Option<&'a Self> {
+        absences
+            .iter()
+            .filter(|a| a.request.start_date.as_str() <= date && date <= a.request.end_date.as_str())
+            .min_by_key(|a| crate::calendar::is_pending_leave_status(&a.request.status))
+    }
+
     pub fn clipped(&self, window: Span) -> Option<Self> {
         let r = &self.request;
         let period = Span { start: r.start_date.parse().ok()?, end: r.end_date.parse().ok()? };
@@ -232,6 +240,12 @@ mod tests {
         assert_eq!(b.request.start_part, Part::Afternoon);
         assert_eq!(b.request.end_part, Part::Full);
         assert!(a.clipped(span(15, 18)).is_none());
+        let mut pending = a.clone();
+        pending.request.status = "PENDING".into();
+        let both = [pending, b];
+        assert_eq!(Absence::for_day(&both, &day(8).to_string()).unwrap().request.status, "APPROVED");
+        assert_eq!(Absence::for_day(&both, &day(14).to_string()).unwrap().request.status, "PENDING");
+        assert!(Absence::for_day(&both, &day(15).to_string()).is_none());
     }
     #[test]
     fn reverse_selection() {

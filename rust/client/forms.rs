@@ -2,7 +2,59 @@ use super::*;
 use std::cell::Cell;
 use std::rc::Rc;
 
+fn allocation(doc: &Document) -> Result {
+    use web_sys::{HtmlInputElement, HtmlSelectElement};
+    let Some(target) = doc.get_element_by_id("allocation-target") else { return Ok(()) };
+    let scope = target.dyn_into::<HtmlSelectElement>()?;
+    let search = element(doc, "allocation-search")?.dyn_into::<HtmlInputElement>()?;
+    let panel = element(doc, "allocation-users")?;
+    let count = element(doc, "allocation-count")?;
+    let nodes = panel.query_selector_all("input[name=userIds]")?;
+    let mut people = Vec::new();
+    for i in 0..nodes.length() {
+        let input = nodes.get(i).ok_or(JsValue::NULL)?.dyn_into::<HtmlInputElement>()?;
+        let label = input.parent_element().ok_or(JsValue::NULL)?;
+        people.push((label.text_content().unwrap_or_default().to_lowercase(), label, input));
+    }
+    let update = Rc::new(move |action: Option<bool>| -> Result {
+        let selecting = scope.value() == "selection";
+        let query = search.value().trim().to_lowercase();
+        let mut selected = 0;
+        for (text, label, input) in &people {
+            let visible = text.contains(&query);
+            label.toggle_attribute_with_force("hidden", !visible)?;
+            input.set_disabled(!selecting);
+            if let Some(check) = action
+                && (!check || visible)
+            {
+                input.set_checked(check);
+            }
+            selected += usize::from(input.checked());
+        }
+        count.set_text_content(Some(&selected.to_string()));
+        scope.set_custom_validity(if selecting && !(1..=500).contains(&selected) {
+            "Sélectionnez entre 1 et 500 personnes."
+        } else {
+            ""
+        });
+        Ok(())
+    });
+    update(None)?;
+    for (id, event, action) in [
+        ("allocation-target", "change", None),
+        ("allocation-users", "input", None),
+        ("allocation-all", "click", Some(true)),
+        ("allocation-none", "click", Some(false)),
+    ] {
+        let refresh = update.clone();
+        let control = element(doc, id)?;
+        listen(&control, event, move |_: Event| refresh(action))?;
+    }
+    panel.set_attribute("data-ready", "")
+}
+
 pub(super) fn setup(doc: &Document) -> Result {
+    allocation(doc)?;
     if let Some(board) = doc.get_element_by_id("draft-grid") {
         let button = element(doc, "compact-grid")?;
         let label = button.clone();

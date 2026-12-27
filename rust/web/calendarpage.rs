@@ -203,8 +203,8 @@ pub(super) async fn page(
                 a href=(format!("/planning-equipe?debut={}&fin={end}{team}",w.start)){"Horaires & postes"}
             }
             @if enabled("exports"){
-                button id="add-calendar" type="button" aria-label="Ajouter à mon calendrier" hidden{(icons::icon("CalendarPlus"))"Ajouter" span{"à mon calendrier"}}
-                a id="download-ics" href="/api/v1/exports/calendrier" download{(icons::icon("CalendarArrowDown")) span{"Exporter ("}"ICS" span{")"}}
+                button id="add-calendar" type="button" aria-label="Ajouter à mon calendrier" hidden{(icons::icon("CalendarPlus"))span.event-short{"Ajouter"}span.event-full{"Ajouter à mon calendrier"}}
+                a id="download-ics" href="/api/v1/exports/calendrier" download{(icons::icon("CalendarArrowDown")) span.event-short{"ICS"}span.event-full{"Exporter (ICS)"}}
                 (export_form(&v))
             }
             button.secondary id="print-page" type="button" aria-label="Imprimer ou exporter en PDF" hidden{(icons::icon("Printer")) span{"Imprimer"}}
@@ -458,7 +458,7 @@ pub(super) async fn subscription(
 
 fn export_form(v: &View) -> Markup {
     html! {details.visual-export{
-    summary aria-label="Exporter PDF / PNG"{(icons::icon("FileDown"))"Export" span{"er PDF / PNG"}}
+    summary aria-label="Exporter PDF / PNG"{(icons::icon("FileDown"))span.event-short{"Export"}span.event-full{"Exporter PDF / PNG"}}
     div.export-options{
     @if let Ok(year)=v.win.month[..4].parse::<i32>()&&(2000..=2100).contains(&year){a href={"/api/v1/exports/calendrier-sauge?annee="(year)} download{"Classeur SAUGE "(year)}}
     form method="get" action="/calendrier/export"{

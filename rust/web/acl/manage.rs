@@ -364,7 +364,33 @@ pub(in crate::web) async fn overrides(
         true,
     ))
 }
-fn role_card(role: &Value) -> Markup {
+type RoleMember = (String, String, bool, Vec<String>);
+
+fn assignment(member: &RoleMember, role_id: &str, label: &str, founder: bool) -> Markup {
+    let (person, _, protected, ids) = member;
+    let has = ids.iter().any(|id| id == role_id);
+    html! {
+        form method="post" action=(PATH){
+            input type="hidden" name="roleId" value=(role_id);
+            input type="hidden" name="userId" value=(person);
+            (label)" "
+            @if !protected || founder {
+                @if has{button name="action" value="unassign"{"Retirer"}}@else{button name="action" value="assign"{"Attribuer"}}
+            }@else if has{"Attribué"}
+        }
+    }
+}
+
+fn role_card(role: &Value, people: &[RoleMember], founder: bool) -> Markup {
+    let id = role["id"].as_str().unwrap_or_default();
+    let panel = format!("assign-{id}");
+    let color = crate::daily::normalize_hex_color(role["color"].as_str()).ok().flatten();
+    let glyph = match role["icon"].as_str() {
+        Some("users") => "Users",
+        Some("user") => "User",
+        Some("scroll") => "ScrollText",
+        _ => "Shield",
+    };
     let name = role["name"].as_str().unwrap_or_default();
     let grade = role["kind"] == "GRADE";
     let system = role["isSystem"] == true;
@@ -374,7 +400,7 @@ fn role_card(role: &Value) -> Markup {
     html! {
         section.role-card{
             div.role-heading{
-                (icon(if grade{"Users"}else{"Shield"}))
+                div.role-emblem data-color=[color.as_deref()]{(icon(glyph))}
                 div{
                     h3{(name)
                         span{@if grade{"Grade · niveau "(role["level"].as_i64().unwrap_or_default())}@else{"Responsabilité"}}
@@ -383,6 +409,12 @@ fn role_card(role: &Value) -> Markup {
                     @if let Some(description)=role["description"].as_str(){p{(description)}}
                     p{(grants.len())" permission"@if grants.len()>1{"s"}" · "(assignments)" assignation"@if assignments>1{"s"}}
                 }
+            }
+            button.role-assign type="button" popovertarget=(&panel) title="Assigner aux utilisateurs" aria-label=(format!("Assigner {name}")){(icon("Users"))}
+            div.role-members popover id=(&panel) role="dialog" aria-label=(format!("Assigner {name}")){
+                button.secondary type="button" popovertarget=(&panel) popovertargetaction="hide" aria-label="Fermer"{(icon("X"))}
+                h3{"Assigner "(name)}
+                @for member in people{(assignment(member,id,&member.1,founder))}
             }
             details.role-edit{summary aria-label=(format!("Modifier le rôle {name}")) title="Modifier le rôle"{(icon("Pencil"))}
                 (role_form(role))}
@@ -458,7 +490,7 @@ pub(in crate::web) async fn page(State(app): State<App>, Extension(u): Extension
     .bind(&u.org)
     .fetch_all(&mut *tx)
     .await?;
-    let people=sqlx::query_as::<_,(String,String,bool,Vec<String>)>(r#"SELECT u.id,coalesce(u."displayName",trim(u."firstName"||' '||u."lastName")),u."isSuperAdmin",
+    let people=sqlx::query_as::<_,RoleMember>(r#"SELECT u.id,coalesce(u."displayName",trim(u."firstName"||' '||u."lastName")),u."isSuperAdmin",
         ARRAY(SELECT a."roleId" FROM "UserAclRole" a JOIN "AclRole" r ON r.id=a."roleId" WHERE a."userId"=u.id AND r."organizationId"=$1)
         FROM "User" u WHERE u."organizationId"=$1 AND u.status='ACTIVE' AND u."deletedAt" IS NULL ORDER BY u."firstName",u."lastName",u.id"#)
         .bind(&u.org).fetch_all(&mut *tx).await?;
@@ -475,28 +507,21 @@ pub(in crate::web) async fn page(State(app): State<App>, Extension(u): Extension
                 div{h2{(icon("KeyRound"))"Responsabilités application"}
                     p{"Elles ajoutent des capacités précises et se cumulent toujours au grade effectif, sans modifier la position hiérarchique."}}
             }
-            h2.role-config{"Configuration des accès"}
-            p{"Créez un grade ou une responsabilité, puis assignez-le aux personnes concernées."}
-            details.role-new{summary{(icon("Plus"))"Nouveau"}(role_form(&Value::Null))}
+            div.role-intro{div{h2.role-config{"Configuration des accès"}
+            p{"Créez un grade ou une responsabilité, puis assignez-le aux personnes concernées."}}
+            details.role-new{summary{(icon("Plus"))"Nouveau"}(role_form(&Value::Null))}}
             @for (kind,title) in [("GRADE","Grades"),("APP","Responsabilités application")]{
-                h2.role-category{(icon(if kind=="GRADE"{"Users"}else{"Shield"}))(title)span{(roles.iter().filter(|r| r["kind"]==kind).count())}}
-                @for r in roles.iter().filter(|r| r["kind"]==kind){(role_card(r))}
+                h2.role-category{(icon(if kind=="GRADE"{"GraduationCap"}else{"BriefcaseBusiness"}))(title)span{(roles.iter().filter(|r| r["kind"]==kind).count())}}
+                @for r in roles.iter().filter(|r| r["kind"]==kind){(role_card(r,&people,founder))}
             }
             h2{"Attributions"}
-            @for (person,name,protected,ids) in people{
+            @for member in &people{
+                @let (person,name,_,ids)=member;
                 details{summary{(name)" · "(ids.len())" rôle(s)"}
                     @if personal{a href=(format!("/admin/utilisateurs/{person}/permissions")){"Permissions individuelles"}}
                     @for r in &roles{
                         @let key=r["id"].as_str().unwrap_or_default();
-                        @let has=ids.iter().any(|id|id==key);
-                        form method="post" action=(PATH){
-                            input type="hidden" name="roleId" value=(key);
-                            input type="hidden" name="userId" value=(&person);
-                            (r["name"].as_str().unwrap_or_default())" "
-                            @if !protected || founder{
-                                @if has{button name="action" value="unassign"{"Retirer"}}@else{button name="action" value="assign"{"Attribuer"}}
-                            }@else if has{"Attribué"}
-                        }
+                        (assignment(member,key,r["name"].as_str().unwrap_or_default(),founder))
                     }
                 }
             }

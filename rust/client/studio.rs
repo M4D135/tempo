@@ -74,6 +74,7 @@ impl Studio {
         )
     }
     fn recolor(&self) -> Result {
+        self.preview.set_attribute("data-color", &self.color.value())?;
         find(&self.preview, "rect")?.set_attribute("fill", &self.color.value())?;
         find(&self.preview, ".aura circle")?.set_attribute("fill", &self.color.value())?;
         pressed(&self.root, "button[data-color]", "data-color", &self.color.value())

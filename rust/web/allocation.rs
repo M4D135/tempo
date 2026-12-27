@@ -55,11 +55,12 @@ impl Allocation {
         }
         let qty=f.get("quantity").replace(',',".").parse::<f64>().ok().filter(|n|n.is_finite() && *n!=0. && n%0.5==0. && (single || *n>0. && *n<=366.))
            .ok_or_else(||invalid("Indiquez un nombre de jours non nul par pas de 0,5. Les dotations doivent être positives et limitées à 366 jours."))?;
-        let team = (!f.get("teamId").is_empty()).then(|| f.get("teamId").to_string());
+        let selection = !single && f.get("teamId") == "selection";
+        let team = (!selection && !f.get("teamId").is_empty()).then(|| f.get("teamId").to_string());
         let users = if single { vec![f.text("userId", 191, true)?.into()] } else { f.ids("userIds") };
         if users.len() > 500
             || (!users.is_empty() && team.is_some())
-            || f.get("scope") == "selection" && users.is_empty()
+            || (selection || f.get("scope") == "selection") && users.is_empty()
             || f.get("scope") == "team" && team.is_none()
         {
             return Err(invalid("Sélectionnez une équipe ou au plus 500 personnes."));

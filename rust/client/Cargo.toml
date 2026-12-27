@@ -16,8 +16,8 @@ js-sys = "=0.3.107"
 web-sys = { version = "=0.3.107", features = [
   "Document", "CssStyleDeclaration", "Window", "Performance", "Url", "FileList", "DomParser", "SupportedType", "RequestMode", "RequestRedirect", "ShareData", "File", "FilePropertyBag", "Blob", "Location", "Storage", "Event", "EventInit", "EventTarget", "KeyboardEvent",
   "Node", "NodeList", "Element", "DomTokenList", "HtmlElement", "HtmlDialogElement",
-  "HtmlButtonElement", "HtmlTextAreaElement", "HtmlInputElement", "HtmlSelectElement", "HtmlFormElement",
+  "ValidityState", "HtmlButtonElement", "HtmlTextAreaElement", "HtmlInputElement", "HtmlSelectElement", "HtmlFormElement",
   "HtmlImageElement", "PointerEvent", "MouseEvent", "Response", "Request", "RequestInit",
-  "Headers", "FormData", "UrlSearchParams", "DomRect", "SubmitEvent", "VisibilityState", "FocusEvent",
+  "Headers", "FormData", "UrlSearchParams", "DomRect", "ScrollIntoViewOptions", "ScrollLogicalPosition", "SubmitEvent", "VisibilityState", "FocusEvent",
   "History", "Navigator", "HtmlDocument", "HtmlDetailsElement", "AbortController", "AbortSignal"
 ] }

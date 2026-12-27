@@ -666,6 +666,9 @@ fn recipients(root: Element) -> Result {
 
 fn adjustment(form: Element) -> Result {
     let quantity = input(&form, "quantity")?;
+    let date = input(&form, "effectiveDate")?;
+    let reason = get(&form, "textarea[name=reason]")?.dyn_into::<web_sys::HtmlTextAreaElement>()?;
+    let submit = get(&form, "button")?.dyn_into::<web_sys::HtmlButtonElement>()?;
     let subtract = get(&form, "input[value=remove]")?.dyn_into::<HtmlInputElement>()?;
     let output = get(&form, "output")?;
     let preview = get(&output, "strong")?;
@@ -676,7 +679,9 @@ fn adjustment(form: Element) -> Result {
             .and_then(|v| v.parse::<f64>().ok())
             .ok_or(JsValue::NULL)?;
         let amount = quantity.value_as_number();
-        let delta = if amount.is_finite() && quantity.check_validity() { amount } else { 0.0 };
+        let valid = amount.is_finite() && quantity.validity().valid();
+        submit.set_disabled(!valid || !date.validity().valid() || reason.value().trim().chars().count() < 3);
+        let delta = if valid { amount } else { 0.0 };
         let projected = if subtract.checked() { balance - delta } else { balance + delta };
         preview.set_text_content(Some(&format!("{balance} j → {projected} j").replace('.', ",")));
         output.remove_attribute("hidden")
@@ -747,7 +752,32 @@ fn document_outline(doc: &Document) -> Result {
     listen(doc, "scroll", move |_: Event| update())
 }
 
+fn planning_period(form: &Element) -> Result {
+    let start = input(form, "debut")?;
+    let end = input(form, "fin")?;
+    // Les deux bornes sont incluses. Le contrôle date fait le calcul en jours civils.
+    let limit = start.clone_node()?.dyn_into::<HtmlInputElement>()?;
+    let field = start.clone();
+    let update = move |_: Event| {
+        let value = start.value();
+        end.set_min(&value);
+        end.remove_attribute("max")?;
+        if !value.is_empty() {
+            // valueAsNumber pour type=date est le nombre de millisecondes depuis minuit UTC.
+            limit.set_value_as_number(start.value_as_number() + 61.0 * 86_400_000.0);
+            end.set_max(&limit.value());
+        }
+        Ok(())
+    };
+    listen(&field, "input", update.clone())?;
+    listen(&field, "change", update)?;
+    changed(&field)
+}
+
 pub(super) fn setup(doc: &Document) -> Result {
+    if let Some(form) = doc.get_element_by_id("planning-period") {
+        planning_period(&form)?;
+    }
     if let Some(form) = doc.get_element_by_id("record-absence") {
         let start = input(&form, "startDate")?;
         let end = input(&form, "endDate")?;

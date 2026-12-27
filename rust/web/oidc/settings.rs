@@ -57,8 +57,8 @@ pub(in crate::web) async fn page(State(app): State<App>, Extension(u): Extension
                 section{
                     label.sso-switch{
                         (crate::web::icons::icon("KeyRound"))
-                        span{"Connexion par SSO "
-                            small{(if complete{"Active"}else if enabled{"Incomplète"}else{"Désactivée"})}
+                        span{"Connexion par SSO"
+                            small.active[complete].incomplete[enabled && !complete]{(if complete{"Active"}else if enabled{"Incomplète"}else{"Désactivée"})}
                             span{(if saved{"Secret client enregistré."}else{"Aucun secret client enregistré pour l’instant."})}
                         }
                         input type="checkbox" role="switch" aria-label="Activer la connexion SSO" name="enabled" checked[enabled];
@@ -66,7 +66,7 @@ pub(in crate::web) async fn page(State(app): State<App>, Extension(u): Extension
                 }
                 section.sso-credentials{
                     label{"Émetteur (URL de découverte)" input type="url" name="issuer" placeholder="https://login.microsoftonline.com/VOTRE-TENANT/v2.0" value=(field(&v,"issuer"));}
-                    p.meta{"Entra ID · https://login.microsoftonline.com/" wbr; "<tenant>/v2.0 — le gabarit {tenantid} est accepté."}
+                    p.meta{"Entra ID : https://login.microsoftonline.com/" wbr; "<tenant>/v2.0 — le gabarit {tenantid} est accepté."}
                     label{"Identifiant client" input name="clientId" placeholder="00000000-0000-0000-0000-000000000000" value=(field(&v,"clientId"));}
                     label{"Secret client" input type="password" name="clientSecret" autocomplete="new-password";
                         @if saved{span.meta{"Secret enregistré. Laissez ce champ vide pour le conserver."}}}

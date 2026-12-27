@@ -29,6 +29,13 @@ async fn permission_grades_protect_management_and_overrides_are_tenant_local() {
     assert!(roles.body.contains("Grade · niveau 10"));
     assert!(roles.body.contains("3 permissions · 1 assignation"));
     assert!(roles.body.contains("Calendriers de toutes les équipes"));
+    let panel = format!("assign-{}", t.org);
+    assert!(roles.body.contains(&format!(r#"popovertarget="{panel}""#)));
+    let members = roles.body.split_once(&format!(r#"id="{panel}""#)).unwrap().1.split_once("</div>").unwrap().0;
+    assert!(members.contains(&format!(r#"name="roleId" value="{}""#, t.org)));
+    assert!(members.contains(&format!(r#"name="userId" value="{}""#, t.owner)));
+    assert!(members.contains(r#"value="assign""#) && members.contains(r#"value="unassign""#));
+    assert!(!members.contains(&other.owner));
     let display = get(&t.app, &personal, c).await;
     assert_eq!(display.status, 200);
     for marker in [

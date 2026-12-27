@@ -345,7 +345,7 @@ pub(in crate::web) async fn content(
                 @if group.is_none(){
                     span.feature-count aria-live="polite"{(resolved.features.iter().filter(|r|r.effective).count())" outils actifs dans l’aperçu"}
                     div.presets hidden{
-                        p{"Partez d’un profil ou ajustez les choix ci-dessous. Un profil propose des outils. Il ne crée aucun horaire ni aucune règle de pointage."}
+                        p{"Partez d’un profil ou ajustez les choix ci-dessous. Un profil propose des outils ; il ne crée aucun horaire ni aucune règle de pointage."}
                         div.profile-buttons{
                             @for (id,label,description) in [
                                 ("leave","Congés et relais","Congés, soldes et continuité, sans gestion des horaires ni pointage."),
@@ -374,7 +374,7 @@ pub(in crate::web) async fn content(
                     @for g in &groups{option value=(g){(g)}}
                 }}
                 span role="status"{}
-                button{"Enregistrer les fonctionnalités"}
+                button{(crate::web::icons::icon("Check"))"Enregistrer les fonctionnalités"}
             }
             @for rows in resolved.features.chunk_by(|a,b| a.feature.group==b.feature.group){
                 @if group.is_none_or(|g|g==rows[0].feature.group){
@@ -384,7 +384,7 @@ pub(in crate::web) async fn content(
                         section data-group=(item.group) data-key=(item.key) data-parent=[item.parent_key] data-label=(item.label)
                             data-initial=(if team.is_some(){row.organization_enabled}else{row.initial_enabled})
                             data-current=(row.configured.map(|v|v.to_string()).unwrap_or_else(||"inherit".into())){
-                            h3{(item.label)span.active[row.effective]{(state(row.effective))}}
+                            h3{(item.label)span.active[row.effective]{(if row.effective{"Actif"}else{"Désactivé"})}}
                             p{(item.description)}
                             @if let Some(block)=row.blocked_by.filter(|&b|b!=item.key)
                                && let Some(parent)=features::CATALOG.iter().find(|f|f.key==block){

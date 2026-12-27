@@ -380,7 +380,7 @@ pub(super) async fn save(
 }
 
 // Après vérification du droit de lecture de la demande par detail::page.
-pub(super) async fn panel(c: &Config, u: &User, id: &str, version: i32) -> Result<Markup> {
+pub(super) async fn panel(c: &Config, u: &User, id: &str, version: i32, show_link: bool) -> Result<Markup> {
     let mut tx = c.pool.begin().await?;
     let d = load(&mut tx, &u.org, id, false).await?;
     let r = &d.leave;
@@ -410,13 +410,16 @@ pub(super) async fn panel(c: &Config, u: &User, id: &str, version: i32) -> Resul
         && s.handover_note.as_deref().is_none_or(|s| s.encode_utf16().count() <= 2000);
     let url = format!("/demandes/{id}/relais");
     Ok(html! {
+      @let link = html! { @if show_link {a.handover-link href="/relais"{"Voir les relais qui me sont demandés"}} };
       @if !d.inherited && (manage || status.is_some() || s.handover_note.is_some()){
-        section{
-         h2{"Relais et passation"}
-         b{(status.map_or("Confirmation non demandée",label))}
+        section.leave-handover{
+         div.handover-heading{
+             h2{"Relais et passation"}
+             span{(status.map_or("Confirmation non demandée",label))}
+         }
          @if manage{
-           p{"Personne choisie · "(users.iter().find(|(id,_)| Some(id)==s.backup_user_id.as_ref()).map_or("Aucune personne choisie",|(_,name)|name.as_str()))}
-           p{"Choisir une personne ne vaut pas accord. Elle doit recevoir une sollicitation et confirmer son rôle."}
+           p{span{"Personne choisie : "}(users.iter().find(|(id,_)| Some(id)==s.backup_user_id.as_ref()).map_or("Aucune personne choisie",|(_,name)|name.as_str()))}
+           p{span{"Choisir une personne ne vaut pas accord. Elle doit recevoir une sollicitation et confirmer elle-même."}}
            details{
            summary{"Préparer la passation"}
            form.handover method="post" action=(url){
@@ -436,8 +439,9 @@ pub(super) async fn panel(c: &Config, u: &User, id: &str, version: i32) -> Resul
               }
            }
          } @else if let Some(note)=&s.handover_note {p{(note)}}
+         (link)
         }
-      }
+      } @else {(link)}
     })
 }
 pub(super) async fn inbox(State(app): State<App>, Extension(u): Extension<Option<User>>) -> Result<Response> {
