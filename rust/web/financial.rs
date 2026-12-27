@@ -144,7 +144,7 @@ async fn period_forms(c: &Config, u: &User) -> Result<Markup> {
     let mut people = Vec::new();
     if credit {
         let rows = sqlx::query(
-            r#"SELECT p.id,p.name,p."validFrom",p."validTo",p."accrualRate"::float8,l.label,l.id AS kind,l.active
+            r#"SELECT p.id,p.name,p."validFrom",p."validTo",p."accrualRate"::float8,l.label,l.code,l.id AS kind,l.active
             FROM "LeavePolicy" p JOIN "LeaveType" l ON l.id=p."leaveTypeId" WHERE l."organizationId"=$1 AND p.active
             ORDER BY l."sortOrder",l.id,p.id"#,
         )
@@ -159,14 +159,14 @@ async fn period_forms(c: &Config, u: &User) -> Result<Markup> {
             }
             policies.push(html!{
                 div.rate-line{
-                    h3{(label)" · "(r.try_get::<&str,_>("name")?)}
                     form method="post" action="/admin/periode-conges/taux"{
+                        h3 title=(&label){(r.try_get::<&str,_>("code")?)" · "(r.try_get::<&str,_>("name")?)}
                         input type="hidden" name="policyId" value=(r.try_get::<&str,_>("id")?);
                         label{"Jours/mois" input type="number" step="0.5" min="0" max="31" name="accrualRate" value=(r.try_get::<Option<f64>,_>("accrualRate")?.unwrap_or_default()) required;}
                         label{"Valide depuis" input type="date" name="validFrom" value=(r.try_get::<Option<&str>,_>("validFrom")?.unwrap_or("")) required;}
                         label{"Jusqu’au" input type="date" name="validTo" value=(r.try_get::<Option<&str>,_>("validTo")?.unwrap_or(""));}
-                        label{input type="checkbox" name="confirmValidity";"Je confirme le refus des absences hors période si ces dates excluent aujourd’hui."}
                         button{"Mettre à jour"}
+                        label{input type="checkbox" name="confirmValidity";span{"Je confirme une période qui n’inclut pas aujourd’hui."}}
                     }
                 }
             });

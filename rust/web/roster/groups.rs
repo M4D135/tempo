@@ -11,7 +11,8 @@ use crate::{
 };
 use maud::{Markup, html};
 use sqlx::Row;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 const KEY: &str = "rotation_groups";
 fn stale() -> Problem {
     conflict("stale_rotation_group", "Le groupe a changé ou a déjà été appliqué. Rechargez sa composition.")
@@ -224,14 +225,24 @@ pub(in crate::web) async fn save(
     })
     .await
 }
-fn form(team: &str, people: &[(String, String)], g: Option<&Group>) -> Markup {
+fn next_group_name<'a>(names: impl Iterator<Item = &'a str>) -> String {
+    let used = names
+        .map(|name| name.to_lowercase().nfd().filter(|ch| !is_combining_mark(*ch)).collect::<String>())
+        .collect::<BTreeSet<_>>();
+    ('A'..='Z')
+        .map(|letter| format!("Groupe {letter}"))
+        .find(|name| !used.contains(&name.to_lowercase()))
+        .unwrap_or_else(|| "Nouveau groupe".to_owned())
+}
+
+fn form(team: &str, people: &[(String, String)], g: Option<&Group>, name: &str) -> Markup {
     html! {
         form.rotation method="post" action=(path(team)){
             @if let Some(row)=g{
                 input type="hidden" name="id" value=(&row.id);
                 input type="hidden" name="expectedVersion" value=(row.version);
             }
-            label{"Nom du groupe" input name="name" placeholder="Groupe A" required maxlength="60" value=(g.map_or("",|r|&r.name));}
+            label{"Nom du groupe" input name="name" required maxlength="60" value=(name);}
             fieldset aria-label="Membres"{
                 div.members-tools hidden{
                     label{"Rechercher dans les membres" input type="search" placeholder="Nom ou prénom" autocomplete="off";}
@@ -342,14 +353,14 @@ pub(in crate::web) async fn content(app: &App, u: User, team: String, standalone
             section id="rotation-create" tabindex="-1"{
                 h2{(crate::web::icons::icon("Users"))"Créer un groupe"}
                 p{"Les personnes choisies recevront le même jour de cycle et le même poste lors d’une application."}
-                (form(&team,&people,None))
+                (form(&team,&people,None,&next_group_name(list.iter().map(|g|g.name.as_str()))))
             }
         }
         @else{p{"Les modifications des groupes de rotation sont désactivées."}}
         @for g in &list{
             section id={"rotation-"(&g.id)}{h2{(&g.name)@if !g.active{" · archivé"}}
                 p{(g.users.len())" membres · version "(g.version)}
-                @if enabled{details{summary{"Modifier la composition ou archiver"}(form(&team,&people,Some(g)))}}
+                @if enabled{details{summary{"Modifier la composition ou archiver"}(form(&team,&people,Some(g),&g.name))}}
                 @else{ul{@for (id,name) in &people{@if g.users.contains(id){li{(name)}}}}}
                 @if g.active&&enabled&&!g.users.is_empty(){
                     @if positions.is_empty(){p{"Configurez un cycle pour appliquer ce groupe."}}
@@ -383,4 +394,17 @@ pub(in crate::web) async fn content(app: &App, u: User, team: String, standalone
             }
         }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::next_group_name;
+
+    #[test]
+    fn suggests_first_free_letter_for_rotation_groups() {
+        assert_eq!(next_group_name(std::iter::empty()), "Groupe A");
+        assert_eq!(next_group_name(["gROUPE a", "Groupé B", "Groupe D"].into_iter()), "Groupe C");
+        let all: Vec<_> = ('A'..='Z').map(|c| format!("Groupe {c}")).collect();
+        assert_eq!(next_group_name(all.iter().map(String::as_str)), "Nouveau groupe");
+    }
 }
