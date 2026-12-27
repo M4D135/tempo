@@ -107,8 +107,8 @@ main>.form.auth{margin:0;max-width:none;padding:1.75rem;text-align:center;box-sh
 main>.auth h1{font-size:1.25rem;font-weight:600;letter-spacing:-.025em;line-height:1.4;margin:1rem 0 .25rem}
 main>.auth p,main>.auth~p{font-size:.875rem;line-height:1.25rem;margin:0}
 main>.auth .notice,main>.auth~.hint{margin-top:.75rem;font-size:.75rem;line-height:1rem}
-main>.auth .notice{color:var(--warning);font-weight:600}
-@media(min-width:40rem){main>.auth .notice{font-size:.875rem;line-height:1.25rem;margin-top:.25rem}}
+main>.auth .notice{color:var(--warning);font-weight:600;margin-top:.25rem;padding-top:.5rem}
+
 main>.auth~p,main>.auth~.hint{margin:1.5rem 0 0}
 main>.auth~p a{font-weight:500;text-decoration:none}
 .auth .envpicker{margin:0;display:block}
@@ -120,11 +120,14 @@ main>.auth~p a{font-weight:500;text-decoration:none}
 .auth form:not(.envpicker) input{background:transparent;color:inherit;border:1px solid var(--faint);font-weight:400}
 .auth form:not(.envpicker) button{width:100%;font-weight:600}
 .auth button .glyph{margin-left:.3rem;width:1rem}
-body:has(main>.signup){padding-block:3rem}
+body:has(main>.auth){padding-block:3rem}
+body:has(main>.auth)>header nav{padding-bottom:1.5rem}
+body:has(main>.auth) .brand{min-height:3.1875rem}
 main:has(>section.auth){width:min(100%,28rem)}
 main>.auth.signup h1{margin-top:0}
 .signup small{font-size:.75rem;line-height:1rem;color:var(--muted);font-weight:400;text-transform:none;letter-spacing:normal}
 .signup form>small{text-align:center}
+.auth.signup form:not(.envpicker) button{margin-top:.4375rem}
 .signup label span span{color:var(--muted);font-weight:400}
 .signup .request-name{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}
 .signup .request-name label{min-width:0}
@@ -737,7 +740,7 @@ main:has(>.missing){width:min(100%,28rem)}
 .recharge-editor .form label:first-child{margin-top:0}
 .mail-decision .signal{display:grid;place-items:center;margin:auto;width:3.25rem;height:3.25rem;font-size:1.75rem;color:light-dark(#8a4708,#ffc55c);background:light-dark(#fff7df,#362819);border-radius:50%}
 main>.mail-decision h1{margin-top:1.25rem;margin-bottom:.5rem}
-.mail-decision>a{display:inline-block;margin-top:1.25rem;font-size:.875rem;font-weight:500;text-decoration:none}
+.mail-decision>a{display:block;width:fit-content;margin-inline:auto;line-height:1.5rem;margin-top:1.25rem;font-size:.875rem;font-weight:500;text-decoration:none}
 .connected main section.record{padding:1.25rem;margin:1.25rem 0;border-radius:1.125rem}
 .connected main .record :is(h2,p){margin:0;line-height:1.25rem;overflow-wrap:anywhere}
 .connected main .record h2{line-height:1.5rem}
