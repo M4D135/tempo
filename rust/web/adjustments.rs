@@ -568,7 +568,9 @@ pub(super) async fn review(
     let mut tx = app.config.pool.begin().await?;
     sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY").execute(&mut *tx).await?;
     let perms = acl::effective(&mut tx, &u).await?;
-    let r=sqlx::query(r#"SELECT b."requesterId",b."approverUserId", b."leaveTypeId", b."createdAt",
+    let r=sqlx::query(r#"SELECT p.id,p."avatarColor" AS color,p."avatarEmoji" AS value,
+        CASE WHEN p."avatarImage" IS NULL THEN 'EMOJI' ELSE 'IMAGE' END AS kind,
+        p."avatarZoom",p."avatarOffsetX",p."avatarOffsetY",b."requesterId",b."approverUserId", b."leaveTypeId", b."createdAt",
         coalesce(p."displayName",p."firstName"||' '||p."lastName") AS name,
         coalesce(m."displayName",m."firstName"||' '||m."lastName") AS approver,l.label,b."effectiveDate",b.quantity::float8,b.reason,b.status::text,b.version,b."decisionComment"
         FROM "BalanceAdjustmentRequest" b JOIN "User" p ON p.id=b."requesterId" AND p."organizationId"=$1
@@ -598,17 +600,26 @@ pub(super) async fn review(
         html! {
           a.back href="/validations"{(icons::icon("ArrowLeft"))" Validations"}
           section.adjustment-review{
-            div{
-                h1{(r.try_get::<&str,_>("name")?)}
-                p{(r.try_get::<&str,_>("label")?)" · effet au "(home::short_date(effective))}
-                b{(pages::status(status))}
+            div.adjustment-person{
+                div{
+                    (profile::portrait(&r,false)?)
+                    div{
+                        span{"Correction de solde"}
+                        h1{(r.try_get::<&str,_>("name")?)}
+                        p{(r.try_get::<&str,_>("label")?)" · effet au "(home::short_date(effective))}
+                    }
+                }
+                span.pending[pending]{(pages::status(status))}
             }
             div.adjustment-totals{
                 @for (label,value) in [("Solde actuel",current),("Correction demandée",quantity),(if pending{"Après approbation"}else{"Solde constaté"},projected)]{
                     div{
                         p{(label)}
-                        strong.negative[value<0.0]{
-                            @if label=="Correction demandée" && value>0.0{"+"}
+                        strong.negative[value<0.0].increase[label=="Correction demandée" && value>0.0]{
+                            @if label=="Correction demandée"{
+                                (icons::icon("ArrowDown"))
+                                @if value>0.0{"+"}
+                            }
                             (format_fr(value))" j"
                         }
                     }
@@ -618,15 +629,21 @@ pub(super) async fn review(
             div.justification{p{"Justification du collaborateur"} (r.try_get::<&str,_>("reason")?)}
             dl.reset-target{
                 div{dt{"Manager assigné"} dd{(r.try_get::<&str,_>("approver")?)}}
-                div{dt{"Soumise le"} dd{(home::short_date(submitted.date_naive()))" à "(submitted.format("%H:%M"))}}
+                div{dt{"Soumise le"} dd{(home::short_date(submitted.date_naive()))", "(submitted.format("%H:%M"))}}
             }
             @if let Some(comment)=r.try_get::<Option<&str>,_>("decisionComment")?{p{(comment)}}
-            @if assigned && !owner && status=="PENDING"{
+          }
+          @if assigned && !owner && pending{
+            section.adjustment-choice{
+              h2{(icons::icon("Scale"))"Votre décision"}
               form method="post" action={"/validations/ajustements/"(id)}{
                 input type="hidden" name="version" value=(r.try_get::<i32,_>("version")?);
-                label{"Commentaire obligatoire en cas de refus" textarea name="comment" rows="3" maxlength="2000"{}}
-                button name="decision" value="approve"{"Approuver"}
-                button.secondary name="decision" value="reject"{"Refuser"}
+                label{"Commentaire " span{"(obligatoire en cas de refus)"}
+                    textarea name="comment" rows="3" maxlength="2000" placeholder="Un mot pour accompagner votre décision…"{}}
+                div{
+                    button name="decision" value="approve"{(icons::icon("Check"))"Approuver la correction"}
+                    button name="decision" value="reject"{(icons::icon("X"))"Refuser"}
+                }
               }
             }
           }

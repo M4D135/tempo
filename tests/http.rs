@@ -1037,6 +1037,7 @@ async fn adjustment_replay_and_account_credit() {
     assert!(get(&t.app, "/validations?kind=balance", &t.manager_cookie).await.body.contains(&path));
     let detail = get(&t.app, &path, &t.manager_cookie).await;
     assert!(detail.body.contains("Reprise") && detail.body.contains("Après approbation"));
+    assert!(detail.body.contains("adjustment-person") && detail.body.contains("Approuver la correction"));
     assert!(detail.body.contains("+1,5 j") && detail.body.contains(">13 j</strong>"));
     let (_, other) = t.other_manager().await;
     assert_eq!(get(&t.app, &path, &other).await.status, 403);
@@ -1064,6 +1065,7 @@ async fn adjustment_replay_and_account_credit() {
     let decided = get(&t.app, &path, &t.manager_cookie).await;
     assert!(decided.body.contains("Solde constaté") && !decided.body.contains("Après approbation"));
     assert_eq!(decided.body.matches(">13 j</strong>").count(), 2);
+    assert!(!decided.body.contains("Approuver la correction"));
 }
 
 #[tokio::test]

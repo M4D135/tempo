@@ -86,6 +86,9 @@ pub(super) fn icon(name: &str) -> Markup {
         "ChevronLeft" => r#"<path d="m15 18-6-6 6-6"></path>"#,
         "ChevronRight" => r#"<path d="m9 18 6-6-6-6"></path>"#,
         "CircleCheck" => r#"<circle cx="12" cy="12" r="10"></circle><path d="m9 12 2 2 4-4"></path>"#,
+        "Scale" => {
+            r#"<path d="M12 3v18 M7 21h10 M3 7l9-2 9 2 M5 7l-4 9a7 7 0 0 0 8 0L5 7 M19 7l-4 9a7 7 0 0 0 8 0l-4-9"/>"#
+        }
         "Sparkles" => {
             r#"<path d="M10 3l2.4 7.6L20 13l-7.6 2.4L10 23l-2.4-7.6L0 13l7.6-2.4z M19 2v6 M16 5h6 M20 17v4 M18 19h4"/>"#
         }
