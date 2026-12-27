@@ -191,22 +191,36 @@ pub(super) async fn page(
         html! {
             (crate::web::pages::back_to_admin())
             h1{"Documentation"}
-            (pages::print_button())
+            div.docs-tools{
+                p title=(&doc.audience){(&doc.info.label)}
+                button.secondary id="print-page" type="button" aria-label="Imprimer le document" hidden{
+                    (icons::icon("Printer")) span{"Imprimer le document"}
+                }
+            }
+            form.docs-picker action="/admin/documentation" method="get" hidden{
+                select name="doc" id="guide-select" aria-label="Document"{
+                    @for entry in &entries{
+                        option value=(&entry.slug) selected[entry.slug==doc.info.slug]{(&entry.label)}
+                    }
+                }
+            }
             div.docs{
                 aside{
-                    h2{"Guides"}
+                    h2{"Documents"}
                     @for entry in &entries{
-                        p{a href=(format!("/admin/documentation?doc={}",entry.slug)) aria-current=[(entry.slug==doc.info.slug).then_some("page")] title=(entry.summary){(entry.label)}}
+                        a href=(format!("/admin/documentation?doc={}",entry.slug)) aria-current=[(entry.slug==doc.info.slug).then_some("page")] title=(entry.summary){
+                            (icons::icon("BookOpen"))(&entry.label)
+                        }
                     }
-                    h2{"Dans cette page"}
+                    h2{"Dans ce document"}
                     ol{@for s in &doc.sections{li{a href=(format!("#{}",s.id)){(s.title)}}}}
                 }
-                div{
-                    h2{(doc.info.label)}
-                    p.meta{(doc.audience)}
-                    p{(inline(&doc.info.summary))}
-                    @for s in &doc.sections{
-                        section id=(s.id){h2{(s.title)} @for b in &s.blocks{(block(b))}}
+                div.doc-body aria-label=(&doc.info.label) role="region"{
+                    @for (i,s) in doc.sections.iter().enumerate(){
+                        section id=(s.id){
+                            h2{span{(i+1)". "}(&s.title)}
+                            @for b in &s.blocks{(block(b))}
+                        }
                     }
                 }
             }

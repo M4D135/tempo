@@ -178,17 +178,28 @@ async fn period_forms(c: &Config, u: &User) -> Result<Markup> {
     Ok(html! {
         (crate::web::pages::back_to_admin())
             h1{"Période CP et acquisitions"}
-        section{
-            h2{"Exercice en cours"}
-            p{(actions::range(&start.to_string(),&end.to_string())?)}
+        p{"Configure la période de référence et l’acquisition mensuelle des droits."}
+        section.record.leave-period{
+            h2{"Période de congés"}
+            p.period-summary{
+                "Exercice courant : " strong{(actions::range(&start.to_string(),&end.to_string())?)} ". "
+                "Cette période est commune à tous les types de congés de l’organisation. Les soldes restent indicatifs et dépendent des règles paramétrées."
+            }
             @if edit{
                 form action=(POLICY) method="post"{
-                    label{"Mois de début" input type="number" min="1" max="12" name="startMonth" value=(period.start_month) readonly[locked] required;}
-                    label{"Jour de début" input type="number" min="1" max="31" name="startDay" value=(period.start_day) readonly[locked] required;}
-                    label{"Alerte après combien de mois sans congé ?" input type="number" min="1" max="12" name="inactivityProjectionMonths" value=(data["inactivityProjectionMonths"].as_u64().unwrap_or(3)) required;}
-                    @if locked{p.meta{"La période est verrouillée par l’historique des droits."}}
+                    label{"Mois de début commun"
+                        select name="startMonth" disabled[locked] required{
+                            @for (month,name) in (1u32..).zip(crate::calendar::MONTH_NAMES){
+                                option value=(month) selected[period.start_month==month]{(name)}
+                            }
+                        }
+                    }
+                    @if locked{input type="hidden" name="startMonth" value=(period.start_month);}
+                    label{"Jour de début commun" input type="number" min="1" max="31" name="startDay" value=(period.start_day) readonly[locked] required;}
+                    @if locked{p.meta{"Des comptes ou clôtures existent. La période est verrouillée. Un changement demande une migration contrôlée des droits."}}
                     @else{label{input type="checkbox" name="confirmPeriodChange";"Je confirme cette période pour tous les types de congés."}}
-                    button{"Enregistrer la période"}
+                    label{"Alerte sans congé (mois)" input type="number" min="1" max="12" name="inactivityProjectionMonths" value=(data["inactivityProjectionMonths"].as_u64().unwrap_or(3)) required;}
+                    button{"Enregistrer"}
                 }
             }
         }

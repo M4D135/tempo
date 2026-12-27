@@ -128,26 +128,39 @@ pub(super) fn management(d: &Library) -> Markup {
             section.banner-switch{
                 form method="post" action=(PATH){
                     input type="hidden" name="version" value=(d.version);
-                    label{input type="checkbox" name="enabled" checked[d.enabled]; "Module Message du jour"}
-                    @if d.enabled{p{"Les équipes actives peuvent afficher leur bandeau sur le tableau de bord."}}
-                    @else{p{"Aucun bandeau ni emplacement réservé n’apparaît sur les tableaux de bord. Le catalogue et les réglages restent conservés."}}
-                    button name="action" value="toggle"{"Enregistrer"}
+                    @if !d.enabled{input type="hidden" name="enabled" value="1";}
+                    div.banner-icon{(icons::icon(if d.enabled{"Power"}else{"PowerOff"}))}
+                    div{
+                        h2{"Module Message du jour " span{(if d.enabled{"Activé"}else{"Désactivé"})}}
+                        @if d.enabled{p{"Les équipes actives peuvent afficher leur bandeau sur le tableau de bord."}}
+                        @else{p{"Aucun bandeau ni emplacement réservé n’apparaît sur les dashboards. Le catalogue et les réglages restent conservés."}}
+                    }
+                    button name="action" value="toggle"{
+                        (icons::icon(if d.enabled{"PowerOff"}else{"Power"}))
+                        (if d.enabled{"Désactiver"}else{"Activer"})
+                    }
                 }
             }
         } @else if !d.enabled{p{"Les messages du jour sont désactivés pour l’organisation."}}
-        h2{"Bandeaux des équipes"}
+        h2.banner-heading{(icons::icon("RadioTower"))"Bandeaux des équipes"}
         p{"Réglez une équipe en détail ou affectez le même message à toutes."}
-        div.banner-panels{
+        @if d.all || !d.teams.is_empty(){
+            label hidden for="banner-scope"{"Portée"}
+            select hidden id="banner-scope" aria-controls="banner-panels"{
+                @if d.all{option value=""{"Toutes les équipes ("(d.teams.len())")"}}
+                @for t in &d.teams{option value=(&t.id){(&t.name) @if !t.enabled{" · module désactivé"}}}
+            }
+        }
+        div.banner-panels id="banner-panels"{
             @if d.all{
-                details open[d.enabled] name="banner-scope"{
-                    summary{"Bandeau partagé — toutes les équipes ("(d.teams.len())")"}
-                    @if d.enabled{
-                        p{"Une seule configuration pour tout le monde. L’enregistrement applique ces réglages à chaque équipe active."}
-                        (form(d,None))
-                    } @else{p{"Activez le module pour enregistrer un bandeau commun."}}
+                details open name="banner-scope" data-team=""{
+                    summary{"Bandeau partagé — toutes les équipes"}
+                    p{"Une seule configuration pour tout le monde. L’enregistrement applique ces réglages à chaque équipe active."}
+                    @if d.enabled{(form(d,None))}
+                    @else{p{"Activez le module pour enregistrer un bandeau commun."}}
                 }
             }
-            @for t in &d.teams{details name="banner-scope"{summary{(&t.name) @if !t.enabled{" · module désactivé"}}(form(d,Some(t)))}}
+            @for t in &d.teams{details name="banner-scope" data-team=(&t.id){summary{(&t.name) @if !t.enabled{" · module désactivé"}}(form(d,Some(t)))}}
         }
         h2{"Catalogue"}
         @if d.all || !d.teams.is_empty(){details{summary{"Nouveau message"}(item(d,None))}}

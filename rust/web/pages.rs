@@ -25,9 +25,6 @@ pub(super) fn assets() -> Markup {
         script type="module" src="/tempo_ui.js"{}
     }
 }
-pub(super) fn print_button() -> Markup {
-    html! {button.secondary id="print-page" type="button" aria-label="Imprimer ou exporter en PDF" hidden{(icons::icon("Printer")) span{"Imprimer ou exporter en PDF"}}}
-}
 pub(super) fn toggle() -> Markup {
     html! {button.scheme type="button" aria-label="Passer en mode clair" hidden{"☀"}}
 }

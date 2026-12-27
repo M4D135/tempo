@@ -143,7 +143,10 @@ pub(super) async fn cases(State(app): State<App>, Extension(u): Extension<Option
     sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY").execute(&mut *tx).await?;
     let rows = list_cases(&mut tx, &u).await?;
     let perms = acl::effective(&mut tx, &u).await?;
-    let manage = perms.contains("leaveentitlement.manage");
+    let rules = organization_leave_rules(&mut tx, &u.org).await?;
+    let sick = case_rules_defined(&rules, crate::rights::Kind::SickCarryover);
+    let splitting = case_rules_defined(&rules, crate::rights::Kind::Splitting);
+    let manage = (sick || splitting) && perms.contains("leaveentitlement.manage");
     let mut people = Vec::new();
     let mut types = Vec::new();
     if manage {
@@ -155,14 +158,25 @@ pub(super) async fn cases(State(app): State<App>, Extension(u): Extension<Option
         "Dossiers de droits",
         html! {
             (crate::web::pages::back_to_admin()) h1{"Dossiers de droits"}
-            @if perms.contains("leaverules.manage"){a href="/admin/regles-conges"{"Règles de congés applicables"}}
+            p{"Report maladie et fractionnement à décision humaine. Tempo ne calcule aucun droit."}
+            @if !sick && !splitting{
+                div.rules-notice{
+                    (icons::icon("Info"))
+                    span{"Aucun sujet n’est défini. "
+                        a href="/admin/regles-conges"{"Définissez le report maladie ou le fractionnement dans Règles de congés applicables"}
+                        " avant d’ouvrir un dossier."}
+                }
+            }@else if perms.contains("leaverules.manage"){a href="/admin/regles-conges"{"Règles de congés applicables"}}
             @if manage{
                 section{
                     h2{"Ouvrir un dossier"}
                     p{"L’ouverture ne modifie aucun solde. Une décision distincte est nécessaire pour créditer le compte."}
                     form method="post"{
                         input type="hidden" name="clientRequestId" value=(Uuid::new_v4().to_string());
-                        label{"Nature" select name="kind"{option value="SICK_CARRYOVER"{"Report maladie"}option value="SPLITTING"{"Fractionnement"}}}
+                        label{"Nature" select name="kind"{
+                            @if sick{option value="SICK_CARRYOVER"{"Report maladie"}}
+                            @if splitting{option value="SPLITTING"{"Fractionnement"}}
+                        }}
                         label{"Personne" select name="userId" required{option value=""{"Choisir"}@for (id,title) in people{option value=(id){(title)}}}}
                         label{"Type de congé" select name="leaveTypeId" required{@for (id,title) in types{option value=(id){(title)}}}}
                         label{"Début de l’exercice d’origine" input type="date" name="sourcePeriodStart" required;}
@@ -177,12 +191,16 @@ pub(super) async fn cases(State(app): State<App>, Extension(u): Extension<Option
                     }
                 }
             }
-            h2{"Dossiers enregistrés"}
-            @if rows.is_empty(){p{"Aucun dossier."}}
-            @for row in rows{
-                article{
-                    a href=(href(&row.id)){(row.person)" · "(kind(&row.kind))}
-                    p{(row.leave_type)" · "(row.quantity)" · "(row.source_period_start)" · "(status(&row.status))}
+            section.record{
+                h2{"Dossiers"}
+                @if rows.is_empty(){p{"Aucun dossier de droits n’a encore été enregistré pour cette organisation."}}
+                @else if sick || splitting{
+                    @for row in rows{
+                        article{
+                            a href=(href(&row.id)){(row.person)" · "(kind(&row.kind))}
+                            p{(row.leave_type)" · "(row.quantity)" · "(row.source_period_start)" · "(status(&row.status))}
+                        }
+                    }
                 }
             }
         },

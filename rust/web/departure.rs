@@ -287,14 +287,20 @@ pub(super) async fn list(State(app): State<App>, Extension(u): Extension<Option<
     let u = User::require(u)?;
     let mut tx = app.config.pool.begin().await?;
     access(&mut tx, &u).await?;
-    let teams = sqlx::query_as::<_, (String, String)>(
-        r#"SELECT id,name FROM "Team" WHERE "organizationId"=$1 AND active ORDER BY name,id"#,
-    )
-    .bind(&u.org)
-    .fetch_all(&mut *tx)
-    .await?;
+    let rules = entitlements::organization_leave_rules(&mut tx, &u.org).await?;
+    let defined = rules::subject_is_defined(&rules, "departureOrder");
+    let teams = if defined {
+        sqlx::query_as::<_, (String, String)>(
+            r#"SELECT id,name FROM "Team" WHERE "organizationId"=$1 AND active ORDER BY name,id"#,
+        )
+        .bind(&u.org)
+        .fetch_all(&mut *tx)
+        .await?
+    } else {
+        Vec::new()
+    };
     let rows = sqlx::query(
-        r#"SELECT o.id,t.name,o."periodStart",o."periodEnd",o.status::text,
+        r#"SELECT o.id,t.name,o."periodStart",o."periodEnd",o.status::text,o."publishedAt",
         (SELECT count(*) FROM "DepartureOrderEntry" e WHERE e."orderId"=o.id) AS n
         FROM "DepartureOrder" o JOIN "Team" t ON t.id=o."teamId" AND t."organizationId"=$1
         WHERE o."organizationId"=$1 ORDER BY o."createdAt" DESC,o.id"#,
@@ -307,9 +313,15 @@ pub(super) async fn list(State(app): State<App>, Extension(u): Extension<Option<
         "Ordre des départs",
         html! {
             (crate::web::pages::back_to_admin()) h1{"Ordre des départs"}
-            @if navigation::current(|p|p.home.permissions.contains("leaverules.manage")).unwrap_or(false){p{a href="/admin/regles-conges"{"Règles de congés applicables"}}}
-            p{"Consignez l’ordre décidé pour les congés approuvés. Cette opération ne modifie aucun congé et n’envoie aucune notification."}
-            section{
+            p{"Consigne une décision humaine et la date d’information individuelle déclarée. Tempo ne classe personne et n’envoie aucune information."}
+            @if !defined{
+                div.rules-notice{
+                    (icons::icon("Info"))
+                    span{"Le régime de l’ordre des départs n’est pas défini. "
+                        a href="/admin/regles-conges"{"Définissez-le dans Règles de congés applicables"}
+                        " avant de créer une décision."}
+                }
+            }@else{section.record{
                 h2{"Nouvelle décision"}
                 form method="post"{
                     input type="hidden" name="clientRequestId" value=(Uuid::new_v4().to_string());
@@ -320,12 +332,24 @@ pub(super) async fn list(State(app): State<App>, Extension(u): Extension<Option<
                     label{"Référence de consultation" input name="consultationReference" maxlength="300";}
                     button{"Ouvrir un brouillon"}
                 }
-            }
-            @for row in rows{
-                article{
-                    a href=(link(row.try_get("id")?)){(row.try_get::<&str,_>("name")?)" · "(actions::range(row.try_get("periodStart")?,row.try_get("periodEnd")?)?)}
-                    p{(status(row.try_get("status")?))" · "(row.try_get::<i64,_>("n")?)" demandes"}
-                }
+            }}
+            section.record{
+                h2{"Décisions consignées"}
+                @if rows.is_empty(){p{"Aucune décision d’ordre des départs n’a encore été enregistrée pour cette organisation."}}
+                @else{div.scroll.order-list{table{
+                    thead{tr{
+                        @for label in ["Équipe","Période","Statut","Lignes","Publication"]{th scope="col"{(label)}}
+                    }}
+                    tbody{@for row in rows{
+                        tr{
+                            td{a href=(link(row.try_get("id")?)){(row.try_get::<&str,_>("name")?)}}
+                            td{(actions::range(row.try_get("periodStart")?,row.try_get("periodEnd")?)?)}
+                            td{(status(row.try_get("status")?))}
+                            td{(row.try_get::<i64,_>("n")?)}
+                            td{(row.optional_civil::<chrono::NaiveDateTime>("publishedAt")?.map_or_else(||"—".into(),|dt|pages::instant_fr(dt.and_utc(),u.zone)))}
+                        }
+                    }}
+                }}}
             }
         },
         true,

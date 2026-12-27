@@ -56,13 +56,16 @@ pub(super) async fn audit(
         "Journal d’audit",
         html! {
             (crate::web::pages::back_to_admin())h1{"Journal d’audit"}
-            p{(total)" événements · heure de Paris"}
-            nav aria-label="Filtrer par famille"{@for (family,title,_) in FAMILIES{
+            p{(total)" événements — immuables, sans données sensibles."}
+            nav.audit-families aria-label="Filtrer par famille"{@for (family,title,_) in FAMILIES{
                 a href=(format!("/admin/audit?famille={family}")) aria-current=[(*family==key).then_some("page")]{(title)}
             }}
             @if rows.is_empty(){p{"Aucun événement dans cette famille."}}
-            @else{div.scroll{table{
-                thead{tr{th{"Date et heure"}th{"Auteur"}th{"Action"}th{"Objet"}th{"Détails"}}}
+            @else{div.scroll.audit-list tabindex="0" role="region" aria-label="Événements du journal"{table{
+                thead{tr{
+                    th scope="col" title="Heure de Paris"{"Horodatage"}
+                    th scope="col"{"Acteur"}th scope="col"{"Action"}th scope="col"{"Objet"}th scope="col"{"Détails"}
+                }}
                 tbody{@for row in rows{
                     @let data=row.try_get::<Value,_>("data")?;
                     tr{
@@ -87,6 +90,15 @@ pub(super) struct Period {
     du: String,
     au: String,
 }
+fn export_card(url: &str, title: &str, description: &str) -> maud::Markup {
+    html! {
+        a download href=(url){
+            (icons::icon("FileDown"))
+            span{strong{(title)}(description)}
+        }
+    }
+}
+
 pub(super) async fn exports(
     State(app): State<App>,
     Extension(u): Extension<Option<User>>,
@@ -123,32 +135,38 @@ pub(super) async fn exports(
         "Exports",
         html! {
             (crate::web::pages::back_to_admin())h1{"Exports"}
-            p{"Chaque téléchargement est journalisé. Les cellules CSV pouvant être interprétées comme des formules sont neutralisées."}
-            @if !enabled{p{"Les exports métier sont désactivés."}}
-            form method="get" action="/admin/exports"{
-                fieldset{legend{"Période des demandes et du journal"}
+            p{"Chaque export est journalisé. Les cellules commençant par une formule sont neutralisées."}
+            @if !enabled{p{"Les exports métier sont désactivés. Le journal d’audit reste exportable selon vos droits."}}
+            form.export-filter method="get" action="/admin/exports" aria-labelledby="export-period"{
+                strong id="export-period"{"Période des demandes et du journal"}
+                div{
                     label{"Du" input type="date" name="du" value=(q.du);}
                     label{"Au" input type="date" name="au" value=(q.au);}
-                    button{"Appliquer la période"}" " a href="/admin/exports"{"Toutes les dates"}
+                    button{"Appliquer la période"}
+                    a href="/admin/exports"{"Toutes les dates"}
                 }
-                p{"Le filtre porte sur la date de début des demandes et les jours UTC du journal."}
+                p{"Filtre sur le début civil des demandes et sur les jours UTC du journal. Les soldes et calendriers conservent leur période habituelle."}
             }
-            @if perms.contains("calendar.view.team")||perms.contains("calendar.view.all"){p{a href="/admin/rapprochement-excel"{"Vérifier un ancien planning Excel"}}}
-            @if enabled{
-                section{h2{"Demandes de l’organisation"}
-                    p{"Les motifs privés et les commentaires sont exclus des fichiers."}
-                    p{a download href=(format!("/api/v1/exports/demandes?{requests}")){"Toutes les demandes (CSV)"}}
-                    p{a download href=(format!("/api/v1/exports/demandes?{requests}&format=interop-v1")){"Données détaillées avec identifiants, codes et demi-journées (CSV)"}}
-                }
-                section{h2{"Droits et absences"}
-                    p{a download href="/api/v1/exports/soldes"{"Soldes de l’année (CSV)"}}
-                    p{a download href="/api/v1/exports/provision"{"Provision comptable (CSV)"}}
-                    p{a download href="/api/v1/exports/calendrier"{"Calendrier des absences approuvées (ICS)"}}
-                }
+            @if perms.contains("calendar.view.team")||perms.contains("calendar.view.all"){
+                p.export-note{a href="/admin/rapprochement-excel"{"Vérifier un ancien planning Excel"}
+                    " avant de l’archiver, sans importer ni modifier les demandes."}
             }
-            @if perms.contains("audit.view"){
-                section{h2{"Journal d’audit"}p{"Au-delà de 10 000 événements, réduisez la période."}
-                    p{a download href=(format!("/api/v1/exports/audit?{period}")){"Journal d’audit (CSV)"}}
+            div.export-files{
+                @if enabled{
+                    (export_card(&format!("/api/v1/exports/demandes?{requests}"),"Toutes les demandes (CSV)",
+                        "Demandes de toute l’organisation, sans motifs privés ni commentaires."))
+                    (export_card(&format!("/api/v1/exports/demandes?{requests}&format=interop-v1"),"Données détaillées (.csv)",
+                        "Demandes avec identifiants, codes et demi-journées, sans commentaire ni motif privé."))
+                    (export_card("/api/v1/exports/soldes","Soldes de l’année (CSV)",
+                        "Droits, réservations, consommations et disponibles par collaborateur."))
+                    (export_card("/api/v1/exports/provision","Provision comptable (CSV)",
+                        "Droits acquis et provision disponible à la date d’arrêté, avec totaux."))
+                    (export_card("/api/v1/exports/calendrier","Calendrier des absences (ICS)",
+                        "Absences approuvées, titres « Prénom Nom — Absent » respectueux de la confidentialité."))
+                }
+                @if perms.contains("audit.view"){
+                    (export_card(&format!("/api/v1/exports/audit?{period}"),"Journal d’audit (CSV)",
+                        "Tous les événements dans la période choisie, avec refus explicite si le volume est trop grand."))
                 }
             }
         },

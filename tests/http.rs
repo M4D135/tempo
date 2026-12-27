@@ -1154,7 +1154,11 @@ async fn monthly_rates_catchup_approval_rechecks_policy_and_duplicates() {
     let admin = &t.manager_cookie;
     assert_eq!(get(&t.app, base, admin).await.status, 403);
     t.promote().await;
-    assert_eq!(get(&t.app, base, admin).await.status, 200);
+    let exercise = get(&t.app, base, admin).await;
+    assert_eq!(exercise.status, 200);
+    assert!(exercise.body.contains(r#"<select name="startMonth" disabled"#));
+    assert!(exercise.body.contains(r#"type="hidden" name="startMonth" value="1""#));
+    assert!(exercise.body.contains("février") && exercise.body.contains("décembre"));
     let dates =
         |day, month| format!("startDay={day}&startMonth={month}&inactivityProjectionMonths=6&confirmPeriodChange=on");
     assert_eq!(post(&t.app, base, admin, dates(29, 2)).await.json()["code"], "invalid_period");
@@ -1655,7 +1659,8 @@ async fn clock_correction_decision_and_approved_time() {
     assert!(overview.body.contains("7 h 45"));
     let period = get(&t.app, &format!("/pointage/bilan?teamId={}&date={date}", t.org), &t.cookie).await;
     assert_eq!(period.status, 200);
-    assert!(period.body.contains("1 journées validées"));
+    assert!(period.body.contains("1 validée(s)") && period.body.contains(" · Validée"));
+    assert_eq!(period.body.matches("#journee").count(), 7);
     assert!(period.body.matches("7 h 45").count() >= 4);
 }
 
@@ -1695,6 +1700,7 @@ async fn attendance_period_published_half_leave_and_pagination() {
         SELECT $1||'-'||n,$1,$1,$1||'-'||n,'Membre',n::text,u."passwordHash",now() FROM "User" u CROSS JOIN generate_series(1,21) n WHERE u.id=$2"#).bind(&t.org).bind(&t.owner).execute(&t.db).await.unwrap();
     let second = get(&t.app, &format!("{team}&page=999"), &t.manager_cookie).await;
     assert_eq!(second.status, 200);
+    assert_eq!(second.body.matches("#journee").count(), 2 * 28);
     for marker in ["Page 2 sur 2", "22 personnes", "5 h 00", r#"name="date" value="2031-02-01""#] {
         assert!(second.body.contains(marker), "{marker}");
     }
@@ -1722,6 +1728,13 @@ async fn docs_and_calendar_preferences_obey_live_rights() {
         assert!(data.json()["sections"].as_array().is_some_and(|s| !s.is_empty()));
     }
     let html = get(&t.app, "/admin/documentation?doc=guide-utilisateurs", &t.manager_cookie).await;
+    assert!(html.body.contains(r#"id="guide-select""#));
+    assert!(html.body.contains(r#"value="guide-utilisateurs" selected"#));
+    for entry in entries {
+        let slug = entry["slug"].as_str().unwrap();
+        assert!(html.body.contains(&format!("href=\"/admin/documentation?doc={slug}\"")));
+        assert!(html.body.contains(&format!("<option value=\"{slug}\"")));
+    }
     assert!(html.body.contains("documentation-accueil.png"));
     assert_eq!(get(&t.app, "/api/docs/missing", &t.manager_cookie).await.status, 404);
     let save = |f: Value| post(&t.app, "/api/v1/prefs", &t.cookie, f.to_string());
@@ -2550,6 +2563,10 @@ async fn holiday_catalogs_preserve_manual_days_and_switch_school_zone() {
     assert_eq!(save("operation=school-generate&schoolYear=2031").await.status, 400);
     assert_eq!(save("operation=school-generate&schoolYear=2026").await.status, 303);
     assert_eq!(save("operation=school-zone&zone=B").await.status, 303);
+    let updated = get(&t.app, path, &t.manager_cookie).await;
+    assert!(updated.body.contains(r#"id="school-zone""#));
+    assert!(updated.body.contains(r#"value="B" selected"#));
+    assert!(updated.body.contains(r#"name="operation" value="school-zone""#));
     let c = config(&test_url(), "300");
     // La première passe équipe aussi les organisations issues de la première installation.
     tempo::web::sync_school_catalogs(&c).await.unwrap();
@@ -2665,6 +2682,12 @@ async fn splitting_concurrent_decisions_and_same_submission() {
     t.promote().await;
     let data = t.case_data(&t.owner, "SPLITTING");
     assert_eq!(t.case_open(data.clone()).await.status, 409);
+    let page = get(&t.app, "/admin/droits", &t.manager_cookie).await;
+    assert!(page.body.contains("Aucun sujet n’est défini") && !page.body.contains("Ouvrir un dossier"));
+    let partial = "sickCarryoverRegime=LEGAL_DEFAULT&splittingRegime=LEGAL_DEFAULT&departureOrderRegime=NOT_DEFINED&dayUnit=UNKNOWN&confirm=on";
+    assert_eq!(post(&t.app, "/admin/regles-conges", &t.manager_cookie, partial.into()).await.status, 303);
+    let page = get(&t.app, "/admin/droits", &t.manager_cookie).await;
+    assert!(page.body.contains("SICK_CARRYOVER") && !page.body.contains("SPLITTING"));
     t.rules().await;
     assert_eq!(get(&t.app, "/admin/droits", &t.cookie).await.status, 403);
     assert_eq!(get(&t.app, "/admin/droits", &t.manager_cookie).await.status, 200);
@@ -2737,8 +2760,10 @@ async fn sick_carryover_requires_declaration_and_never_exceeds_expired() {
 async fn departure_rechecks_scope_and_records_individual_information_once() {
     let t = LeaveCase::new().await;
     t.promote().await;
-    t.rules().await;
     let base = "/admin/ordre-departs";
+    let blank = get(&t.app, base, &t.manager_cookie).await;
+    assert!(blank.body.contains("Définissez-le") && !blank.body.contains("Nouvelle décision"));
+    t.rules().await;
     assert_eq!(get(&t.app, base, &t.cookie).await.status, 403);
     let list = get(&t.app, base, &t.manager_cookie).await;
     let create = || {

@@ -138,10 +138,10 @@ impl Data {
             n.map_or_else(|| "—".to_owned(), |v| format!("{:.1}{suffix}", v * factor).replace('.', ","))
         };
         Ok(html! {
-            @if rows.is_empty(){p{"Aucun membre ou service publié sur la période."}}
+            @if rows.is_empty(){p{"Aucun créneau publié ni membre à comparer sur cette période."}}
             @else{div.scroll{table{
                 caption{"Charge prévue par membre de l’équipe"}
-                thead{tr{th{"Personne"}th{"Services"}th{"Heures prévues"}th{"Capacité"}th{"Charge"}th{"Nuits"}th{"Week-ends"}th{"Nuits / 100 h"}th{"Week-ends / 100 h"}}}
+                thead{tr{th{"Personne"}th{"Créneaux"}th{"Heures prévues"}th{"Capacité"}th{"Charge"}th{"Nuits"}th{"Week-ends"}th{"Nuits / 100 h"}th{"Week-ends / 100 h"}}}
                 tbody{@for Summary{person,row,burden:n} in rows{
                     tr{th scope="row"{(person)}td{(row.shifts)}td{(decimal(Some(f64::from(row.minutes)),1./60.," h"))}td{(decimal(n.capacity_minutes,1./60.," h"))}td{(decimal(n.load_ratio,100.," %"))}td{(row.nights)}td{(row.weekends)}td{(decimal(n.nights_per_100_hours,1.,""))}td{(decimal(n.weekends_per_100_hours,1.,""))}}
                 }}
@@ -187,17 +187,21 @@ pub(in crate::web) async fn page(
         html! {
             h1{"Répartition des créneaux"}
             p{"Comparez les nuits, les week-ends et la charge prévue pour préparer les prochains ajustements."}
-            a.return-link href=(format!("/planning-equipe?equipe={}",team.id)){(crate::web::icons::icon("ArrowLeft"))"Revenir au planning"}
-            form.period-filter method="get" action="/planning-equipe/equite"{
+            a.equity-back href=(format!("/planning-equipe?equipe={}",team.id)){"Revenir au planning"}
+            form.equity-period method="get" action="/planning-equipe/equite"{
                 label{"Équipe" select name="equipe"{@for t in &teams{option value=(&t.id) selected[t.id==team.id]{(&t.name)}}}}
                 label{"Du" input type="date" name="debut" required value=(start);}
                 label{"Au" input type="date" name="fin" required value=(end);}
                 button{"Afficher"}
             }
-            section{
-                @if team.manage {p{"Chaque service publié compte à sa date de début. La période peut couvrir 366 jours. Les heures excluent les pauses et les absences confirmées. Une nuit compte à partir de trois heures de travail de nuit."}}
+            section.record.equity aria-label="Répartition du planning"{
+                @if team.manage {p{"Créneaux publiés, rattachés à leur date de début. Période de 366 jours maximum. Les heures excluent les pauses prévues. "
+                    "Une nuit recouvre au moins 3 h de la plage 22 h–6 h. Un créneau de week-end touche un samedi ou un dimanche. "
+                    "Un créneau couvert par une absence confirmée n’est pas compté. "
+                    "La période de chacun commence au plus tôt au premier paramétrage de l’équipe et, en cycle, à sa première affectation. "
+                    "La charge est rapportée aux cycles datés ou au rythme bureau actuel, hors absences confirmées et fériés configurés. "
+                    "Ce repère ne représente pas un contrat de travail. Un rythme incomplet est signalé."}}
                 (rows)
-                @if team.manage {p{"La charge compare les heures prévues à la capacité de la personne sur la même période. Un tiret indique une valeur indisponible."}}
             }
         },
         true,

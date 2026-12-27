@@ -354,7 +354,41 @@ fn current_team(doc: &Document, form: Element) -> Result {
     listen(&form, "input", apply)
 }
 
+// Sans le client, chaque volet reste accessible par son titre.
+fn banner_scope(doc: &Document, scope: Element) -> Result {
+    let panels = element(doc, "banner-panels")?;
+    let select = scope.clone().dyn_into::<HtmlSelectElement>()?;
+    let apply = move |_: Event| {
+        let team = select.value();
+        each(&panels, "details[data-team]", |panel| {
+            let show = panel.get_attribute("data-team").as_deref() == Some(team.as_str());
+            panel.toggle_attribute_with_force("hidden", !show)?;
+            panel.toggle_attribute_with_force("open", show)?;
+            Ok(())
+        })
+    };
+    listen(&scope, "change", apply)?;
+    changed(&scope)?;
+    get(&element(doc, "contenu")?, "label[for=banner-scope]")?.remove_attribute("hidden")?;
+    scope.remove_attribute("hidden")
+}
+
 pub(super) fn setup(doc: &Document) -> Result {
+    for id in ["school-zone", "guide-select"] {
+        let Some(select) = doc.get_element_by_id(id) else { continue };
+        let picker = select.clone().dyn_into::<HtmlSelectElement>()?;
+        let form = picker.form().ok_or(JsValue::NULL)?;
+        let target = form.clone();
+        listen(&select, "change", move |_: Event| target.request_submit())?;
+        if id == "school-zone" {
+            element(doc, "save-school-zone")?.set_attribute("hidden", "")?;
+        } else {
+            form.remove_attribute("hidden")?;
+        }
+    }
+    if let Some(scope) = doc.get_element_by_id("banner-scope") {
+        banner_scope(doc, scope)?
+    }
     if let Some(form) = doc.get_element_by_id("team-search") {
         current_team(doc, form)?
     }

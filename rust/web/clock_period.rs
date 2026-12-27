@@ -170,14 +170,40 @@ async fn report(
         pages,
     }))
 }
-fn cells(t: &AttendancePeriodTotals) -> Markup {
+fn delta(minutes: f64) -> String {
+    let sign = if minutes < 0. { "−" } else { "+" };
+    format!("{sign}{} min", duration((minutes.abs() * 60000.).round() as i64))
+}
+
+fn period_row(team: &str, person: &Person) -> Markup {
+    let t = &person.total;
     html! {
-        td{(duration((t.expected_minutes*60000.).round() as i64))}
-        td{(duration(t.worked_milliseconds))}
-        td{(duration(t.break_milliseconds))}
-        td{(duration(t.approved_milliseconds))}
-        td{(format!("{:+.0} min",t.delta_minutes))}
-        td{(t.pending_days)}
+        tr{
+            th scope="row"{(&person.name)}
+            td{(duration((t.expected_minutes*60000.).round() as i64))" min" small{(t.unpublished_days)" non publié(s)"}}
+            td{(duration(t.worked_milliseconds))" min" small{(duration(t.approved_milliseconds))" min validées"}}
+            td{(duration(t.break_milliseconds))" min"}
+            td{(delta(t.delta_minutes)) small{(t.comparable_days)" jour(s)"}}
+            td{details{
+                summary{(t.approved_days)" validée(s) · "(t.open_days)" ouverte(s) · "(t.unknown_days)" inconnue(s)"}
+                ul{
+                    @for (date,day) in &person.days{
+                        li{
+                            a href={(person_link(team,&date.to_string(),&person.id))"#journee"}{(pages::date_fr(&date.to_string()))}
+                            span{
+                                " · "
+                                @if day.unknown_days>0{"Réalisé inconnu"}
+                                @else{(duration(day.worked_milliseconds))" min enregistrées"}
+                                @if day.approved_days>0{" · Validée"}
+                                @else if day.open_days>0{" · Ouverte (+"(duration(day.provisional_milliseconds))" min provisoires)"}
+                                @else if day.known_days>0{" · À valider"}
+                                @if day.pending_days>0{" · Correction en attente"}
+                            }
+                        }
+                    }
+                }
+            }}
+        }
     }
 }
 
@@ -241,36 +267,35 @@ pub(super) async fn page(
                 section{h2{"Prévu publié"}strong{(duration((t.expected_minutes*60000.).round() as i64))" min"} p{(t.unpublished_days)" journée(s) sans prévu publié"}}
                 section{h2{"Travail enregistré"}strong{(duration(t.worked_milliseconds))" min"}p{(duration(t.approved_milliseconds))" min validées · "(t.approved_days)" journée(s)"}}
                 section{h2{"Pauses enregistrées"}strong{(duration(t.break_milliseconds))" min"}p{"Segments terminés"}}
-                section{h2{"Écart comparable"}strong{(if t.delta_minutes<0.{"−"}else{"+"})(duration((t.delta_minutes.abs()*60000.).round() as i64))" min"}
+                section{h2{"Écart comparable"}strong{(delta(t.delta_minutes))}
                     p{(t.comparable_days)" journée(s) complètes avec prévu"}}
             }
-            h2{@if r.team{(r.people)" personnes · total de toute l’équipe"}@else{"Ma période"}}
-            details{
-            summary{(t.approved_days)" validée(s) · "(t.open_days)" ouverte(s) · "(t.unknown_days)" inconnue(s)"}
-            p{(t.open_days)" journées ouvertes · "(duration(t.provisional_milliseconds))" estimées hors du total enregistré."}
-            p{(t.approved_days)" journées validées · "(t.unknown_days)" sans durée connue · "(t.missing_days)" avec horaire prévu mais sans pointage · "(t.unpublished_days)" sans planning publié."}
-            p{"L’écart porte sur "(t.comparable_days)" journées comparables."}
-            }
-            table{
-                thead{tr{th{"Personne ou date"}th{"Prévu"}th{"Enregistré"}th{"Pauses"}th{"Validé"}th{"Écart"}th{"À traiter"}}}
-                tbody{
-                    tr{th{"Total"}(cells(t))}
-                    @for row in &r.rows{
-                        tr{th{(row.name)} (cells(&row.total))}
-                        @if !r.team{
-                            @for (date,stats) in &row.days{
-                                tr{td{a href=(person_link(&r.team_id,&date.to_string(),&row.id)){(pages::date_fr(&date.to_string()))}}(cells(stats))}
-                            }
-                        }
-                    }
+            div.rules-notice.period-notice{
+                (icons::icon("Info"))
+                span{
+                    (t.open_days)" journée(s) ouverte(s). "(duration(t.provisional_milliseconds))" min supplémentaires estimées à la dernière lecture, exclues du temps enregistré. "
+                    (t.unknown_days)" journée(s) échue(s) sans temps réalisé connu, dont "(t.missing_days)" service(s) terminé(s) sans aucun pointage. "
+                    "Elles ne sont ni des zéros validés ni des absences. Repos et jours à venir n’y figurent pas. Les écarts excluent les journées incomplètes ou sans prévu."
                 }
             }
+            section.period-report{
+                h2{@if r.team{(r.people)" personnes · total de toute l’équipe"}@else{"Ma période"}}
+                p.meta{"Les totaux portent sur toutes les personnes de la sélection, quelle que soit la page affichée. "
+                    (t.pending_days)" journée(s) avec correction en attente · "(t.incomplete_days)" chronologie(s) incohérente(s)."}
+                @if r.rows.is_empty(){p{"Aucune personne ni trace sur cette période."}}
+                @else{div.scroll{table{
+                    thead{tr{
+                        @for label in ["Personne","Prévu","Enregistré","Pauses","Écart comparable","Suivi"]{th scope="col"{(label)}}
+                    }}
+                    tbody{@for row in &r.rows{(period_row(&r.team_id,row))}}
+                }}}
             @if r.pages>1{nav aria-label="Pages du bilan"{
                 @if r.page>1{a href=(href(r.page-1)){"Précédente"}}
                 span{"Page "(r.page)" sur "(r.pages)}
                 @if r.page<r.pages{a href=(href(r.page+1)){"Suivante"}}
             }}
-            p.meta{"Lecture du "(now.with_timezone(&u.zone).format("%d/%m/%Y à %Hh%M"))". Les services de nuit sont rattachés au jour de leur début."}
+            }
+            p.meta{"Lecture du "(now.with_timezone(&u.zone).format("%d/%m/%Y %H:%M"))". Les journées suivent le fuseau de leurs sources. Les services de nuit restent rattachés au jour de leur début. Les soldes de congés et la paie ne sont pas modifiés."}
         },
         true,
     ))

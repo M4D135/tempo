@@ -594,9 +594,16 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
         html! {
             (crate::web::pages::back_to_admin()) h1{"Jours fériés"}
             p{"Catalogue local officiel par zone française, sans dépendance réseau. Les dates manuelles restent distinctes et protégées."}
-            section{
-                h2{"Vacances scolaires"}
-                p{"Zones françaises A, B, C et Corse. Les calendriers apparaissent dans la vue calendrier dès qu’une zone est choisie."}
+            section.school-holidays{
+                div.school-description{
+                    div{
+                        h2{"Vacances scolaires"}
+                        p{"Zones françaises A, B, C et Corse. Les calendriers apparaissent dans la vue calendrier dès qu’une zone est choisie."}
+                    }
+                    @if let Some(current)=school::SCHOOL_HOLIDAY_ZONES.iter().find(|z|zone==Some(z.id)){
+                        span{(current.label)}
+                    }
+                }
                 @if let Some(z)=zone{
                     @let status=school::school_holiday_catalog_status(z,today).map_err(|_|Problem::internal())?;
                     div.info-panel{
@@ -610,22 +617,25 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
                         }
                     }
                 }
+                div.school-years{
                 form method="post"{
-                    label{"Zone scolaire" select name="zone"{
-                        option value=""{"Désactivées"}
+                    input type="hidden" name="operation" value="school-zone";
+                    label{"Zone de l’organisation" select id="school-zone" name="zone"{
+                        option value=""{"Désactivé"}
                         @for z in school::SCHOOL_HOLIDAY_ZONES{option value=(zone_code(z.id)) selected[zone==Some(z.id)]{(z.label)}}
                     }}
-                    button name="operation" value="school-zone"{"Enregistrer la zone"}
+                    button id="save-school-zone"{"Enregistrer la zone"}
                 }
-                @if let Some(z)=zone{
-                    div.school-years{
+                    @if let Some(z)=zone{
                         @for year in school::available_school_holiday_years(z){
                             form method="post"{
                                 input type="hidden" name="schoolYear" value=(year);
-                                button name="operation" value="school-generate"{"Générer "(year)"-"(year+1)}
+                                button.secondary name="operation" value="school-generate"{(icons::icon("Sparkles"))"Générer "(year)"-"(year+1)}
                             }
                         }
                     }
+                }
+                @if zone.is_some(){
                     form method="post"{
                         label{"Nom" input name="name" maxlength="80" required;}
                         label{"Premier jour" input type="date" name="startDate" required;}

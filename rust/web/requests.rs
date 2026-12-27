@@ -29,16 +29,22 @@ pub(super) async fn page(State(app): State<App>, Query(q): Query<legal::Space>) 
             section.form.auth.signup{
                 h1{"Demander un accès"} p{"Dites-nous qui vous êtes — un administrateur valide chaque compte."}
                 form method="post" action="/demande-compte"{
-                    label{"Code de votre espace" input name="workspace" maxlength="64" value=(space);}
-                    label{"Prénom" input name="firstName" required maxlength="80" autocomplete="given-name";}
-                    label{"Nom" input name="lastName" required maxlength="80" autocomplete="family-name";}
-                    label{"Email professionnel" input type="email" name="email" required maxlength="200" autocomplete="email";}
-                    label{"Message facultatif" textarea name="message" maxlength="1000"{}}
-                    @if let Some(ref o)=org{ (legal::links(o)) }
+                    label{"Code de votre espace"
+                        input name="workspace" maxlength="64" value=(space) autocomplete="organization" placeholder="ex. service-sauge" aria-describedby="workspace-hint";
+                        small id="workspace-hint"{"Ce code figure dans le lien transmis par votre administrateur."}
+                    }
+                    div.request-name{
+                        label{"Prénom" input name="firstName" required maxlength="80" autocomplete="given-name";}
+                        label{"Nom" input name="lastName" required maxlength="80" autocomplete="family-name";}
+                    }
+                    label{"Email professionnel" input type="email" name="email" required maxlength="200" autocomplete="email" placeholder="prenom.nom@entreprise.fr";}
+                    label{span{"Contexte " span{"(facultatif)"}} textarea name="message" maxlength="1000" rows="3" placeholder="Équipe, poste, date d’arrivée…"{}}
                     button{"Envoyer la demande"}
+                    small{"Votre demande sera validée par un administrateur avant toute création de compte."}
                 }
-                p{a href="/login"{"Se connecter"}}
+                @if let Some(ref o)=org{ (legal::links(o)) }
             }
+            p{"Déjà un compte ? " a href="/login"{"Se connecter"}}
         },
         false,
     ))

@@ -165,12 +165,12 @@ impl Batch {
 }
 fn form(digest: Option<&str>) -> Markup {
     html! {form.form.import method="post" action=(PATH) enctype="multipart/form-data"{
-        label{@if digest.is_some(){"Sélectionnez le même fichier pour confirmer"}@else{"Fichier de personnel"}
+        label{@if digest.is_some(){"Sélectionnez le même fichier pour confirmer"}@else{"Classeur Excel (.xlsx)"}
             input type="file" name="file" accept=".xlsx,.txt,.csv" required;}
         @if let Some(h)=digest{
             input type="hidden" name="fileHash" value=(h);
             button name="action" value="apply"{"Créer les comptes"}
-        }@else{button name="action" value="preview"{"Analyser le fichier"}}
+        }@else{button name="action" value="preview"{"Analyser"}}
     }}
 }
 pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<User>>) -> Result<Response> {
@@ -184,9 +184,17 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
         html! {
            (crate::web::pages::back_to_admin())h1{"Import utilisateurs"}
             p{"Créez des comptes en lot à partir d’un classeur Excel, avec analyse et aperçu avant application."}
-           p{"Choisissez un classeur Excel ou un fichier CSV en UTF-8 de 2 Mo et 5 000 personnes au maximum."}
-           p{"Indiquez l’email, le prénom et le nom. Vous pouvez ajouter l’équipe, l’email du responsable et le rôle. Les comptes existants seront ignorés."}
-           a href="/admin/import-utilisateurs/modele"{"Télécharger le modèle Excel"}(form(None))
+           p{"Cet import crée des comptes utilisateurs à partir d’une liste de personnes au format Excel (.xlsx) "
+             "ou d’un fichier .csv. Pour reprendre les absences d’un planning Excel, utilisez l’import du planning. "
+             "Aucun import ne reprend les soldes."}
+           section.record.workbook{
+               h2{"Importer des utilisateurs"}
+               p{"Classeur Excel dont une feuille porte les colonnes "strong{"email, prénom, nom"}
+                   " (et éventuellement " strong{"équipe, manager, rôle"} "). Un mot de passe provisoire est généré pour chaque compte créé."}
+               p{"Les titres des colonnes peuvent se trouver sous quelques lignes de titre. Les autres feuilles sont ignorées. "
+                   a href="/admin/import-utilisateurs/modele"{"Télécharger le modèle Excel"}}
+               (form(None))
+           }
         },
         true,
     ))

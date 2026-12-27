@@ -142,10 +142,12 @@ fn kind_from(s: &str) -> Result<crate::rights::Kind> {
         _ => Err(Problem::internal()),
     }
 }
-fn subject(k: crate::rights::Kind) -> &'static str {
-    match k {
-        crate::rights::Kind::SickCarryover => "sickCarryover",
-        crate::rights::Kind::Splitting => "splitting",
+pub(super) fn case_rules_defined(rules: &rules::LeaveRules, kind: crate::rights::Kind) -> bool {
+    match kind {
+        crate::rights::Kind::SickCarryover => rules::subject_is_defined(rules, "sickCarryover"),
+        crate::rights::Kind::Splitting => {
+            rules::subject_is_defined(rules, "splitting") && rules.day_unit != rules::LeaveRuleDayUnit::Unknown
+        }
     }
 }
 fn display_name(p: &Person) -> String {
@@ -367,9 +369,7 @@ pub(super) async fn create_case(tx: &mut sqlx::PgConnection, u: &User, input: &V
     assert_manage(tx, u).await?;
     let settings = lock_settings(tx, &u.org).await?;
     let rules = rules::parse_leave_rules(&settings);
-    if !rules::subject_is_defined(&rules, subject(draft.kind))
-        || (draft.kind == crate::rights::Kind::Splitting && rules.day_unit == rules::LeaveRuleDayUnit::Unknown)
-    {
+    if !case_rules_defined(&rules, draft.kind) {
         return Err(domain(crate::DomainError::new(
             "rules_not_defined",
             "Définissez d’abord le régime correspondant dans Règles de congés applicables.",
@@ -479,8 +479,7 @@ pub(super) async fn preview_decision(
         quantity: c.quantity,
     });
     let rules = rules::parse_leave_rules(&settings);
-    let rules_defined = rules::subject_is_defined(&rules, subject(kind))
-        && (kind != crate::rights::Kind::Splitting || rules.day_unit != rules::LeaveRuleDayUnit::Unknown);
+    let rules_defined = case_rules_defined(&rules, kind);
     let source_valid = cfg
         .bounds(cfg.year(parse_date(&c.source_period_start)?))
         .map(|(s, _)| s.to_string() == c.source_period_start)
@@ -569,9 +568,7 @@ pub(super) async fn decide_case(
         return Err(conflict("stale_version", "Le dossier a changé depuis son affichage. Rechargez la page."));
     }
     let kind = kind_from(&c.kind)?;
-    if !rules::subject_is_defined(&rules, subject(kind))
-        || (kind == crate::rights::Kind::Splitting && rules.day_unit == rules::LeaveRuleDayUnit::Unknown)
-    {
+    if !case_rules_defined(&rules, kind) {
         return Err(domain(crate::DomainError::new(
             "rules_not_defined",
             "Définissez d’abord le régime correspondant dans Règles de congés applicables.",
