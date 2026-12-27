@@ -243,7 +243,7 @@ pub(super) async fn case(
             a.back href="/admin/droits"{(icons::icon("ArrowLeft"))"Dossiers de droits"}
             h1{"Dossier de droits"}
             p{"Tempo ne calcule pas ces droits. La quantité et sa justification relèvent de l’organisation."}
-            div.info-panel{"Aucune donnée de santé ne doit être saisie. Les dates sont déclaratives et n’entraînent aucune expiration automatique."}
+            div.info-panel{(icons::icon("Info"))"Aucune donnée de santé ne doit être saisie. Les dates sont déclaratives et n’entraînent aucune expiration automatique."}
             section.rights-summary{
                 h2{"Récapitulatif"}
                 p{"Personne : " strong{(name(&c.person))}}
@@ -267,7 +267,7 @@ pub(super) async fn case(
             @if let Some(p)=preview{
                 section{
                     h2{"Décision"}
-                    @if let Some(reason)=&p.reason{div.reset-warning role="alert"{"Crédit impossible : "(reason)}}
+                    @if let Some(reason)=&p.reason{div.reset-warning role="alert"{(icons::icon("TriangleAlert"))"Crédit impossible : "(reason)}}
                     @else{
                         p{"Exercice du "(pages::date_fr(&p.target_period_start))" au "(pages::date_fr(&p.target_period_end))}
                         p{"Solde disponible "(p.current_available)" · Après crédit "(p.projected_available)}

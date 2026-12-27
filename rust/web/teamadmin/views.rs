@@ -172,8 +172,13 @@ pub(in crate::web) async fn members(
             a.back href=(BASE){(icons::icon("ArrowLeft"))"Équipes"}h1{"Membres · "(&t.name)}
             p{"Gérez l’équipe principale et les participations secondaires sans compter deux fois une même personne."}
             section.member-total{
-                div.member-face{(badge(&t))}
-                div{h2{(t.count)" membres aujourd’hui"}p{"Effectif unique · principaux + secondaires actifs."}}
+                div.member-face{
+                    @if let Ok(Some(color))=crate::daily::normalize_hex_color(Some(&t.color)){
+                        svg.badge-tint width="48" height="48" aria-hidden="true"{circle cx="24" cy="24" r="24" fill=(color) fill-opacity="0.3"{}}
+                    }
+                    (badge(&t))
+                }
+                div{h2{(t.count)" membres aujourd’hui"}p{"Effectif unique : principaux + secondaires actifs."}}
                 a href=(format!("{path}/avatar")){(icons::icon("Palette"))"Avatar de l’équipe"}
             }
             section.member-filter{form id="member-search" method="get" action=(&path){

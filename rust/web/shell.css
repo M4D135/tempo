@@ -210,19 +210,22 @@ main>.auth.signup h1{margin-top:0}
 .theme-bars i{border-radius:1rem;opacity:.35}
 @media(max-width:26rem){.connected .palettes{grid-template-columns:repeat(2,minmax(0,1fr))}.palettes small{display:none}}
 .connected main .profile-sections{display:flex;align-items:center;gap:.375rem;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;padding:0 .25rem .25rem;margin:0 -.25rem 1.5rem;max-width:none;justify-content:start}
-.profile-sections a{display:inline-flex;flex:none;align-items:center;height:2.25rem;border-radius:1.75rem;background:var(--paper);color:var(--ink);border:1px solid var(--edge);padding:0 .75rem;font-size:.875rem}
+.connected .profile-sections a{display:inline-flex;flex:none;align-items:center;height:2.25rem;border-radius:1.75rem;background:var(--paper);color:var(--muted);border:1px solid var(--edge);padding:0 .75rem;font-size:.875rem}
 .connected main .profile-card{display:grid;gap:1.5rem;align-items:center;line-height:1.25rem}
 .profile-card .identity{display:flex;align-items:center;gap:1rem;min-width:0}
 .identity svg{width:3rem;height:3rem;flex:none;border-radius:50%}
 .connected main .identity h2{margin:0;font-size:1.125rem;line-height:1.75rem}
 .connected main .identity p{margin:0;overflow-wrap:anywhere}
-.identity b{display:inline-block;margin-top:.25rem;background:var(--sunken);border-radius:1.5rem;padding:.25rem .625rem;font-size:.75rem;font-weight:500;line-height:1.03125rem}
+.profile-card .identity b{color:var(--muted);box-shadow:inset 0 0 0 1px var(--edge);display:inline-block;margin-top:.25rem;background:var(--sunken);border-radius:1.5rem;padding:.25rem .625rem;font-size:.75rem;font-weight:500;line-height:1.03125rem}
 .profile-card dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;margin:0;padding-top:1.25rem;border-top:1px solid var(--edge)}
 .profile-card dt{color:var(--muted);font-size:.75rem;line-height:1rem}
 .profile-card dd{margin:.125rem 0 0;font-weight:500}
 .appearance-options{display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:1.5rem;margin:1.5rem 0}
 .appearance-options>div{min-width:0}
 .connected main .appearance-options section{margin:0}
+.profile-card .portrait.emoji-face text{font-size:88px}
+.profile-card .portrait,.appearance-options .preview{box-shadow:0 0 0 1px var(--edge),0 1px 3px rgb(22 24 29/.09)}
+@media(max-width:39.99rem){.profile-card+.appearance-options{margin-top:1.25rem}}
 @media(min-width:75rem){
   .profile-card{grid-template-columns:minmax(0,2fr) minmax(0,5fr)}
   .profile-card dl{grid-template-columns:repeat(4,minmax(0,1fr));padding:0 0 0 1.5rem;border-left:1px solid var(--edge);border-top:0}
@@ -274,24 +277,26 @@ main>.auth.signup h1{margin-top:0}
 .avatar .preview{border-radius:100%;border:0}
 .admin-stats,.admin-groups{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1rem;margin-top:1.5rem}
 .admin-stats section+section{margin-top:0}
-.connected main :is(.admin-tasks,.admin-tasks+p) a{font-size:1rem;text-decoration:underline;color:var(--ink);font-weight:600}
+.admin-tasks{line-height:1.5rem}
+.connected main :is(.admin-tasks,.admin-tasks+p) a{font-size:1rem;text-decoration:underline;color:var(--ink);font-weight:500}
 .connected main .admin-tasks+p a{font-size:.875rem;font-weight:500}
-.admin-tasks p{margin:.25rem 0 0}
-.admin-tasks+p{margin:1.5rem 0}
+.admin-tasks p{margin:.25rem 0 0;line-height:1.25rem}
+.admin-tasks+p{margin:1.5rem 0;line-height:1.25rem}
 .connected main .admin-tasks+p a{color:inherit;font-weight:400}
 .connected .admin-stats section{min-height:6.5rem}
-.admin-stats strong{display:block;margin-top:.5rem;line-height:1.28}
-.admin-stats small{letter-spacing:normal;text-transform:none;font-size:.75rem}
-.admin-stats .pending{color:light-dark(#a35910,#ffbb74)}
-.admin-stats strong{font-size:1.75rem;font-weight:600;letter-spacing:-.03em}
+.admin-stats strong{display:block;margin-top:.5rem;line-height:1.25;font-variant-numeric:tabular-nums}
+.admin-stats small{display:block;letter-spacing:normal;text-transform:none;font-size:.75rem;font-weight:500;line-height:1.625}
+.admin-stats .pending{color:var(--warning)}
+.admin-stats strong{font-size:1.75rem;font-weight:600;letter-spacing:-.025em}
+@media(min-width:40rem){.admin-stats strong{font-size:2rem}}
 .admin-groups{grid-template-columns:repeat(2,minmax(0,1fr));gap:1.5rem}
-.connected .admin-groups h2{margin:0;font-size:.875rem;line-height:1.25rem}
-.connected .admin-groups>div>p{margin:0 0 .625rem;font-size:.75rem;line-height:1rem}
-.admin-groups a{display:flex;align-items:center;color:var(--ink);gap:.875rem;background:var(--paper);border:1px solid var(--edge);margin-top:.65rem;border-radius:1rem;padding:1rem;min-height:5rem}
+.connected .admin-groups h2{margin:0 .25rem;font-size:.875rem;line-height:1.25rem}
+.connected .admin-groups>div>p{margin:0 .25rem .625rem;font-size:.75rem;line-height:1rem}
+.admin-groups a{display:flex;align-items:center;color:var(--ink);gap:.875rem;background:var(--paper);border:1px solid var(--edge);margin-top:.625rem;border-radius:1.125rem;padding:.875rem;min-height:4.625rem;box-shadow:var(--card-shadow)}
 .admin-groups a:hover{border-color:var(--button);text-decoration:none}
 .admin-groups a span{display:grid;place-items:center;background:var(--soft);color:var(--accent);border-radius:.7rem;width:2.5rem;height:2.5rem;flex:none}
-.admin-groups a div{min-width:0;flex:1;font-size:1rem}
-.admin-groups a p{margin:0;font-weight:400;line-height:1.4;overflow-wrap:anywhere}
+.admin-groups a div{min-width:0;flex:1;font-size:1rem;line-height:1.5rem}
+.admin-groups a p{margin:0;font-weight:400;line-height:1.25rem;overflow-wrap:anywhere}
 .admin-groups a>.glyph{color:var(--muted);opacity:0}.admin-groups a:is(:hover,:focus-visible)>.glyph{opacity:1}
 .admin-groups a b{font-size:.75rem;background:var(--coral);color:var(--on-coral);border-radius:1rem;margin-left:.5rem;padding:.1rem .375rem}
 @media(max-width:63.99rem){.admin-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.admin-groups{grid-template-columns:100%}}
@@ -402,31 +407,35 @@ main .permission-account{display:flex;align-items:center;gap:.75rem;padding:.75r
 .connected .period-filter{display:flex;align-items:end;flex-wrap:wrap;gap:.75rem;padding:1rem;margin:1.5rem 0;border-radius:1.2rem;background:var(--paper);border:1px solid var(--edge)}
 .connected :is(.period-filter,form[action="/pointage/bilan"]) label{margin:0;flex:1 1 11rem;min-width:0}
 .connected :is(.period-filter,form[action="/pointage/bilan"]) button{margin:0}
-.connected form[action="/pointage/bilan"]{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.75rem;align-items:end;padding:1.5rem;background:var(--paper);border:1px solid var(--edge);border-radius:1.125rem;margin:1.25rem 0}
+.connected form[action="/pointage/bilan"]{display:grid;box-shadow:var(--card-shadow);grid-template-columns:repeat(5,minmax(0,1fr));gap:.75rem;align-items:end;padding:1.5rem;background:var(--paper);border:1px solid var(--edge);border-radius:1.125rem;margin:1.25rem 0}
 .connected form[action="/pointage/bilan"] label{line-height:1.25rem}
 .connected form[action="/pointage/bilan"] :is(select,input[type=date]){margin:.25rem 0 0;min-height:2.375rem;height:2.375rem}
-.connected form[action="/pointage/bilan"] button{min-height:2.5rem;padding:.5rem .75rem;color:var(--ink);font-weight:600}
+.connected form[action="/pointage/bilan"] button{min-height:2.5rem;font-size:.875rem;line-height:1.25rem;padding:.5rem .75rem;color:var(--ink);font-weight:600}
 .period-totals{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.75rem}
 @media(min-width:40.01rem) and (max-width:70rem){
   .connected form[action="/pointage/bilan"],.period-totals{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
-.period-notice{margin:1.25rem 0}
+.connected .period-notice{margin:1.25rem 0;line-height:1.625;background:light-dark(#e9f2fc,#16283d);color:var(--ink);border-color:color-mix(in oklab,var(--info) 20%,transparent);border-radius:11px}
+.connected .period-notice .glyph{color:var(--info)}
 .connected main .period-report{margin:0 0 1.25rem}
 .connected .period-report h2{margin:0}
+.connected main .period-report>p.meta{margin:1rem 0}
+.connected .period-report table :is(th,td):last-child{padding-right:0;white-space:normal}
+.connected .period-report summary{font-weight:400}
 .connected .period-report .meta,.connected main .period-report+p.meta{font-size:.75rem;line-height:1rem}
 .period-report table{width:100%;text-align:left;border-collapse:collapse;line-height:1.25rem}
 .period-report :is(th,td){text-align:left;vertical-align:top;white-space:nowrap;overflow-wrap:normal;padding:.75rem .75rem .75rem 0;border-bottom:1px solid var(--edge)}
 .period-report thead th{padding-block:.5rem}
 .period-report tbody th{font-weight:500}
 .period-report small,.period-report td span{font-size:.75rem;color:var(--muted);line-height:1rem}
-.period-report small{display:block}
+.period-report small{display:block;text-transform:none;letter-spacing:normal}
 .period-report ul{list-style:none;padding:0}
 .period-report li{margin-top:.5rem}
 .period-report a{text-decoration:underline}
 .connected .period-totals section{margin:0}
 .connected main .period-totals h2{font-size:.875rem;line-height:1.25rem;font-weight:400;margin:0 0 .5rem;color:var(--muted)}
-.period-totals strong{display:block;font-size:1.5rem;line-height:2rem;font-weight:600;letter-spacing:-.03em}
-.connected .period-totals p{font-size:.8rem;margin:.5rem 0 0}
+.period-totals strong{display:block;font-size:1.5rem;line-height:2rem;font-weight:600;font-variant-numeric:tabular-nums}
+.connected .period-totals p{font-size:.75rem;line-height:1rem;margin:.5rem 0 0}
 .reset-target{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem;margin:.75rem 0}
 @media(max-width:39.99rem){.reset-target{grid-template-columns:minmax(0,1fr)}}
 .reset-target dt{color:var(--muted)}.reset-target dd{margin:0;overflow-wrap:anywhere;font-weight:500}
@@ -462,7 +471,6 @@ main .permission-account{display:flex;align-items:center;gap:.75rem;padding:.75r
   .period-totals{grid-template-columns:1fr;gap:.75rem}
   .connected form[action="/pointage/bilan"]{display:grid;grid-template-columns:1fr;gap:.75rem;padding:1.25rem;margin:1.25rem 0}
   .connected main .period-totals section{padding:1.25rem}
-  .connected main .period-totals p{font-size:.75rem;line-height:1rem}
 }
 .avatar .preview g:has(image[data-local]) > :not([data-local]){visibility:hidden}
 .calfilters.clock-filter{align-items:flex-end;gap:.5rem;margin-block:2rem}
@@ -626,9 +634,10 @@ a.back,.leave-impact h2{display:inline-flex;align-items:center;gap:.45rem;color:
  .now-counts section:last-child{grid-column:span 2}
 }
 
-.connected main .rights-summary,.connected main .rights-summary+section{margin-top:1.25rem}
-.rights-summary p{margin:.75rem 0 0;line-height:1.43}
-.rights-summary strong{color:var(--ink);font-weight:600}
+.connected main .rights-summary,.connected main .rights-summary+section{margin-top:1.25rem;padding:1.25rem}
+.connected main .rights-summary+section>.reset-warning{margin-top:1rem}
+.rights-summary p{margin:.75rem 0 0;line-height:1.25rem}
+.rights-summary strong{color:var(--ink)}
 .connected main .rights-summary h2{margin-bottom:0;font-size:1rem}
 .connected main .logbook-filters{display:flex;flex-wrap:wrap;gap:.75rem;align-items:end;margin:0 0 1.5rem;padding:1.25rem;background:var(--paper);border:1px solid var(--edge);border-radius:1.25rem}
 .logbook-filters :is(label,button){margin:0;min-width:0;max-width:100%}
@@ -1603,6 +1612,10 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 .empty-mail>.glyph{width:3rem;height:3rem;padding:.5rem;border-radius:1rem;background:var(--soft);color:var(--faint);display:block;margin:auto}
 .connected main .empty-mail h2{margin:1rem 0 .5rem;line-height:1.5rem}
 .connected main .empty-mail p{max-width:28rem;margin:0 auto 1.25rem;line-height:1.625}
+.connected main .empty-handover{max-width:48rem}
+.connected main .empty-handover .empty-mail .glyph{padding:.625rem;color:var(--faint);background:var(--soft)}
+.connected main .empty-handover .empty-mail p{margin-bottom:0}
+@media(min-width:40rem){.connected main .empty-handover .empty-mail{padding-block:3rem}}
 .connected main .notification-list{padding:0;margin:0}
 .notification-list article{margin:0;padding:.875rem 1.25rem;display:flex;align-items:flex-start;flex-wrap:nowrap;gap:.75rem;line-height:1.25rem;border:none}
 .notification-list article+article{border-top:1px solid var(--edge)}
@@ -1831,55 +1844,68 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 .prepare-schedule button{margin:0}
 
 /* Rattachements et catalogue des événements */
-.connected main :is(.member-total,.member-filter){padding:1.25rem}
+.connected main .member-total a{min-height:2.25rem;padding:.4375rem .75rem;line-height:1.25rem}
+.member-total a .glyph{width:1rem;height:1rem;color:var(--accent)}
+.connected main .member-total+.member-filter{margin-top:1.25rem}
+#member-search input[type=search]::placeholder{color:var(--faint)}
+.member-total .member-face{font-size:2.625rem;line-height:1;box-shadow:0 0 0 1px var(--edge),0 1px 3px rgb(22 24 29/.09)}
+.connected main .member-total h2{letter-spacing:normal}
 .member-total,.member-row summary{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap}
 .connected main .member-total h2,.connected main .member-total p,.member-filter p{margin:0}
 .connected main .member-total p{font-size:.75rem;line-height:1rem}
 .member-total>div:nth-child(2){flex:1 1 14rem}
 .member-face{width:3rem;height:3rem;border-radius:50%;font-size:2.25rem;display:grid;place-items:center;background:var(--soft)}
 .member-face img{border-radius:50%;width:100%;height:100%}
-#member-search input[type=search]{flex:1 1 15rem;margin:0;height:2.75rem;padding-left:2.25rem}
+.member-total .member-face,.event-editor h3>span:has(.badge-tint){position:relative;isolation:isolate;background:var(--paper)}
+.badge-tint{position:absolute;inset:0;pointer-events:none;z-index:-1}
+#member-search input[type=search]{font-size:1rem;line-height:1.5rem;flex:1 1 15rem;margin:0;height:2.75rem;padding-left:2.25rem}
 #member-search{position:relative}
 #member-search>.glyph{position:absolute;left:.75rem;top:.875rem;width:1rem;height:1rem;color:var(--muted)}
-.connected main .member-filter p{font-size:.75rem;line-height:1.625;margin:.875rem 0 0}
+.connected main .member-filter p{font-size:.75rem;line-height:1.625;margin:.75rem 0 0}
 .connected main .member-list{padding:0;margin:1rem 0;border-radius:1rem}
-.member-row{padding:.75rem 1rem}
+.member-row{padding:.75rem 1.25rem}
+@media(max-width:39.99rem){.member-row{padding-inline:1rem}}
 .member-row+.member-row{border-top:1px solid var(--edge)}
 .member-row summary .current-team{margin-left:auto}
-.current-team+.member-kind{margin-left:0}
+@media(min-width:48.01rem){.current-team+.member-kind{margin-left:0}}
 .member-list p[role=status]{padding:1rem}
-.connected .member-scope{display:flex;flex-wrap:wrap;justify-content:start;padding:.25rem;background:var(--sunken);border:1px solid var(--edge);border-radius:.65rem}
-#member-search .member-scope button{color:var(--muted);background:none;min-height:2rem;padding:.375rem .625rem;border-radius:.5rem;font-size:.875rem;line-height:1.25rem;font-weight:500;box-shadow:none;border:0}
-#member-search .member-scope button[aria-pressed=true]{color:var(--ink);background:var(--paper)}
+.connected .member-scope{display:flex;gap:0;flex-wrap:wrap;justify-content:start;padding:.25rem;background:var(--sunken);border:1px solid var(--edge);border-radius:.65rem}
+#member-search .member-scope button{color:var(--muted);background:none;min-height:2.125rem;padding:.375rem .75rem;border-radius:.5rem;font-size:.875rem;line-height:1.25rem;font-weight:500;box-shadow:none;border:0}
+#member-search .member-scope button[aria-pressed=true]{color:var(--ink);background:var(--paper);box-shadow:0 1px 3px rgb(22 24 29/.12)}
 @media(max-width:48rem){.member-row .current-team{display:none}.member-scope{width:100%}}
-.member-row summary{cursor:pointer;list-style:none;font-weight:600;line-height:1.25rem}
+.connected main .member-row summary{color:var(--ink);cursor:pointer;list-style:none;font-weight:600;line-height:1.25rem}
 .member-row summary svg{width:2rem;height:2rem;border-radius:50%}
 .member-row summary svg rect{fill-opacity:.3}
 .member-row summary small{line-height:1rem;display:block;color:var(--muted);font-size:.75rem;font-weight:400;text-transform:none;letter-spacing:normal}
-.member-kind{line-height:1rem;font-weight:500;background:light-dark(#edf6ff,#162940);color:light-dark(#145595,#91c8ff);border-radius:1rem;padding:.25rem .625rem;margin-left:auto;font-size:.75rem}
-.connected main .event-config>h2{display:flex;align-items:center;gap:.5rem;font-size:1.125rem;margin:0}
-.event-config>h2 svg{color:var(--accent)}
+.member-kind{line-height:1.03125rem;font-weight:500;background:light-dark(#e9f2fc,#16283d);color:var(--info);box-shadow:inset 0 0 0 1px color-mix(in oklab,var(--info) 15%,transparent);border-radius:1rem;padding:.25rem .625rem;margin-left:auto;font-size:.75rem}
+.connected main .event-config>h2{display:flex;align-items:center;gap:.5rem;font-size:1.125rem;line-height:1.75rem;margin:0}
+.event-config>h2 svg{color:var(--accent);width:1.25rem;height:1.25rem}
 .event-config>p{margin:.25rem 0 .75rem;line-height:1.25rem}
-.event-config>span{display:inline-block;font-size:.75rem;border-radius:1rem;background:var(--sunken);color:var(--muted);padding:.25rem .625rem}
-.event-editor{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr));align-items:end;gap:.75rem;padding:1.25rem;border:1px solid var(--edge);background:var(--paper);border-radius:1.125rem;margin:1rem 0}
-.event-editor h3{display:flex;align-items:center;gap:.75rem;margin:0 0 .25rem;grid-column:1/-1;font-weight:600;font-size:1rem}
-.event-editor h3>span{background:var(--soft);padding:.625rem;font-size:1.25rem;border-radius:.75rem}
-.event-editor h3 small{display:block;text-transform:none;letter-spacing:normal;font-size:.75rem;color:var(--muted);font-weight:400}
-.event-editor h3 b{margin-left:auto;background:var(--soft);border-radius:1rem;padding:.25rem .625rem;font-weight:500;font-size:.75rem}
-.connected .event-editor label,.connected .event-editor button{margin:0}
+.event-config>span{display:block;font-size:.75rem;line-height:1.03125rem;font-weight:500;box-shadow:inset 0 0 0 1px var(--edge);border-radius:1rem;background:var(--sunken);color:var(--muted);padding:.25rem .625rem}
+.event-editor{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr));align-items:end;gap:.75rem;padding:1rem;border:1px solid var(--edge);background:var(--paper);border-radius:1.125rem;margin:1rem 0;box-shadow:var(--card-shadow)}
+.event-editor h3{display:flex;align-items:center;gap:.75rem;margin:0 0 .25rem;grid-column:1/-1;font-weight:600;font-size:1rem;line-height:1.5rem;letter-spacing:-.025em}
+.event-editor h3>span{display:grid;place-items:center;flex:none;width:2.75rem;height:2.75rem;background:color-mix(in srgb,var(--button) 20%,var(--paper));font-size:1.5rem;font-weight:400;line-height:2rem;border-radius:11px}
+.event-editor h3 small{display:block;line-height:1rem;text-transform:none;letter-spacing:normal;font-size:.75rem;color:var(--muted);font-weight:400}
+.event-editor h3 b.active{background:light-dark(#e4f6ed,#0d3228);color:light-dark(#137348,#5bdaa0);box-shadow:inset 0 0 0 1px rgb(16 185 129/.15)}
+.event-editor h3 b{margin-left:auto;line-height:1.03125rem;letter-spacing:normal;background:var(--soft);border-radius:1rem;padding:.25rem .625rem;font-weight:500;font-size:.75rem}
+.connected .event-editor label,.connected .event-editor button{margin:0;line-height:1.25rem;font-size:.875rem}
 .event-editor label>span{display:flex;align-items:center;gap:.5rem;height:2.5rem;margin-top:.25rem}
 .event-config{position:relative}
 .event-config+.event-config{margin-top:2rem}
 .event-config .event-add>summary,.event-buttons summary{display:flex;gap:.5rem;align-items:center;width:fit-content;font-weight:500;cursor:pointer;font-size:.875rem;list-style:none}
-.event-config .event-add>summary{padding:.5rem 1rem;margin-top:1rem;border:1px solid var(--edge);border-radius:.65rem;min-height:2.5rem;color:var(--ink)}
+.event-config .event-add>summary{font-weight:600;line-height:1.25rem;background:var(--paper);box-shadow:0 1px 2px rgb(22 24 29/.06);padding:.5rem 1rem;margin-top:1rem;border:1px solid var(--edge);border-radius:.65rem;min-height:2.5rem;color:var(--ink)}
 .event-buttons{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--edge);padding-top:1rem;margin-top:.25rem;gap:.75rem;flex-wrap:wrap}
 .event-buttons summary{color:var(--muted)}
 .event-buttons summary svg,.event-add summary svg{width:1rem;height:1rem}
-.event-editor input:not([type=checkbox]){margin:.25rem 0 0;height:2.5rem}
+.connected main .event-editor label input:not([type=checkbox]){margin:.375rem 0 0;height:2.5rem;display:block}
+.connected main .event-editor label input:not([type=color],[type=checkbox]){padding-inline:.75rem;font-family:inherit;font-weight:400}
+.connected main .event-editor input[name=emoji]{font-size:1rem}
+.connected main .event-editor label>span{margin-top:.375rem;padding:0 .75rem;border-radius:11px;border:1px solid var(--edge);gap:.75rem}
+.connected main .event-editor [type=checkbox]{width:1rem;height:1rem;margin:0}
 .event-editor input[type=color]{padding:.25rem;width:100%}
 @media(min-width:64rem){
-  .event-config>span{position:absolute;right:0;top:.75rem}
-  .event-editor{grid-template-columns:minmax(0,1fr) 8rem 8rem 6.5rem 8rem}
+  .event-config>span{position:absolute;right:0;top:1.71875rem}
+  .event-editor{grid-template-columns:minmax(0,1fr) 8rem 8rem 7rem 8rem}
   .event-editor.reminder{grid-template-columns:9rem minmax(0,1fr) 6.5rem 8rem}
 }
 .connected .banner-panels>details{padding:1.25rem;border-radius:1.125rem}
@@ -1925,6 +1951,10 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 .connected .editor-card>form:first-of-type label{display:grid;gap:.375rem;margin:0;font-size:.875rem;font-weight:500;color:var(--ink);line-height:1.25rem}
 .connected .editor-card label :is(input:not([type=checkbox],[type=color]),textarea,select){margin:0;background:var(--paper);padding:.5rem .875rem;height:2.75rem;font-size:1rem;line-height:1.5rem;font-weight:400}
 .connected main .editor-card label textarea{height:6rem}
+.connected nav.editor-pick>a:not([aria-current]){background:none}
+.connected nav.editor-pick>a[aria-current]:first-child{padding-inline:.8125rem;font-weight:600;box-shadow:var(--primary-shadow)}
+.connected main nav.editor-pick+.editor-card label textarea{height:6rem}
+.connected main nav.editor-pick+.editor-card label textarea::placeholder{color:var(--faint)}
 .connected .editor-card>form:first-of-type label:has(input[type=checkbox]){display:flex;align-items:center;gap:.5rem}
 .connected .editor-card input[type=checkbox]{width:1.25rem;height:1.25rem;margin:0}
 .connected .editor-card p{color:var(--muted);font-size:.75rem;line-height:1rem;margin:.375rem 0 0}

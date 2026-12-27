@@ -498,8 +498,8 @@ pub(super) async fn inbox(State(app): State<App>, Extension(u): Extension<Option
            h1{"Mes relais"}
            p{"Les collègues qui vous demandent d’assurer leur relais. Consultez leur passation, puis confirmez ou déclinez."}
            @if items.is_empty(){
-               section{h2{"Aucun relais demandé"}
-                   p{"Les sollicitations qui vous sont adressées apparaîtront ici. Choisir votre nom dans une demande ne vaut jamais votre accord."}
+               section.empty-handover{div.empty-mail{(icons::icon("Users")) h2{"Aucun relais demandé"}
+                   p{"Les sollicitations qui vous sont adressées apparaîtront ici. Choisir votre nom dans une demande ne vaut jamais votre accord."}}
                }
            }@else{p.meta{(total)" en attente de réponse"}}
            @for (i,(_,_,_,recent,content)) in items.into_iter().enumerate(){@if i<100||recent<=100{(content)}}

@@ -43,7 +43,11 @@ fn config_actions(id: &str, order: i64, active: bool) -> Markup {
 }
 fn edit_type(t: &TypeRow) -> Markup {
     html! {form.event-editor method="post"{
-        @if !t.id.is_empty(){h3{span{(&t.emoji)}div{(&t.label)small{"Ordre "(t.sort_order)}}b{(if t.active{"Actif"}else{"Inactif"})}}}
+        @if !t.id.is_empty(){h3{span{
+            @if let Ok(Some(color))=crate::daily::normalize_hex_color(Some(&t.color)){
+                svg.badge-tint width="44" height="44" aria-hidden="true"{rect width="44" height="44" rx="11" fill=(color) fill-opacity="0.2"{}}
+            }
+            (&t.emoji)}div{(&t.label)small{"Ordre "(t.sort_order)}}b.active[t.active]{(if t.active{"Actif"}else{"Inactif"})}}}
         input type="hidden" name="kind" value="type";
         label{"Libellé" input name="label" required maxlength="80" value=(&t.label);}
         label{"Emoji" input required maxlength="16" name="emoji" value=(&t.emoji);}
@@ -53,7 +57,7 @@ fn edit_type(t: &TypeRow) -> Markup {
 }
 fn edit_reminder(r: &ReminderRow) -> Markup {
     html! {form.event-editor.reminder method="post"{
-        @if !r.id.is_empty(){h3{span{(icons::icon("Bell"))}div{(&r.label)small{(r.days_before)" jour(s) avant l’événement"}}b{(if r.active{"Actif"}else{"Inactif"})}}}
+        @if !r.id.is_empty(){h3{span{(icons::icon("Bell"))}div{(&r.label)small{(r.days_before)" jour(s) avant l’événement"}}b.active[r.active]{(if r.active{"Actif"}else{"Inactif"})}}}
         input type="hidden" name="kind" value="reminder";
         label{"Jours avant" input required type="number" min="0" max="366" name="daysBefore" value=(r.days_before);}
         label{"Libellé" input name="label" required maxlength="80" value=(&r.label);}
