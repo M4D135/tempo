@@ -595,7 +595,7 @@ fn adjustment(form: Element) -> Result {
         let amount = quantity.value_as_number();
         let delta = if amount.is_finite() && quantity.check_validity() { amount } else { 0.0 };
         let projected = if subtract.checked() { balance - delta } else { balance + delta };
-        preview.set_text_content(Some(&format!("{balance} → {projected} j").replace('.', ",")));
+        preview.set_text_content(Some(&format!("{balance} j → {projected} j").replace('.', ",")));
         output.remove_attribute("hidden")
     };
     listen(&form, "input", update.clone())?;
@@ -635,6 +635,21 @@ fn bind_color(root: Element) -> Result {
 }
 
 pub(super) fn setup(doc: &Document) -> Result {
+    if let Some(form) = doc.get_element_by_id("record-absence") {
+        let start = input(&form, "startDate")?;
+        let end = input(&form, "endDate")?;
+        let single = get(&form, ".single-day")?;
+        let multiple = get(&form, ".multi-day")?;
+        let update = move |_: Event| {
+            let same = start.value() == end.value();
+            single.toggle_attribute_with_force("hidden", !same)?;
+            multiple.toggle_attribute_with_force("hidden", same)?;
+            Ok(())
+        };
+        listen(&form, "input", update.clone())?;
+        listen(&form, "change", update)?;
+        changed(&form)?;
+    }
     if let Some(form) = doc.get_element_by_id("celebrations") {
         let picker = get(&form, ".glyph-picker")?;
         let symbol = input(&form, "birthdayEmoji")?;

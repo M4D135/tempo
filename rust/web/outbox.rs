@@ -318,10 +318,10 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
         ("FAILED", "En échec"),
     ];
     let detail = |s: &str| match s {
-        "smtp_not_configured" => "Envoi e-mail désactivé",
+        "smtp_not_configured" => "Envoi email désactivé",
         "expired" => "Délai de livraison dépassé",
         "attempts_exhausted" => "Nombre maximal de tentatives atteint",
-        "delivery_failed" => "Le serveur e-mail n’a pas accepté la livraison",
+        "delivery_failed" => "Le serveur email n’a pas accepté la livraison",
         "recipient_or_event_inactive" => "Événement dépassé ou destinataire non éligible",
         _ => "Livraison non aboutie",
     };
@@ -332,16 +332,20 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
             h1{"Livraison des notifications"}
             p{"Suivi des événements email conservés pour votre organisation."}
             @if config::smtp_configured(){div.info-panel{"L’envoi e-mail est configuré."}}
-            @else{div.reset-warning.delivery-warning{span aria-hidden="true"{"⚠︎"} div{"L’envoi email n’est pas configuré. Les notifications restent disponibles dans Tempo. Les anciens emails ne seront pas envoyés en bloc lors de l’activation."}}}
+            @else{div.reset-warning.delivery-warning{(icons::icon("TriangleAlert")) div{"L’envoi email n’est pas configuré. Les notifications restent disponibles dans Tempo. Les anciens emails ne seront pas envoyés en bloc lors de l’activation."}}}
             dl.delivery-counts{
                 @for (code,label) in labels{
                     div{dt{(label)}dd{(totals.iter().find(|t|t.0==code).map_or(0,|t|t.1))}}
                 }
             }
-            h2{"Derniers événements de livraison"}
+            h2 id="delivery-events"{"Derniers événements de livraison"}
             @if latest.is_empty(){p{"Aucun échec ni envoi ignoré enregistré."}}
-            @for (attempts,error,PgCivil(date),_) in latest{article{strong{(detail(&error))}p{(attempts)" tentative(s) · "(date.and_utc().with_timezone(&u.zone).format("%d/%m/%Y à %H:%M"))}}}
-            p{"Les messages expirent après 24 heures. La remise confirme leur acceptation par le serveur e-mail."}
+            @else{section.delivery-events aria-labelledby="delivery-events"{
+                @for (attempts,error,PgCivil(date),_) in latest{
+                    div{span{(detail(&error))}span{(attempts)" tentative(s) · "(date.and_utc().with_timezone(&u.zone).format("%d/%m/%Y %H:%M"))}}
+                }
+            }}
+            p{"Les messages dépassés expirent après 24 heures. Le statut de remise confirme l’acceptation par le serveur email, sans garantir la lecture ni l’arrivée dans la boîte de réception."}
             a href="/admin/notifications"{"Actualiser le suivi"}
         },
         true,

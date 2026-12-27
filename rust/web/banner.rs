@@ -164,7 +164,7 @@ pub(super) async fn scoped(c: &Config, u: &User, scope: Option<&[String]>) -> Re
         }
     }
     Ok(html! {@if !items.is_empty(){link rel="stylesheet" href="/bandeaux.css";} @for (t,p,m) in items{
-        section.daily class=(views::class(t,&p.appearance)) aria-label="Message du jour"{
+        section.daily.(views::class(t,&p.appearance)) aria-label="Message du jour"{
             strong{(&t.name) @if let Some(label)=&p.label{" · "(label)}}
             p{(m.text)}
             @if let Some(a)=m.author{small{(a)}}

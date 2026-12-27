@@ -195,9 +195,12 @@ fn daily_totals(v: &View) -> Markup {
 fn table(v: &View, links: &[String]) -> Result<Markup> {
     let wide = is_wide_calendar_choice(&v.base.choice);
     let compact = v.base.choice.display == CalendarDisplay::Compact;
+    let yearly = v.base.choice.period == CalendarPeriod::Annee;
+    let per_day = wide && (!yearly || compact);
+    let weeks = if wide { calendar_week_columns(&v.win.start, &v.win.end).map_err(|_| invalid())? } else { Vec::new() };
     let mut columns = Vec::new();
-    if wide {
-        for week in calendar_week_columns(&v.win.start, &v.win.end).map_err(|_| invalid())? {
+    if wide && !per_day {
+        for week in &weeks {
             let a = v.win.days.partition_point(|s| s < &week.start);
             let b = v.win.days.partition_point(|s| s <= &week.end);
             if a < b {
@@ -227,6 +230,14 @@ fn table(v: &View, links: &[String]) -> Result<Markup> {
             }
         }
     }
+    let record_day = v
+        .win
+        .selected_day
+        .clone()
+        .unwrap_or_else(|| if v.data.days.contains(&v.today) { v.today.to_string() } else { v.win.start.clone() });
+    let teams = positions(v);
+    let grouped = v.scope.global() || v.scope.selected.my_teams;
+    let marked_days = !wide && v.labels.values().flatten().any(|m| matches!(m.kind, "Férié" | "Vacances scolaires"));
     let index = v.data.members.iter().enumerate().map(|(i, m)| (&m.person.id, i)).collect::<HashMap<_, _>>();
     Ok(html! {
     div.planning-frame{
@@ -238,7 +249,13 @@ fn table(v: &View, links: &[String]) -> Result<Markup> {
                     (if wide{"Les numéros de semaine ouvrent le détail."}else{"Cliquez une journée pour voir tous les détails."})}
             }@else{
             h2{"Planning" (period_title(v))}
-            p{(if wide{"Les colonnes regroupent les demi-journées par semaine."}else{"Chaque journée est divisée en deux : M = matin, A = après-midi."})}
+            p{(if per_day{"Une colonne par jour, coupée en deux : matin en haut, après-midi en bas. Les numéros de semaine ouvrent le détail."}else if wide{"Une colonne par semaine ; cliquez un numéro de semaine pour l’ouvrir en détail."}else{"Chaque journée est divisée en deux : M = matin, A = après-midi."})}
+            }
+        }
+        @if grouped && teams.len()>1{
+            div.fold-groups role="group" aria-label="Groupes d’équipe" hidden{
+                button.secondary type="button" data-fold="all"{(icons::icon("ChevronsDownUp"))"Tout replier"}
+                button.secondary type="button" data-fold="none"{(icons::icon("ChevronsUpDown"))"Tout déplier"}
             }
         }
         @match v.scope.minimum{
@@ -249,24 +266,60 @@ fn table(v: &View, links: &[String]) -> Result<Markup> {
         @if v.data.days.contains(&v.today){button.secondary id="grid-today" hidden type="button"{(icons::icon("LocateFixed"))"Aller à aujourd’hui"}}
     }
     div.scroll tabindex="0" role="region" aria-label="Planning des équipes"{
-    table class=(if compact{"cal compact"}else{"cal"}) {
+    table.cal.compact[compact].wide[wide].per-day[per_day].six-months[v.base.choice.period==CalendarPeriod::Semestre].annual[yearly].with-markers[marked_days].short-week[v.data.days.len()==7] {
+    @if !compact && !wide || per_day{
+        colgroup{col;@for _ in &columns{col.day-column;}}
+    }
     thead{
-    @if wide{tr{th scope="col"{"Mois"} @for (name,n) in groups{th scope="colgroup" colspan=(n){(name)}}}}
-    tr{th scope="col"{"Personne"}
+    @if wide{tr.month-row{th scope="col"{(&v.win.start[..4])} @for (name,n) in groups{th scope="colgroup" colspan=(n){(name)}}}}
+    @if per_day{
+        tr.week-row{th scope="row"{"Semaine"}
+            @for week in &weeks{
+                @let start=week.days.first().ok_or_else(invalid)?;
+                @let href=v.nav.week(&v.base,start).map_err(|_|invalid())?;
+                th scope="colgroup" colspan=(week.days.len()) .today[compact && week.days.contains(&v.today.to_string())]{
+                    a href=(href) aria-label={"Semaine "(week.week)" du "(pages::date_fr(start))}{
+                        @if week.days.len()>2{"S"}(week.week)
+                    }
+                }
+            }
+        }
+        @if !compact{
+            tr.date-row{th scope="col"{"Personne"}
+                @for (i,d) in v.data.days.iter().enumerate(){
+                    @let labels=v.labels.get(d).into_iter().flatten();
+                    th scope="col" .weekend[d.weekday().number_from_monday()>=6] .today[*d==v.today] .holiday[labels.clone().any(|m|m.kind=="Férié")] .vacation[labels.clone().any(|m|m.kind=="Vacances scolaires")]{
+                        a href=(&links[i]) title={(home::long_date(*d))@for m in labels{" · "(m.kind)" "(&m.label)}}{(d.day())}
+                    }
+                }
+            }
+            tr.present-row{th scope="row"{"Présents"}
+                @for totals in &v.data.totals{
+                    @let minimum=totals.iter().filter(|c|c.scheduled>0).map(|c|c.present()).min();
+                    th.shortage[totals.iter().any(|c|c.short())] title={"Matin "(totals[0].present())" · Après-midi "(totals[1].present())}{
+                        @if let Some(n)=minimum{(n)}@else{"–"}
+                    }
+                }
+            }
+        }
+    }@else{
+    tr{th scope="col" aria-label="Personne"{@if !compact||wide{"Personne"}}
     @for (a,b,label,href) in &columns{
     @let days=&v.data.days[*a..*b];
     @let marked=|kind:&str|days.iter().any(|d|v.labels.get(d).is_some_and(|list|list.iter().any(|m|m.kind==kind)));
-    th scope="col" .today[days.contains(&v.today)] .vacation[marked("Vacances scolaires")] .holiday[marked("Férié")]{
+    th scope="col" .weekend[!wide && days[0].weekday().number_from_monday()>=6] .today[days.contains(&v.today)] .vacation[marked("Vacances scolaires")] .holiday[marked("Férié")]{
     a href=(href){
         @if wide{(label)}
-        @else if compact{(weekday(days[0]))". "(days[0].day())}
+        @else if compact{(weekday(days[0]).to_lowercase())". "(days[0].day())}
         @else{(days[0].day()) small{(weekday(days[0]).to_lowercase())"."}}
     }
     @if marked("Férié"){small.holiday-title{(icons::icon("PartyPopper"))"Férié"}}
     @if marked("Vacances scolaires"){small.school-title title="Vacances scolaires"{(icons::icon("GraduationCap"))"Vac."}}
-    @if marked("Événement") || marked("Anniversaire") || marked("Période sensible"){span title="Repère du calendrier"{" •"}}
+    @if marked("Anniversaire"){small title="Anniversaire"{"🎂"}}
+    @if marked("Événement") || marked("Période sensible"){small title="Repère du calendrier"{" •"}}
     }
     }}
+    }
     @if !wide{
     @if v.create&&v.base.selection{
       tr id="range-row" hidden{th scope="row"{"Ma sélection"}
@@ -280,19 +333,31 @@ fn table(v: &View, links: &[String]) -> Result<Markup> {
     tr.half-labels{th scope="row"{(if compact&&v.create{"Sélection M/A"}else{"Demi-journée"})}@for _ in &v.data.days{td{div.halves{span{"M"}span{"A"}}}}}
     @if !compact{(daily_totals(v))}
     }}
-    @for group in positions(v){
-    tbody{tr class=[(v.scope.selected.team_id.as_deref()==Some(&group.id)).then_some("single-group")]{th scope="rowgroup" colspan=(columns.len()+1){(&group.name)" · "(group.placements.len())}}
+    @for group in &teams{
+    tbody{
+    @if grouped{
+        tr.group-head{th scope="rowgroup" colspan=(columns.len()+1){
+            @let count=group.placements.len();
+            button.secondary type="button" data-calendar-group=(&group.id) aria-expanded="true" disabled{
+                (icons::icon("ChevronDown"))(icons::icon("ChevronRight"))(&group.name)
+                span{"("(count)" personne"@if count>1{"s"}")"}
+            }
+        }}
+    }
     @for place in &group.placements{
     @let j=index[&place.member.id];
     @let m=&v.data.members[j];
     tr{th scope="row"{
     @if let Some(face)=v.data.portraits.get(&m.person.id){(face)}
+    @if v.recordable.contains(&m.person.id){
+        a.quick-record aria-label={"Enregistrer un congé pour "(&m.person.name)} href={"/equipe/absences?personne="(clocking::url_encode(&m.person.id))"&debut="(&record_day)"&fin="(&record_day)}{(icons::icon("Plus"))}
+    }
     (member(m))
     @if place.secondary{span.meta{" · renfort"}}
     @if !place.also_in.is_empty(){div.meta{"Également dans "(place.also_in.join(", "))}}
     }
     @for (a,b,_,_) in &columns{
-    @if wide{
+    @if wide&&!per_day{
     @let codes=(*a..*b).flat_map(|i|row(v,j,&group.id,i).map(|c|half_code(c.state))).collect::<Vec<_>>();
     @let s=summarize_week(&codes);
     td title=(week_cell_label(&s)) class={"week w"(s.level)}{
@@ -302,7 +367,11 @@ fn table(v: &View, links: &[String]) -> Result<Markup> {
     }@else{
     @let halves=row(v,j,&group.id,*a);
     td.today[v.data.days[*a]==v.today]{
-    div.halves{(badge(m,halves[0],compact))(badge(m,halves[1],compact))}
+    @if per_day{
+        div.halves role="img" aria-label={"Matin · "(annotation(m,halves[0]))" / Après-midi · "(annotation(m,halves[1]))}{
+            @for part in halves{span class=(tone(part)) title=(annotation(m,part)){}}
+        }
+    }@else{div.halves{(badge(m,halves[0],compact))(badge(m,halves[1],compact))}}
     }
     }
     }
@@ -322,7 +391,6 @@ fn absences(v: &View, i: usize) -> Markup {
     @let m=&v.data.members[j];
     @let [a,b]=v.data.cells[j][i];
     @if a.absence.is_some()||b.absence.is_some(){
-    @if v.base.choice.display==CalendarDisplay::Liste{
         @let pending=a.state==Presence::Tentative||b.state==Presence::Tentative;
         @let label=if a.absence==b.absence{annotation(m,a)}else{
             format!("Matin · {} / Après-midi · {}",annotation(m,a),annotation(m,b))
@@ -341,20 +409,22 @@ fn absences(v: &View, i: usize) -> Markup {
                 @if m.temporary{span aria-hidden="true"{" ◇"}}
             }
         }
-    }@else{
-        div.absence{strong{(member(m))}" "
-        @if a.absence==b.absence{(badge(m,a,false))}
-        @else{
-        @if a.absence.is_some(){"Matin "(badge(m,a,false))}
-        @if b.absence.is_some(){" Après-midi "(badge(m,b,false))}
-        }
-        }
-    }
     }
     }
     }
 }
-fn list(v: &View, links: &[String]) -> Markup {
+fn legend(v: &View) -> Markup {
+    html! {
+            div.list-key{
+                span.key-away{"Absence confirmée (couleur de la personne)"}
+                span.key-pending{b{"NV"}i{}" NV = demande en attente de pré-validation (y compris renvoyée pour modification) — la personne reste comptée présente"}
+                span.key-rest{"Non travaillé"}span.key-out{"Hors équipe sur ces dates"}span.key-today{"Aujourd’hui"}@if v.data.can_contract{span.key-temporary{"repère : contrat temporaire"}}
+                div.marker-key{span{b{"Jour férié"}}span{b{"Vacances scolaires"}}}
+                span{"🎂 Anniversaire · 📅 Moment d’équipe"}
+            }
+    }
+}
+fn list(v: &View, links: &[String], actions: &Markup) -> Markup {
     let long = v.data.days.len() > 31;
     let school = marker_ranges(v, "Vacances scolaires");
     let days = v
@@ -372,21 +442,35 @@ fn list(v: &View, links: &[String]) -> Markup {
         .collect::<Vec<_>>();
     html! {
         section.calendar-list{
-            h2{"Liste"(period_title(v))
-                @if v.data.days.contains(&v.today){a href="#liste-aujourdhui"{"Aller à aujourd’hui"}}
+            div.list-heading{
+                h2{"Liste"(period_title(v))
+                    @if v.data.days.contains(&v.today){a href="#liste-aujourdhui"{"Aller à aujourd’hui"}}
+                }
+                @if !actions.0.is_empty(){
+                    details.list-tools{summary aria-label="Actions et abonnements du calendrier" title="Actions et abonnements du calendrier"{(icons::icon("Ellipsis"))}(actions)}
+                }
             }
             p{(if long{"Regroupée par mois et par semaine. Seuls les jours avec un événement, une absence, un anniversaire ou un férié sont listés."}
                else{"Les journées concernées, avec les absences confirmées, les demandes en attente, les anniversaires et les moments d’équipe."})}
             @if !school.is_empty(){
-                h3{"Périodes scolaires de la vue"}
+                h3.school-heading{"Périodes scolaires de la vue"}
                 @for (start,end,m) in school{
                     a.school-range href=(&links[start]) title=[m.text.as_deref()]{
-                        (&m.label)" · "(v.data.days[start].format("%d/%m"))
-                        @if start!=end{" → "(v.data.days[end].format("%d/%m"))}
+                        (icons::icon("GraduationCap"))
+                        div{strong{(&m.label)}
+                            p{(v.data.days[start].format("%d/%m"))" → "(v.data.days[end].format("%d/%m"))
+                            @if let Some(zone)=&m.text{" · "(zone)}" · jours travaillés"}
+                        }
                     }
                 }
             }
-            @if days.is_empty(){p{"Aucun événement ni absence sur la période."}}
+            @if days.is_empty(){
+                div.empty-mail{
+                    (icons::icon("EmptyTray"))
+                    h3{"Aucune journée à lister"}
+                    p{"Aucune absence, demande, anniversaire, férié ou moment d’équipe ne correspond aux filtres sur cette période."}
+                }
+            }
             @for month in days.chunk_by(|a,b|a.1.month()==b.1.month()&&a.1.year()==b.1.year()){
                 h3{(crate::calendar::MONTH_NAMES[month[0].1.month0() as usize])" "(month[0].1.year())}
                 @for week in month.chunk_by(|a,b|a.1.iso_week()==b.1.iso_week()){
@@ -396,27 +480,29 @@ fn list(v: &View, links: &[String]) -> Markup {
                         @let holiday=markers.clone().any(|m|m.kind=="Férié");
                         @let vacation=markers.clone().any(|m|m.kind=="Vacances scolaires");
                         article.list-day.holiday[holiday].vacation[vacation] id=[(d==v.today).then_some("liste-aujourdhui")] data-today[d==v.today]{
-                            a href=(&links[i]) title=(pages::date_fr(&d.to_string())){(home::long_date(d))}
-                            @for m in markers.clone(){
-                                @match m.kind{
-                                    "Vacances scolaires"=>span.school-day title=(&m.label){" · Vacances scolaires"},
-                                    "Férié"=>span.holiday-name{" · "(&m.label)},
-                                    _=>p{(m.kind)" · "(&m.label)@if let Some(s)=&m.text{" — "(s)}},
+                            div.list-date{
+                                a href=(&links[i]) title=(pages::date_fr(&d.to_string())){(home::long_date(d))}
+                                @for m in markers.clone(){
+                                    @match m.kind{
+                                        "Vacances scolaires"=>span.school-day title=(&m.label){"· Vacances scolaires"},
+                                        "Férié"=>span.holiday-name{"· "(&m.label)},
+                                        _=>{},
+                                    }
                                 }
+                                @if absent>0{span{"· "(absent)" absent"@if absent>1{"s"}}}
                             }
-                            @if absent>0{span{" · "(absent)" absent"@if absent>1{"s"}}(absences(v,i))}
+                            @for m in markers.clone().filter(|m|!matches!(m.kind,"Vacances scolaires"|"Férié")){
+                                p{(m.kind)" · "(&m.label)@if let Some(s)=&m.text{" — "(s)}}
+                            }
+                            @if absent>0{(absences(v,i))}
                             @else if !markers.clone().any(|m|!matches!(m.kind,"Vacances scolaires"|"Férié")){p{"Personne d’absent."}}
                         }
                     }
                 }
             }
-            div.list-key{
-                span.key-away{"Absence confirmée (couleur de la personne)"}span.key-pending{"NV · demande en attente de pré-validation (y compris renvoyée pour modification) — la personne reste comptée présente"}
-                span.key-rest{"Non travaillé"}span.key-out{"Hors équipe sur ces dates"}span.key-today{"Aujourd’hui"}span{"◇ repère · contrat temporaire"}span.key-holiday{"Jour férié"}span.key-break{"Vacances scolaires"}
-                span{"🎂 Anniversaire"}span{"📅 Moment d’équipe"}
-            }
+            (legend(v))
         }
-        p.meta{"NV = demande en attente de pré-validation, y compris renvoyée pour modification. Une absence confirmée prime sur une demande en attente. Les absences non publiques s’affichent simplement « Absent ». Les anniversaires n’affichent jamais l’année de naissance ni l’âge."}
+
     }
 }
 fn heat(v: &View, i: usize, person: Option<usize>) -> (u8, String) {
@@ -427,48 +513,119 @@ fn heat(v: &View, i: usize, person: Option<usize>) -> (u8, String) {
         let [a, b] = v.data.totals[i];
         (a.scheduled + b.scheduled, a.away + b.away, a.pending + b.pending)
     };
-    let n = if scheduled == 0 { 0 } else { (3 * absent).div_ceil(scheduled) as u8 };
+    let n = if absent == 0 || scheduled == 0 {
+        0
+    } else if absent * 2 < scheduled {
+        1
+    } else if absent * 5 < scheduled * 4 {
+        2
+    } else {
+        3
+    };
     (n, format!("{} d’absence, {} en attente", half_days_label(absent), half_days_label(nv)))
+}
+fn calendar_day(v: &View, i: usize, link: &str) -> Markup {
+    let date = v.data.days[i];
+    let markers = v.labels.get(&date).into_iter().flatten();
+    let holiday = markers.clone().any(|m| m.kind == "Férié");
+    let vacation = markers.clone().any(|m| m.kind == "Vacances scolaires");
+    let shortage = v.data.totals[i].iter().any(|c| c.short());
+    html! {
+        div.day.weekend[date.weekday().number_from_monday()>=6].holiday[holiday].vacation[vacation].today[date==v.today].shortage[shortage]{
+            a data-date=(&v.win.days[i]) href=(link) aria-label={(home::long_date(date))" · "(heat(v,i,None).1)}{(date.day())}
+            @for m in markers{
+                @if m.kind=="Anniversaire"{a.birthday href=(link) title={"Anniversaire de "(&m.label)}{"🎂 "(m.label.split_whitespace().next().unwrap_or_default())}}
+                @else if m.kind!="Vacances scolaires"{div.marker title=[m.text.as_deref()]{(&m.label)}}
+            }
+            (absences(v,i))
+        }
+    }
+}
+fn detailed_calendar(v: &View, links: &[String]) -> Result<Markup> {
+    let week = v.base.choice.period == CalendarPeriod::Semaine;
+    let month = v.base.choice.period == CalendarPeriod::Mois;
+    let year = v.base.choice.period == CalendarPeriod::Annee;
+    Ok(html! {
+        section.fullmonth.calendar-list{
+            div.grid-heading{div{
+                h2{"Calendrier"(period_title(v))}
+                p{"Une case par jour : moments d’équipe, anniversaires, absences confirmées et demandes en attente. Cliquez un jour pour le détail."}
+            }}
+            @if week||month{
+                div.calendar-days.week-only[week]{
+                    @if month{
+                        @for name in WEEKDAYS{strong{(name)}}
+                        @for _ in 0..v.data.days[0].weekday().num_days_from_monday(){span.blank aria-hidden="true"{}}
+                    }
+                    @for (i,link) in links.iter().enumerate(){(calendar_day(v,i,link))}
+                }
+            }@else{
+                div.calendar-blocks.year[year]{
+                    @for layout in period_heatmap_layout(&v.win.start,&v.win.end).map_err(|_|invalid())?{
+                        div{
+                            h3{(month_name(&layout.month))" "(&layout.month[..4])}
+                            div.calendar-days{
+                                @for name in WEEKDAYS{strong{(name)}}
+                                @for key in layout.weeks.iter().flatten(){
+                                    @if let Ok(i)=v.win.days.binary_search(key){
+                                        (calendar_day(v,i,&links[i]))
+                                    }@else{span.blank aria-hidden="true"{}}
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            (legend(v))
+        }
+    })
 }
 fn months(v: &View, links: &[String]) -> Result<Markup> {
     let layouts = period_heatmap_layout(&v.win.start, &v.win.end).map_err(|_| invalid())?;
-    let map = v.base.choice.display == CalendarDisplay::Chaleur;
-    let people = if map && v.by_member { v.visible.iter().copied().map(Some).collect::<Vec<_>>() } else { vec![None] };
+    let people = if v.by_member { v.visible.iter().copied().map(Some).collect::<Vec<_>>() } else { vec![None] };
     Ok(html! {
-    @if map{p.meta{"La couleur indique la part des demi-journées d’absence confirmées. Choisissez un jour pour en voir le détail."}}
-    @for person in people{
-    @if let Some(j)=person{h2{(member(&v.data.members[j]))}}
-    div class=(if map&&v.dense{"months dense"}else if map{"months"}else{"fullmonth"}){
-    @for layout in &layouts{
-    section{
-    h3{(month_name(&layout.month))" "(&layout.month[..4])}
-    div.month{
-    @for name in WEEKDAYS{strong{(name)}}
-    @for week in &layout.weeks{
-    @for key in week{
-    @if let Ok(i)=v.win.days.binary_search(key){
-    @let d=v.data.days[i];
-    @let (level,text)=heat(v,i,person);
-    @let [a,b]=v.data.totals[i];
-    div class={"day w"(level)@if d==v.today{" today"}@if a.short()||b.short(){" shortage"}}{
-    a data-date=(key) aria-label={(pages::date_fr(key))" · "(text)} href=(&links[i]) title={(pages::date_fr(key))" · "(text)}{(d.day())
-    @if map&&v.labels.contains_key(&d){" •"}
-    @if map&&(a.short()||b.short()){" ⚠"}
-    }
-    @if !map{
-    div.meta{(count(a))" · "(count(b))}
-    @for m in v.labels.get(&d).into_iter().flatten(){div.marker{(m.kind)" · "(&m.label)}}
-    (absences(v,i))
-    }
-    }
-    }@else{span{}}
-    }
-    }
-    }
-    }
-    }
-    }
-    }
+        div.heat-key.marker-key{
+            span{b{"Jour férié"}" · plein pour tous, discontinu selon le site"}
+            span{b{"Vacances scolaires"}" · journée travaillée"}
+        }
+        @for person in people{
+            @if let Some(j)=person{h2{(member(&v.data.members[j]))}}
+            div.months.dense[v.dense].member-months[person.is_some()]{
+                @for layout in &layouts{
+                    section{
+                        div.month-heading{h3{(month_name(&layout.month))}span{(&layout.month)}}
+                        div.month{
+                            @for name in ["lu","ma","me","je","ve","sa","di"]{strong{(name)}}
+                            @for week in &layout.weeks{
+                                @for key in week{
+                                    @if let Ok(i)=v.win.days.binary_search(key){
+                                        @let d=v.data.days[i];
+                                        @let (level,text)=heat(v,i,person);
+                                        @let [a,b]=v.data.totals[i];
+                                        @let markers=v.labels.get(&d).into_iter().flatten();
+                                        @let pending=person.map_or(a.pending+b.pending>0,|j|v.data.cells[j][i].iter().any(|c|c.state==Presence::Tentative));
+                                        @let rest=person.map_or(a.scheduled+b.scheduled==0,|j|v.data.cells[j][i].iter().all(|c|matches!(c.state,Presence::NotScheduled|Presence::OutsideMembership)));
+                                        @let outside=person.is_some_and(|j|v.data.cells[j][i].iter().all(|c|c.state==Presence::OutsideMembership));
+                                        @let away=person.is_some_and(|j|v.data.cells[j][i].iter().any(|c|c.state==Presence::Away));
+                                        @let title=format!("{} · {}{}",pages::date_fr(key),if outside{"Hors équipe"}else if rest{"Non travaillé"}else{&text},if pending{" · NV"}else{""});
+                                        a.day.(format!("w{level}")).today[d==v.today].rest[rest].outside[outside].pending[pending].away[away].holiday[markers.clone().any(|m|m.kind=="Férié")].vacation[markers.clone().any(|m|m.kind=="Vacances scolaires")] data-date=(key) aria-label=(&title) href=(&links[i]) title=(&title){@if pending{span aria-hidden="true"{@if person.is_some(){"NV"}}}}
+                                    }@else{span{}}
+                                }
+                            }
+                        }
+                        div.heat-caption{
+                            @if v.today.to_string().starts_with(&layout.month){(v.today.format("%d"))" = aujourd’hui"}
+                            @else{(&layout.month[5..])"/"(&layout.month[..4])}
+                        }
+                    }
+                }
+            }
+        }
+        div.heat-scale{
+            @if v.by_member{span{"Présent"}span{"NV · demande en attente de pré-validation"}span{"Absent (absence confirmée)"}span.rest{"Non travaillé"}}
+            @else{span{"Tout le monde"}span{"1–49 % d’absents"}span{"50–79 % d’absents"}span{"80 %+ d’absents"}span.pending{"NV · demandes en attente de pré-validation"}}
+        }
+        p.meta{"La couleur indique la part des demi-journées d’absence confirmées. Choisissez un jour pour en voir le détail."}
     })
 }
 // Ne regrouper que des repères identiques sur des jours consécutifs de la fenêtre.
@@ -489,7 +646,7 @@ fn marker_ranges<'a>(v: &'a View, kind: &str) -> Vec<(usize, usize, &'a Marker)>
     }
     ranges
 }
-pub(super) fn body(v: &View) -> Result<Markup> {
+pub(super) fn body(v: &View, actions: &Markup) -> Result<Markup> {
     let links = v
         .win
         .days
@@ -498,15 +655,16 @@ pub(super) fn body(v: &View) -> Result<Markup> {
         .collect::<Result<Vec<_>>>()?;
     let content = match v.base.choice.display {
         CalendarDisplay::Planning | CalendarDisplay::Compact => table(v, &links)?,
-        CalendarDisplay::Calendrier | CalendarDisplay::Chaleur => months(v, &links)?,
-        CalendarDisplay::Liste => list(v, &links),
+        CalendarDisplay::Calendrier => detailed_calendar(v, &links)?,
+        CalendarDisplay::Chaleur => months(v, &links)?,
+        CalendarDisplay::Liste => list(v, &links, actions),
     };
     Ok(html! {
     (select(v))
     @if let Some(selected)=&v.win.selected_day&&let Ok(i)=v.win.days.binary_search(selected){(detail(v,i))}
     @if v.visible.is_empty(){p{"Aucune personne ne correspond à cette sélection."}}
     @if v.data.totals.iter().flatten().any(|c|c.short()){p.error{"⚠ Le nombre de personnes présentes passerait sous le minimum de l’équipe pour au moins une demi-journée."}}
-    @if !v.labels.is_empty(){
+    @if v.labels.values().flatten().any(|m| m.kind!="Anniversaire"){
     section.markers{
         div.marker-head{
             div{h2{"Repères de la période"}p{"Deux marqueurs qui se superposent aux présences sans les masquer."}}
@@ -523,24 +681,26 @@ pub(super) fn body(v: &View) -> Result<Markup> {
                             (icons::icon(if school{"GraduationCap"}else{"PartyPopper"}))(label)
                             @if school&&let Some(zone)=&ranges[0].2.text{span{"· "(zone)}}
                         }
+                        div.marker-links{
                         @for (start,end,m) in ranges{
                             a href=(&links[start]) title=[m.text.as_deref()]{
-                                @if school{(m.label)" "}
+                                @if school{span{(&m.label)}}
                                 b{(v.data.days[start].format("%d/%m"))
                                 @if start!=end{" → "(v.data.days[end].format("%d/%m"))}}
-                                @if !school{" "(m.label)}
+                                @if !school{span{(&m.label)}}
+                            }
                             }
                         }
                     }
                 }
             }
         }
-        @for (d,markers) in &v.labels{
-            @if let Ok(i)=v.data.days.binary_search(d){
-                @for m in markers.iter().filter(|m|!matches!(m.kind,"Vacances scolaires"|"Férié")){
-                    article{a href=(&links[i]){(pages::date_fr(&d.to_string()))}
-                        div{(m.kind)" · "(&m.label) @if let Some(text)=&m.text{" — "(text)}}
-                    }
+        @for kind in ["Période sensible","Événement"]{
+            @for (start,end,m) in marker_ranges(v,kind){
+                article{
+                    a href=(&links[start]){(pages::date_fr(&v.data.days[start].to_string()))
+                        @if start!=end{" → "(pages::date_fr(&v.data.days[end].to_string()))}}
+                    div{(m.kind)" · "(&m.label) @if let Some(text)=&m.text{" — "(text)}}
                 }
             }
         }
@@ -548,5 +708,8 @@ pub(super) fn body(v: &View) -> Result<Markup> {
     }
     @if v.base.choice.display==CalendarDisplay::Chaleur{(heat_options(v))}
     (content)
+    @if matches!(v.base.choice.display,CalendarDisplay::Calendrier|CalendarDisplay::Liste){
+        p.meta{"NV = demande en attente de pré-validation, y compris renvoyée pour modification. Une absence confirmée prime sur une demande en attente. Les absences non publiques s’affichent simplement « Absent ». Les anniversaires n’affichent jamais l’année de naissance ni l’âge."}
+    }
     })
 }

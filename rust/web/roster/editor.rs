@@ -204,12 +204,14 @@ pub(super) fn form(
         input type="hidden" name="expectedVersion" value=(head);
         input type="hidden" name="action" value="revision";
         div.presets.roster-base hidden{
-            div{(icons::icon("CalendarCog")) small{"01 · CHOISIR UNE BASE"}
-                h3{"Une organisation adaptée à l’équipe"}}
+            div.roster-title{(icons::icon("Building2")) div{
+                small{"01 · Choisir une base"}
+                h3{"Une organisation adaptée à l’équipe"}
+            }}
             p{"Choisissez un exemple, vérifiez ses changements puis appliquez-le au formulaire. Vous pourrez ajuster les horaires et les repos avant d’enregistrer."}
-            button.secondary type="button" data-preset="office"{"Bureau"}
-            button.secondary type="button" data-preset="2x8"{"Exemple 2×8"}
-            button.secondary type="button" data-preset="3x8"{"Exemple 3×8"}
+            button.secondary type="button" data-preset="office"{(icons::icon("Building2"))"Bureau"}
+            button.secondary type="button" data-preset="2x8"{(icons::icon("Sunrise"))"Exemple 2×8"}
+            button.secondary type="button" data-preset="3x8"{(icons::icon("Moon"))"Exemple 3×8"}
             div.confirm-preset hidden{
                 p{}
                 button type="button" data-confirm="apply"{"Appliquer au formulaire"}
@@ -217,16 +219,16 @@ pub(super) fn form(
             }
             p.preset-result role="status"{}
         }
+        div.roster-mode{
         label{"Applicable à partir du" input type="date" name="effectiveFrom" value=(effective.to_string()) required;}
         label{"Organisation" select name="mode"{
             option value="OFFICE" selected[s.mode==PlanningMode::Office]{"Bureau"}
             option value="CYCLE" selected[s.mode==PlanningMode::Cycle]{"Cycles"}
         }}
-        label{"Fuseau horaire" input name="timezone" value=(&s.timezone) required;}
-        label{input type="checkbox" name="respectHolidays" checked[s.respect_holidays];" Respecter les jours fériés"}
-        p{"Pour ajouter une ligne, renseignez les champs vides en fin de liste. Les lignes vierges sont ignorées."}
-        details id="horaires" open{
-            summary{"Créneaux et pauses"}
+        label{"Fuseau de l’équipe" input name="timezone" value=(&s.timezone) required;}
+        }
+        details id="horaires" aria-label="Créneaux et pauses" open{
+            summary{div.roster-title{(icons::icon("Clock3")) div{small{"02 · Définir les horaires"}h3{"Créneaux de travail"}}}}
             p{"Indiquez les pauses en minutes ou détaillez-les, par exemple 10:30/15 puis 15:00/10, séparées par un espace. Le signe + indique le lendemain."}
             input type="hidden" name="slotCount" value=(slots);
             @for i in 0..slots{
@@ -243,6 +245,8 @@ pub(super) fn form(
                 }
             }
         }
+        label{input type="checkbox" name="respectHolidays" checked[s.respect_holidays];" Respecter les jours fériés"}
+        p{"Pour ajouter une ligne, renseignez les champs vides en fin de liste. Les lignes vierges sont ignorées."}
         details{summary{"Cycles"}p{"Un code par jour, séparé par un espace. Un tiret indique un repos."}
             fieldset{legend{"Cycle par défaut"}(cycle_form("cycle",Some(&s.cycle)))}
             input type="hidden" name="cycleCount" value=((cycles.len()+1).min(20));

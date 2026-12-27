@@ -1,14 +1,35 @@
 .greeting,.greeting :is(.greeting-date,.quick,a),.my-planning .calbar,.personal-heading,.upcoming{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
-.greeting{justify-content:space-between;align-items:flex-end;gap:1.125rem;padding:0 0 2.15rem;position:relative;isolation:isolate}
-.greeting:has(.moment)::before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse 40% 105% at 1% 0%,#65a77d1c,transparent),radial-gradient(ellipse 44% 108% at 100% 0%,#c2af4921,transparent)}
-.connected .greeting h1{margin:0 0 .55rem}
+.connected main:has(>.greeting){isolation:isolate}
+.greeting{justify-content:space-between;align-items:flex-end;gap:1.25rem;padding:0 0 2.25rem;position:relative}
+.ambience{position:absolute;inset-inline:0;top:-1.5rem;pointer-events:none;user-select:none;overflow:hidden;z-index:-1;height:clamp(10rem,24vw,14rem);contain:paint;-webkit-mask-image:linear-gradient(to bottom,#000 0%,#000 58%,transparent 100%);mask-image:linear-gradient(to bottom,#000 0%,#000 58%,transparent 100%)}
+.ambience__wash{background-image:radial-gradient(34rem 15rem at 8% 0%,var(--wash-start),transparent 72%),radial-gradient(38rem 17rem at 92% 0%,var(--wash-end),transparent 74%);position:absolute;inset:0;opacity:var(--ambience-strength,0.68)}
+.ambience__halo{position:absolute;top:-58%;width:clamp(10rem,28vw,18rem);aspect-ratio:1;border-radius:999px;background:radial-gradient(
+    circle,color-mix(in srgb,var(--ambience-accent) 13%,transparent) 0%,transparent 68%
+  );filter:blur(10px);opacity:var(--ambience-halo-opacity,0.49)}
+.ambience__halo--start{left:-4rem}
+.ambience__halo--end{right:-5rem}
+.ambience__arc{position:absolute;top:-7.5rem;width:clamp(10rem,22vw,15rem);aspect-ratio:1;border:1px solid color-mix(in srgb,var(--ambience-accent) 22%,transparent);border-radius:999px;opacity:var(--ambience-arc-opacity,0.33)}
+.ambience__arc--start{left:clamp(0.5rem,6vw,5rem)}
+.ambience__arc--end{right:clamp(0.5rem,8vw,7rem);transform:scale(0.72)}
+.ambience-badge{position:relative;isolation:isolate;display:inline-flex;min-height:1.75rem;align-items:center;gap:0.38rem;padding:0.18rem 0.62rem 0.2rem 0.24rem;border:1px solid color-mix(in srgb,var(--ambience-accent) 38%,var(--edge));border-bottom-width:2px;border-radius:999px;background:linear-gradient(
+    180deg,color-mix(in srgb,var(--ambience-accent) 14%,var(--paper)) 0%,color-mix(in srgb,var(--ambience-accent) 7%,var(--paper)) 100%
+  );box-shadow:inset 0 1px 0 light-dark(rgb(255 255 255/.46),rgb(255 255 255/.1)),0 2px 0 light-dark(color-mix(in srgb,var(--ambience-accent) 18%,var(--edge)),color-mix(in srgb,var(--ambience-accent) 20%,var(--edge))),0 4px 12px light-dark(rgb(22 24 29/.055),rgb(0 0 0/.18));color:color-mix(in srgb,var(--ambience-accent) 62%,var(--ink));font-size:0.7rem;font-weight:720;line-height:1;letter-spacing:0.01em;white-space:nowrap}
+.ambience-badge::after{position:absolute;z-index:-1;inset:2px 5px auto;height:38%;border-radius:999px;background:linear-gradient(180deg,rgb(255 255 255 / 0.2),transparent);content:'';pointer-events:none}
+.ambience-badge__mark{position:relative;display:grid;width:1.3rem;aspect-ratio:1;flex:0 0 auto;place-items:center;overflow:hidden;border:1px solid color-mix(in srgb,var(--ambience-accent) 42%,transparent);border-radius:42%;background:color-mix(in srgb,var(--ambience-accent) 18%,var(--paper));box-shadow:inset 0 1px 0 rgb(255 255 255 / 0.42),0 1px 0 color-mix(in srgb,var(--ambience-accent) 20%,transparent);color:color-mix(in srgb,var(--ambience-accent) 82%,var(--ink))}
+.ambience-badge__mark::after{position:absolute;top:0.16rem;right:0.19rem;width:0.18rem;aspect-ratio:1;border-radius:999px;background:rgb(255 255 255 / 0.72);content:''}
+.ambience-badge .glyph{stroke-width:2.35;width:0.78rem;height:0.78rem}
+@media(max-width:40rem){.ambience{height:9rem}.ambience__arc{display:none}}
+@media print,(prefers-contrast:more),(forced-colors:active){.ambience{display:none}}
+@media(prefers-contrast:more),(forced-colors:active){
+ .ambience-badge,.ambience-badge__mark{border:1px solid CanvasText;background:Canvas;box-shadow:none;color:CanvasText}
+ .ambience-badge::after,.ambience-badge__mark::after{display:none}
+}
+.connected .greeting h1{margin:0 0 .5rem}
 .greeting .greeting-date{color:var(--muted)}
-.connected .greeting .greeting-date .moment{padding:.37rem .625rem;margin:0;font-size:.6875rem;line-height:1rem;border-radius:1rem}
-.greeting .moment span{display:none}
 .greeting .birthday,.greeting .greeting-date p{flex-basis:100%}
-.greeting .quick{padding-bottom:.1rem}
-.greeting .quick a{background:var(--paper);border:1px solid var(--edge);color:var(--ink);border-radius:.7rem;min-height:2.75rem;padding:.5rem 1rem}
-.greeting .quick a.tempo-primary{color:var(--on-button);background:var(--button);border-color:transparent;box-shadow:0 4px 10px color-mix(in srgb,var(--button) 15%,transparent)}
+.greeting .quick{padding-bottom:0}
+.greeting .quick a{background:var(--paper);border:1px solid var(--edge);color:var(--ink);border-radius:11px;min-height:2.75rem;padding:.5rem 1rem}
+.greeting .quick a.tempo-primary{color:var(--on-button);background:var(--button);border-color:transparent;box-shadow:var(--primary-shadow)}
 .greeting a .glyph{color:var(--accent);width:1rem}
 .greeting .tempo-primary .glyph{color:inherit}
 .connected .my-planning{margin:0}
@@ -19,7 +40,9 @@
 .dashboard-editor{margin:1.5rem 0}
 .dashboard-editor>summary{display:flex;justify-content:space-between;align-items:center;gap:.5rem;cursor:pointer;color:var(--ink);font-weight:550;list-style:none}
 .dashboard-editor>summary span{font-size:.75rem;color:var(--muted);font-weight:450}
-.personal-heading{font-size:.65rem;letter-spacing:.045em;font-weight:600;text-transform:uppercase;color:var(--muted);padding-left:.5rem}
+@media(hover:hover){.dashboard-editor:not([open])>summary:not(:hover,:focus-visible) span{opacity:0}}
+.personal-heading{font-size:.65rem;letter-spacing:.025em;font-weight:700;line-height:1.5;text-transform:uppercase;color:var(--muted)}
+.personal-heading span{background:var(--sunken);border-radius:1rem;padding:.25rem .625rem}
 .personal-heading:after{content:"";flex:1;background:var(--edge);height:1px}
 .connected .homegrid{grid-template-columns:100%;margin-block:1.25rem;gap:1.25rem}
 .connected .homegrid>section{position:relative;padding:1.5rem}
@@ -28,40 +51,53 @@
 .connected #carte-soldes{padding:0;border:0;background:none;box-shadow:none}
 #carte-soldes .widget-link{top:0;right:.125rem}
 #carte-soldes .subtitle{font-size:.75rem;margin:.875rem 0 1rem}
-#carte-soldes .amount{--tint:#5457d6;position:relative;margin:0;display:block;padding:1.25rem;background:var(--paper);border:1px solid var(--edge);border-radius:1.125rem;line-height:1.25;color:var(--muted)}
-#carte-soldes .amount:nth-child(3n+2){--tint:#0f9f9e}
-#carte-soldes .amount:nth-child(3n){--tint:#8463d9}
-#carte-soldes .amount h3{font-size:.6875rem;text-transform:uppercase;font-weight:550;letter-spacing:.03em;margin:0 2rem .55rem 0}
-#carte-soldes .amount strong{font-size:1.5rem;color:var(--ink);font-weight:600}
-#carte-soldes .amount small{font-size:.6875rem;letter-spacing:0;text-transform:none;margin-top:1rem}
-#carte-soldes .amount b{font-size:inherit;color:var(--ink);font-weight:550;margin-right:1rem}
-#carte-soldes .code{position:absolute;top:1.25rem;right:1.25rem;display:grid;place-items:center;width:2rem;height:2rem;border-radius:.65rem;color:color-mix(in srgb,var(--tint) 78%,var(--ink));background:color-mix(in srgb,var(--tint) 14%,transparent);font-size:.625rem;font-weight:650}
-.amount progress{display:block;width:100%;height:.375rem;margin-top:.875rem;border:none;border-radius:1rem;overflow:hidden;appearance:none;background:var(--sunken);accent-color:var(--tint)}
-.amount progress::-webkit-progress-bar{background:var(--sunken)}
-.amount progress::-webkit-progress-value{background:var(--tint)}
-.amount progress::-moz-progress-bar{background:var(--tint)}
-.homegrid .adjust-link{display:block;text-align:right;font-size:.75rem;margin-top:.65rem}
+#carte-soldes .amount{position:relative;margin:0;display:block;padding:1.25rem;background:var(--paper);border:1px solid var(--edge);border-radius:1.125rem;box-shadow:var(--card-shadow);color:var(--muted)}
+#carte-soldes .amount h3{font-size:.68rem;line-height:1.5;text-transform:uppercase;font-weight:600;letter-spacing:.025em;margin:0 2.5rem .375rem 0}
+#carte-soldes .amount>div{line-height:1.25rem}
+#carte-soldes .amount strong{font-size:1.5rem;line-height:2rem;color:var(--ink);font-weight:600;letter-spacing:-.025em;font-variant-numeric:tabular-nums}
+#carte-soldes .amount small{font-size:.68rem;line-height:1.5;letter-spacing:0;text-transform:none;margin-top:.75rem}
+#carte-soldes .amount b{font-size:inherit;color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+#carte-soldes .amount b:first-child{margin-right:1rem}
+#carte-soldes .code{position:absolute;top:1.25rem;right:1.25rem;font-size:.65rem;font-weight:700}
+#carte-soldes .balance-bar{display:block;margin-top:.875rem;border-radius:1rem;overflow:hidden;background:var(--sunken)}
 .upcoming{font-size:1rem;gap:.75rem}
 .upcoming>span{display:grid;place-items:center;width:2.5rem;height:2.5rem;border-radius:.7rem;background:var(--soft);color:var(--accent)}
 .upcoming p{margin:0}
+@media(min-width:44.01rem){
+ .greeting .quick{padding:0}
+ .greeting .quick a.tempo-primary{padding-inline:1.1875rem}
+ .connected .my-planning{padding:1.25rem}
+ .my-planning .calbar{gap:.75rem}
+ .my-planning .calbar a{display:inline-flex;align-items:center;min-height:2.25rem}
+ .my-planning p:last-child{margin-top:.5rem;line-height:1.25rem}
+ .dashboard-editor>summary{font-weight:600;line-height:1.25rem}
+ .connected .homegrid>section>h2{line-height:1.25rem}
+ .connected #carte-soldes h2{padding-left:.125rem}
+ .homegrid .widget-link{top:1.625rem;line-height:1rem}
+ #carte-soldes .widget-link{top:.125rem}
+ #carte-soldes .subtitle{margin:1rem 0;line-height:1rem}
+ .connected #carte-prochaine-absence h2{margin-bottom:1rem}
+ .upcoming>div{line-height:1.5rem;font-weight:500}
+ .upcoming p{font-size:.875rem;font-weight:400;line-height:1.25rem}
+ .upcoming~p{line-height:1.25rem;margin:.625rem 0 0}
+ .upcoming~p.backup{line-height:1.5rem}
+}
 @media(max-width:44rem){
   .greeting{padding-bottom:2rem}
   .connected .greeting h1{font-size:1.75rem}
   .greeting .quick a{padding:.5rem .75rem}
+  .greeting .quick a.tempo-primary{padding-inline:.6875rem}
   .my-planning .calbar{gap:.75rem}
   .my-planning .calbar h2{flex-basis:100%;margin:0}
   .my-planning .calbar a{display:inline-flex;align-items:center;min-height:2.25rem}
   .my-planning p:last-child{margin-top:.5rem;line-height:1.25rem}
   .dashboard-editor>summary{font-weight:600;line-height:1.25rem}
-  .personal-heading{font-weight:700;line-height:1.5;padding-block:.25rem}
   .connected #carte-soldes h2{padding-left:.125rem;line-height:1.25rem}
   #carte-soldes .widget-link{top:.125rem;line-height:1rem}
   #carte-soldes .subtitle{margin:1rem 0;line-height:1rem}
-  .greeting:has(.moment)::before{top:-1.5rem}
   .connected #carte-soldes .cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem}
   #carte-soldes .amount:first-child{grid-column:1/-1}
   #carte-soldes .amount{padding:1rem}
-  #carte-soldes .amount b{margin-right:.5rem}
   #carte-soldes .code{top:1rem;right:1rem}
   .connected .homegrid>section{padding:1rem}
   .homegrid .widget-link{top:1rem;right:1rem}

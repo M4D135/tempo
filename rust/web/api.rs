@@ -27,6 +27,8 @@ pub(super) struct Dates {
 pub(super) struct Balance {
     #[serde(skip)]
     pub required: bool,
+    #[serde(skip)]
+    pub color: Option<String>,
     pub leave_type: Type,
     pub period: Dates,
     #[serde(flatten)]
@@ -63,8 +65,8 @@ pub(super) async fn balances_of_type(
     start: chrono::NaiveDate,
     leave_type: Option<&str>,
 ) -> Result<Vec<Balance>> {
-    let accounts=sqlx::query_as::<_,(String,String,String,String,String,String,bool,Value)>(r#"
-        SELECT t.id,t.code,t.label,t.unit::text,a."periodStart",a."periodEnd",t."requiresBalance",
+    let accounts=sqlx::query_as::<_,(String,String,String,String,String,String,bool,Option<String>,Value)>(r#"
+        SELECT t.id,t.code,t.label,t.unit::text,a."periodStart",a."periodEnd",t."requiresBalance",t.color,
         COALESCE((SELECT jsonb_agg(entries) FROM (
             SELECT x.type,sum(x.quantity) AS quantity FROM "LeaveBalanceTransaction" x WHERE x."accountId"=a.id GROUP BY x.type
         ) entries),'[]'::jsonb)
@@ -75,10 +77,11 @@ pub(super) async fn balances_of_type(
         .bind(subject).bind(&u.org).bind(start.to_string()).bind(leave_type).fetch_all(tx).await?;
     accounts
         .into_iter()
-        .map(|(id, code, label, unit, start, end, required, entries)| {
+        .map(|(id, code, label, unit, start, end, required, color, entries)| {
             let entries: Vec<ledger::Entry> = serde_json::from_value(entries).map_err(|_| Problem::internal())?;
             Ok(Balance {
                 required,
+                color: crate::daily::normalize_hex_color(color.as_deref()).ok().flatten(),
                 leave_type: Type { id, code, label, unit },
                 period: Dates { start, end },
                 summary: ledger::summarize(&entries),

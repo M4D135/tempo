@@ -24,6 +24,14 @@ fn missing() -> Problem {
     Problem(StatusCode::NOT_FOUND, "Introuvable", "Cet élément est introuvable.".into(), None)
 }
 
+fn notification_date(date: NaiveDateTime) -> String {
+    use chrono::Datelike;
+    let local = date.and_utc().with_timezone(&chrono_tz::Europe::Paris);
+    let day = ["Lun.", "Mar.", "Mer.", "Jeu.", "Ven.", "Sam.", "Dim."][local.weekday().num_days_from_monday() as usize];
+    let month = crate::coverage::MONTHS_FR_SHORT[local.month0() as usize];
+    format!("{day} {} {month}, {}", local.day(), local.format("%H:%M"))
+}
+
 pub(super) async fn notifications(State(app): State<App>, Extension(u): Extension<Option<User>>) -> Result<Response> {
     let u = match signed(u) {
         Ok(u) => u,
@@ -39,19 +47,40 @@ pub(super) async fn notifications(State(app): State<App>, Extension(u): Extensio
     .bind(&u.org)
     .fetch_all(&app.config.pool)
     .await?;
+    let unread_count = rows.iter().filter(|r| r.5).count();
     Ok(layout(
         "Notifications",
         html! {
-            h1{"Notifications"}
-            @if rows.iter().any(|r|r.5){form method="post" action="/notifications"{button name="action" value="all" {"Tout marquer comme lu"}}}
-            section{
-                @if rows.is_empty(){p{"Aucune notification."}}
-                @for (id,title,body,link,at,unread) in rows{
-                    article{div{h3{(title)}small{(when(at.0,&u))@if unread{" · Non lue"}}@if let Some(body)=body{p{(body)}}}
-                        form method="post" action="/notifications"{
-                            input type="hidden" name="id" value=(id);
-                            @if link{button name="action" value="open"{"Ouvrir"}}
-                            @if unread{button.secondary name="action" value="read"{"Marquer comme lu"}}
+            div.notifications{
+                div.inbox-heading{
+                    div{
+                        h1{"Notifications"}
+                        p{@if unread_count>0{(unread_count)" non lue"@if unread_count>1{"s"}"."}@else{"Tout est lu."}}
+                    }
+                    @if unread_count>0{form method="post" action="/notifications"{
+                        button.secondary name="action" value="all"{(icons::icon("Check"))"Tout marquer comme lu"}
+                    }}
+                }
+                section.notification-list{
+                    @if rows.is_empty(){div.empty-mail{
+                        (icons::icon("BellOff"))
+                        h2{"Aucune notification"}
+                        p{"Les décisions et demandes qui vous concernent apparaîtront ici."}
+                    }}
+                    @for (id,title,body,link,at,unread) in rows{
+                        article.unread[unread]{
+                            div{
+                                h3{@if unread{span.visually-hidden{"Non lue · "}}(title)}
+                                @if let Some(body)=body{p{(body)}}
+                                time datetime=(at.0.and_utc().to_rfc3339()) title=(when(at.0,&u)){(notification_date(at.0))}
+                            }
+                            form method="post" action="/notifications"{
+                                input type="hidden" name="id" value=(id);
+                                @if link{button name="action" value="open"{"Ouvrir"}}
+                                @if unread{button name="action" value="read" title="Marquer comme lu"{
+                                    (icons::icon("Check"))span.visually-hidden{"Marquer comme lu"}
+                                }}
+                            }
                         }
                     }
                 }
@@ -132,15 +161,18 @@ pub(super) async fn conversations(State(app): State<App>, Extension(u): Extensio
     Ok(layout(
         "Messagerie",
         html! {
-            h1{"Messagerie"}
-            @if u.messaging{p{"Échangez avec votre équipe et l’administration."}}
-            @if allowed{p{a href="/messagerie/envoyer"{"Nouveau message"}}}
+            div.inbox-heading{
+                div{h1{"Messagerie"}
+                    @if u.messaging{p{"Échangez avec votre équipe et l'administration."}}
+                }
+                @if allowed{a href="/messagerie/envoyer"{(icons::icon("Plus"))"Nouveau message"}}
+            }
             @if !u.messaging{p{"La messagerie est désactivée. Vos conversations restent consultables."}}
             @if rows.iter().any(|r|r.4>0){form method="post" action="/messagerie"{button name="action" value="all"{"Tout marquer comme lu"}}}
-            section{
-                @if rows.is_empty(){h2{"Aucun message"}
+            section.empty-mail[rows.is_empty()]{
+                @if rows.is_empty(){(icons::icon("Send"))h2{"Aucun message"}
                     p{"Votre messagerie est vide. Les échanges avec votre équipe apparaîtront ici."}
-                    @if allowed{a href="/messagerie/envoyer"{"Premier message"}}
+                    @if allowed{a href="/messagerie/envoyer"{(icons::icon("Plus"))"Premier message"}}
                 }
                 @for (other,name,preview,at,count) in rows{
                     article{div{a href=(thread(&other)){(name)} @if let Some(at)=at{small{(when(at.0,&u))}} p{(preview)}}

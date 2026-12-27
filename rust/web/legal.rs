@@ -221,8 +221,9 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
             (crate::web::pages::back_to_admin()) h1{"Confidentialité et accessibilité"}
             p{"Les textes publics de votre organisation. Une page et ses liens n’apparaissent qu’une fois le texte enregistré."}
             div.info-panel.public-copy{
+                (icons::icon("Info"))
                 div{strong{"Tempo ne fournit aucun texte par défaut"}
-                "Ces textes engagent votre organisation. Rédigez-les et faites-les valider par la personne responsable (direction, délégué à la protection des données, référent accessibilité). Tempo les affiche sans en vérifier le contenu."}
+                "Ces textes engagent votre organisation : rédigez-les et faites-les valider par la personne responsable (direction, délégué à la protection des données, référent accessibilité). Tempo les affiche tels quels, sans en vérifier le contenu."}
             }
             @for page in PAGES{
                @let current=page.read(&texts);
@@ -232,16 +233,20 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
                }else{
                    "## État de conformité\nÉtat fondé sur l’audit réalisé, ou absence d’audit…\n\n## Contenus non accessibles\n…\n\n## Retour d’information et contact\nOrganisation et contact pour signaler une difficulté…\n\n## Voies de recours\n…\n[Libellé du lien](https://adresse)"
                };
-               section.public-text{h2{(page.title)}
-                 p{"Page "(page.path)", liée depuis la vitrine, le profil" @if privacy{", la badgeuse"} " et le formulaire de demande de compte."}
+               section.public-text{
+                 div.text-heading{
+                 div{h2{(page.title)}
+                 p{"Page "(page.path)", liée depuis la vitrine, le profil" @if privacy{", la badgeuse"} " et le formulaire de demande de compte."}}
+                 span.unpublished.active[current.is_some()]{(if current.is_some(){"Publié"}else{"Non publié"})}
+                 }
                  @if let Some((_,date))=current{
                     p{"Publié le "(date.with_timezone(&u.zone).format("%d/%m/%Y")) " · " a href=(page.link(&slug)){"Voir le texte publié"}}
                  }@else{
-                    span.unpublished{"Non publié"} p{"Aucune page ni aucun lien n’est affiché pour ce texte."}
+                    p{"Aucune page ni aucun lien n’est affiché pour ce texte."}
                  }
                  form method="post" action="/admin/textes-publics"{
                     input type="hidden" name="kind" value=(page.kind);
-                    label{@if privacy{"Information sur les données personnelles"}@else{"Déclaration d’accessibilité"} textarea name="body" placeholder=(example) rows="12" maxlength=(MAX) aria-describedby={"usage-"(page.kind)}{(current.map_or("",|t|t.0))}}
+                    label{@if privacy{"Information sur les données personnelles"}@else{"Déclaration d’accessibilité"} textarea name="body" placeholder=(example) rows="14" maxlength=(MAX) aria-describedby={"usage-"(page.kind)}{(current.map_or("",|t|t.0))}}
                     p.meta id={"usage-"(page.kind)}{
                         "Après publication, le texte est accessible sans connexion. N’y ajoutez aucune information confidentielle. 20 000 caractères au plus. Séparez les paragraphes par une ligne vide. Utilisez ## pour les titres, - pour les listes, **gras** pour les passages importants et [libellé](https://…) pour les liens. Les balises HTML s’affichent comme du texte."
                         @if current.is_some(){" Videz le champ puis enregistrez pour retirer la page et ses liens."}

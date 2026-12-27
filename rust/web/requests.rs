@@ -112,7 +112,7 @@ pub(super) async fn queue(State(app): State<App>, Extension(u): Extension<Option
     };
     let mut tx = app.config.pool.begin().await?;
     access(&mut tx, &u).await?;
-    let pending=sqlx::query(r#"SELECT id,"firstName","lastName",email,message,to_char("createdAt" AT TIME ZONE 'UTC' AT TIME ZONE 'Europe/Paris','DD/MM/YYYY HH24:MI') AS created FROM "AccountRequest" WHERE "organizationId"=$1 AND status='PENDING' ORDER BY "createdAt",id"#)
+    let pending=sqlx::query(r#"SELECT id,"firstName","lastName",email,message,"createdAt" AS created FROM "AccountRequest" WHERE "organizationId"=$1 AND status='PENDING' ORDER BY "createdAt",id"#)
         .bind(&u.org).fetch_all(&mut *tx).await?;
     let decided=sqlx::query_as::<_,(String,String,Option<String>)>(r#"SELECT email,status::text,"decisionNote" FROM "AccountRequest" WHERE "organizationId"=$1 AND status<>'PENDING' ORDER BY "decidedAt" DESC,id LIMIT 15"#)
         .bind(&u.org).fetch_all(&mut *tx).await?;
@@ -134,11 +134,12 @@ pub(super) async fn queue(State(app): State<App>, Extension(u): Extension<Option
                     div{
                         h2{(row.try_get::<&str,_>("firstName")?)" "(row.try_get::<&str,_>("lastName")?)}
                         p{(row.try_get::<&str,_>("email")?)}
-                        p{(row.try_get::<&str,_>("created")?)}
+                        @let created=row.civil::<chrono::NaiveDateTime>("created")?.and_utc().with_timezone(&u.zone);
+                        p{(created.format("%-d"))" "(crate::calendar::MONTH_NAMES[chrono::Datelike::month0(&created) as usize])" à "(created.format("%H:%M"))}
                         @if let Some(message)=row.try_get::<Option<&str>,_>("message")?{blockquote{"« "(message)" »"}}
                     }
                     form method="post" action=(format!("/admin/comptes/{}",row.try_get::<&str,_>("id")?)){
-                        label{"Équipe " select name="teamId"{option value=""{"— À rattacher plus tard —"} @for (id,name) in &teams{option value=(id){(name)}}}}
+                        label{"Équipe : " select name="teamId"{option value=""{"— À rattacher plus tard —"} @for (id,name) in &teams{option value=(id){(name)}}}}
                         button name="decision" value="approve"{(icons::icon("Check"))"Approuver et créer le compte"}
                         button.secondary name="decision" value="reject"{(icons::icon("X"))"Refuser"}
                         details{summary{"Note de décision"}label{"Note" textarea name="note" maxlength="2000"{}}}

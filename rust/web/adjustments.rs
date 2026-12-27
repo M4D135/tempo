@@ -552,18 +552,18 @@ pub(super) async fn mine(State(app): State<App>, Extension(u): Extension<Option<
            div.request-header{(icons::icon("Scale"))div{h2{"Nouvelle demande"}p{"Indiquez le delta exact, pas le solde final souhaité."}}}
            form id="adjust-request" method="post" action="/mes-conges/ajustements"{
             input type="hidden" name="clientRequestId" value=(Uuid::new_v4().to_string());
-            label{"Solde concerné" select required name="leaveTypeId"{@for (id,label) in types{
+            div.adjust-balance{label{"Solde concerné" select required name="leaveTypeId"{@for (id,label) in types{
                 @let available=balances.iter().find(|b|b.leave_type.id==id).map_or(0.0,|b|b.summary.available);
                 option value=(id) data-available=(available){(label)}
             }}}
-            label{"Date d’effet" input required type="date" name="effectiveDate" value=(today.to_string());}
-            fieldset{legend{"Sens"}
+            label{"Date d’effet" input required type="date" name="effectiveDate" value=(today.to_string());}}
+            div.adjust-quantity{fieldset{legend{"Sens"}
                 div{
-                    label{input type="radio" name="direction" value="add" checked;"↑ Ajouter"}
-                    label{input type="radio" name="direction" value="remove";"↓ Retirer"}
+                    label{input type="radio" name="direction" value="add" checked;(icons::icon("ArrowUp"))"Ajouter"}
+                    label{input type="radio" name="direction" value="remove";(icons::icon("ArrowDown"))"Retirer"}
                 }
             }
-            label{"Quantité en jours" input required type="number" step="0.5" min="0.5" name="quantity" placeholder="Ex. 1,5";}
+            label{"Quantité en jours" input required type="number" step="0.5" min="0.5" name="quantity" placeholder="Ex. 1,5";}}
             output hidden{"Aperçu sur le solde courant" strong{}}
             label{"Pourquoi ce solde doit-il être corrigé ?" textarea required name="reason" minlength="3" maxlength="500" rows="3" placeholder="Ex. un jour travaillé pendant un congé, une erreur de décompte…"{}}
             p.meta{"Votre manager peut lire cette justification avant de rendre sa décision."}

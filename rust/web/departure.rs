@@ -389,7 +389,7 @@ pub(super) async fn detail(
         html! {
             a.back href=(BASE){(icons::icon("ArrowLeft"))"Ordre des départs"} h1{"Décision d’ordre des départs"}
             p{"Tempo n’envoie aucune information et ne classe personne. La décision et sa communication relèvent de l’organisation."}
-            div.info-panel{"L’information individuelle est une déclaration de l’employeur. Tempo ne conserve aucune preuve de réception."}
+            div.info-panel{(icons::icon("Info"))"L’information individuelle est une déclaration de l’employeur. Tempo ne conserve aucune preuve de réception."}
             section.record{
                 h2{"Décision"}
                 p{"Période : " strong{(actions::range(row.try_get("periodStart")?,row.try_get("periodEnd")?)?)}}
@@ -424,10 +424,10 @@ pub(super) async fn detail(
                         @for r in requests{
                             article{
                                 label{input type="checkbox" name=(format!("include-{}",r.id)) checked[selected.contains_key(&r.id)];span{strong{(r.person)}br;(r.kind)" · "(r.period)}}
-                                label{"Position" input type="number" min="1" name=(format!("position-{}",r.id)) value=[selected.get(&r.id)];}
+                                label{"Position" input type="number" aria-label={"Position de "(r.person)} min="1" name=(format!("position-{}",r.id)) value=[selected.get(&r.id)];}
                             }
                         }
-                        button name="operation" value="entries"{"Enregistrer le classement"}
+                        button name="operation" value="entries"{"Enregistrer l’ordre"}
                     }
                 }
                 @if !entries.is_empty(){

@@ -202,23 +202,49 @@ pub(super) async fn page(
         html! {
             @if edit{(crate::web::pages::back_to_admin())}
             h1{"Sites & agences"}
-            p{(if edit{"Sites de l’entreprise, adresses, coordonnées pour la carte et calendrier de jours fériés propre à chaque site."}else{"Où travaille chacun, adresses complètes et carte de l’entreprise."})}
-            @if edit{section{details{summary{"Nouveau site"}((Site{active:true,..Default::default()}).form(&calendars))}}}
-            @else{(map(&sites))}
-            @if sites.is_empty(){p{"Aucun site renseigné."}}
-            div.site-directory[!edit]{
-            @for s in &sites{
-                section{h2{(&s.name)@if !s.active{" · Inactif"}}
-                    p{@if s.address.is_empty()&&s.postal.is_empty()&&s.city.is_empty(){"Adresse non renseignée"} @else{(&s.address) " " (&s.postal) " " (&s.city)}}
-                    @if edit{
-                        p{(s.users)" compte(s) rattaché(s)"}
-                        @if s.latitude.is_none(){p{"Sans coordonnées"}}
-                    }@else{
-                        span title=(format!("{} compte(s) rattaché(s)",s.users)){(icons::icon("Users"))(s.users)}
-                    }
-                    @if edit {details{summary{"Modifier"}(s.form(&calendars))}}
+            @if edit{
+                p{"Sites de l’entreprise : adresses, coordonnées pour la carte et calendrier de jours fériés propre à chaque site."}
+                div.site-actions{
+                    details{summary{(icons::icon("Plus"))"Nouveau site"}((Site{active:true,..Default::default()}).form(&calendars))}
+                    p{"Les adresses alimentent la carte partagée (/agences) ; les coordonnées sont facultatives (site alors hors carte)."}
                 }
-            }}
+            }@else{
+                p{"Où travaille chacun, adresses complètes et carte de l’entreprise."}
+                (map(&sites))
+            }
+            @if sites.is_empty(){p{"Aucun site renseigné."}}
+            @else{
+                div.site-directory[!edit].site-settings[edit]{
+                    @for s in &sites{
+                        @let address=html!{
+                            @if s.address.is_empty()&&s.postal.is_empty()&&s.city.is_empty(){"Adresse non renseignée"}
+                            @else{(&s.address)" "(&s.postal)" "(&s.city)}
+                        };
+                        @if edit{
+                            section{
+                                div.site-description{
+                                    (icons::icon("Building2"))
+                                    div{h2{(&s.name)}
+                                        p{(address)" · "(s.users)" compte"@if s.users>1{"s"}
+                                          @if s.latitude.is_none()||s.longitude.is_none(){" · hors carte"}}
+                                    }
+                                    span.inactive[!s.active]{(if s.active{"Actif"}else{"Inactif"})}
+                                }
+                                details{summary{"Modifier"}(s.form(&calendars))}
+                                @if s.users>0{
+                                    button type="button" disabled title="Des comptes sont encore rattachés à ce site" aria-label="Suppression indisponible"{(icons::icon("Trash2"))}
+                                }
+                            }
+                        }@else{
+                            section{
+                                h2{(&s.name)@if !s.active{" · Inactif"}}
+                                p{(address)}
+                                span title=(format!("{} compte(s) rattaché(s)",s.users)){(icons::icon("Users"))(s.users)}
+                            }
+                        }
+                    }
+                }
+            }
         },
         true,
     ))

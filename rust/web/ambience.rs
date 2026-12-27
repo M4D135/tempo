@@ -81,20 +81,20 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
                 section.record.ambience-intro{
                     h2{"Activer les outils de Tempo"}
                     p{"Les activations sont centralisées pour l’entreprise et les équipes. La messagerie est actuellement "@if features.enabled["messaging"]{"activée."}@else{"désactivée."}}
-                    a href="/admin/fonctionnalites"{"Ouvrir Fonctionnalités →"}
+                    a href="/admin/fonctionnalites"{"Ouvrir Fonctionnalités"(icons::icon("ArrowRight"))}
                 }
             }
             div.ambience-links{
                 @if daily{
                     a href="/admin/messages-du-jour"{
-                        strong{"Messages du jour"}span{ @if features.enabled["daily_messages"]{"Activé"}@else{"Désactivé"} }" →"
+                        strong{"Messages du jour"}span{ @if features.enabled["daily_messages"]{"Activé"}@else{"Désactivé"} }(icons::icon("ArrowRight"))
                         small{"Catalogue, configuration par équipe, apparence du bandeau et interrupteur."}
                     }
                 }
                 @if holidays{
                     a href="/admin/feries"{
-                        strong{"Vacances scolaires"}span{(zone.map_or("Désactivé",|z|z.label()))}" →"
-                        small{"Zone A/B/C/Corse, génération officielle et corrections manuelles."}
+                        strong{"Vacances scolaires"}span{(zone.map_or("Désactivé",|z|z.label()))}(icons::icon("ArrowRight"))
+                        small{"Zone A/B/C/Corse, génération officielle, périodes manuelles."}
                     }
                 }
             }
@@ -121,9 +121,9 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
                         small{"Bordure et fond des cartes et alertes d’anniversaire."}
                     }
                     @for (k,label,help) in [
-                        ("birthdaySelfCard","Carte du jour J","La personne concernée voit une carte dédiée le jour de son anniversaire."),
-                        ("birthdayTeamAlert","Alerte collègues","« Pensez à souhaiter » pour les anniversaires visibles des collègues, uniquement avec leur accord."),
-                        ("seasonsEnabled","Décorations saisonnières","Halo coloré et décor du moment sur l’accueil, selon les fêtes et les saisons.") ]{
+                        ("birthdaySelfCard","Carte du jour J","La personne concernée voit une carte décorée le jour de son anniversaire."),
+                        ("birthdayTeamAlert","Alerte collègues","« Pensez à leur souhaiter » pour les anniversaires rendus visibles du périmètre, sans indication de l’âge."),
+                        ("seasonsEnabled","Décorations saisonnières","Halo coloré statique et cadré en haut de l’accueil (Noël, Pâques, saisons…), sans pictogramme derrière les contenus.") ]{
                         label.celebration-row{span{strong{(label)}small{(help)}}input type="checkbox" role="switch" name=(k) checked[s[k]==true];}
                     }
                     label{"Intensité" select name="seasonDensity"{option value="normal"{"Normale"}option value="subtle" selected[s["seasonDensity"]=="subtle"]{"Discrète"}}}
@@ -157,15 +157,61 @@ fn glyphs(o: &Value) -> Vec<&str> {
 fn card(s: &Value, first: &str) -> Markup {
     html! {section.birthday{strong{span{(s["birthdayEmoji"].as_str().unwrap_or("🎂"))}" Joyeux anniversaire, "(first)" !"}}}
 }
+fn badge(m: &joy::Moment) -> Markup {
+    let icon = match m.id.as_str() {
+        "easter" | "may-day" | "school-spring" | "spring" => "Flower2",
+        "ascension" => "CloudSun",
+        "national" | "victory" | "armistice" => "Flag",
+        "christmas" => "TreePine",
+        "toussaint" | "school-autumn" | "autumn" => "Leaf",
+        "epiphany" => "Crown",
+        "valentine" => "Heart",
+        "music" => "Music2",
+        "back-to-school" => "Pencil",
+        "school-winter" | "winter" => "Snowflake",
+        "school-summer" | "summer" => "Sun",
+        "new-year" => "PartyPopper",
+        _ if m.kind == "holiday-festive" => "PartyPopper",
+        _ => "Sparkles",
+    };
+    html! {
+        span.ambience-badge data-ambience-badge=(&m.id){
+            span.ambience-badge__mark aria-hidden="true"{(icons::icon(icon))}
+            span{(&m.label)}
+        }
+        span.ambience aria-hidden="true"{
+            span.ambience__wash{}
+            @for side in ["start","end"] {span.ambience__halo.(format!("ambience__halo--{side}")){}}
+            @for side in ["start","end"] {span.ambience__arc.(format!("ambience__arc--{side}")){}}
+        }
+    }
+}
+
 fn sample(m: &joy::Moment, s: &Value) -> Markup {
     let mut chars = glyphs(&s["ambience"][&m.id]);
     if chars.is_empty() {
         chars = m.glyphs.iter().map(String::as_str).collect()
     }
-    html! {section.moment class=(format!("moment-{}",m.id)){
+    html! {section.moment.(format!("moment-{}",m.id)){
         strong{(&m.motif)" "(&m.label)}
         @if m.particles{span aria-hidden="true"{@for ch in chars{i{(ch)}}}}
     }}
+}
+async fn season(
+    tx: &mut PgConnection,
+    u: &User,
+    day: NaiveDate,
+    school_holidays: bool,
+    s: &Value,
+) -> Result<Option<&'static joy::Moment>> {
+    let school = if school_holidays {
+        sqlx::query_scalar::<_,String>(r#"SELECT p.name FROM "SchoolHolidayPeriod" p JOIN "Organization" o ON o.id=p."organizationId" AND p.zone=o."schoolHolidaysZone"
+            WHERE p."organizationId"=$1 AND p."startDate"<=$2 AND p."endDate">=$2 ORDER BY p."startDate",p.id LIMIT 1"#)
+            .bind(&u.org).bind(day.to_string()).fetch_optional(tx).await?
+    } else {
+        None
+    };
+    Ok(if s["seasonsEnabled"] == true { joy::today(day, school.as_deref(), &s["ambience"]) } else { None })
 }
 pub(super) async fn dashboard(c: &Config, u: &User) -> Result<Markup> {
     let mut tx = c.pool.begin().await?;
@@ -173,15 +219,8 @@ pub(super) async fn dashboard(c: &Config, u: &User) -> Result<Markup> {
     let features = store::organization_features(&mut tx, &u.org).await?;
     let s = read(&mut tx, &u.org).await?;
     let day: NaiveDate = Utc::now().with_timezone(&u.zone).date_naive();
-    let school = if features.enabled["school_holidays"] {
-        sqlx::query_scalar::<_,String>(r#"SELECT p.name FROM "SchoolHolidayPeriod" p JOIN "Organization" o ON o.id=p."organizationId" AND p.zone=o."schoolHolidaysZone"
-            WHERE p."organizationId"=$1 AND p."startDate"<=$2 AND p."endDate">=$2 ORDER BY p."startDate",p.id LIMIT 1"#)
-            .bind(&u.org).bind(day.to_string()).fetch_optional(&mut *tx).await?
-    } else {
-        None
-    };
-    let moment = if features.enabled["seasonal_ambience"] && s["seasonsEnabled"] == true {
-        joy::today(day, school.as_deref(), &s["ambience"])
+    let moment = if features.enabled["seasonal_ambience"] {
+        season(&mut tx, u, day, features.enabled["school_holidays"], &s).await?
     } else {
         None
     };
@@ -203,14 +242,23 @@ pub(super) async fn dashboard(c: &Config, u: &User) -> Result<Markup> {
     tx.commit().await?;
     Ok(html! {
         @if own || moment.is_some(){link rel="stylesheet" href="/ambiances.css";}
-        @if let Some(m)=moment{(sample(m,&s))}
+        @if let Some(m)=moment{(badge(m))}
         @if own{(card(&s,&u.first))}
         @if !others.is_empty(){p{(s["birthdayEmoji"].as_str().unwrap_or("🎂"))" Pensez à souhaiter un bon anniversaire à "(others.join(", "))" !"}}
     })
 }
 pub(super) async fn style(State(app): State<App>, Extension(u): Extension<Option<User>>) -> Result<Response> {
     let u = User::require(u)?;
-    let s = read(&mut *app.config.pool.acquire().await?, &u.org).await?;
+    let mut tx = app.config.pool.begin().await?;
+    let s = read(&mut tx, &u.org).await?;
+    let flags = store::organization_features(&mut tx, &u.org).await?;
+    let moment = if flags.enabled["seasonal_ambience"] {
+        let day = Utc::now().with_timezone(&u.zone).date_naive();
+        season(&mut tx, &u, day, flags.enabled["school_holidays"], &s).await?
+    } else {
+        None
+    };
+    tx.commit().await?;
     let mut css = String::from(
         ".birthday,.moment{padding:1rem 1.3rem;margin-block:1rem;position:relative;overflow:hidden;border-radius:.9rem}.moment span{float:right}.moment i{display:inline-block;font-style:normal;margin-inline:.4rem}.moment i:nth-child(even){animation-delay:-3s;animation-direction:alternate-reverse}.moment i:nth-child(3){animation-delay:-5s}",
     );
@@ -220,6 +268,30 @@ pub(super) async fn style(State(app): State<App>, Extension(u): Extension<Option
         let o = &s["ambience"][&m.id];
         let id = &m.id;
         let [a, b] = &m.palette.wash;
+        if moment.is_some_and(|active| active.id == *id) {
+            let mut strength = match m.kind.as_str() {
+                "holiday-solemn" => 0.42,
+                "season" => 0.68,
+                _ => 0.78,
+            };
+            if s["seasonDensity"] == "subtle" {
+                strength *= 0.58;
+            }
+            let (accent, wash, line) = if let Some(accent) = o["accent"].as_str() {
+                let peak = format!("color-mix(in srgb,{accent} 45%,white)");
+                let mix = |color: &str, n: u8| format!("color-mix(in srgb,{color} {n}%,transparent)");
+                let line = format!("linear-gradient(90deg,{0},{1},{0})", mix(accent, 14), mix(&peak, 30));
+                (accent, [mix(accent, 8), mix(&peak, 6)], line)
+            } else {
+                (m.palette.accent.as_str(), m.palette.wash.clone(), m.palette.hairline.clone())
+            };
+            let [start, end] = wash;
+            css += &format!(
+                ".connected>header{{--hairline:{line}}}.greeting{{--ambience-accent:{accent};--ambience-strength:{strength:.2};--ambience-halo-opacity:{:.2};--ambience-arc-opacity:{:.2};--wash-start:{start};--wash-end:{end}}}",
+                strength * 0.72,
+                strength * 0.48
+            );
+        }
         let bg = if let Some(accent) = o["accent"].as_str() {
             format!(
                 "linear-gradient(90deg,{accent}30,{accent}55,{accent}30) top/100% 2px no-repeat,linear-gradient(105deg,{accent}15,{accent}07)"

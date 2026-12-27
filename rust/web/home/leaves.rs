@@ -2,7 +2,7 @@ use super::*;
 use crate::{blocks, duration::Part};
 use sqlx::PgConnection;
 
-pub(super) fn balances(items: &[api::Balance], allow: bool) -> Markup {
+pub(super) fn balances(items: &[api::Balance]) -> Markup {
     let required = items.iter().filter(|a| a.required).collect::<Vec<_>>();
     let period = required
         .first()
@@ -17,22 +17,33 @@ pub(super) fn balances(items: &[api::Balance], allow: bool) -> Markup {
         @for a in &required{
             @let s=&a.summary;
             @let total=s.consumed+s.reserved+s.available;
+            @let color=a.color.as_deref().unwrap_or("#5457d6");
             article.amount{
                 h3{(a.leave_type.label)}
-                span.code{(a.leave_type.code.chars().take(2).collect::<String>())}
+                svg.code width="32" height="32" aria-hidden="true" fill=(color){
+                    rect width="32" height="32" rx="11" fill-opacity="0.15"{}
+                    text x="16" y="16" text-anchor="middle" dominant-baseline="central"{(a.leave_type.code.chars().take(2).collect::<String>())}
+                }
                 div{strong{(number(s.available))}" "(if a.leave_type.unit=="DAYS"{"j"}else{"h"})}
                 small{"Réservés " b{(number(s.reserved))} "Pris " b{(number(s.consumed))}}
-                @if total>0.0{progress max=(total) value=((s.consumed+s.reserved).clamp(0.0,total)) aria-label="Pris et réservés"{}}
+                @if total>0.0{
+                    @let used=s.consumed.clamp(0.0,total);
+                    @let reserved=s.reserved.clamp(0.0,total-used);
+                    @let width=format!("{}%",100.0*used/total);
+                    svg.balance-bar width="100%" height="6" fill=(color) role="progressbar" aria-label="Pris et réservés" aria-valuenow=(used+reserved) aria-valuemin="0" aria-valuemax=(total){
+                        rect width=(&width) height="6"{}
+                        rect x=(width) width=(format!("{}%",100.0*reserved/total)) height="6" fill-opacity="0.45"{}
+                    }
+                }
                 @if period.is_none(){small{"Du "(format_date(&a.period.start))" au "(format_date(&a.period.end))}}
             }
         }
         @if required.is_empty(){p{"Aucun solde configuré pour la période en cours."}}
         }
-        @if allow{a.adjust-link href="/mes-conges/ajustements"{"Corrections de solde"}}
     }
 }
 
-pub(super) async fn next(tx: &mut PgConnection, u: &User, today: NaiveDate, create: bool) -> Result<Option<Markup>> {
+pub(super) async fn next(tx: &mut PgConnection, u: &User, today: NaiveDate) -> Result<Option<Markup>> {
     let rows=sqlx::query_as::<_,(String,String,String,f64,String,String,Option<String>)>(r#"SELECT r.id,r."startDate",r."endDate",r."chargedQuantity"::float8,l.label,l.unit::text,
         coalesce(b."displayName",b."firstName") FROM "LeaveRequest" r JOIN "LeaveType" l ON l.id=r."leaveTypeId" AND l."organizationId"=$1
         LEFT JOIN "User" b ON b.id=r."backupUserId" AND b."organizationId"=$1
@@ -66,8 +77,7 @@ pub(super) async fn next(tx: &mut PgConnection, u: &User, today: NaiveDate, crea
             }
         }
         p{ @match days{0=>"Aujourd’hui",1=>"Demain",2.. =>{"Dans "(days)" jours."},_=>"En cours"} }
-        @if let Some(name)=backup{p{"Relais : "(name)}}
-        @if create{a.adjust-link href="/poser"{"Ajouter une absence"}}
+        @if let Some(name)=backup{p.backup{"Relais : "(name)}}
     }))
 }
 
@@ -117,4 +127,21 @@ pub(super) async fn actions(
         }
     };
     Ok((actions, pending))
+}
+
+#[test]
+fn balance_card_preserves_leave_color_and_separates_consumed_and_reserved() {
+    let item = api::Balance {
+        required: true,
+        color: Some("#935abc".into()),
+        leave_type: api::Type {
+            id: "a".into(), code: "CP".into(), label: "Congés payés".into(), unit: "DAYS".into()
+        },
+        period: api::Dates { start: "2026-01-01".into(), end: "2026-12-31".into() },
+        summary: crate::ledger::Summary { consumed: 3., reserved: 1., available: 6., ..Default::default() },
+    };
+    let card = balances(&[item]).into_string();
+    assert!(card.contains(r##"fill="#935abc""##));
+    assert!(card.contains(r#"aria-valuenow="4""#) && card.contains(r#"aria-valuemax="10""#));
+    assert!(card.contains(r#"x="30%" width="10%""#));
 }

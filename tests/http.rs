@@ -106,6 +106,7 @@ async fn postgres_http() {
     assert_eq!(item["leaveType"]["id"], org);
     assert_eq!(item["available"], 11.5);
     assert_eq!(item["reserved"], 1.0);
+    assert!(item.get("color").is_none());
     let inbox = get(&app, "/api/v1/me/counters", &cookie).await;
     assert_eq!(inbox.status, 200);
     assert_eq!(inbox.json()["unreadNotifications"], 1);
@@ -1289,6 +1290,12 @@ async fn manager_recording_preview_privacy_and_cancellation() {
     let empty = get(&t.app, base, manager).await;
     assert_eq!(empty.status, 200);
     assert!(empty.body.contains("Vos dernières saisies") && empty.body.contains("Aucune saisie ces 90 derniers jours"));
+    let prefilled = get(&t.app, &format!("{base}?personne={}&debut=2031-02-12&fin=2031-02-14", t.owner), manager).await;
+    assert!(prefilled.body.contains(&format!(r#"<option value="{}" selected"#, t.owner)));
+    assert!(prefilled.body.contains(r#"name="startDate" required value="2031-02-12""#));
+    assert!(prefilled.body.contains(r#"name="endDate" required value="2031-02-14""#));
+    let outside = get(&t.app, &format!("{base}?personne={}", t.manager), manager).await;
+    assert!(!outside.body.contains(&format!(r#"<option value="{}" selected"#, t.manager)));
     let form = format!(
         "targetUserId={}&leaveTypeId={}&startDate=2031-02-12&endDate=2031-02-12&dayPart=MORNING",
         t.owner, t.org
@@ -3106,11 +3113,17 @@ async fn calendar_displays_markers_and_privacy() {
                 assert!(r.body.contains(r#"role="tablist""#));
                 assert!(r.body.contains(r#"aria-selected="true" aria-label="Membres""#));
                 assert!(r.body.contains("Densité de la grille"));
+                assert!(r.body.contains(r#"<a class="day w"#));
+                assert!(r.body.contains(r#"data-date="2031-02-11""#));
+                assert!(r.body.contains(r#"class="heat-caption""#));
             }
             if display != "liste" {
                 assert!(r.body.contains("Repères de la période"));
             }
             if matches!(display, "planning" | "compact") {
+                let daily = matches!(period, "trimestre" | "semestre") || (display == "compact" && period == "annee");
+                assert_eq!(r.body.contains(r#"class="week-row""#), daily);
+                assert_eq!(r.body.contains(r#"class="present-row""#), daily && display == "planning");
                 assert_eq!(r.body.contains("Présents M/A"), matches!(period, "mois" | "semaine"));
                 assert_eq!(
                     r.body.contains(r#"<tfoot><tr class="daily-totals">"#),
@@ -3172,6 +3185,8 @@ async fn calendar_teams_assignment_bounds_and_preference() {
     assert_eq!(r.status, 200);
     assert_eq!(r.body.matches("Responsable Test").count(), 1);
     assert!(r.body.contains("11/02/2031"));
+    assert!(r.body.contains("class=\"list-date\""));
+    assert!(!r.body.contains("data-calendar-group="));
     let save =
         post(&t.app, "/calendrier", &t.cookie, "mois=2031-02&affichage=compact&periode=mois&equipe=mes-equipes".into())
             .await;
@@ -3183,6 +3198,15 @@ async fn calendar_teams_assignment_bounds_and_preference() {
             && r.body.contains("Astreinte")
             && r.body.contains("Exploitation")
     );
+    for display in ["planning", "compact"] {
+        let path = format!("/calendrier?mois=2031-02&equipe=mes-equipes&affichage={display}");
+        let grid = get(&t.app, &path, &t.cookie).await;
+        assert_eq!(grid.status, 200);
+        assert!(grid.body.contains(r#"class="month-picker""#));
+        assert!(grid.body.contains(r#"data-fold="all""#) && grid.body.contains(r#"data-fold="none""#));
+        assert!(grid.body.contains(&format!(r#"data-calendar-group="{other}" aria-expanded="true""#)));
+        assert_eq!(grid.body.matches("data-calendar-group=").count(), 2);
+    }
     assert_eq!(get(&t.app, &url.replace("2031-02", "2031-03"), &t.cookie).await.status, 303);
     t.deny_calendar("calendar.view.team").await;
     assert_eq!(get(&t.app, &url, &t.cookie).await.headers[header::LOCATION], "/accueil");

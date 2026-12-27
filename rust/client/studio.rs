@@ -75,6 +75,7 @@ impl Studio {
     }
     fn recolor(&self) -> Result {
         find(&self.preview, "rect")?.set_attribute("fill", &self.color.value())?;
+        find(&self.preview, ".aura circle")?.set_attribute("fill", &self.color.value())?;
         pressed(&self.root, "button[data-color]", "data-color", &self.color.value())
     }
     fn clear_upload(&self) -> Result {

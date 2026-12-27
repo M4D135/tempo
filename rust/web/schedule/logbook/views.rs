@@ -177,11 +177,11 @@ pub(in crate::web) async fn page(
                 button.secondary{"Afficher"}
                 @if enabled{(configure)}
             }
-            @if !enabled{div.info-panel{div{"Le cahier de relève est désactivé. Les publications et confirmations déjà enregistrées restent accessibles. "(configure)}}}
+            @if !enabled{div.info-panel{(crate::web::icons::icon("Info"))div{"Le cahier de relève est désactivé. Les publications et confirmations déjà enregistrées restent accessibles. "(configure)}}}
             @else if team.manage{section{details open[notes.is_empty()]{summary{"Nouvelle relève"}(edit(id,&day,&options,None))}}}
             @if notes.is_empty(){
                 section.logbook-empty{
-                    (crate::web::icons::icon("Inbox"))
+                    (crate::web::icons::icon("EmptyTray"))
                     h2{"Aucune relève pour cette journée"}
                     p{"Les relèves publiées pour cette journée apparaîtront ici."}
                 }

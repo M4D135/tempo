@@ -5,6 +5,12 @@ use serde::Deserialize;
 use sqlx::{Row, postgres::PgRow};
 
 pub(super) fn portrait(row: &PgRow, team: bool) -> Result<Markup> {
+    portrait_for(row, team, false)
+}
+pub(super) fn menu_portrait(row: &PgRow) -> Result<Markup> {
+    portrait_for(row, false, true)
+}
+fn portrait_for(row: &PgRow, team: bool, menu: bool) -> Result<Markup> {
     let id: String = row.try_get("id")?;
     let image = row.try_get::<String, _>("kind")? == "IMAGE";
     let name: String = row.try_get("name")?;
@@ -16,10 +22,18 @@ pub(super) fn portrait(row: &PgRow, team: bool) -> Result<Markup> {
     let zoom: f64 = row.try_get("avatarZoom")?;
     let x: i32 = row.try_get("avatarOffsetX")?;
     let y: i32 = row.try_get("avatarOffsetY")?;
+    if menu && !emoji.is_empty() && zoom == 1.0 && x == 0 && y == 0 {
+        return Ok(html! {
+            i.portrait.menu-portrait aria-hidden="true"{
+                svg width="32" height="32"{rect width="32" height="32" fill=(color) fill-opacity="0.3"{}}
+                i{(&emoji)}
+            }
+        });
+    }
     let picture = if team { format!("/team-avatars/{id}") } else { format!("/avatars/{id}") };
     let transform = format!("translate({} {}) scale({zoom}) translate(-50 -50)", 50 + x, 50 + y);
     Ok(html! {
-                svg width="60" height="60" viewBox="0 0 100 100" aria-hidden="true"{
+                svg.portrait.emoji-face[!image && !emoji.is_empty()] width="60" height="60" viewBox="0 0 100 100" aria-hidden="true"{
                     rect width="100" height="100" fill=(color){}
                     g transform=(transform){
                         @if image {image width="100" height="100" preserveAspectRatio="xMidYMid slice" href=(picture){}}
@@ -95,7 +109,9 @@ pub(super) fn avatar(row: &PgRow, team: bool, expanded: bool) -> Result<Markup> 
             form method="post" action=(action) enctype="multipart/form-data"{
                 div.studio{
                     div{
-                        div.preview aria-label="Aperçu de l’avatar. Faites glisser pour le repositionner."{(avatar)}
+                        div.preview aria-label="Aperçu de l’avatar. Faites glisser pour le repositionner."{(avatar)
+                            svg.aura aria-hidden="true" width="128" height="128" viewBox="0 0 128 128"{circle cx="64" cy="64" r="64" fill=(&color){}}
+                        }
                         p{(icons::icon("Move"))" Glissez pour cadrer"}
                     }
                     div.frame-controls{
@@ -109,7 +125,7 @@ pub(super) fn avatar(row: &PgRow, team: bool, expanded: bool) -> Result<Markup> 
                     div.colors hidden{
                         @for shade in include_str!("emoji/colors.txt").lines(){
                             button.secondary type="button" data-color=(shade) title=(shade) aria-label=(format!("Couleur {shade}")){
-                                svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"{circle cx="15" cy="15" r="14" fill=(shade){}}
+                                svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"{circle cx="16" cy="16" r="16" fill=(shade){}}
                             }
                         }
                     }

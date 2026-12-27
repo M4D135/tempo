@@ -329,7 +329,7 @@ pub(in crate::web) async fn overrides(
                 div.permission-info{(icon("Info"))div{
                     @if protected{"Ce compte fondateur dispose de toutes les permissions."}
                     @else{
-                        strong{"Hérité"} " suit les rôles du compte. " strong{"Autoriser"} " accorde la fonctionnalité à ce compte seul. "
+                        strong{"Hérité"} " suit les rôles du compte. " strong{"Autoriser"} " accorde la fonctionnalité à ce compte seul ; "
                         strong{"Refuser"} " la lui retire quels que soient ses rôles — comme une entrée de refus Active Directory. Les équipes restent toujours cloisonnées à l’organisation."
                     }
                 }}
@@ -342,6 +342,7 @@ pub(in crate::web) async fn overrides(
                             article{
                                 div{(label) br; code{(key)}}
                                 span.granted[active.contains(key)]{
+                                    @if active.contains(key){(icon("CircleCheck"))}
                                     @if protected{"Accordé au fondateur"}
                                     @else if value=="INHERIT"{(if inherited.contains(key){"Accordé par rôle"}else{"Non accordé"})}
                                     @else{(if active.contains(key){"Accordé individuellement"}else{"Refusé individuellement"})}

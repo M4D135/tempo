@@ -178,8 +178,8 @@ fn form(t: &Value, p: &Value, write: bool) -> Markup {
                     label{"Ordre" input type="number" name="sortOrder" min="0" max="999" value="100";}
                 }
                 label{"Libellé" input name="label" maxlength="80" required value=(t["label"].as_str().unwrap_or_default());}
-                label{"Description" textarea name="description" maxlength="300"{(t["description"].as_str().unwrap_or_default())}}
                 label{"Couleur" input name="color" type="color" value=(t["color"].as_str().unwrap_or("#5b5bd6"));}
+                label{"Description" textarea name="description" maxlength="300"{(t["description"].as_str().unwrap_or_default())}}
                 label{"Confidentialité" select name="privacyLevel"{@for (k,label) in [("PUBLIC","Public"),("MASKED","Masqué"),("SENSITIVE","Sensible")]{
                     option value=(k) selected[t["privacyLevel"]==k]{(label)}
                 }}}
@@ -223,7 +223,7 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
         html! {
             (crate::web::pages::back_to_admin())h1{"Types d’absence & politiques"}
             p{"Chaque règle est configurable — Tempo applique vos choix, il ne dit pas le droit."}
-            div.type-settings{
+            div.type-settings.separate[rows.len()+usize::from(edit)>=6]{
                 @if edit{
                     div.type-catalog{
                         p{"Le catalogue légal des congés pour événements familiaux crée les types absents avec leur durée maximale, sans modifier les types existants hors relèvement des plafonds."}

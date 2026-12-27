@@ -89,6 +89,7 @@ pub(super) async fn scope(
 }
 
 pub(super) struct Grid {
+    pub(super) can_contract: bool,
     pub days: Vec<NaiveDate>,
     pub members: Vec<Member>,
     pub cells: Vec<Vec<[Cell; 2]>>,
@@ -375,7 +376,7 @@ pub(super) async fn load(
     let days = w.start.iter_days().take_while(|d| *d <= w.end).collect::<Vec<_>>();
     let cells: Vec<_> = members.iter().map(|m| m.project(&days, &plan)).collect();
     let totals = agenda::counts(&cells, days.len(), scope.minimum);
-    Ok(Grid { days, members, cells, totals, markers, portraits })
+    Ok(Grid { days, members, cells, totals, markers, portraits, can_contract })
 }
 
 pub(super) struct Marker {

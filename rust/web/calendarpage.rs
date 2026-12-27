@@ -67,6 +67,7 @@ struct View {
     dense: bool,
     create: bool,
     record: bool,
+    recordable: HashSet<String>,
 }
 fn window(
     q: &Fields,
@@ -155,17 +156,37 @@ pub(super) async fn page(
             .await?;
     let visible = data.filter(base.search.as_deref().unwrap_or_default(), base.pending_only);
     let labels = grid::markers(&mut tx, &u, &scope, w, &data, enabled("school_holidays"), &visible).await?;
+    let rights = crate::recording::recording_rights(Some(&permissions.iter().copied().map(str::to_owned).collect()));
+    let recordable =
+        if rights.can_record && matches!(base.choice.display, CalendarDisplay::Planning | CalendarDisplay::Compact) {
+            teamrecord::recordable_people(&mut tx, &u, rights.whole_organization)
+                .await?
+                .into_iter()
+                .map(|(id, _)| id)
+                .collect()
+        } else {
+            HashSet::new()
+        };
     let subscription = calendarfeeds::active(&mut tx, &u).await?;
     tx.commit().await?;
     let nav = calendar_navigation_hrefs(&win, &base).map_err(|_| invalid())?;
     let by_member = q.get("mode").cloned().or_else(|| pref(&h, "cal:annee:mode")).as_deref() == Some("membres");
     let dense = q.get("densite").cloned().or_else(|| pref(&h, "cal:annee:densite")).as_deref() == Some("compacte");
     let create = permissions.contains("request.create.self") && enabled("leave_requests");
-    let record = permissions.contains("request.record.team");
+    let record = rights.can_record;
     let manage =
         permissions.contains("calendar.event.manage.all") || permissions.contains("calendar.event.manage.team");
-    let v = View { win, base, nav, scope, data, visible, today, labels, by_member, dense, create, record };
-    let body = views::body(&v)?;
+    let v = View { win, base, nav, scope, data, visible, today, labels, by_member, dense, create, record, recordable };
+    let actions = html! {
+        @if create||record{
+            div.related{
+                @if create{a href="/poser"{"Poser un congé"}}
+                @if record{a href="/equipe/absences"{"Saisir une absence"}}
+            }
+        }
+        (feed(enabled("calendar_subscriptions"),subscription))
+    };
+    let body = views::body(&v, &actions)?;
     Ok(pages::layout(
         "Calendrier",
         html! {
@@ -191,18 +212,6 @@ pub(super) async fn page(
         }
         p id="share-result" role="status"{}
         (controls(&v))
-        @let actions=html!{
-            @if create||record{
-                div.related{
-                    @if create{a href="/poser"{"Poser un congé"}}
-                    @if record{a href="/equipe/absences"{"Saisir une absence"}}
-                }
-            }
-            (feed(enabled("calendar_subscriptions"),subscription))
-        };
-        @if v.base.choice.display==CalendarDisplay::Liste && !actions.0.is_empty(){
-            details.list-tools{summary{"Actions et abonnements du calendrier"}(actions)}
-        }
         div id="calendrier-surface"{(body)}
         @if v.base.choice.display!=CalendarDisplay::Liste{(actions)}
         },
@@ -228,7 +237,7 @@ fn team_input(scope: &Scope) -> Markup {
     let key = scope.key();
     html! {
     label.team-picker{span{(icons::icon("Users"))"Équipe"} select name="equipe" aria-label="Équipe" disabled[scope.teams.is_empty()&&!scope.global()]{
-    @if scope.access==CalendarPageAccess::All{option value="toutes" selected[scope.global()]{"Toutes les équipes"}}
+    @if scope.access==CalendarPageAccess::All{option value="toutes" selected[scope.global()]{"Toutes"}}
     @if scope.access==CalendarPageAccess::Team&&scope.teams.len()>=2{option value=(CALENDAR_MY_TEAMS) selected[scope.selected.my_teams]{"Mes équipes"}}
     @if scope.teams.is_empty()&&!scope.global(){option{"Moi uniquement"}}
     @for team in &scope.teams{option value=(&team.id) selected[key.as_ref()==Some(&team.id)]{(&team.name)}}
@@ -284,9 +293,18 @@ fn controls(v: &View) -> Markup {
     form id="cal-options" method="get" action="/calendrier"{
     section.calendar-controls.quick{
     div.period-nav{
+        div.period-range{
         a href=(&v.nav.previous) title=(labels.previous) aria-label=(labels.previous){(icons::icon("ChevronLeft"))}
-        h2 aria-label="Période affichée"{(calendar_period_label(&v.win))}
+        details.month-picker{
+            summary title="Aller à un mois ou mémoriser la vue" aria-label="Aller à un mois ou mémoriser la vue"{h2 aria-label="Période affichée"{(calendar_period_label(&v.win))}}
+            div.month-controls{
+            label{"Mois" input name="mois" type="month" value=(&b.month) min=(CALENDAR_MONTH_BOUNDS_MIN) max=(CALENDAR_MONTH_BOUNDS_MAX);}
+            button{"Afficher"}
+            button.secondary formaction="/calendrier" formmethod="post"{"Mémoriser cette vue"}
+            }
+        }
         a href=(&v.nav.next) title=(labels.next) aria-label=(labels.next){(icons::icon("ChevronRight"))}
+        }
         a href=(&v.nav.today) aria-label="Aujourd’hui"{span{"Aujourd’hui"}abbr{"Auj."}}
     }
     div.calfilters{
@@ -308,18 +326,12 @@ fn controls(v: &View) -> Markup {
     }
     }
     div.calbar{
-        label{"Rechercher un collaborateur" input name="recherche" type="search" maxlength="120" value=(b.search.as_deref().unwrap_or_default());}
+        label{span{"Rechercher un collaborateur"} input name="recherche" type="search" maxlength="120" value=(b.search.as_deref().unwrap_or_default());}
         label{input type="checkbox" name="filtre_nv" value="1" checked[b.pending_only];" Personnes avec demandes NV"}
         button{"Filtrer"}
         span.meta title="Les effectifs restent ceux du périmètre complet."
             aria-label=(format!("{} personne(s) affichée(s) sur {}",v.visible.len(),v.data.members.len())){
             (v.visible.len())" personne(s) sur "(v.data.members.len())}
-        details.month-picker{
-            summary title="Aller à un mois ou mémoriser la vue" aria-label="Aller à un mois ou mémoriser la vue"{(icons::icon("CalendarCog"))}
-            label{"Mois" input name="mois" type="month" value=(&b.month) min=(CALENDAR_MONTH_BOUNDS_MIN) max=(CALENDAR_MONTH_BOUNDS_MAX);}
-            button{"Afficher"}
-            button.secondary formaction="/calendrier" formmethod="post"{"Mémoriser cette vue"}
-        }
     }
     @if c.display==CalendarDisplay::Chaleur{
         input type="hidden" name="mode" value=(if v.by_member{"membres"}else{"equipe"});

@@ -100,7 +100,8 @@ pub(in crate::web) async fn page(
                    ". Identités locales de l’autorité : "(v.counts.identity_subjects)"."}
             }
             div.reset-danger role="alert"{
-                strong{"Ce qui disparaîtra"}
+                (icons::icon("CircleAlert"))
+                div{strong{"Ce qui disparaîtra"}
                 p{"Les autres comptes, les absences, les soldes et leur historique, les équipes, les notifications, les imports, les fichiers et les programmes de recharge de cet environnement seront supprimés."}
                 p{"Le socle de configuration sera reconstruit, sans compte de démonstration ni solde initial. L’administrateur indiqué conserve ses identifiants. Toutes les sessions ouvertes seront fermées."}
                 p{(match v.identity_effect{
@@ -108,9 +109,9 @@ pub(in crate::web) async fn page(
                    ResetIdentityEffect::Client=>"Les identités et les données métier de l’environnement principal ne seront pas modifiées. Seuls les comptes, liens et données locaux sont concernés.",
                    ResetIdentityEffect::Local=>"Les identifiants de l’administrateur restent locaux à cet environnement.",
                 })}
-            }
+            }}
             @let disabled=v.disabled_reason.is_some();
-            @if let Some(reason)=v.disabled_reason{div.reset-warning role="status"{(reason)}}
+            @if let Some(reason)=v.disabled_reason{div.reset-warning role="status"{(icons::icon("TriangleAlert"))(reason)}}
             section.reset-confirm{
                 form method="post" action=(PATH) aria-label="Préparation de la remise à zéro"{
                     h2{"Première confirmation"}

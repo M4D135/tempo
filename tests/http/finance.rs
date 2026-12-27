@@ -270,6 +270,10 @@ async fn personal_years_ledger_holiday_and_tabs() {
     let r = page(2030).await;
     assert_eq!(r.status, 200);
     assert!(r.body.contains("0,5 j en 2030"));
+    assert!(r.body.contains("Du 31 déc. 2030 au 2 janv. 2031"));
+    assert!(r.body.contains("Pré-validée"));
+    assert!(r.body.contains(r#"aria-label="Période des demandes""#));
+    assert!(r.body.contains(&format!("/demandes/{request}")));
     assert!(r.headers[header::SET_COOKIE].to_str().unwrap().contains("mes-conges:tab=upcoming"));
     let r = page(2031).await;
     assert!(r.body.contains("1 j en 2031"));

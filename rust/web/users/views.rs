@@ -113,6 +113,16 @@ fn tools(r: &Value, mine: bool, client: bool) -> Markup {
         }
     }
 }
+fn role_dot(role: &Value) -> Markup {
+    let color = value(role, "color");
+    let fill = if color.len() == 7 && color.starts_with('#') && color[1..].bytes().all(|c| c.is_ascii_hexdigit()) {
+        color
+    } else {
+        "currentColor"
+    };
+    html! {svg.role-dot width="6" height="6" aria-hidden="true"{circle cx="3" cy="3" r="3" fill=(fill){}}}
+}
+
 fn account_summary(row: &sqlx::postgres::PgRow, account: &Value, can_edit: bool) -> Result<Markup> {
     let name = value(account, "name");
     let email = value(account, "email");
@@ -120,11 +130,18 @@ fn account_summary(row: &sqlx::postgres::PgRow, account: &Value, can_edit: bool)
     let grade = roles.iter().find(|r| r["kind"] == "GRADE");
     let title = html! {
         (profile::portrait(row, false)?)
-        span.account-name{strong{(name)}span{(email)" · "(value(account,"team"))}}
+        span.account-name{
+            strong{(name)}
+            span{
+                (email)
+                @for field in ["site","team"]{
+                    @if let Some(label)=account[field].as_str(){" · "(label)}
+                }
+            }
+        }
         span.account-tags{
-            @if account["status"]!="ACTIVE"{span{"Désactivé"}}
             @if !can_edit{span{"Compte protégé"}}
-            @if let Some(role) = grade{span.grade{(value(role,"name"))" · N"(role["level"])}}
+            @if let Some(role) = grade{span.grade{(role_dot(role))(value(role,"name"))" · N"(role["level"])}}
             @else if account["legacy"]==true{
                 @match value(account,"role"){
                     "EMPLOYEE"=>span.grade{"Employé · N10"},
@@ -132,8 +149,11 @@ fn account_summary(row: &sqlx::postgres::PgRow, account: &Value, can_edit: bool)
                     _=>{}
                 }
             }
-            @for role in roles.iter().filter(|r| r["kind"] == "APP"){span{(value(role,"name"))}}
-            @if (grade.is_none() || roles.len()>1) && !value(account,"team").is_empty(){span{(value(account,"team"))}}
+            @for role in roles.iter().filter(|r| r["kind"] == "APP"){span{(role_dot(role))(value(role,"name"))}}
+            @if account["temporaryContract"]==true{span.neutral{"Contrat temporaire"}}
+            @if account["status"]!="ACTIVE"{span.inactive{"Désactivé"}}
+            @else if account["mustChangePassword"]==true{span.neutral{"Mot de passe provisoire"}}
+            @if account["isSuperAdmin"]==true{span{"Plateforme"}}
         }
     };
     Ok(html! {
@@ -157,15 +177,15 @@ pub(in crate::web) async fn page(
     let users=sqlx::query(r#"SELECT to_jsonb(p) AS account,p.id,p.name,p."avatarColor" AS color,p."avatarEmoji" AS value,
         CASE WHEN p.image THEN 'IMAGE' ELSE 'EMOJI' END AS kind,p."avatarZoom",p."avatarOffsetX",p."avatarOffsetY"
         FROM (SELECT u."avatarColor",u."avatarEmoji",u."avatarImage" IS NOT NULL AS image,u."avatarZoom",u."avatarOffsetX",u."avatarOffsetY",
-        u.id,u."firstName",u."lastName",u.email,u.status,u."isSuperAdmin",u.role,
+        u.id,u."firstName",u."lastName",u.email,u.status,u."isSuperAdmin",u."mustChangePassword",u.role,
        coalesce(u."displayName",u."firstName"||' '||u."lastName") AS name,u."birthDate",u."birthdayVisible",u."autoApprove",u."temporaryContract",
-       u."primaryTeamId",u."managerId",u."workScheduleId",u."siteId",t.name AS team,u."identitySubjectId" IS NOT NULL AS shared,
+       u."primaryTeamId",u."managerId",u."workScheduleId",u."siteId",t.name AS team,site.name AS site,u."identitySubjectId" IS NOT NULL AS shared,
        u."offboardingProcessedAt" IS NOT NULL AS processed, NOT EXISTS(SELECT FROM "AclRole" WHERE "organizationId"=$1) AS legacy,
-       (SELECT jsonb_agg(jsonb_build_object('name',r.name,'kind',r.kind,'level',r.level)
+       (SELECT jsonb_agg(jsonb_build_object('name',r.name,'kind',r.kind,'level',r.level,'color',r.color)
          ORDER BY r.level DESC,r.name,r.id) FROM "UserAclRole" a JOIN "AclRole" r ON r.id=a."roleId"
          WHERE a."userId"=u.id AND r."organizationId"=$1) AS roles,
        ARRAY(SELECT r."sortOrder" FROM "UserAclRole" a JOIN "AclRole" r ON r.id=a."roleId" WHERE a."userId"=u.id AND r."organizationId"=$1 AND r."isSystem") AS ranks
-       FROM "User" u LEFT JOIN "Team" t ON t.id=u."primaryTeamId" AND t."organizationId"=$1 WHERE u."organizationId"=$1 AND u."deletedAt" IS NULL
+       FROM "User" u LEFT JOIN "Site" site ON site.id=u."siteId" AND site."organizationId"=$1 LEFT JOIN "Team" t ON t.id=u."primaryTeamId" AND t."organizationId"=$1 WHERE u."organizationId"=$1 AND u."deletedAt" IS NULL
        AND ($2='' OR u.id=$2) AND strpos(lower(concat_ws(' ',u."firstName",u."lastName",u.email,t.name)),lower($3))>0 ORDER BY u.status,u."firstName",u."lastName",u.id) p"#)
        .bind(&u.org).bind(&q.personne).bind(q.q.trim()).fetch_all(&mut *tx).await?;
     let catalog = Catalog::load(&mut tx, &u.org).await?;

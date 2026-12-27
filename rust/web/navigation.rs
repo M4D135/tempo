@@ -288,7 +288,7 @@ pub(super) async fn panel(c: &Config, u: &User, h: &HeaderMap, path: &str) -> Re
     };
     let face=sqlx::query(r#"SELECT id, "firstName" AS name, "avatarColor" as color,CASE WHEN "avatarImage" IS NULL THEN 'EMOJI' ELSE 'IMAGE' END AS kind,"avatarEmoji" AS value,
         "avatarZoom","avatarOffsetX","avatarOffsetY" FROM "User" WHERE id=$1 AND "organizationId"=$2"#).bind(&u.id).bind(&u.org).fetch_one(&c.pool).await?;
-    let portrait = profile::portrait(&face, false)?;
+    let portrait = profile::menu_portrait(&face)?;
     let env = html! { @if c.environment!="prod"{span.environment{(c.environment)}} };
     let mut visible = rows
         .into_iter()
@@ -298,7 +298,7 @@ pub(super) async fn panel(c: &Config, u: &User, h: &HeaderMap, path: &str) -> Re
         visible.sort_by_key(|r| ["Perso", "Équipe", "Management", "Admin"].iter().position(|k| *k == group(r.0).0));
     }
     let sidebar = html! {
-        div.sidebrand{a.brand href="/accueil" aria-label="Accueil"{img src="/icon.svg" width="32" height="32" alt="";span{"Tempo" small{"Congés · Présences"}}}(&env)}
+        div.sidebrand{a.brand href="/accueil" aria-label="Accueil"{(pages::logo("tempo-sidebar",40))span{"Tempo" small{"Congés · Présences"}}}(&env)}
         @if can_create {a.newleave href="/poser" title="Poser un congé"{(icon("Plus"))span{"Poser un congé"}}}
         nav.navitems aria-label="Rubriques"{
         @for (i,&(id,url,label)) in visible.iter().enumerate(){

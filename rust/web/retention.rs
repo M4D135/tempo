@@ -398,23 +398,26 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
         html! {
             (crate::web::pages::back_to_admin())
             h1{"Rétention RGPD"}
-            p{"Supprime les données au-delà des durées fixées ci-dessous. Ces durées sont celles de votre organisation. Faites-les valider par votre délégué à la protection des données."}
+            p{"Supprime les données au-delà des durées fixées ci-dessous. Ces durées sont celles de votre organisation : faites-les valider par votre délégué à la protection des données."}
             section.retention-days{
                 h2{"Durées de conservation"}
                 form method="post" action=(PATH){
                     input type="hidden" name="organizationId" value=(u.org);
                     @for (name,label,value,min,max) in fields{
-                        label{(label)" (jours)" input type="number" name=(name) value=(value) min=(min) max=(max) required;}
+                        label{(label)" (jours" @if name=="operationsDays"{", "(min)" au moins"} ")" input type="number" name=(name) value=(value) min=(min) max=(max) required;}
                     }
-                    button{"Enregistrer les durées"}
+                    button{"Enregistrer"}
                 }
             }
-            section{
-                h2{"Simulation de suppression"}
-                p{(total(&preview.purged))(if total(&preview.purged)==1{" ligne concernée"}else{" lignes concernées"})" dans cette organisation."}
-                @for (key,value) in counts.as_object().into_iter().flatten(){
-                    article{(crate::jobs::retention_category_label(key).unwrap_or(key)) b{(value.to_string())}}
+            section.retention-preview{
+                h2{"Prévisualisation de la purge"}
+                p{"Données éligibles à la suppression avec les durées actuelles. Rien n’est supprimé."}
+                dl{
+                    @for key in ["notifications","auditEvents","requests","messages","sessions","accountRequests","attendancePunches","attendanceApprovals","attendanceCorrections","shiftSwaps","teamShifts","planningDrafts","shiftHandovers"]{
+                        div{dt{(crate::jobs::retention_category_label(key).unwrap_or(key))}dd{(counts[key].to_string())}}
+                    }
                 }
+                p{(total(&preview.purged))(if total(&preview.purged)==1{" ligne concernée"}else{" lignes concernées"})" dans cette organisation."}
                 p{"Les données opérationnelles antérieures au "(pages::date_fr(&preview.cutoffs.operations_before_day))" sont concernées."}
                 form method="post" action="/admin/retention/purger"{
                     input type="hidden" name="organizationId" value=(u.org);

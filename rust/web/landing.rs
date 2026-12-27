@@ -33,21 +33,21 @@ pub(super) fn page(org: Option<&legal::Organization>) -> Response {
                 a.skip href="#contenu"{"Aller au contenu"}
                 header{
                     nav aria-label="Navigation principale"{
-                        a.brand href="/" aria-label="Tempo — accueil"{ img src="/icon.svg" width="32" height="32" alt="";span{"Tempo"}}
+                        a.brand href="/" aria-label="Tempo — accueil"{ (pages::logo("tempo-landing",32))span{"Tempo" small{"Gestion d’équipe"}}}
                         div.chapters{
                             @for (id,name) in [("planning","Planning"),("pointage","Pointage"),("continuite","Continuité"),("configuration","Configuration")] {
                                 a href=(format!("#{id}")){(name)}
                             }
                         }
-                        (pages::toggle())
+                        div.entry-actions{(pages::toggle())
                         a.login href="/login" aria-label="Se connecter"{(icon("LogIn")) span{"Connexion"}}
-                        a.tempo-primary href="/demande-compte"{"Demander un accès"}
+                        a.tempo-primary href="/demande-compte"{"Demander un accès"}}
                     }
                 }
                 main id="contenu"{
                     section id="produit"{
                         div.intro{
-                            div{small{"Le quotidien de vos équipes"}h1{"Vos équipes," br; span{"au bon rythme."}}}
+                            div{small{"Le quotidien de vos équipes"}h1{"Vos équipes," span{"au bon rythme."}}}
                             div{p{"Planning, pointage et continuité d’équipe, au même endroit. Du bureau aux rotations de nuit, Tempo relie les horaires prévus, les heures réalisées et les décisions du responsable."}
                                 div.buttons{a.tempo-primary href="/login"{"Accéder à Tempo" (icon("ArrowRight"))} a href="#ecrans"{"Voir les écrans" (icon("ChevronRight"))}}
                             }

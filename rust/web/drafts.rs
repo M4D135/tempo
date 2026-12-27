@@ -266,6 +266,7 @@ async fn editor(
                     }
                     div id="steps" hidden aria-label="Progression de la demande"{
                         @for (i,label) in ["Type","Dates","Équipe","Détails","Récapitulatif"].into_iter().enumerate(){
+                            @if i>0{(icons::icon("ChevronRight"))}
                             button.secondary type="button" data-go=(i+1){(label)}
                         }
                     }

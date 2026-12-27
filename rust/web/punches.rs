@@ -256,15 +256,15 @@ fn clock_panel(c: &CurrentClock, result: Option<&str>, viewed: &str) -> Markup {
         h2{(c.team_name)}
         p role="status" id="clock-status"{@if result==Some("attendance_replayed"){"Confirmé par le serveur. Pointage déjà reçu, aucun doublon."}@else if result==Some("attendance_recorded"){"Confirmé par le serveur."}}
         strong class=(match c.state{Working=>"present",Break=>"tentative",Outside=>"outside"}){(label)}
-        p{"Journée de service du " strong{(day)}"."}
+        p{"Journée de service : " strong{(day)"."}}
         @if c.disabled_reason.is_none(){p{(hint)}}
         @if let Some(point)=&c.last_point{
             p.meta{"Dernière action · "(kind_label(text(point,"kind")))" le "(local_time(text(point,"at")))}
         }@else{p.meta{"Aucune action enregistrée pour cette journée."}}
         @if viewed!=c.work_date{
-            p.clock-info{"Vous consultez la journée du "(pages::date_fr(viewed))" plus bas. Les boutons de pointage enregistrent l’heure actuelle sur la journée de service du "(pages::date_fr(&c.work_date))"."}
+            p.clock-info{(icons::icon("Info"))"Vous consultez la journée du "(pages::date_fr(viewed))" plus bas. Les boutons de pointage enregistrent l’heure actuelle sur la journée de service du "(pages::date_fr(&c.work_date))"."}
         }
-        @if let Some(reason)=&c.disabled_reason {p.clock-info{(reason)}}
+        @if let Some(reason)=&c.disabled_reason {p.clock-info{(icons::icon("Info"))(reason)}}
         @if let Some(other)=&c.open_in_other_team{a href=(format!("/pointage?teamId={}",url_encode(text(other,"id")))){(text(other,"name"))}}
         @if c.stale_session.is_some(){p role="alert"{"Une journée précédente reste ouverte. Vérifiez votre heure de sortie."}}
         @if !c.allowed_kinds.is_empty(){
@@ -604,7 +604,9 @@ pub(in crate::web) async fn content(
                 }
             }
         }
-        h2{(team.name)}
+        section.policy-editor{
+        h2{"Règles de pointage · "(team.name)}
+        p{"Préparez une nouvelle révision. Les anciens pointages et leurs règles restent conservés."}
         @if let Some(last)=reminder{p{"Dernier rappel le "(last.0.and_utc().with_timezone(&u.zone).format("%d/%m/%Y à %Hh%M"))}}
         form method="post" action="/admin/badgeuses"{
             input type="hidden" name="operation" value="policy";
@@ -612,16 +614,17 @@ pub(in crate::web) async fn content(
             input type="hidden" name="version" value=(head.map_or(0,|p|p.version));
             label{"Applicable à partir du" input type="date" name="effectiveFrom" required value=(now.with_timezone(&u.zone).date_naive());}
             label{"Fuseau horaire" input name="timeZone" value=(head.map_or(u.zone.name(),|p|p.time_zone.as_str())) required;}
-            label{input type="checkbox" name="attendanceEnabled" checked[head.is_some_and(|p|p.attendance_enabled)]; "Activer le pointage"}
+            label{"Heure de changement de journée" input type="time" name="workDayStart" required value=(hm(Some(head.map_or(0,|p|p.work_day_start_minutes))));span{"Hors service publié en cours, à 04:00 une entrée à 03:30 est rattachée à la veille. Un service publié en cours conserve sa date de début."}}
+            label{"Tolérance d’écart de durée (minutes)" input type="number" name="attendanceToleranceMinutes" min="0" max="1440" value=(head.map_or(0,|p|p.attendance_tolerance_minutes));span{"Compare le temps réalisé au temps prévu. Elle ne définit ni un retard ni un arrondi des heures."}}
+            label{input type="checkbox" name="attendanceEnabled" checked[head.is_some_and(|p|p.attendance_enabled)]; "Activer le pointage pour l’équipe"}
             label{input type="checkbox" name="webClockEnabled" checked[head.is_some_and(|p|p.web_clock_enabled)]; "Autoriser le pointage web"}
-            label{"Début de journée" input type="time" name="workDayStart" required value=(hm(Some(head.map_or(0,|p|p.work_day_start_minutes))));}
-            label{"Tolérance en minutes" input type="number" name="attendanceToleranceMinutes" min="0" max="1440" value=(head.map_or(0,|p|p.attendance_tolerance_minutes));}
             label{input type="checkbox" name="reminderEnabled" checked[head.is_some_and(|p|p.reminder_enabled)]; "Rappeler les sorties oubliées"}
             label{"Délai du rappel en minutes" input type="number" name="reminderDelayMinutes" min="5" max="1440" value=(head.map_or(30,|p|p.reminder_delay_minutes));}
             label{"Début de la plage de silence" input type="time" name="reminderQuietStart" value=(hm(head.and_then(|p|p.reminder_quiet_start_minutes)));}
             label{"Fin de la plage de silence" input type="time" name="reminderQuietEnd" value=(hm(head.and_then(|p|p.reminder_quiet_end_minutes)));}
             label{"Prévenir le responsable après ce délai en minutes" input type="number" min="5" max="10080" name="reminderManagerEscalationMinutes" value=(head.and_then(|p|p.reminder_manager_escalation_minutes).map(|m|m.to_string()).unwrap_or_default());}
             button{"Enregistrer la règle"}
+        }
         }
         h2{"Historique des règles"}
         @for (p,label) in history{

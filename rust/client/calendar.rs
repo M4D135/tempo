@@ -159,8 +159,75 @@ impl Range {
         }
     }
 }
+// Le choix reste local, y compris si le navigateur refuse le stockage.
+fn team_folds(calendar: &Element) -> Result {
+    const KEY: &str = "tempo:calendrier:groupes-replies";
+    let buttons = calendar.query_selector_all("button[data-calendar-group]")?;
+    if buttons.length() == 0 {
+        return Ok(());
+    }
+    let storage = web_sys::window().and_then(|w| w.local_storage().ok().flatten());
+    let mut folded = storage
+        .as_ref()
+        .and_then(|s| s.get_item(KEY).ok().flatten())
+        .and_then(|s| serde_json::from_str::<Vec<String>>(&s).ok())
+        .unwrap_or_default();
+    folded.truncate(200);
+    let mut groups = Vec::new();
+    for i in 0..buttons.length() {
+        let button = buttons.get(i).ok_or(JsValue::NULL)?.dyn_into::<Element>()?;
+        let id = button.get_attribute("data-calendar-group").ok_or(JsValue::NULL)?;
+        button.remove_attribute("disabled")?;
+        groups.push((id, button));
+    }
+    let toolbar = calendar.query_selector(".fold-groups")?;
+    let render = move |folded: &[String], groups: &[(String, Element)]| -> Result {
+        let mut count = 0;
+        for (id, button) in groups {
+            let closed = folded.contains(id);
+            if closed {
+                count += 1;
+            }
+            button.set_attribute("aria-expanded", if closed { "false" } else { "true" })?;
+        }
+        if let Some(bar) = &toolbar {
+            bar.remove_attribute("hidden")?;
+            for (action, disabled) in [("all", count == groups.len()), ("none", count == 0)] {
+                if let Some(b) = bar.query_selector(&format!("[data-fold={action}]"))? {
+                    b.toggle_attribute_with_force("disabled", disabled)?;
+                }
+            }
+        }
+        Ok(())
+    };
+    render(&folded, &groups)?;
+    listen(calendar, "click", move |e: Event| {
+        let Some(el) = target(&e) else { return Ok(()) };
+        let Some(button) = el.closest("button[data-calendar-group],button[data-fold]")? else { return Ok(()) };
+        let id = button.get_attribute("data-calendar-group");
+        let collapse = button.get_attribute("data-fold").as_deref() == Some("all")
+            || button.get_attribute("aria-expanded").as_deref() == Some("true");
+        for (key, _) in &groups {
+            if id.as_ref().is_some_and(|id| id != key) {
+                continue;
+            }
+            folded.retain(|v| v != key);
+            if collapse {
+                folded.push(key.clone());
+            }
+        }
+        render(&folded, &groups)?;
+        if let Some(store) = &storage
+            && let Ok(json) = serde_json::to_string(&folded[..folded.len().min(200)])
+        {
+            let _ = store.set_item(KEY, &json);
+        }
+        Ok(())
+    })
+}
 pub(super) fn setup(doc: &Document) -> Result {
     let Some(calendar) = doc.get_element_by_id("calendrier-surface") else { return Ok(()) };
+    team_folds(&calendar)?;
     share_button(doc)?;
     listen(doc, "keydown", navigate)?;
     if let Some(row) = doc.get_element_by_id("range-row") {

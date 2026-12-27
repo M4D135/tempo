@@ -307,7 +307,7 @@ pub(super) async fn page(
             }@else{
                 a.back href="/mes-conges"{(icon("ArrowLeft"))"Mes congés"}
             }
-            div.info-panel{"Tempo prépare le planning d’équipe. La décision définitive reste enregistrée dans l’outil officiel RH."}
+            div.info-panel{(icon("Info"))"Tempo prépare le planning d’équipe. La décision définitive reste enregistrée dans l’outil officiel RH."}
             (summary)
             (team_cancel)
             @if may_change && before_start && d.status=="APPROVED"{
@@ -381,7 +381,7 @@ pub(super) async fn page(
             (handover)
             @if review && !can_decide && matches!(d.status.as_str(),"PENDING"|"CANCELLATION_PENDING"|"SHORTEN_PENDING"){
                 @let step=d.approval_steps.iter().find(|s|s.version==d.version&&s.status=="PENDING");
-                div.info-panel{"Cette demande attend la pré-validation de "(step.map_or("quelqu’un d’autre",|s|&s.approver.first_name))"."}
+                div.info-panel{(icon("Info"))"Cette demande attend la pré-validation de "(step.map_or("quelqu’un d’autre",|s|&s.approver.first_name))"."}
             }
             @if !review && !d.approval_steps.is_empty(){
                 h2{"Étapes de validation"}
@@ -435,12 +435,7 @@ async fn summary(c: &Config, u: &User, d: &Detail, review: bool, can_cancel: boo
         crate::duration::Part::Afternoon => " (après-midi)",
         _ => "",
     };
-    let status = match d.status.as_str() {
-        "PENDING" => "En pré-validation",
-        "APPROVED" => "Pré-validée",
-        "REJECTED" => "Non pré-validée",
-        s => pages::status(s),
-    };
+    let status = pages::leave_status(&d.status);
     Ok(html! {
         section.leave-card{
             div.leave-who{
@@ -489,11 +484,11 @@ async fn summary(c: &Config, u: &User, d: &Detail, review: bool, can_cancel: boo
                 h2{(icon("Users"))"Impact sur l’équipe"}
                 @for a in coverage.alerts{
                     @let style=match a.level{crate::coverage::AlertLevel::Warn=>"warn",crate::coverage::AlertLevel::Block=>"error",_=>"info-panel"};
-                    div class=(style){(a.message)}
+                    div class=(style){@if style=="info-panel"{(icon("Info"))}(a.message)}
                 }
                 @if let Some(low)=coverage.worst{
                     @let suffix=if low.available>1{"s"}else{""};
-                    p{"Point bas de "(low.available)" personne"(suffix)" disponible"(suffix)" sur "(low.scheduled)
+                    p{"Point bas : "(low.available)" personne"(suffix)" disponible"(suffix)" sur "(low.scheduled)
                     @if !low.absent_names.is_empty(){" · Déjà absents " (low.absent_names.join(", "))}"."}
                 }
             }

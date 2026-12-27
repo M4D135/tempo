@@ -17,6 +17,7 @@ pub(super) struct Filters {
 struct Leave {
     id: String,
     label: String,
+    color: String,
     status: String,
     period: duration::Period,
     quantity: f64,
@@ -64,7 +65,7 @@ async fn load(c: &Config, u: &User, today: NaiveDate, query: &Filters) -> Result
         query.annee.as_ref().and_then(|s| s.parse::<i32>().ok()).filter(|y| years.contains(y)).unwrap_or(today.year());
     let from = NaiveDate::from_ymd_opt(selected, 1, 1).ok_or_else(Problem::internal)?;
     let to = NaiveDate::from_ymd_opt(selected, 12, 31).ok_or_else(Problem::internal)?;
-    let rows=sqlx::query(r#"SELECT r.id,t.label,r.status::text,r."chargedQuantity"::float8 AS quantity,
+    let rows=sqlx::query(r#"SELECT r.id,t.label,t.color,r.status::text,r."chargedQuantity"::float8 AS quantity,
        jsonb_build_object('startDate',r."startDate",'endDate',r."endDate",'startPart',r."startPart",'endPart',r."endPart") AS period,
        coalesce((SELECT jsonb_agg(jsonb_build_object('kind',l.type,'date',l."effectiveDate",'quantity',l.quantity))
           FROM "LeaveBalanceTransaction" l JOIN "LeaveBalanceAccount" a ON a.id=l."accountId"
@@ -103,6 +104,10 @@ async fn load(c: &Config, u: &User, today: NaiveDate, query: &Filters) -> Result
         leaves.push(Leave {
             id: row.try_get("id")?,
             label: row.try_get("label")?,
+            color: crate::daily::normalize_hex_color(Some(row.try_get("color")?))
+                .ok()
+                .flatten()
+                .unwrap_or_else(|| "#5B5BD6".into()),
             status: row.try_get("status")?,
             period,
             quantity,
@@ -160,15 +165,31 @@ fn number(q: f64) -> String {
 }
 fn row(item: &Leave, year: i32) -> Markup {
     let p = item.period;
+    let crosses_year = p.start_date.year() != p.end_date.year();
+    let unit = if crosses_year {
+        "j"
+    } else if item.quantity > 1.0 {
+        "jours"
+    } else {
+        "jour"
+    };
     html! {
-        article{
-            div{
-                a href={"/demandes/"(item.id)}{(item.label)}
-                div{(p.start_date.format("%d/%m/%Y")) @if p.end_date!=p.start_date{" – "(p.end_date.format("%d/%m/%Y"))}}
+        div.period-entry{
+            a href={"/demandes/"(item.id)}{
+                svg.period-icon width="36" height="36" viewBox="0 0 36 36" color=(item.color) aria-hidden="true"{
+                    rect width="36" height="36" rx="11" fill="currentColor" fill-opacity=".15"{}
+                    g transform="translate(9 9)"{(icons::icon("PartyPopper"))}
+                }
+                span{
+                    strong{
+                        @if p.start_date==p.end_date{"Le "(home::short_date(p.start_date))}
+                        @else{"Du "(home::short_date(p.start_date))" au "(home::short_date(p.end_date))}
+                    }
+                    (item.label)" · "(number(item.quantity))" "(unit) @if crosses_year{" en "(year)}
+                }
+                span.leave-status data-status=(item.status){(pages::leave_status(&item.status))}
             }
-            span{(number(item.quantity))" j" @if p.start_date.year()!=p.end_date.year(){" en "(year)}}
-            b{(pages::status(&item.status))}
-            @if item.status=="DRAFT"{a href={"/demandes/"(item.id)"/modifier"}{"Reprendre"}}
+            @if item.status=="DRAFT"{a.resume href={"/demandes/"(item.id)"/modifier"}{"Reprendre"}}
         }
     }
 }
@@ -228,8 +249,8 @@ pub(super) async fn page(
             h1{"Mes congés"}
             p{"Vos absences à venir et votre historique, regroupés par périodes."}
             div.personal-actions{
-                @if let Some(active)=year.adjust{a href="/mes-conges/ajustements"{(icons::icon("Wallet"))(if active{"Corriger un solde"}else{"Historique des ajustements"})}}
-                @if year.create{a href="/poser"{(icons::icon("CalendarDays"))"Poser un congé"}}
+                @if let Some(active)=year.adjust{a href="/mes-conges/ajustements"{(icons::icon("Scale"))(if active{"Corriger un solde"}else{"Historique des ajustements"})}}
+                @if year.create{a href="/poser"{(icons::icon("CalendarPlus"))"Poser un congé"}}
             }
             @if let Some(a)=accounts.first(){
                 p.personal-exercise{
@@ -238,7 +259,7 @@ pub(super) async fn page(
                 }
             }
             @if year.exports{
-                details.periodgroup{
+                details.periodgroup.personal-export{
                     summary{"Exporter mes demandes"}
                     form.calbar action="/api/v1/exports/demandes" method="get"{
                         label{"Du" input type="date" name="du";}
@@ -252,6 +273,28 @@ pub(super) async fn page(
                 section{small{"En pré-validation"}strong{(number(pending))} " j"}
                 section{small{"Disponibles"}strong{(number(available("DAYS")))} " j" @if hours!=0.{" · " strong{(number(hours))}" h"}}
             }
+            @if let Some((forecast,team_link))=projection{
+                section.personal-forecast{
+                    (forecast)
+                    div{
+                        @if year.create{a href="/poser"{"Simuler en préparant une demande"}}
+                        (team_link)
+                    }
+                }
+            }
+            nav.yearlinks aria-label="Année civile des absences"{
+                @for y in year.years.iter().rev(){
+                    a aria-current=[(*y==selected).then_some("page")] href={"/mes-conges" @if *y!=today.year(){"?annee="(y)}}{(y)}
+                }
+            }
+            nav.yearlinks.period-tabs aria-label="Période des demandes"{
+                @for (active,tab,title,n) in [(future,"upcoming","À venir",upcoming.len()),(!future,"history","Historique",history.len())]{
+                    a aria-current=[active.then_some("page")] href={"/mes-conges?annee="(selected)"&tab="(tab)}{
+                        (title)@if n>0{span{(n)}}
+                    }
+                }
+            }
+            div.period-list aria-label="Mes demandes" role="region"{(list(if future{upcoming}else{history},selected,future))}
             @if !accounts.is_empty(){
                 details.periodgroup{
                     summary{"Détail des soldes"}
@@ -265,20 +308,6 @@ pub(super) async fn page(
                     }
                 }
             }@else{p{"Aucun solde pour la période en cours."}}
-            @if let Some(card)=projection{(card)}
-            @if year.years.len()>1{
-                nav.yearlinks aria-label="Année civile des absences"{
-                    @for y in year.years.iter().rev(){
-                        a aria-current=[(*y==selected).then_some("page")] href={"/mes-conges?annee="(y)}{(y)}
-                    }
-                }
-            }
-            h2.personal-requests{"Mes demandes"}
-            nav.yearlinks aria-label="Période des demandes"{
-                a aria-current=[future.then_some("page")] href={"/mes-conges?annee="(selected)"&tab=upcoming"}{"À venir ("(upcoming.len())")"}
-                a aria-current=[(!future).then_some("page")] href={"/mes-conges?annee="(selected)"&tab=history"}{"Historique ("(history.len())")"}
-            }
-            section{(list(if future{upcoming}else{history},selected,future))}
         },
         true,
     );

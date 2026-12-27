@@ -25,8 +25,22 @@ pub(super) fn assets() -> Markup {
         script type="module" src="/tempo_ui.js"{}
     }
 }
+pub(super) fn logo(gradient: &str, size: u8) -> Markup {
+    html! {
+        svg width=(size) height=(size) viewBox="0 0 48 48" fill="none" aria-hidden="true" {
+            defs {linearGradient id=(gradient) x1="0" y1="0" x2="48" y2="48" gradientUnits="userSpaceOnUse"{stop stop-color="#5457D6" {} stop offset="1" stop-color="#7A5CE0" {}}}
+            rect x="2" y="2" width="44" height="44" rx="13" fill={"url(#"(gradient)")"}{}
+            rect x="12" y="13" width="20" height="22" rx="5" fill="#ffffff" opacity="0.35"{}
+            rect x="16" y="16" width="20" height="22" rx="5" fill="#ffffff"{}
+            rect x="21" y="13.5" width="2.6" height="6" rx="1.3" fill="#5457D6"{}
+            rect x="28.4" y="13.5" width="2.6" height="6" rx="1.3" fill="#5457D6"{}
+            path d="M21.5 28.5l3.2 3.2 6-6.4" stroke="#5457D6" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"{}
+            circle cx="37" cy="11" r="6" fill="#F5A623" stroke="#fff" stroke-width="2"{}
+        }
+    }
+}
 pub(super) fn toggle() -> Markup {
-    html! {button.scheme type="button" aria-label="Passer en mode clair" hidden{"☀"}}
+    html! {button.scheme type="button" aria-label="Passer en mode clair" hidden{(icons::icon("Sun"))(icons::icon("Moon"))}}
 }
 pub(super) fn layout(title: &str, content: Markup, signed_in: bool) -> Response {
     let panel = if signed_in {
@@ -34,45 +48,43 @@ pub(super) fn layout(title: &str, content: Markup, signed_in: bool) -> Response 
     } else {
         None
     };
-    Html(html!{
-        (DOCTYPE)
-        html lang="fr" data-theme=(appearance::current().color) data-font=(appearance::current().font){
-            head{
-                meta charset="utf-8";
-                meta name="viewport" content="width=device-width, initial-scale=1";
-                title{(title)" · Tempo"}
-                (assets())
-            }
-            body class=[panel.is_some().then_some("connected")]{
-                a.skip href="#contenu"{"Aller au contenu"}
-                header{nav aria-label="Navigation principale"{
-                    a.brand href="/" {
-                        svg width="42" height="42" viewBox="0 0 48 48" fill="none" aria-hidden="true" {
-                            defs {linearGradient id="tempo-bg" x1="0" y1="0" x2="48" y2="48" gradientUnits="userSpaceOnUse"{stop stop-color="#5457D6" {} stop offset="1" stop-color="#7A5CE0" {}}}
-                            rect x="2" y="2" width="44" height="44" rx="13" fill="url(#tempo-bg)"{}
-                            rect x="12" y="13" width="20" height="22" rx="5" fill="#ffffff" opacity="0.35"{}
-                            rect x="16" y="16" width="20" height="22" rx="5" fill="#ffffff"{}
-                            path d="M22.3 14.8v3.4m7.4-3.4v3.4M21.5 28.5l3.2 3.2 6-6.4" stroke="#5457D6" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"{}
-                            circle cx="37" cy="11" r="6" fill="#F5A623" stroke="#fff" stroke-width="2"{}
+    Html(
+        html! {
+            (DOCTYPE)
+            html lang="fr" data-theme=(appearance::current().color) data-font=(appearance::current().font){
+                head{
+                    meta charset="utf-8";
+                    meta name="viewport" content="width=device-width, initial-scale=1";
+                    title{(title)" · Tempo"}
+                    (assets())
+                    @if panel.is_some(){link rel="stylesheet" href="/ambiances.css";}
+                }
+                body class=[panel.is_some().then_some("connected")]{
+                    a.skip href="#contenu"{"Aller au contenu"}
+                    header{nav aria-label="Navigation principale"{
+                        a.brand href="/" {
+                            (logo("tempo-bg",42))
+                            span{"Tempo" small{"Congés · Présences"}}
                         }
-                        span{"Tempo" small{"Congés · Présences"}}
-                    }
-                    @if panel.is_none(){(toggle())}
-                    @if let Some((_,top,_,_,_))=&panel{(top)}
-                    @else if signed_in{a href="/accueil"{"Accueil"}}
-                }}
-                @if let Some((sidebar,_,footer,collapsed,mobile))=panel{
-                    (mobile)
-                    div.shell data-collapsed=[collapsed.then_some("true")]{
-                        aside.sidemenu id="sidebar"{
-                            (sidebar)
+                        @if panel.is_none(){(toggle())}
+                        @if let Some((_,top,_,_,_))=&panel{(top)}
+                        @else if signed_in{a href="/accueil"{"Accueil"}}
+                    }}
+                    @if let Some((sidebar,_,footer,collapsed,mobile))=panel{
+                        (mobile)
+                        div.shell data-collapsed=[collapsed.then_some("true")]{
+                            aside.sidemenu id="sidebar"{
+                                (sidebar)
+                            }
+                            div.workspace{main id="contenu"{(content)} footer.legal{(footer)}}
                         }
-                        div.workspace{main id="contenu"{(content)} footer.legal{(footer)}}
-                    }
-                }@else{main id="contenu"{(content)}}
+                    }@else{main id="contenu"{(content)}}
+                }
             }
         }
-    }.into_string()).into_response()
+        .into_string(),
+    )
+    .into_response()
 }
 pub(super) async fn root(State(app): State<App>, Extension(u): Extension<Option<User>>) -> Response {
     if onboarding::pending(&app.config).await {
@@ -378,6 +390,14 @@ pub(super) fn instant_fr(at: chrono::DateTime<chrono::Utc>, zone: chrono_tz::Tz)
 }
 pub(super) fn date_fr(s: &str) -> String {
     chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d").map(|d| d.format("%d/%m/%Y").to_string()).unwrap_or_default()
+}
+pub(super) fn leave_status(s: &str) -> &str {
+    match s {
+        "PENDING" => "En pré-validation",
+        "APPROVED" => "Pré-validée",
+        "REJECTED" => "Non pré-validée",
+        _ => status(s),
+    }
 }
 pub(super) fn status(s: &str) -> &str {
     match s {

@@ -549,6 +549,19 @@ pub(super) async fn cancel(
     Ok(actions::Outcome { id: id.to_string(), status: next, version: new_version })
 }
 
+pub(super) async fn recordable_people(
+    conn: &mut PgConnection,
+    u: &User,
+    whole_organization: bool,
+) -> Result<Vec<(String, String)>> {
+    let people=sqlx::query_as::<_,(String,String)>(r#"SELECT p.id,coalesce(p."displayName",p."firstName"||' '||p."lastName")
+        FROM "User" p WHERE p."organizationId"=$1 AND p.id<>$2 AND p.status='ACTIVE' AND p."deletedAt" IS NULL AND (
+           $3 OR p."managerId"=$2 OR EXISTS(SELECT FROM "Team" t WHERE t."organizationId"=$1 AND t.active AND t."managerId"=$2
+              AND (t.id=p."primaryTeamId" OR EXISTS(SELECT FROM "TeamMembership" m WHERE m."teamId"=t.id AND m."userId"=p.id))))
+        ORDER BY p."firstName",p."lastName",p.id"#).bind(&u.org).bind(&u.id).bind(whole_organization).fetch_all(conn).await?;
+    Ok(people)
+}
+
 pub(super) async fn page(
     State(app): State<App>,
     Extension(u): Extension<Option<User>>,
@@ -559,18 +572,16 @@ pub(super) async fn page(
         Err(r) => return Ok(r.into_response()),
     };
     let today = chrono::Utc::now().with_timezone(&u.zone).date_naive().to_string();
-    let date = q.get("date").filter(|d| crate::people::is_valid_iso_date(d)).unwrap_or(&today);
+    let date =
+        q.get("debut").or_else(|| q.get("date")).filter(|d| crate::people::is_valid_iso_date(d)).unwrap_or(&today);
+    let end = q.get("fin").filter(|d| crate::people::is_valid_iso_date(d) && *d >= date).unwrap_or(date);
     let mut conn = app.config.pool.acquire().await?;
     let perms = permissions(&mut conn, &u).await?;
     let rights = recording::recording_rights(Some(&perms));
     if !rights.can_record {
         return Err(Problem::denied("Vous ne pouvez pas enregistrer les absences de l’équipe."));
     }
-    let people=sqlx::query_as::<_,(String,String)>(r#"SELECT p.id,coalesce(p."displayName",p."firstName"||' '||p."lastName")
-        FROM "User" p WHERE p."organizationId"=$1 AND p.id<>$2 AND p.status='ACTIVE' AND p."deletedAt" IS NULL AND (
-           $3 OR p."managerId"=$2 OR EXISTS(SELECT FROM "Team" t WHERE t."organizationId"=$1 AND t.active AND t."managerId"=$2
-              AND (t.id=p."primaryTeamId" OR EXISTS(SELECT FROM "TeamMembership" m WHERE m."teamId"=t.id AND m."userId"=p.id))))
-        ORDER BY p."firstName",p."lastName",p.id"#).bind(&u.org).bind(&u.id).bind(rights.whole_organization).fetch_all(&mut *conn).await?;
+    let people = recordable_people(&mut conn, &u, rights.whole_organization).await?;
     let types = sqlx::query_as::<_, (String, String, bool)>(
         r#"SELECT id,label,"requiresBalance" FROM "LeaveType" WHERE "organizationId"=$1
         AND active AND ($2 OR NOT "requiresBalance") ORDER BY "sortOrder",label,id"#,
@@ -595,27 +606,28 @@ pub(super) async fn page(
                 @if people.is_empty(){p{"Aucune personne dans votre périmètre."}}
                 @else if types.is_empty(){p{"Aucun type d’absence disponible."}}
                 @else{
-                    form method="post" action="/equipe/absences"{
+                    form id="record-absence" method="post" action="/equipe/absences"{
                         label{"Personne" select name="targetUserId" required{
                             option value=""{"Choisir un membre"}
-                            @for (id,name) in people{option value=(id){(name)}}
+                            @for (id,name) in people{option value=(id) selected[q.get("personne")==Some(&id)]{(name)}}
                         }}
                         label{"Type de congé ou d’absence" select name="leaveTypeId" required{
-                            option value=""{"Choisir un type"}
+                            option value=""{"Choisir le type"}
                             @for (id,label,debit) in types{option value=(id){(label)(if debit{" · Avec décompte"}else{" · Sans décompte"})}}
                         }}
                         label{"Du" input type="date" name="startDate" required value=(date);}
-                        label{"Au" input type="date" name="endDate" required value=(date);}
-                        label{"Créneau" select name="dayPart"{
-                            option value="FULL"{"Toute la journée"} option value="MORNING"{"Matin"} option value="AFTERNOON"{"Après-midi"}
+                        label{"Au" input type="date" name="endDate" required value=(end);}
+                        label.single-day{"Créneau" select name="dayPart"{
+                            option value="FULL"{"Journée entière"} option value="MORNING"{"Matin"} option value="AFTERNOON"{"Après-midi"}
                         }}
-                        details{summary{"Pour une absence de plusieurs jours"}
+                        div.multi-day{
                             label{"Premier jour" select name="startBoundary"{option value="FULL"{"Journée entière"}option value="AFTERNOON"{"Après-midi"}}}
                             label{"Dernier jour" select name="endBoundary"{option value="FULL"{"Journée entière"}option value="MORNING"{"Matin"}}}
                         }
                         div.info-panel{
-                            strong{"Avant de valider"}
-                            p{"Un congé avec décompte réduit le solde de la personne. Après confirmation, l’absence est enregistrée sans pré-validation et la personne reçoit une notification."}
+                            (icons::icon("Info"))
+                            div{strong{"Avant de vérifier"}
+                            p{"Un congé qui débite un solde (congés payés, RTT…) est décompté directement, sans pré-validation ; une absence sans solde (maladie, formation…) met seulement le planning à jour."}}
                         }
                         button name="intent" value="preview"{"Vérifier avant d’enregistrer"}
                     }

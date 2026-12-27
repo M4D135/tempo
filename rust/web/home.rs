@@ -103,7 +103,7 @@ fn cards(h: &HeaderMap, contents: [Option<Markup>; 5]) -> Markup {
                 }
             }
         }
-        div.personal-heading{"👤 Mon espace perso"}
+        div.personal-heading{span{"👤 Mon espace perso"}}
         div.homegrid{
             @for (id,label,body,hidden) in cards{
                 @if !hidden{section id={"carte-"(id)} aria-label=(label){h2{(label)}(body)}}
@@ -137,7 +137,7 @@ pub(super) async fn page(
     sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY").execute(&mut *tx).await?;
     let (actions, waiting) =
         leaves::actions(&mut tx, &u, today, can_create && a.permissions.contains("request.edit.self")).await?;
-    let next = leaves::next(&mut tx, &u, today, can_create).await?;
+    let next = leaves::next(&mut tx, &u, today).await?;
     let mine = operations::view(&mut tx, &u, &a, clock).await?;
     let (absent, presence) = pilot::today(&mut tx, &u, today, pilot).await?;
     let rest = if a.personal["balance_projection"]
@@ -149,11 +149,12 @@ pub(super) async fn page(
     };
     tx.commit().await?;
     let show_balance = ["leave_requests", "balance_adjustments", "balance_projection"].iter().any(|k| a.personal[k]);
+    let can_adjust = show_balance && a.permissions.contains("balance.adjustment.request.self");
+    let can_add = can_create && next.is_some();
     let widgets = cards(
         &h,
         [
-            show_balance
-                .then(|| leaves::balances(&accounts, a.permissions.contains("balance.adjustment.request.self"))),
+            show_balance.then(|| leaves::balances(&accounts)),
             next.or_else(|| {
                 a.personal["leave_requests"]
                     .then(|| html! {p{"Aucune absence prévue."} @if can_create{a href="/poser"{"Poser un congé"}}})
@@ -189,6 +190,12 @@ pub(super) async fn page(
                 }}
             }
             (widgets)
+            @if can_adjust || can_add{
+                nav.calbar aria-label="Raccourcis des congés"{
+                    @if can_adjust{a href="/mes-conges/ajustements"{"Corrections de solde"}}
+                    @if can_add{a href="/poser"{"Ajouter une absence"}}
+                }
+            }
         },
         true,
     ))

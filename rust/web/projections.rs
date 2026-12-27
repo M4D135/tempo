@@ -133,24 +133,28 @@ fn days(n: f64) -> String {
 }
 fn card(p: &Person, end: &str) -> Markup {
     let forecast = p.totals.scenario(0.);
+    let balance = days(forecast.projected_balance);
     html! {
-        strong{(days(forecast.projected_balance))" au "(pages::date_fr(end))}
-        p{"Acquisitions futures · "(days(p.totals.accrual))}
-        @if forecast.lost_days>0.{p{b{(days(forecast.lost_days))" à utiliser avant la clôture"}}}
+        div.forecast-heading{
+            div{
+                h2{"Projection fin de période"}
+                strong title={(&balance)" au "(pages::date_fr(end))}{(&balance)}
+                p{"au "(end)" · acquisitions futures : "(days(p.totals.accrual))}
+            }
+            @if forecast.lost_days>0.{span{(days(forecast.lost_days))" à perdre"}}
+        }
         @if p.inactive{p{"Aucun congé prévu dans les prochains mois."}}
     }
 }
-pub(super) async fn personal(c: &Config, u: &User) -> Result<Option<Markup>> {
+pub(super) async fn personal(c: &Config, u: &User) -> Result<Option<(Markup, Markup)>> {
     let mut tx = c.pool.begin().await?;
     sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY").execute(&mut *tx).await?;
     let p = acl::effective(&mut tx, u).await?;
     let report = load(&mut tx, &u.org, Scope::SelfOnly(&u.id), Utc::now()).await?;
     tx.commit().await?;
-    Ok(report.people.first().map(|person|html!{
-        section.personal-forecast{h2{"Projection en fin de période"}(card(person,&report.end))
+    Ok(report.people.first().map(|person|(card(person,&report.end),html!{
         @if p.contains("projection.view.team"){a href="/projection-equipe"{(if p.contains("request.view.all"){"Voir les projections de l’organisation"}else{"Voir les projections de mes équipes"})}}
-        }
-    }))
+    })))
 }
 pub(super) async fn team(State(app): State<App>, Extension(u): Extension<Option<User>>) -> Result<Response> {
     let u = User::require(u)?;

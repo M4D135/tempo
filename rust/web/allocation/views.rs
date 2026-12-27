@@ -17,7 +17,7 @@ pub(super) fn preview(a: &Allocation, d: &Distribution) -> Markup {
             input type="hidden" name="reason" value=(&a.reason);
             @if let Some(id)=&a.team{input type="hidden" name="teamId" value=(id);}
             @for id in &a.users{input type="hidden" name="userIds" value=(id);}
-            button name="action" value="allocate"{"Confirmer la dotation"}
+            button name="action" value="allocate"{"Confirmer l’allocation"}
         }}
     }
 }
@@ -33,8 +33,8 @@ fn common(types: &[(String, String)], year: i32, day: NaiveDate, scope: Option<M
         label{"Exercice (année de début)" input type="number" min="2000" max="2100" name="year" required value=(year);}
         label{(if single{"Date d’effet"}else{"Date d’attribution"}) input type="date" name="effectiveDate" required[single] value=(day);}
         @if let Some(select)=scope{(select)}
-        label{(if single{"Jours"}else{"Jours / personne"}) input type="number" placeholder="Ex. 10 ou 7,5" name="quantity" step="0.5" min=[(!single).then_some("0.5")] max=[(!single).then_some("366")] required;}
-        label{"Justification" textarea rows="1" name="reason" placeholder="Ex. dotation de congés, accord d’entreprise…" minlength="3" maxlength="500" required{}}
+        label{(if single{"Jours"}else{"Jours / personne"}) input type="number" placeholder="Ex. 25 ou 2,5" name="quantity" step="0.5" min=[(!single).then_some("0.5")] max=[(!single).then_some("366")] required;}
+        label{"Justification" span.required aria-hidden="true"{" *"} textarea rows="1" name="reason" placeholder="Ex. Allocation CP, RTT mensuels, prime d’ancienneté…" minlength="3" maxlength="500" required{}}
     }
 }
 pub(in crate::web) async fn page(
@@ -94,10 +94,10 @@ pub(in crate::web) async fn page(
         html! {
             (crate::web::pages::back_to_admin())h1{"Soldes"}
             p{"Comptes par collaborateur, grand livre immuable, ajustements justifiés."}
-            p{"Exercice "(year)" · "(from.format("%d/%m/%Y"))" → "(to.format("%d/%m/%Y"))". Soldes indicatifs selon les règles paramétrées."}
+            p.ledger-period{"Exercice "(year)" : "(from.format("%d/%m/%Y"))" → "(to.format("%d/%m/%Y"))". Soldes indicatifs selon les règles paramétrées."}
             @if p.contains("balance.allocate"){
                 details.allocation-bulk open[selected.is_none()]{
-                    summary{(icons::icon("FileText"))span{"Allocation groupée" small{"Créditer plusieurs personnes, une équipe ou tous les collaborateurs actifs en une seule opération."}}}
+                    summary{(icons::icon("Wallet"))span{"Allocation groupée" small{"Créditez plusieurs personnes, une équipe ou tous les collaborateurs actifs en une seule opération."}}}
                     form method="post" action=(PATH){
                         @let scope=html!{
                             label{"Périmètre" select name="teamId"{option value=""{"Tous les actifs ("(users.len())")"}@for (id,name) in &teams{option value=(id){(name)}}}}
@@ -107,7 +107,7 @@ pub(in crate::web) async fn page(
                            @for (id,name,team) in &users{label{input type="checkbox" name="userIds" value=(id);(name) @if let Some(team)=team{" · "(team)}}}
                         }
                         p{"Sans équipe ni personne sélectionnée, la dotation s’adresse à tous les comptes actifs. Si la date reste vide, elle est calculée selon l’exercice choisi."}
-                        button name="action" value="preview"{"Vérifier les bénéficiaires"}
+                        button.secondary name="action" value="preview"{"Prévisualiser"}
                     }
                 }
             }

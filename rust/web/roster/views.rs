@@ -120,7 +120,8 @@ pub(in crate::web) async fn content(
             }
         }@else{p{a href=(format!("/admin/equipes/{team}/rotations")){"Groupes de rotation"}}}
         section.roster-editor id="organisation"{
-            details.revision-history open[!revs.is_empty() || date.is_some()]{
+            @let with_history=!revs.is_empty() || date.is_some();
+            @let history=html!{details.revision-history open[with_history]{
             summary{"Horaires et couverture"}
             form method="get" action=(route(&team)){
                 label{"Réglages applicables au" input name="date" type="date" value=(start.to_string()) required;}
@@ -133,8 +134,10 @@ pub(in crate::web) async fn content(
                 }}
             }
             @if planning_settings_at(&revs,start).is_err(){p{"Aucune révision à cette date. Le formulaire propose les horaires de bureau."}}
-            }
+            }};
+            @if with_history{(&history)}
             (editor::form(&team,db::head(&revs),start.max(tomorrow),settings,&skills))
+            @if !with_history{(&history)}
             p{a href=(format!("/admin/badgeuses?teamId={team}")){"Paramètres de la badgeuse"}}
         }
         section{
