@@ -306,7 +306,7 @@ pub(super) async fn list(State(app): State<App>, Extension(u): Extension<Option<
     Ok(pages::layout(
         "Ordre des départs",
         html! {
-            a href="/admin"{"Administration"} h1{"Ordre des départs"}
+            (crate::web::pages::back_to_admin()) h1{"Ordre des départs"}
             @if navigation::current(|p|p.home.permissions.contains("leaverules.manage")).unwrap_or(false){p{a href="/admin/regles-conges"{"Règles de congés applicables"}}}
             p{"Consignez l’ordre décidé pour les congés approuvés. Cette opération ne modifie aucun congé et n’envoie aucune notification."}
             section{
@@ -363,18 +363,21 @@ pub(super) async fn detail(
     Ok(pages::layout(
         "Décision de départs",
         html! {
-            a href=(BASE){"Ordre des départs"} h1{(row.try_get::<&str,_>("name")?)" · "(status(state))}
-            p{(actions::range(row.try_get("periodStart")?,row.try_get("periodEnd")?)?)" · "(row.try_get::<&str,_>("author")?)}
-            section{
-                h2{"Critères retenus"} p{(row.try_get::<&str,_>("criteria")?)}
-                @if let Some(reference)=row.try_get::<Option<&str>,_>("consultationReference")?{p{"Consultation · "(reference)}}
-                @for (key,label) in [("publishedAt","Publication"),("archivedAt","Archivage")]{
-                    @if let Some(d)=row.optional_civil::<chrono::NaiveDateTime>(key)?{p{(label)" · "(d.date())}}
-                }
+            a.back href=(BASE){(icons::icon("ArrowLeft"))"Ordre des départs"} h1{"Décision d’ordre des départs"}
+            p{"Tempo n’envoie aucune information et ne classe personne. La décision et sa communication relèvent de l’organisation."}
+            div.info-panel{"L’information individuelle est une déclaration de l’employeur. Tempo ne conserve aucune preuve de réception."}
+            section.record{
+                h2{"Décision"}
+                p{"Période : " strong{(actions::range(row.try_get("periodStart")?,row.try_get("periodEnd")?)?)}}
+                p{"Statut : " strong{(status(state))}}
+                p{"Critères : " strong{(row.try_get::<&str,_>("criteria")?)}}
+                @if let Some(reference)=row.try_get::<Option<&str>,_>("consultationReference")?{p{"Référence : " strong{(reference)}}}
+                p{"Publication : " strong{(row.optional_civil::<chrono::NaiveDateTime>("publishedAt")?.map_or_else(||"—".into(),|dt|pages::instant_fr(dt.and_utc(),u.zone)))}}
+                @if let Some(dt)=row.optional_civil::<chrono::NaiveDateTime>("archivedAt")?{p{"Archivage : " strong{(pages::instant_fr(dt.and_utc(),u.zone))}}}
                 @if let Some(snapshot)=row.try_get::<Option<Value>,_>("rulesSnapshot")?{details{summary{"Règles à la publication"}pre{(snapshot)}}}
             }
-            h2{"Ordre enregistré"}
-            @if entries.is_empty(){p{"Aucune demande classée."}}
+            @if state!="DRAFT" || !entries.is_empty(){h2{"Ordre enregistré"}}
+            @if entries.is_empty() && state!="DRAFT"{p{"Aucune demande classée."}}
             @for e in &entries{
                 article{
                     p{(e.try_get::<i32,_>("position")?)". "(e.try_get::<&str,_>("person")?)" · "(e.try_get::<&str,_>("label")?)" · "(actions::range(e.try_get("startDate")?,e.try_get("endDate")?)?)}
@@ -389,15 +392,15 @@ pub(super) async fn detail(
                 }
             }
             @if state=="DRAFT"{
-                section{
-                    h2{"Demandes approuvées éligibles"}
-                    p{"Cochez les demandes et indiquez un rang différent pour chacune. Enregistrer remplace le classement complet."}
-                    form method="post"{
+                section.record{
+                    h2{"Ordre des demandes"}
+                    @if requests.is_empty(){p{"Aucune demande approuvée éligible."}}
+                    form.ranking method="post"{
                         (&form) input type="hidden" name="eligibleRequestIds" value=(requests.iter().map(|r|r.id.as_str()).collect::<Vec<_>>().join(","));
                         @for r in requests{
                             article{
-                                label{input type="checkbox" name=(format!("include-{}",r.id)) checked[selected.contains_key(&r.id)];(r.person)" · "(r.kind)" · "(r.period)}
-                                label{"Rang" input type="number" min="1" name=(format!("position-{}",r.id)) value=[selected.get(&r.id)];}
+                                label{input type="checkbox" name=(format!("include-{}",r.id)) checked[selected.contains_key(&r.id)];span{strong{(r.person)}br;(r.kind)" · "(r.period)}}
+                                label{"Position" input type="number" min="1" name=(format!("position-{}",r.id)) value=[selected.get(&r.id)];}
                             }
                         }
                         button name="operation" value="entries"{"Enregistrer le classement"}
@@ -410,6 +413,7 @@ pub(super) async fn detail(
                     }
                 }
             }
+            p.meta{(row.try_get::<&str,_>("name")?)" · "(row.try_get::<&str,_>("author")?)}
             @if state!="ARCHIVED"{
                 form method="post"{
                     (&form)label{input type="checkbox" name="confirm" required;"Je confirme l’archivage de cette décision."}

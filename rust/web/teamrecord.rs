@@ -587,8 +587,9 @@ pub(super) async fn page(
     Ok(pages::layout(
         "Absences de l’équipe",
         html! {
-            h1{"Enregistrer une absence"}
-            a href="/calendrier"{"Calendrier"}
+            a.back href="/calendrier"{(icons::icon("ArrowLeft"))"Calendrier"}
+            h1{"Poser un congé ou une absence pour un collaborateur"}
+            p{"Enregistrez directement, sans pré-validation, un congé ou une absence pour un membre de votre équipe."}
             section{
                 @if people.is_empty(){p{"Aucune personne dans votre périmètre."}}
                 @else if types.is_empty(){p{"Aucun type d’absence disponible."}}

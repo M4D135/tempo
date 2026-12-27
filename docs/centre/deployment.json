@@ -2,7 +2,7 @@
   "slug": "deployment",
   "label": "Déploiement VPS",
   "audience": "Exploitation",
-  "summary": "Le VPS héberge trois environnements indépendants derrière un proxy partagé. Chaque mise en service exige une autorisation explicite et une sauvegarde vérifiée.",
+  "summary": "Topologie, vhost partagé, bascule prod/dev, sauvegarde, rollback.",
   "sections": [
     {
       "id": "topologie",

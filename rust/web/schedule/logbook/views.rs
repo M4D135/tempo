@@ -168,16 +168,24 @@ pub(in crate::web) async fn page(
     Ok(pages::layout(
         "Cahier de relève",
         html! {
-            h1{"Cahier de relève · "(&team.name)}
-            @if team.manage{a href=(format!("/admin/fonctionnalites?teamId={id}")){"Configurer cette équipe"}}
-            form action=(PAGE) method="get"{
+            h1{"Cahier de relève"}
+            p{"Les consignes, incidents et actions à transmettre au prochain service. Chaque publication garde sa version et ses lectures confirmées."}
+            @let configure=html!{@if team.manage{a href=(format!("/admin/fonctionnalites?teamId={id}")){"Configurer cette équipe"}}};
+            form.logbook-filters action=(PAGE) method="get"{
                 label{"Équipe" select name="teamId"{@for t in &teams{option value=(&t.id) selected[t.id==*id]{(&t.name)}}}}
-                label{"Journée" input name="date" type="date" value=(&day) required;}
-                button{"Afficher"}
+                label{"Journée de service" input name="date" type="date" value=(&day) required;}
+                button.secondary{"Afficher"}
+                @if enabled{(configure)}
             }
-            @if !enabled{p{"Les publications sont suspendues. Les versions déjà publiées restent consultables."}}
+            @if !enabled{div.info-panel{div{"Le cahier de relève est désactivé. Les publications et confirmations déjà enregistrées restent accessibles. "(configure)}}}
             @else if team.manage{section{details open[notes.is_empty()]{summary{"Nouvelle relève"}(edit(id,&day,&options,None))}}}
-            @if notes.is_empty(){p{"Aucune relève pour cette journée."}}
+            @if notes.is_empty(){
+                section.logbook-empty{
+                    (crate::web::icons::icon("Inbox"))
+                    h2{"Aucune relève pour cette journée"}
+                    p{"Les relèves publiées pour cette journée apparaîtront ici."}
+                }
+            }
             @for (n,rs) in &notes{
                 section id=(format!("releve-{}",n.id)){
                     h2{(&n.content.text.title)}

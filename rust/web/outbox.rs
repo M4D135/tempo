@@ -312,7 +312,7 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
     let labels = [
         ("PENDING", "À envoyer"),
         ("PROCESSING", "En cours"),
-        ("SENT", "Remis au serveur e-mail"),
+        ("SENT", "Remis au serveur email"),
         ("SKIPPED", "Non envoyés"),
         ("EXPIRED", "Expirés"),
         ("FAILED", "En échec"),
@@ -328,13 +328,16 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
     Ok(pages::layout(
         "Livraison des notifications",
         html! {
-            a href="/admin"{"Administration"}
+            (crate::web::pages::back_to_admin())
             h1{"Livraison des notifications"}
-            @if config::smtp_configured(){p{"L’envoi e-mail est configuré."}}
-            @else{p{"L’envoi e-mail est désactivé. Les notifications restent accessibles dans Tempo."}}
-            section{dl{@for (code,label) in labels{
-                dt{(label)}dd{(totals.iter().find(|t|t.0==code).map_or(0,|t|t.1))}
-            }}}
+            p{"Suivi des événements email conservés pour votre organisation."}
+            @if config::smtp_configured(){div.info-panel{"L’envoi e-mail est configuré."}}
+            @else{div.reset-warning.delivery-warning{span aria-hidden="true"{"⚠︎"} div{"L’envoi email n’est pas configuré. Les notifications restent disponibles dans Tempo. Les anciens emails ne seront pas envoyés en bloc lors de l’activation."}}}
+            dl.delivery-counts{
+                @for (code,label) in labels{
+                    div{dt{(label)}dd{(totals.iter().find(|t|t.0==code).map_or(0,|t|t.1))}}
+                }
+            }
             h2{"Derniers événements de livraison"}
             @if latest.is_empty(){p{"Aucun échec ni envoi ignoré enregistré."}}
             @for (attempts,error,PgCivil(date),_) in latest{article{strong{(detail(&error))}p{(attempts)" tentative(s) · "(date.and_utc().with_timezone(&u.zone).format("%d/%m/%Y à %H:%M"))}}}

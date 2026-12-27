@@ -36,32 +36,85 @@ pub(super) async fn rules_page(State(app): State<App>, Extension(u): Extension<O
         return Err(Problem::denied("Accès réservé à la gestion des règles."));
     }
     let rules = json!(organization_leave_rules(&mut tx, &u.org).await?);
+    let validators = SUBJECTS
+        .iter()
+        .map(|(key, _)| &rules[key]["validatedById"])
+        .chain([&rules["dayUnitValidatedById"]])
+        .filter_map(Value::as_str)
+        .collect::<Vec<_>>();
+    let names = sqlx::query_as::<_, (String, String)>(
+        r#"SELECT id,coalesce("displayName",concat_ws(' ',"firstName","lastName"))
+        FROM "User" WHERE "organizationId"=$1 AND id=ANY($2)"#,
+    )
+    .bind(&u.org)
+    .bind(&validators)
+    .fetch_all(&mut *tx)
+    .await?
+    .into_iter()
+    .collect::<Data>();
     tx.commit().await?;
+    const REGIMES: [(&str, &str); 3] = [
+        ("NOT_DEFINED", "Non défini"),
+        ("LEGAL_DEFAULT", "Dispositions légales supplétives"),
+        ("AGREEMENT", "Accord ou convention applicable"),
+    ];
+    const UNITS: [(&str, &str); 3] =
+        [("UNKNOWN", "Non défini"), ("OUVRABLES", "Jours ouvrables"), ("OUVRES", "Jours ouvrés")];
+    let choice = |options: [(&str, &'static str); 3], v: &Value| {
+        options.into_iter().find(|(code, _)| v == code).map_or("Non défini", |(_, label)| label)
+    };
+    let validation = |caption: &str, id: &Value, at: &Value| {
+        let person = id.as_str().map_or("Non défini", |k| names.get(k).map_or("Personne inconnue", String::as_str));
+        let when = at.as_str().map_or_else(
+            || "Non défini".to_owned(),
+            |v| {
+                v.parse::<chrono::DateTime<Utc>>()
+                    .map(|dt| pages::instant_fr(dt, u.zone))
+                    .unwrap_or_else(|_| "Date illisible".to_owned())
+            },
+        );
+        html! {p{(caption)" : " strong{(person)}}p{"Le : " strong{(when)}}}
+    };
     Ok(pages::layout(
         "Règles de congés applicables",
         html! {
-            a href="/admin"{"Administration"} h1{"Règles de congés applicables"}
-            p{"Renseignez le régime retenu pour chaque sujet. Les règles sont enregistrées avec la date et l’auteur de la validation."}
+            (pages::back_to_admin()) h1{"Règles de congés applicables"}
+            p{"Enregistre les choix explicites de l’organisation. Aucun calcul n’est déduit tant qu’un sujet reste non défini."}
+            div.info-panel{"Tant qu’un sujet est « Non défini », Tempo ne calcule ni ne crédite rien pour ce sujet. Ce réglage ne constitue ni un avis juridique ni une preuve de conformité. Aucune valeur n’est choisie à la place de l’organisation."}
+            @for (key,label) in SUBJECTS{
+                section.record{
+                    h2{(label)}
+                    p{"Régime : " strong{(choice(REGIMES,&rules[key]["regime"]))}}
+                    @if let Some(reference)=rules[key]["reference"].as_str(){p{"Référence : " strong{(reference)}}}
+                    (validation("Validé par",&rules[key]["validatedById"],&rules[key]["validatedAt"]))
+                }
+            }
+            section.record{
+                h2{"Unité de décompte"}
+                p{"Unité : " strong{(choice(UNITS,&rules["dayUnit"]))}}
+                (validation("Validée par",&rules["dayUnitValidatedById"],&rules["dayUnitValidatedAt"]))
+            }
             form method="post"{
+                h2{"Réglages"}
                 @for (key,label) in SUBJECTS{
                     section{
                         h2{(label)}
                         label{"Régime" select name=(format!("{key}Regime")){
-                            @for (code,title) in [("NOT_DEFINED","Non défini"),("LEGAL_DEFAULT","Régime légal"),("AGREEMENT","Accord applicable")]{
+                            @for (code,title) in REGIMES{
                                 option value=(code) selected[rules[key]["regime"]==code]{(title)}
                             }
                         }}
-                        label{"Référence de l’accord" input name=(format!("{key}Reference")) value=(rules[key]["reference"].as_str().unwrap_or_default());}
-                        @if let Some(date)=rules[key]["validatedAt"].as_str(){p.meta{"Dernière validation "(date)}}
+                        label{"Référence (obligatoire pour un accord)" input name=(format!("{key}Reference")) value=(rules[key]["reference"].as_str().unwrap_or_default());}
+
                     }
                 }
                 section{label{"Unité de décompte" select name="dayUnit"{
-                    @for (code,title) in [("UNKNOWN","Non précisée"),("OUVRABLES","Jours ouvrables"),("OUVRES","Jours ouvrés")]{
+                    @for (code,title) in UNITS{
                         option value=(code) selected[rules["dayUnit"]==code]{(title)}
                     }
                 }}}
-                label{input type="checkbox" name="confirm" required;"Je confirme la modification des règles."}
-                button{"Enregistrer les règles"}
+                label{input type="checkbox" name="confirm" required;"Je confirme que l’organisation choisit ces réglages. Tant qu’un sujet est non défini, Tempo ne calcule ni ne crédite rien pour ce sujet."}
+                button{"Enregistrer"}
             }
         },
         true,
@@ -101,7 +154,7 @@ pub(super) async fn cases(State(app): State<App>, Extension(u): Extension<Option
     Ok(pages::layout(
         "Dossiers de droits",
         html! {
-            a href="/admin"{"Administration"} h1{"Dossiers de droits"}
+            (crate::web::pages::back_to_admin()) h1{"Dossiers de droits"}
             @if perms.contains("leaverules.manage"){a href="/admin/regles-conges"{"Règles de congés applicables"}}
             @if manage{
                 section{
@@ -170,12 +223,18 @@ pub(super) async fn case(
         "Dossier de droits",
         html! {
             a.back href="/admin/droits"{(icons::icon("ArrowLeft"))"Dossiers de droits"}
-            h1{(kind(&c.kind))" · "(name(&c.person))}
-            section{
-                h2{(status(&c.status))}
-                p{(c.leave_type.label)" · "(c.quantity)" "(if c.leave_type.unit=="HOURS"{"h"}else{"j"})" · Exercice du "(pages::date_fr(&c.source_period_start))}
-                p{"Ouvert par "(name(&c.created_by))" le "(c.created_at.date())}
-                p{(c.basis)}
+            h1{"Dossier de droits"}
+            p{"Tempo ne calcule pas ces droits. La quantité et sa justification relèvent de l’organisation."}
+            div.info-panel{"Aucune donnée de santé ne doit être saisie. Les dates sont déclaratives et n’entraînent aucune expiration automatique."}
+            section.rights-summary{
+                h2{"Récapitulatif"}
+                p{"Personne : " strong{(name(&c.person))}}
+                p{"Type : " strong{(c.leave_type.label)}}
+                p{"Nature : " strong{(kind(&c.kind))}}
+                p{"Exercice d’origine : " strong{(c.source_period_start.parse().map(super::home::short_date).unwrap_or_else(|_|pages::date_fr(&c.source_period_start)))}}
+                p{"Quantité : " strong{(c.quantity)}}
+                p{"Statut : " strong{(status(&c.status))}}
+                p{"Justification : " strong{(c.basis)}}
                 @for (label,value) in [("Retour",c.return_date.as_ref()),("Information",c.information_date.as_ref()),("Date limite",c.deadline_date.as_ref()),("Exercice crédité",c.credited_period_start.as_ref())]{
                     @if let Some(date)=value{p{(label)" · "(pages::date_fr(date))}}
                 }
@@ -189,11 +248,13 @@ pub(super) async fn case(
             }
             @if let Some(p)=preview{
                 section{
-                    h2{"Simulation de crédit"}
-                    p{"Exercice du "(pages::date_fr(&p.target_period_start))" au "(pages::date_fr(&p.target_period_end))}
-                    p{"Solde disponible "(p.current_available)" · Après crédit "(p.projected_available)}
-                    @if p.kind=="SICK_CARRYOVER"{p{"Quantité expirée "(p.expired_on_source)" · Déjà créditée "(p.already_credited_for_source)}}
-                    @if let Some(reason)=&p.reason{p.error{(reason)}}
+                    h2{"Décision"}
+                    @if let Some(reason)=&p.reason{div.reset-warning role="alert"{"Crédit impossible : "(reason)}}
+                    @else{
+                        p{"Exercice du "(pages::date_fr(&p.target_period_start))" au "(pages::date_fr(&p.target_period_end))}
+                        p{"Solde disponible "(p.current_available)" · Après crédit "(p.projected_available)}
+                        @if p.kind=="SICK_CARRYOVER"{p{"Quantité expirée "(p.expired_on_source)" · Déjà créditée "(p.already_credited_for_source)}}
+                    }
                     form method="post"{
                         input type="hidden" name="expectedVersion" value=(c.version);
                         fieldset{

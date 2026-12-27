@@ -592,7 +592,7 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
     Ok(pages::layout(
         "Jours fériés",
         html! {
-            a.back href="/admin"{(icons::icon("ArrowLeft"))"Administration"} h1{"Jours fériés"}
+            (crate::web::pages::back_to_admin()) h1{"Jours fériés"}
             p{"Catalogue local officiel par zone française, sans dépendance réseau. Les dates manuelles restent distinctes et protégées."}
             section{
                 h2{"Vacances scolaires"}

@@ -7,8 +7,7 @@ use sqlx::PgConnection;
 async fn export_personal_data(
     tx: &mut PgConnection,
     u: &User,
-    now: chrono::DateTime<Utc>,
-) -> Result<PersonalExportDocument> {
+) -> Result<(PersonalExportDocument, chrono::DateTime<Utc>)> {
     macro_rules! records {
         ($q:literal) => {{
             let rows = sqlx::query_scalar::<_, Value>($q).bind(&u.id).bind(&u.org).fetch_all(&mut *tx).await?;
@@ -43,12 +42,27 @@ async fn export_personal_data(
         'firstName',p."firstName", 'lastName',p."lastName", 'displayName',p."displayName") FROM "User" p WHERE p."organizationId"=$2 AND p.id=r."backupUserId"), 'approvalSteps',ARRAY(SELECT jsonb_build_object(
         'sequence',s."sequence", 'status',s."status", 'comment',s."comment",
         'actedAt',(extract(epoch from s."actedAt")*1000)::bigint, 'delegated',s."delegatedFromUserId" IS NOT NULL, 'approver',(SELECT jsonb_build_object(
-        'firstName',p."firstName", 'lastName',p."lastName", 'displayName',p."displayName") FROM "User" p WHERE p."organizationId"=$2 AND p.id=s."approverUserId")) FROM "ApprovalStep" s WHERE s."leaveRequestId"=r.id ORDER BY s.sequence,s.id), 'events',ARRAY(SELECT jsonb_build_object(
-        'type',e."type", 'createdAt',(extract(epoch from e."createdAt")*1000)::bigint) FROM "LeaveRequestEvent" e WHERE e."requestId"=r.id ORDER BY e."createdAt"))
+        'firstName',p."firstName", 'lastName',p."lastName", 'displayName',p."displayName") FROM "User" p WHERE p."organizationId"=$2 AND p.id=s."approverUserId")) FROM "ApprovalStep" s WHERE s."leaveRequestId"=r.id ORDER BY s.sequence,s.id), 'events','[]'::jsonb)
         FROM "LeaveRequest" r  JOIN "LeaveType" lt ON lt.id=r."leaveTypeId" AND lt."organizationId"=$2
          WHERE r."organizationId"=$2 AND r."userId"=$1  ORDER BY r."startDate",r.id"#
     );
+    // Comme dans le registre d’origine, trier tous les événements de la
+    // personne ensemble avant de les regrouper par demande. Des opérations
+    // d’une même transaction peuvent avoir le même horodatage.
+    let mut grouped: std::collections::HashMap<String, Vec<ExportRequestEvent>> = Default::default();
+    let ids: Vec<&str> = leave_requests.iter().map(|r| r.id.as_str()).collect();
+    for (request, kind, at) in sqlx::query_as::<_, (String, String, i64)>(
+        r#"SELECT "requestId",type,(extract(epoch from "createdAt")*1000)::bigint FROM "LeaveRequestEvent"
+        WHERE "requestId"=ANY($1) ORDER BY "createdAt""#,
+    )
+    .bind(ids)
+    .fetch_all(&mut *tx)
+    .await?
+    {
+        grouped.entry(request).or_default().push(ExportRequestEvent { r#type: kind, created_at: at });
+    }
     for r in &mut leave_requests {
+        r.events = grouped.remove(&r.id).unwrap_or_default();
         let types = r.events.iter().map(|e| e.r#type.clone()).collect::<Vec<_>>();
         r.transferred_on_offboarding = privacy::is_transferred_on_offboard(&types);
     }
@@ -121,6 +135,7 @@ async fn export_personal_data(
          WHERE r."organizationId"=$2 AND r."userId"=$1  ORDER BY r."sourcePeriodStart",r."createdAt",r.id"#
     );
 
+    let now = Utc::now();
     let doc = build_personal_export(&PersonalExportInput {
         generated_at: now.timestamp_millis(),
         person,
@@ -144,7 +159,7 @@ async fn export_personal_data(
         json!({"format":PERSONAL_EXPORT_FORMAT,"counts":doc.counts}),
     )
     .await?;
-    Ok(doc)
+    Ok((doc, now))
 }
 
 pub(super) async fn download(State(app): State<App>, Extension(u): Extension<Option<User>>) -> Result<Response> {
@@ -161,10 +176,9 @@ pub(super) async fn download(State(app): State<App>, Extension(u): Extension<Opt
         r.headers_mut().insert(header::RETRY_AFTER, delay.into());
         return Ok(r);
     }
-    let now = Utc::now();
     let mut tx = app.config.pool.begin().await?;
     sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ").execute(&mut *tx).await?;
-    let doc = export_personal_data(&mut tx, &u, now).await?;
+    let (doc, now) = export_personal_data(&mut tx, &u).await?;
     let mut body = serde_json::to_string_pretty(&doc).map_err(|_| Problem::internal())?;
     body.push('\n');
     tx.commit().await?;

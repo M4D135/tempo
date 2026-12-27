@@ -65,7 +65,7 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
     Ok(pages::layout(
         "Périodes sensibles",
         html! {
-            a href="/admin"{"Administration"} h1{"Périodes sensibles"}
+            (crate::web::pages::back_to_admin()) h1{"Périodes sensibles"}
             p{"Définissez les périodes où la couverture est renforcée."}
             @for p in &periods{
                 section{details open[p.id.is_empty()]{

@@ -172,7 +172,38 @@ pub(super) fn setup(doc: &Document) -> Result {
     {
         today.scroll_into_view();
     }
+    if let Some(today) = calendar.query_selector("table.cal th.today")?
+        && let Some(viewport) = today.closest(".scroll")?
+        && let Some(button) = doc.get_element_by_id("grid-today")
+    {
+        let today = today.dyn_into::<HtmlElement>()?;
+        let center = move || {
+            viewport.set_scroll_left(today.offset_left() + (today.offset_width() - viewport.client_width()) / 2)
+        };
+        if doc.get_element_by_id("jour").is_none() {
+            center();
+        }
+        listen(&button, "click", move |_: Event| {
+            center();
+            Ok(())
+        })?;
+        button.remove_attribute("hidden")?;
+    }
     if let Some(form) = doc.get_element_by_id("cal-options") {
+        if let Some(bar) = form.query_selector(".team-choices")?
+            && let Some(picker) = form.query_selector("select[name=equipe]")?
+        {
+            let picker = picker.dyn_into::<HtmlSelectElement>()?;
+            let parent = form.clone().dyn_into::<web_sys::HtmlFormElement>()?;
+            listen(&bar, "click", move |e: Event| {
+                if let Some(id) = target(&e).and_then(|b| b.get_attribute("data-team")) {
+                    picker.set_value(&id);
+                    parent.request_submit()?;
+                }
+                Ok(())
+            })?;
+            bar.remove_attribute("hidden")?;
+        }
         let f = form.clone().dyn_into::<web_sys::HtmlFormElement>()?;
         listen(&form, "change", move |e: Event| {
             if let Some(el) = target(&e)

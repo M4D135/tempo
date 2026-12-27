@@ -27,7 +27,7 @@ pub(super) async fn page(State(app): State<App>, Query(q): Query<legal::Space>) 
         "Demander un compte",
         html! {
             section.form.auth.signup{
-                h1{"Demander un compte"} p{"Une personne habilitée de votre organisation doit valider votre demande."}
+                h1{"Demander un accès"} p{"Dites-nous qui vous êtes — un administrateur valide chaque compte."}
                 form method="post" action="/demande-compte"{
                     label{"Code de votre espace" input name="workspace" maxlength="64" value=(space);}
                     label{"Prénom" input name="firstName" required maxlength="80" autocomplete="given-name";}
@@ -120,7 +120,7 @@ pub(super) async fn queue(State(app): State<App>, Extension(u): Extension<Option
     Ok(pages::layout(
         "Demandes de compte",
         html! {
-            a href="/admin"{"Administration"} h1{"Demandes de compte"}
+            (crate::web::pages::back_to_admin()) h1{"Demandes de compte"}
             @if pending.is_empty(){p{"Aucune demande en attente."}}
             @for row in pending {
                 section{

@@ -48,7 +48,9 @@ async fn comparison_validates_upload_limits_and_only_audits_totals() {
     let c = &t.manager_cookie;
     assert_eq!(get(&t.app, "/rapprochement-excel", c).await.headers[header::LOCATION], path);
     assert_eq!(get(&t.app, path, &t.cookie).await.status, 403);
-    assert_eq!(get(&t.app, path, c).await.status, 200);
+    let ready = get(&t.app, path, c).await;
+    assert_eq!(ready.status, 200);
+    assert!(ready.body.contains("2 Mo maximum") && ready.body.contains(r#"id="excel-confirm" required"#));
     let bytes = table(&[&["Personne", "2031-02-03"], &[&t.owner, "CP"], &[&other.owner, "CP"]]);
     let inspect = [("action", "inspect")];
     let vars = [

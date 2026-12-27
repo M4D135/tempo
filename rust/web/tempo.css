@@ -118,7 +118,9 @@ section>h2:first-child,.simulation h2{margin-top:0}
 /* Présentation publique */
 :root[data-scheme=dark]{color-scheme:dark}:root[data-scheme=light]{color-scheme:light}
 .scheme{color:var(--ink);background:var(--paper);font-size:1.2rem;border-radius:50%;width:2.6rem;height:2.6rem;line-height:1;padding:0}
-.landing{background:radial-gradient(circle 32rem at calc(100% - 9rem) 10rem,var(--soft) 35%,transparent 100%) no-repeat,var(--bg);-webkit-font-smoothing:antialiased}
+.landing{position:relative;isolation:isolate;background:var(--bg);-webkit-font-smoothing:antialiased}
+.landing .glow{pointer-events:none;position:absolute;inset:0;overflow:clip;z-index:-1}
+.landing .glow:before{content:"";pointer-events:none;position:absolute;z-index:-1;right:-12rem;top:-10rem;width:42rem;height:42rem;border-radius:100%;background:var(--soft);opacity:.75;filter:blur(64px)}
 .landing :is(nav,main,footer){max-width:84rem;margin:auto;padding:0 2rem}
 .landing header{position:fixed;top:0;width:100%;z-index:5;background:color-mix(in srgb,var(--bg) 94%,transparent);backdrop-filter:blur(16px)}
 .landing nav{max-width:88rem;height:4rem;gap:.75rem;flex-wrap:nowrap}

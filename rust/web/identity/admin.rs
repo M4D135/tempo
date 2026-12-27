@@ -18,7 +18,7 @@ async fn display(c: &Config, u: &User, message: Option<&str>) -> Result<Response
     let founder = require(&mut tx, u).await?;
     let (total,linked)=sqlx::query_as::<_,(i64,i64)>(r#"SELECT count(*),count(*) FILTER(WHERE "identitySource"='shared') FROM "User" WHERE "organizationId"=$1 AND "deletedAt" IS NULL"#)
         .bind(&u.org).fetch_one(&mut *tx).await?;
-    let sample=sqlx::query_as::<_,(String,String,PgCivil<chrono::NaiveDateTime>)>(r#"SELECT id,coalesce("displayName",'—'),"updatedAt" FROM "User" WHERE "organizationId"=$1 AND "identitySource"<>'shared' AND "deletedAt" IS NULL ORDER BY "createdAt",id LIMIT 10"#)
+    let sample=sqlx::query_as::<_,(String,String,PgCivil<chrono::NaiveDateTime>)>(r#"SELECT id,coalesce("displayName",'—'),"updatedAt" FROM "User" WHERE "organizationId"=$1 AND "identitySource"<>'shared' AND "deletedAt" IS NULL ORDER BY "createdAt" LIMIT 10"#)
         .bind(&u.org).fetch_all(&mut *tx).await?;
     tx.commit().await?;
     let status = match c.authority {
@@ -30,27 +30,39 @@ async fn display(c: &Config, u: &User, message: Option<&str>) -> Result<Response
     Ok(pages::layout(
         "Identité commune",
         html! {
-            a href="/admin"{"Administration"}
+            (crate::web::pages::back_to_admin())
             h1{"Identité commune"}
+            p{"Comptes et mots de passe partagés entre l’environnement principal et l’environnement de test. Les données métier, les droits et les soldes restent propres à chaque environnement."}
             @if let Some(msg)=message{p role="status"{(msg)}}
-            section{h2{"Mode de fonctionnement"}p role=[message.is_none().then_some("status")]{(status)}
-                @if c.authority==Authority::Local{
-                    p{"Les comptes et les mots de passe restent propres à cet environnement."}
-                }@else{
-                    p{"Les comptes et les mots de passe sont partagés. Les données métier, les droits et les soldes restent propres à chaque environnement."}
+            section.record.identity-state{
+                h2{"État de l’autorité"}
+                dl{
+                    div{dt{"Mode"}dd role=[message.is_none().then_some("status")]{(status)}}
+                    div{dt{"Comptes de l’organisation"}dd{(total)}}
+                    div{dt{"Rattachés à une identité partagée"}dd{(linked)}}
+                    div{dt{"Non rattachés"}dd{(total-linked)}}
                 }
-
             @if c.authority!=Authority::Local{
                 @if c.identity.read.is_none(){p role="alert"{"La clé d’accès en lecture manque."}}
                 @if c.identity.read.is_some() && c.identity.read==c.identity.write{p role="alert"{"Les accès en lecture et en écriture doivent être distincts. Les modifications distantes sont bloquées."}}
             }
-            form method="post" action=(PATH){button name="action" value="probe"{"Tester la connexion à l’autorité"}}
+                form method="post" action=(PATH){
+                    button.secondary name="action" value="probe"{(crate::web::icons::icon("RadioTower"))"Tester la connexion à l’autorité"}
+                }
             }
-            h2{"Comptes de l’organisation"}
-            p{(total)" compte(s) · "(linked)" rattaché(s) · "(total-linked)" non rattaché(s)"}
-            @if !sample.is_empty(){
-                ul{@for (id,name,updated) in &sample{li{a href=(format!("/admin/utilisateurs?personne={id}")){(name)}" · mise à jour le "(updated.0.and_utc().with_timezone(&u.zone).format("%d/%m/%Y"))}}}
-                @if total-linked>10{p{(total-linked-10)" autre(s) compte(s) non rattaché(s)."}}
+            section.record.identity-state{
+                h2{"Comptes non rattachés"}
+                @if sample.is_empty(){
+                    p{(if total==0{"Aucun compte dans cette organisation."}else{"Tous les comptes de cette organisation sont rattachés à une identité partagée."})}
+                }@else{
+                    ul{@for (id,name,updated) in &sample{
+                        li{
+                            a href=(format!("/admin/utilisateurs?personne={id}")){(name)}
+                            span{"Dernière activité : "(crate::web::home::short_date(updated.0.and_utc().with_timezone(&u.zone).date_naive()))}
+                        }
+                    }}
+                    @if total-linked>10{p{(total-linked-10)" autre(s) compte(s) non rattaché(s), liste limitée aux 10 premiers."}}
+                }
             }
             @if c.environment=="dev"&&!c.identity.host&&founder{
                 h2{"Administration locale de développement"}

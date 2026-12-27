@@ -220,7 +220,7 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
     Ok(pages::layout(
         "Types et politiques",
         html! {
-            a href="/admin"{"Administration"}h1{"Types d’absence & politiques"}
+            (crate::web::pages::back_to_admin())h1{"Types d’absence & politiques"}
             p{"Chaque règle est configurable. Vérifiez les paramètres de chaque type d’absence avant de les utiliser."}
             @if edit{
                 p{"Le catalogue des congés familiaux ajoute les types manquants avec leur durée maximale, sans modifier les types existants."}

@@ -220,7 +220,7 @@ pub(super) async fn page(
     Ok(pages::layout(
         title,
         html! {
-            a href=(format!("/pointage?teamId={}",url_encode(&r.team_id))){"Retour au pointage"}
+            a.back href=(format!("/pointage?teamId={}",url_encode(&r.team_id))){(icons::icon("ArrowLeft"))"Badgeuse"}
             h1{(title)}
             p{(r.name)" · du "(pages::date_fr(&r.from.to_string()))" au "(pages::date_fr(&r.to.to_string()))}
             form method="get" action="/pointage/bilan"{
@@ -230,12 +230,12 @@ pub(super) async fn page(
                     option value="week" selected[mode==AttendancePeriodMode::Week]{"Semaine"}
                     option value="month" selected[mode==AttendancePeriodMode::Month]{"Mois"}
                 }}
-                label{"Date dans la période" input type="date" name="date" value=(anchor) required;}
+                label{"Date dans la période" input type="date" name="date" value=(r.from) required;}
                 label{"Périmètre" select name="vue"{
                     option value="self" selected[!r.team]{"Mon pointage"}
                     @if r.manager{option value="team" selected[r.team]{"Équipe"}}
                 }}
-                button{"Afficher le bilan"}
+                button.secondary{"Afficher le bilan"}
             }
             div.period-totals{
                 section{h2{"Prévu publié"}strong{(duration((t.expected_minutes*60000.).round() as i64))" min"} p{(t.unpublished_days)" journée(s) sans prévu publié"}}

@@ -1035,7 +1035,9 @@ async fn adjustment_replay_and_account_credit() {
     assert_eq!(rows.len(), 1);
     let path = format!("/validations/ajustements/{}", rows[0]);
     assert!(get(&t.app, "/validations?kind=balance", &t.manager_cookie).await.body.contains(&path));
-    assert!(get(&t.app, &path, &t.manager_cookie).await.body.contains("Reprise"));
+    let detail = get(&t.app, &path, &t.manager_cookie).await;
+    assert!(detail.body.contains("Reprise") && detail.body.contains("Après approbation"));
+    assert!(detail.body.contains("+1,5 j") && detail.body.contains(">13 j</strong>"));
     let (_, other) = t.other_manager().await;
     assert_eq!(get(&t.app, &path, &other).await.status, 403);
     let decide = |d: &str| post(&t.app, &path, &t.manager_cookie, format!("version=1&decision={d}"));
@@ -1059,6 +1061,9 @@ async fn adjustment_replay_and_account_credit() {
     let ledger:(i64,f64)=sqlx::query_as(r#"SELECT count(*),sum(quantity)::float8 FROM "LeaveBalanceTransaction" WHERE "adjustmentRequestId"=$1 AND "accountId"=$2 AND type='ADJUSTMENT'"#)
     .bind(&rows[0]).bind(&t.owner).fetch_one(&t.db).await.unwrap();
     assert_eq!(ledger, (1, 1.5));
+    let decided = get(&t.app, &path, &t.manager_cookie).await;
+    assert!(decided.body.contains("Solde constaté") && !decided.body.contains("Après approbation"));
+    assert_eq!(decided.body.matches(">13 j</strong>").count(), 2);
 }
 
 #[tokio::test]
@@ -1489,7 +1494,9 @@ impl LeaveCase {
         };
         assert_eq!(post(&self.app, path, &self.cookie, form()).await.status, 403);
         self.promote().await;
-        assert_eq!(get(&self.app, path, &self.manager_cookie).await.status, 200);
+        let before = get(&self.app, path, &self.manager_cookie).await;
+        assert_eq!(before.status, 200);
+        assert!(before.body.contains("Aucune règle en vigueur"));
         assert_eq!(post(&self.app, path, &self.manager_cookie, form()).await.status, 303);
         assert_eq!(post(&self.app, path, &self.manager_cookie, form()).await.status, 409);
         let history = get(&self.app, path, &self.manager_cookie).await;
@@ -1674,6 +1681,7 @@ async fn attendance_period_published_half_leave_and_pagination() {
     assert_eq!(summary.status, 200);
     // Pause de 10 h 30 déjà comprise dans la demi-journée de congé. Il reste 12 h à 17 h.
     assert!(summary.body.contains("5 h 00"));
+    assert!(summary.body.contains(r#"name="date" value="2031-02-10""#));
     let day = get(&t.app, &format!("/pointage?teamId={}&date=2031-02-11", t.org), &t.cookie).await;
     assert!(day.body.contains("5 h 00 prévues"));
     let first = hidden(&day, "fingerprint").to_owned();
@@ -1687,7 +1695,7 @@ async fn attendance_period_published_half_leave_and_pagination() {
         SELECT $1||'-'||n,$1,$1,$1||'-'||n,'Membre',n::text,u."passwordHash",now() FROM "User" u CROSS JOIN generate_series(1,21) n WHERE u.id=$2"#).bind(&t.org).bind(&t.owner).execute(&t.db).await.unwrap();
     let second = get(&t.app, &format!("{team}&page=999"), &t.manager_cookie).await;
     assert_eq!(second.status, 200);
-    for marker in ["Page 2 sur 2", "22 personnes", "5 h 00"] {
+    for marker in ["Page 2 sur 2", "22 personnes", "5 h 00", r#"name="date" value="2031-02-01""#] {
         assert!(second.body.contains(marker), "{marker}");
     }
 }
@@ -2629,6 +2637,11 @@ impl LeaveCase {
         for _ in 0..2 {
             assert_eq!(post(&self.app, rules, &self.manager_cookie, format!("{data}&confirm=on")).await.status, 303);
         }
+        let recap = get(&self.app, rules, &self.manager_cookie).await.body;
+        assert_eq!(recap.matches("Régime : <strong>Dispositions légales supplétives").count(), 3);
+        assert!(recap.contains("Unité : <strong>Jours ouvrés"));
+        assert!(!recap.contains("Personne inconnue") && !recap.contains("Date illisible"));
+        assert_eq!(recap.matches("Le : <strong>").count(), 4);
     }
     fn case_data(&self, person: &str, kind: &str) -> String {
         format!(
@@ -3031,6 +3044,12 @@ async fn calendar_displays_markers_and_privacy() {
             let r = get(&t.app, &path, &viewer).await;
             assert_eq!(r.status, 200, "{display}");
             assert!(r.body.contains(r#"id="calendrier-surface""#));
+            if display != "liste" {
+                assert!(r.body.contains("Repères de la période"));
+            }
+            if matches!(display, "planning" | "compact") {
+                assert_eq!(r.body.contains("Présents M/A"), matches!(period, "mois" | "semaine"));
+            }
             assert!(r.body.contains(&format!("value=\"{period}\" selected")));
             assert!(r.body.contains(&format!("value=\"{display}\" selected")));
             for text in [
@@ -3529,4 +3548,79 @@ async fn shared_calendar_settings_and_palette_persist_for_the_signed_in_user() {
     assert_eq!(r.headers[header::LOCATION], "/profil#profil-calendrier");
     let r = get(&t.app, "/profil", &t.cookie).await;
     assert!(r.body.contains("value=\"compact\" selected") && r.body.contains("value=\"semaine\" selected"));
+}
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn streamed_fallbacks_never_expose_the_restricted_resource() {
+    use axum::{
+        body::{Body, to_bytes},
+        http::Request,
+    };
+    use tower::ServiceExt;
+    let t = LeaveCase::new().await;
+    let path = "/mes-conges/ajustements";
+    let form = format!(
+        "leaveTypeId={}&quantity=-12&reason=MotifConfidentiel&clientRequestId={}&effectiveDate={}",
+        t.org,
+        uuid::Uuid::new_v4(),
+        chrono::Utc::now().with_timezone(&chrono_tz::Europe::Paris).date_naive()
+    );
+    assert_eq!(post(&t.app, path, &t.cookie, form).await.status, 303);
+    let request: String = sqlx::query_scalar(r#"SELECT id FROM "BalanceAdjustmentRequest" WHERE "organizationId"=$1"#)
+        .bind(&t.org)
+        .fetch_one(&t.db)
+        .await
+        .unwrap();
+    let detail = format!("/validations/ajustements/{request}");
+    let review = get(&t.app, &detail, &t.manager_cookie).await;
+    assert!(review.body.contains("sous zéro") && review.body.contains("MotifConfidentiel"));
+    let visit = |path: &str, cookie: &str| {
+        let req = Request::builder()
+            .uri(path)
+            .header(header::COOKIE, cookie)
+            .header(header::ACCEPT, "text/html,application/xhtml+xml")
+            .body(Body::empty())
+            .unwrap();
+        t.app.clone().oneshot(req)
+    };
+    let (visitor, cookie) = t.other_manager().await;
+    for role in ["AUDITOR", "ADMIN"] {
+        sqlx::query(r#"UPDATE "User" SET role=$1::"Role" WHERE id=$2"#)
+            .bind(role)
+            .bind(&visitor)
+            .execute(&t.db)
+            .await
+            .unwrap();
+        let paths = if role == "AUDITOR" {
+            vec![path.to_owned(), detail.clone(), format!("/admin/equipes/{}/avatar", t.org)]
+        } else {
+            vec![detail.clone()]
+        };
+        for dest in paths {
+            let reply = visit(&dest, &cookie).await.unwrap();
+            assert_eq!(reply.status(), 200, "{dest}");
+            let bytes = to_bytes(reply.into_body(), 1024 * 1024).await.unwrap();
+            let text = std::str::from_utf8(&bytes).unwrap();
+            assert!(
+                text.contains("Page introuvable")
+                    && !text.contains("MotifConfidentiel")
+                    && !text.contains("clientRequestId"),
+                "{dest}"
+            );
+            assert!(matches!(get(&t.app, &dest, &cookie).await.status, 403 | 404), "{dest}");
+        }
+        if role == "AUDITOR" {
+            for suffix in ["configuration", "organisation", "rotations"] {
+                let dest = format!("/admin/equipes/{}/{suffix}", t.org);
+                let reply = visit(&dest, &cookie).await.unwrap();
+                assert_eq!(reply.status(), 200, "{suffix}");
+                let bytes = to_bytes(reply.into_body(), 1024 * 1024).await.unwrap();
+                let text = std::str::from_utf8(&bytes).unwrap();
+                assert!(text.contains("Seul un responsable autorisé") && !text.contains("clientRequestId"), "{suffix}");
+                assert_eq!(get(&t.app, &dest, &cookie).await.status, 403);
+            }
+        }
+        assert_eq!(post(&t.app, &detail, &cookie, "version=1&decision=approve".into()).await.status, 403);
+    }
 }

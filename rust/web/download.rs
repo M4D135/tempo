@@ -193,6 +193,35 @@ async fn requests(tx: &mut PgConnection, u: &User, q: &str, can_export: bool) ->
     })
 }
 
+// Le CSV historique reprend l’ordre des clés JSONB (longueur puis octets)
+// après lecture par JavaScript. Les clés d’index passent avant les autres.
+struct AuditDetails<'a>(&'a Value);
+
+impl serde::Serialize for AuditDetails<'_> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+        match self.0 {
+            Value::Object(object) => {
+                let mut entries: Vec<_> = object.iter().collect();
+                entries.sort_unstable_by_key(|(key, _)| {
+                    let index = key.parse::<u32>().ok().filter(|n| n.to_string() == **key).unwrap_or(u32::MAX);
+                    (index, key.len(), key.as_bytes())
+                });
+                serializer.collect_map(entries.into_iter().map(|(key, value)| (key, AuditDetails(value))))
+            }
+            Value::Array(values) => serializer.collect_seq(values.iter().map(AuditDetails)),
+            Value::Number(number) if number.is_f64() => {
+                let value = number.as_f64().expect("nombre JSON fini");
+                if value.fract() == 0.0 && value.abs() < 9_007_199_254_740_992.0 {
+                    serializer.serialize_i64(value as i64)
+                } else {
+                    number.serialize(serializer)
+                }
+            }
+            value => value.serialize(serializer),
+        }
+    }
+}
+
 async fn audit(tx: &mut PgConnection, u: &User, q: &str) -> Result<File> {
     let period = csv::parse_export_period(q, false).ok_or_else(|| {
         Problem(
@@ -220,7 +249,8 @@ async fn audit(tx: &mut PgConnection, u: &User, q: &str) -> Result<File> {
             r.try_get("action")?,
             r.try_get("subjectType")?,
             r.try_get("subject")?,
-            r.try_get::<Option<Value>, _>("data")?.unwrap_or_default().to_string(),
+            serde_json::to_string(&AuditDetails(&r.try_get::<Option<Value>, _>("data")?.unwrap_or_default()))
+                .map_err(|_| Problem::internal())?,
         ]);
     }
     let count = output.len();
@@ -413,4 +443,24 @@ async fn attendance(tx: &mut PgConnection, u: &User, q: &str, personal: bool) ->
     }
     headers.extend(STATEMENT_DAY_HEADERS);
     Ok(File { filename, data: csv_rows(&headers, rows), audit: "export.attendance", details })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn audit_csv_preserves_nested_data_and_jsonb_order() {
+        let data = json!({"count":2.0,"to":null,"from":"a : b","events":[{"adminOverride":false,"comment":"1.0"},{"chargedDays":1.5,"approvers":[1.0]}]});
+        let text = serde_json::to_string(&AuditDetails(&data)).unwrap();
+        assert_eq!(
+            text,
+            r#"{"to":null,"from":"a : b","count":2,"events":[{"comment":"1.0","adminOverride":false},{"approvers":[1],"chargedDays":1.5}]}"#
+        );
+        let indexed = json!({"0":false,"10":true,"001":null,"x":[],"2":-0.0});
+        assert_eq!(
+            serde_json::to_string(&AuditDetails(&indexed)).unwrap(),
+            r#"{"0":false,"2":0,"10":true,"x":[],"001":null}"#
+        );
+    }
 }

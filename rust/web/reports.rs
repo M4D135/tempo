@@ -55,7 +55,7 @@ pub(super) async fn audit(
     Ok(pages::layout(
         "Journal d’audit",
         html! {
-            a href="/admin"{"Administration"}h1{"Journal d’audit"}
+            (crate::web::pages::back_to_admin())h1{"Journal d’audit"}
             p{(total)" événements · heure de Paris"}
             nav aria-label="Filtrer par famille"{@for (family,title,_) in FAMILIES{
                 a href=(format!("/admin/audit?famille={family}")) aria-current=[(*family==key).then_some("page")]{(title)}
@@ -122,7 +122,7 @@ pub(super) async fn exports(
     Ok(pages::layout(
         "Exports",
         html! {
-            a href="/admin"{"Administration"}h1{"Exports"}
+            (crate::web::pages::back_to_admin())h1{"Exports"}
             p{"Chaque téléchargement est journalisé. Les cellules CSV pouvant être interprétées comme des formules sont neutralisées."}
             @if !enabled{p{"Les exports métier sont désactivés."}}
             form method="get" action="/admin/exports"{

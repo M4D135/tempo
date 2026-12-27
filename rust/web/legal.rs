@@ -218,7 +218,7 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
     Ok(pages::layout(
         "Confidentialité et accessibilité",
         html! {
-            a.back href="/admin"{(icons::icon("ArrowLeft"))"Administration"} h1{"Confidentialité et accessibilité"}
+            (crate::web::pages::back_to_admin()) h1{"Confidentialité et accessibilité"}
             p{"Les textes publics de votre organisation. Une page et ses liens n’apparaissent qu’une fois le texte enregistré."}
             div.info-panel.public-copy{
                 div{strong{"Tempo ne fournit aucun texte par défaut"}

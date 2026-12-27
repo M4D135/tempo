@@ -189,7 +189,7 @@ pub(super) async fn page(
     Ok(pages::layout(
         &doc.info.label,
         html! {
-            a href="/admin"{"Administration"}
+            (crate::web::pages::back_to_admin())
             h1{"Documentation"}
             (pages::print_button())
             div.docs{

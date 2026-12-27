@@ -231,11 +231,11 @@ fn form(team: &str, people: &[(String, String)], g: Option<&Group>) -> Markup {
                 input type="hidden" name="id" value=(&row.id);
                 input type="hidden" name="expectedVersion" value=(row.version);
             }
-            label{"Nom" input name="name" required maxlength="60" value=(g.map_or("",|r|&r.name));}
+            label{"Nom du groupe" input name="name" placeholder="Groupe A" required maxlength="60" value=(g.map_or("",|r|&r.name));}
             label{input type="checkbox" name="active" checked[g.is_none_or(|r|r.active)];" Groupe actif"}
             fieldset{legend{"Membres"}
                 div.members-tools hidden{
-                    label{"Filtrer les personnes" input type="search" autocomplete="off";}
+                    label{"Rechercher dans les membres" input type="search" autocomplete="off";}
                     button.secondary type="button" data-members="all"{"Sélectionner les résultats"}
                     button.secondary type="button" data-members="clear"{"Vider la sélection"}
                 }
@@ -318,13 +318,32 @@ pub(in crate::web) async fn content(app: &App, u: User, team: String, standalone
         return Err(history_problem());
     }
     Ok(html! {
-        @if standalone{a href=(route(&team)){"Organisation de l’équipe"}}
-        @if standalone{h1{"Groupes de rotation · "(&t.name)}}
-            @if standalone{nav{a href=(format!("/admin/equipes/{team}/configuration")){"Configuration guidée"} a href=(format!("/planning-equipe?equipe={team}")){"Ouvrir le planning"}}}
-        @if enabled{section{details open[list.is_empty()]{summary{"Créer un groupe"}(form(&team,&people,None))}}}
+        @if standalone{a.back href=(route(&team)){(crate::web::icons::icon("ArrowLeft"))"Organisation de l’équipe"}}
+        @if standalone{h1{"Groupes de rotation"}
+            p{(&t.name)" · Préparez les groupes, leur décalage et leurs périodes de travail."}}
+            @if standalone{nav.rotation-links{a href=(format!("/admin/equipes/{team}/configuration")){"Configuration guidée"} a href=(format!("/planning-equipe?equipe={team}")){"Ouvrir le planning"}}}
+        @if standalone{
+            section.rotation-summary{
+                h2{"Les groupes de "(&t.name)}
+                p{"Une composition enregistrée, plusieurs périodes possibles et un historique conservé."}
+                @if enabled{a href="#rotation-create"{(crate::web::icons::icon("Plus"))"Nouveau groupe"}}
+                @if list.is_empty(){
+                    p{(if enabled{"Créez le premier groupe, par exemple A, B ou C, puis sélectionnez ses membres."}else{"Aucun groupe enregistré."})}
+                } @else{
+                    ul{@for g in &list{li{a href={"#rotation-"(&g.id)}{(&g.name)} " · "(g.users.len())" membres"}}}
+                }
+            }
+        }
+        @if enabled{
+            section id="rotation-create" tabindex="-1"{
+                h2{(crate::web::icons::icon("Users"))"Créer un groupe"}
+                p{"Les personnes choisies recevront le même jour de cycle et le même poste lors d’une application."}
+                (form(&team,&people,None))
+            }
+        }
         @else{p{"Les modifications des groupes de rotation sont désactivées."}}
         @for g in &list{
-            section{h2{(&g.name)@if !g.active{" · archivé"}}
+            section id={"rotation-"(&g.id)}{h2{(&g.name)@if !g.active{" · archivé"}}
                 p{(g.users.len())" membres · version "(g.version)}
                 @if enabled{details{summary{"Modifier la composition ou archiver"}(form(&team,&people,Some(g)))}}
                 @else{ul{@for (id,name) in &people{@if g.users.contains(id){li{(name)}}}}}

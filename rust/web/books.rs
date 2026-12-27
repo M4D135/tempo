@@ -29,7 +29,7 @@ fn template_bytes() -> std::result::Result<Vec<u8>, XlsxError> {
         (
             "Équipe",
             24,
-            "Facultatif. Nom exact d’une équipe déjà créée dans Tempo. Une équipe inconnue laisse la personne sans équipe.",
+            "Facultatif. Nom exact d’une équipe déjà créée dans Tempo ; une équipe inconnue laisse la personne sans équipe.",
         ),
         ("Manager", 36, "Facultatif. Email du responsable, présent dans ce fichier ou déjà dans Tempo."),
         ("Rôle", 18, "Facultatif. Employé (par défaut), Manager, Administration ou Auditeur."),

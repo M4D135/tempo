@@ -548,28 +548,59 @@ pub(in crate::web) async fn content(
         ))
         .map(|d| r.effective_from > d.to_string())
     };
-    let mut current = false;
+    let mut current = None;
+    let mut planned = 0;
     let mut history = Vec::new();
     for r in &revisions {
         let label = if future(r)? {
+            planned += 1;
             "À venir"
-        } else if current {
+        } else if current.is_some() {
             "Passée"
         } else {
-            current = true;
+            current = Some(r);
             "En vigueur"
         };
         history.push((r, label));
     }
     Ok(html! {
         @if standalone{
-            a href="/admin"{"Administration"}h1{"Paramètres de la badgeuse"}
-            a href=(format!("/equipe-maintenant?teamId={}",url_encode(&team.id))){"Suivi d’équipe"}
+            (crate::web::pages::back_to_admin())
+            h1{"Paramètres de la badgeuse"}
+            p{"Une règle par équipe, des changements datés et un historique conservé."}
+            div.policy-links{
+                a href="/pointage"{"Ma badgeuse"}
+                a href=(format!("/equipe-maintenant?teamId={}",url_encode(&team.id))){"Suivi d’équipe"}
+            }
         }
         @if result.as_deref()==Some("policy"){p role="status"{"Paramètres enregistrés."}}
-        form method="get" action="/admin/badgeuses"{
+        form.policy-team method="get" action="/admin/badgeuses"{
             label{"Équipe" select name="teamId"{@for t in &teams{option value=(t.id) selected[t.id==team.id]{(t.name)}}}}
-            button{"Afficher"}
+            button.secondary{"Afficher"}
+        }
+        @if standalone{
+            div.policy-overview{
+                section{
+                    p{(icons::icon("Clock3"))"Aujourd’hui"}
+                    @if let Some(active)=current{
+                        strong{(if active.attendance_enabled&&active.web_clock_enabled{"Badgeuse activée"}else{"Badgeuse désactivée"})}
+                        p{"Version "(active.version)" · "(&active.time_zone)}
+                    } @else{
+                        strong{"Aucune règle en vigueur"}
+                        p{"Préparez la première règle de cette équipe."}
+                    }
+                }
+                section{
+                    p{(icons::icon("CalendarClock"))"Changement de journée"}
+                    strong{@if let Some(active)=current{(hm(Some(active.work_day_start_minutes)))} @else{"À définir"}}
+                    p{"Une session ouverte conserve toujours sa journée de service."}
+                }
+                section{
+                    p{(icons::icon("CalendarDays"))"Changements programmés"}
+                    strong{(planned)}
+                    p{"Les règles futures ne s’appliquent pas avant leur date."}
+                }
+            }
         }
         h2{(team.name)}
         @if let Some(last)=reminder{p{"Dernier rappel le "(last.0.and_utc().with_timezone(&u.zone).format("%d/%m/%Y à %Hh%M"))}}

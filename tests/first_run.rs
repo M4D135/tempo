@@ -233,6 +233,8 @@ async fn reset_authorization(url: &str, conf: &tempo::web::Config, cookie: &str,
     let off = get(&config_for("0"), path, cookie).await;
     assert_eq!(off.status, 200);
     assert!(off.body.contains("désarmée") && !off.body.contains("planDigest"));
+    assert!(off.body.contains("Ce qui disparaîtra") && off.body.contains("Première confirmation"));
+    assert!(off.body.contains("value=\"prepare\" disabled"));
     let app = config_for("1");
     let inspect = || get(&app, path, cookie);
     let digest =

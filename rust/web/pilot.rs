@@ -276,14 +276,14 @@ pub(super) async fn page(
     let w = Span { start, end: start.checked_add_days(Days::new(13)).ok_or_else(Problem::internal)? };
     let board = Board::load(&mut tx, &u, &p, w, global).await?;
     tx.commit().await?;
-    let (n, inbox) = validations::inbox(c, &u, Default::default()).await?;
+    let inbox = validations::inbox(c, &u, Default::default()).await?;
     let ids = board.teams.iter().map(|t| t.id.clone()).collect::<Vec<_>>();
     let daily = banner::scoped(c, &u, Some(&ids)).await?;
     let tab = match q.vue.as_deref() {
         Some(s @ ("decisions" | "presences" | "absences" | "gerer")) => s,
-        _ if n > 0 => "decisions",
+        _ if inbox.total > 0 => "decisions",
         _ if board.upcoming => "absences",
         _ => "presences",
     };
-    Ok(pages::layout("Pilotage", views::body(&board, &p, global, tab, n, inbox, daily), true))
+    Ok(pages::layout("Pilotage", views::body(&board, &p, global, tab, start, inbox, daily), true))
 }

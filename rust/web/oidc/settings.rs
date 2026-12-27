@@ -45,22 +45,36 @@ pub(in crate::web) async fn page(State(app): State<App>, Extension(u): Extension
     tx.commit().await?;
     let saved = !field(&v, "clientSecret").is_empty();
     let enabled = v["enabled"] == true;
+    let complete = enabled && provider(u.org.clone(), &v, c).is_some();
     Ok(pages::layout(
         "Connexion SSO",
         html! {
-            a href="/admin"{"Administration"}
+            (crate::web::pages::back_to_admin())
             h1{"Connexion SSO"}
-            p{"Déclarez cette adresse de retour chez votre fournisseur OpenID Connect."}
-            p{code{(redirect(c))}}
-            @if enabled && provider(u.org.clone(),&v,c).is_none(){p.error role="alert"{"La configuration est incomplète ou le secret est illisible."}}
-            form method="post" action="/admin/sso"{
-                label{input type="checkbox" name="enabled" checked[enabled]; " Activer le SSO"}
-                label{"Émetteur HTTPS" input type="url" name="issuer" value=(field(&v,"issuer"));}
-                label{"Identifiant client" input name="clientId" value=(field(&v,"clientId"));}
-                label{"Secret client" input type="password" name="clientSecret" autocomplete="new-password";}
-                @if saved{p{"Secret enregistré. Laissez ce champ vide pour le conserver."}}
-                label{"Autorisations demandées" input name="scopes" value=(scopes(field(&v,"scopes")));}
-                button{"Enregistrer"}
+            p{"Fédération OIDC générique (Entra ID, Google, Keycloak…) — activable ici, sans redéploiement."}
+            @if enabled && !complete{p.error role="alert"{"La configuration est incomplète ou le secret est illisible."}}
+            form.sso-settings method="post" action="/admin/sso"{
+                section{
+                    label.sso-switch{
+                        (crate::web::icons::icon("KeyRound"))
+                        span{"Connexion par SSO "
+                            small{(if complete{"Active"}else if enabled{"Incomplète"}else{"Désactivée"})}
+                            span{(if saved{"Secret client enregistré."}else{"Aucun secret client enregistré pour l’instant."})}
+                        }
+                        input type="checkbox" role="switch" aria-label="Activer la connexion SSO" name="enabled" checked[enabled];
+                    }
+                }
+                section{
+                    label{"Émetteur (URL de découverte)" input type="url" name="issuer" placeholder="https://login.microsoftonline.com/VOTRE-TENANT/v2.0" value=(field(&v,"issuer"));}
+                    p.meta{"Entra ID : https://login.microsoftonline.com/<tenant>/v2.0 — le gabarit {tenantid} est accepté."}
+                    label{"Identifiant client" input name="clientId" placeholder="00000000-0000-0000-0000-000000000000" value=(field(&v,"clientId"));}
+                    label{"Secret client" input type="password" name="clientSecret" autocomplete="new-password";}
+                    @if saved{p{"Secret enregistré. Laissez ce champ vide pour le conserver."}}
+                    label{"Scopes" input name="scopes" value=(scopes(field(&v,"scopes")));}
+                    div{"URL de retour à déclarer chez le fournisseur" code{(redirect(c))}}
+                    button{"Enregistrer la configuration"}
+                    p.meta{"L’appariement se fait par adresse email du compte Tempo, unique et vérifiée par le fournisseur. Sans activation, la connexion reste locale."}
+                }
             }
         },
         true,

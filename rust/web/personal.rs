@@ -153,6 +153,9 @@ fn groups(leaves: Vec<&Leave>, upcoming: bool) -> Vec<Group<'_>> {
     groups
 }
 fn number(q: f64) -> String {
+    if q == 0.0 {
+        return "0".into();
+    }
     q.to_string().replace('.', ",")
 }
 fn row(item: &Leave, year: i32) -> Markup {
@@ -222,23 +225,41 @@ pub(super) async fn page(
     let mut res = pages::layout(
         "Mes congés",
         html! {
-            div.calbar{
-                h1{"Mes congés"}
-                @if let Some(active)=year.adjust{a href="/mes-conges/ajustements"{(if active{"Corriger un solde"}else{"Historique des ajustements"})}}
-                @if year.create{a href="/poser"{"Poser un congé"}}
-            }
-            nav.yearlinks aria-label="Année civile des absences"{
-                @for y in year.years.iter().rev(){
-                    a aria-current=[(*y==selected).then_some("page")] href={"/mes-conges?annee="(y)}{(y)}
-                }
-            }
-            div.cards.totals{
-                section{small{"Posés en "(selected)}strong{(number(consumed))" j"}}
-                section{small{"En pré-validation"}strong{(number(pending))" j"}}
-                section{small{"Disponibles"}strong{(number(available("DAYS")))" j" @if hours!=0.{" · "(number(hours))" h"}}}
+            h1{"Mes congés"}
+            p{"Vos absences à venir et votre historique, regroupés par périodes."}
+            div.personal-actions{
+                @if let Some(active)=year.adjust{a href="/mes-conges/ajustements"{(icons::icon("Wallet"))(if active{"Corriger un solde"}else{"Historique des ajustements"})}}
+                @if year.create{a href="/poser"{(icons::icon("CalendarDays"))"Poser un congé"}}
             }
             @if let Some(a)=accounts.first(){
-                p{"Soldes de l’exercice du "(pages::date_fr(&a.period.start))" au "(pages::date_fr(&a.period.end))"."}
+                p.personal-exercise{
+                    "Soldes de l’exercice du "(a.period.start.parse().map(home::short_date).unwrap_or_else(|_|pages::date_fr(&a.period.start)))
+                    " au "(a.period.end.parse().map(home::short_date).unwrap_or_else(|_|pages::date_fr(&a.period.end)))". Montants indicatifs selon les règles paramétrées."
+                }
+            }
+            @if year.exports{
+                details.periodgroup{
+                    summary{"Exporter mes demandes"}
+                    form.calbar action="/api/v1/exports/demandes" method="get"{
+                        label{"Du" input type="date" name="du";}
+                        label{"Au" input type="date" name="au";}
+                        button type="submit"{"Exporter mes demandes (.csv)"}
+                    }
+                }
+            }
+            @if year.years.len()>1{
+                nav.yearlinks aria-label="Année civile des absences"{
+                    @for y in year.years.iter().rev(){
+                        a aria-current=[(*y==selected).then_some("page")] href={"/mes-conges?annee="(y)}{(y)}
+                    }
+                }
+            }
+            div.cards.totals.personal-totals{
+                section{small{"Posés en "(selected)}strong{(number(consumed))} " j"}
+                section{small{"En pré-validation"}strong{(number(pending))} " j"}
+                section{small{"Disponibles"}strong{(number(available("DAYS")))} " j" @if hours!=0.{" · " strong{(number(hours))}" h"}}
+            }
+            @if !accounts.is_empty(){
                 details.periodgroup{
                     summary{"Détail des soldes"}
                     @for a in accounts{
@@ -258,16 +279,6 @@ pub(super) async fn page(
                 a aria-current=[(!future).then_some("page")] href={"/mes-conges?annee="(selected)"&tab=history"}{"Historique ("(history.len())")"}
             }
             section{(list(if future{upcoming}else{history},selected,future))}
-            @if year.exports{
-                details.periodgroup{
-                    summary{"Exporter mes demandes"}
-                    form.calbar action="/api/v1/exports/demandes" method="get"{
-                        label{"Du" input type="date" name="du";}
-                        label{"Au" input type="date" name="au";}
-                        button type="submit"{"Exporter mes demandes (.csv)"}
-                    }
-                }
-            }
         },
         true,
     );
@@ -279,6 +290,11 @@ pub(super) async fn page(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn zero_has_no_sign_in_leave_totals() {
+        assert_eq!(number(-0.0), "0");
+        assert_eq!(number(-0.5), "-0,5");
+    }
     #[test]
     fn ledger_precedes_estimate_and_releases_cancel() {
         let amounts =

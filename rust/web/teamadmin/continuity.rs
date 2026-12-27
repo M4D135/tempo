@@ -29,7 +29,7 @@ pub(in crate::web) async fn page(State(app): State<App>, Extension(u): Extension
     Ok(pages::layout(
         "Continuité d’activité",
         html! {
-            a href="/admin"{"Administration"}h1{"Continuité d’activité"}
+            (crate::web::pages::back_to_admin())h1{"Continuité d’activité"}
             p{"Définissez l’effectif ou le pourcentage minimum de personnes disponibles pendant les absences."}
             @if teams.is_empty(){p{"Aucune équipe active ne vous est attribuée."}}
             @for t in &teams{

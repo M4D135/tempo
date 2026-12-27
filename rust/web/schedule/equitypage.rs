@@ -185,9 +185,10 @@ pub(in crate::web) async fn page(
     Ok(pages::layout(
         "Répartition des créneaux",
         html! {
-            a href=(format!("/planning-equipe?equipe={}",team.id)){"Revenir au planning"}
             h1{"Répartition des créneaux"}
-            form method="get" action="/planning-equipe/equite"{
+            p{"Comparez les nuits, les week-ends et la charge prévue pour préparer les prochains ajustements."}
+            a.return-link href=(format!("/planning-equipe?equipe={}",team.id)){(crate::web::icons::icon("ArrowLeft"))"Revenir au planning"}
+            form.period-filter method="get" action="/planning-equipe/equite"{
                 label{"Équipe" select name="equipe"{@for t in &teams{option value=(&t.id) selected[t.id==team.id]{(&t.name)}}}}
                 label{"Du" input type="date" name="debut" required value=(start);}
                 label{"Au" input type="date" name="fin" required value=(end);}

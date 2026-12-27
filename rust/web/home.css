@@ -1,5 +1,5 @@
 .greeting,.greeting :is(.greeting-date,.quick,a),.my-planning .calbar,.personal-heading,.upcoming{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
-.greeting{justify-content:space-between;align-items:flex-end;gap:1.125rem;padding:1.5rem 0 2.15rem;position:relative;isolation:isolate}
+.greeting{justify-content:space-between;align-items:flex-end;gap:1.125rem;padding:0 0 2.15rem;position:relative;isolation:isolate}
 .greeting:has(.moment)::before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse 40% 105% at 1% 0%,#65a77d1c,transparent),radial-gradient(ellipse 44% 108% at 100% 0%,#c2af4921,transparent)}
 .connected .greeting h1{margin:0 0 .55rem}
 .greeting .greeting-date{color:var(--muted)}
@@ -45,7 +45,7 @@
 .upcoming>span{display:grid;place-items:center;width:2.5rem;height:2.5rem;border-radius:.7rem;background:var(--soft);color:var(--accent)}
 .upcoming p{margin:0}
 @media(max-width:44rem){
-  .greeting{margin-top:-1rem;padding-bottom:1.85rem}
+  .greeting{padding-bottom:2rem}
   .connected .greeting h1{font-size:1.75rem}
   .greeting .quick a{padding:.5rem .75rem}
   .my-planning .calbar h2{flex-basis:100%;margin-bottom:.55rem}

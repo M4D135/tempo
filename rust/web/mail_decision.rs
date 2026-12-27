@@ -106,12 +106,16 @@ pub(super) async fn page(State(app): State<App>, Query(q): Query<Input>) -> Resp
             "L’ouverture du lien n’a rien modifié. Confirmez votre décision ci-dessous.",
             true,
         ),
-        _ => ("Lien invalide", "Ce lien est incomplet, altéré ou expiré. Aucune décision n’a été enregistrée.", false),
+        _ => ("Lien invalide ou expiré", "Aucune décision n’a été enregistrée.", false),
     };
     pages::layout(
         "Décision sécurisée",
         html! {
-            section.form{
+            section.form.auth.mail-decision{
+                div.signal aria-hidden="true"{
+                    @if confirm || q.result.as_deref()==Some("approuvee"){(icons::icon("Check"))}
+                    @else{"⚠︎"}
+                }
                 h1{(title)}
                 p{(details)}
                 @if confirm{

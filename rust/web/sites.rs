@@ -200,14 +200,15 @@ pub(super) async fn page(
     Ok(pages::layout(
         "Sites et agences",
         html! {
-            @if edit{a href="/admin"{"Administration"}}
-            h1{"Sites et agences"}
+            @if edit{(crate::web::pages::back_to_admin())}
+            h1{"Sites & agences"}
+            p{(if edit{"Sites de l’entreprise, adresses, coordonnées pour la carte et calendrier de jours fériés propre à chaque site."}else{"Où travaille chacun, adresses complètes et carte de l’entreprise."})}
             @if edit{section{details{summary{"Nouveau site"}((Site{active:true,..Default::default()}).form(&calendars))}}}
             @else{(map(&sites))}
             @if sites.is_empty(){p{"Aucun site renseigné."}}
             @for s in &sites{
                 section{h2{(&s.name)@if !s.active{" · Inactif"}}
-                    p{(&s.address) " " (&s.postal) " " (&s.city)}
+                    p{@if s.address.is_empty()&&s.postal.is_empty()&&s.city.is_empty(){"Adresse non renseignée"} @else{(&s.address) " " (&s.postal) " " (&s.city)}}
                     p{(s.users)" compte(s) rattaché(s)"}
                     @if s.latitude.is_none(){p{"Sans coordonnées"}}
                     @if edit {details{summary{"Modifier"}(s.form(&calendars))}}

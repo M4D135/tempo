@@ -236,7 +236,8 @@ pub(in crate::web) async fn page(
     Ok(pages::layout(
         "Planning d’équipe",
         html! {
-            h1{"Planning · "(&team.name)}
+            h1{"Planning d’équipe"}
+            p{"Horaires publiés, cycles et continuité d’activité réunis au même endroit."}
             nav aria-label="Accès associés"{
                 a href="/calendrier"{"Calendrier et absences"}
                 @if team.manage{a href=(format!("/admin/equipes/{id}/rotations")){"Groupes de rotation"}}

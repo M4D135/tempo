@@ -22,10 +22,51 @@ fn changed(control: &Element) -> Result {
     control.dispatch_event(&Event::new_with_event_init_dict("change", &options)?)?;
     Ok(())
 }
-fn feature_profile(form: &Element, which: &str) -> Result {
-    let mut skipped = 0;
+fn feature_value(row: &Element) -> Result<String> {
+    let choice = match row.query_selector("select")? {
+        Some(select) => select.dyn_into::<HtmlSelectElement>()?.value(),
+        None => "keep".into(),
+    };
+    Ok(if choice == "keep" { row.get_attribute("data-current").ok_or(JsValue::NULL)? } else { choice })
+}
+fn feature_totals(form: &Element) -> Result {
+    let mut enabled = std::collections::BTreeSet::new();
     let mut edits = 0;
-    each(form, "section select", |el| {
+    let group = get(form, "#feature-group")?.dyn_into::<HtmlSelectElement>()?.value();
+    each(form, "section[data-key]", |row| {
+        let value = feature_value(&row)?;
+        edits += usize::from(row.get_attribute("data-current").as_deref() != Some(&value));
+        let active =
+            value == "true" || (value == "inherit" && row.get_attribute("data-initial").as_deref() == Some("true"));
+        if active && row.get_attribute("data-parent").is_none_or(|k| enabled.contains(&k)) {
+            enabled.insert(row.get_attribute("data-key").ok_or(JsValue::NULL)?);
+        }
+        row.toggle_attribute_with_force(
+            "hidden",
+            !group.is_empty() && row.get_attribute("data-group").as_deref() != Some(&group),
+        )?;
+        Ok(())
+    })?;
+    let count = enabled.len();
+    let label = if count == 1 { "outil actif" } else { "outils actifs" };
+    get(form, ".feature-count")?.set_text_content(Some(&format!("{count} {label} dans l’aperçu")));
+    let status = if edits == 0 { "Aucune modification".into() } else { format!("{edits} choix à enregistrer") };
+    get(form, ".feature-tools span")?.set_text_content(Some(&status));
+    get(form, ".feature-tools button")?.toggle_attribute_with_force("disabled", edits == 0)?;
+    Ok(())
+}
+fn feature_profile(form: &Element, button: &Element, apply: bool) -> Result {
+    let key = button.get_attribute("data-feature").ok_or(JsValue::NULL)?;
+    let which = key.as_str();
+    let panel = get(form, ".profile-preview")?;
+    get(&panel, "h3")?.set_text_content(button.text_content().as_deref());
+    get(&panel, ".description")?.set_text_content(button.get_attribute("data-description").as_deref());
+    let list = get(&panel, "ul")?;
+    list.set_text_content(None);
+    let mut blocked = Vec::new();
+    let mut edits = 0;
+    each(form, "section[data-key]", |row| {
+        let Some(el) = row.query_selector("select")? else { return Ok(()) };
         let select = el.dyn_into::<HtmlSelectElement>()?;
         let enabled = match select.name().as_str() {
             "leave_requests"
@@ -44,19 +85,45 @@ fn feature_profile(form: &Element, which: &str) -> Result {
             _ => return Ok(()),
         };
         let value = if enabled { "true" } else { "false" };
+        let label = row.get_attribute("data-label").ok_or(JsValue::NULL)?;
         if select.query_selector(&format!("option[value={value}]"))?.is_none() {
-            skipped += 1;
-            return Ok(());
+            blocked.push(label);
+        } else if feature_value(&row)? != value {
+            edits += 1;
+            if apply {
+                select.set_value(value);
+            } else {
+                let item = form.owner_document().ok_or(JsValue::NULL)?.create_element("li")?;
+                let action = if enabled { "Activer" } else { "Désactiver" };
+                item.set_text_content(Some(&format!("{action} · {label}")));
+                list.append_child(&item)?;
+            }
         }
-        select.set_value(value);
-        changed(&select)?;
-        edits += 1;
         Ok(())
     })?;
-    let warning = if skipped > 0 { " Les outils bloqués par l’entreprise restent désactivés." } else { "" };
-    get(form, ".profile-result")?
-        .set_text_content(Some(&format!("{edits} réglages préparés.{warning} Vérifiez vos choix puis enregistrez.")));
+    if apply {
+        get(form, ".profile-result")?
+            .set_text_content(Some(&format!("{edits} réglages préparés. Vérifiez vos choix puis enregistrez.")));
+        feature_totals(form)?;
+    } else {
+        get(form, ".profile-result")?.set_text_content(None);
+        if edits == 0 {
+            list.set_text_content(Some("Ces choix correspondent déjà au formulaire."));
+        }
+        let warning = if blocked.is_empty() {
+            String::new()
+        } else {
+            format!("Désactivés par l’entreprise et conservés tels quels : {}.", blocked.join(", "))
+        };
+        get(&panel, ".blocked")?.set_text_content(Some(&warning));
+        get(&panel, "[data-profile-action=apply]")?.toggle_attribute_with_force("disabled", edits == 0)?;
+        panel.remove_attribute("hidden")?;
+    }
     Ok(())
+}
+fn close_profile(form: &Element) -> Result {
+    get(form, ".profile-preview")?.set_attribute("hidden", "")?;
+    each(form, "[data-feature]", |b| b.set_attribute("aria-pressed", "false"))
 }
 
 type Slot = (&'static str, &'static str, &'static str, &'static str);
@@ -201,7 +268,8 @@ fn decisions(doc: &Document, bar: Element) -> Result {
     let list = element(doc, "decision-list")?;
     let kind = get(&bar, "select")?.dyn_into::<HtmlSelectElement>()?;
     let urgent = input(&bar, "urgent")?;
-    let reset = get(&bar, "button")?;
+    let empty = get(&bar, ".empty-decisions")?;
+    let reset = get(&empty, "button")?;
     let status = get(&bar, "[role=status]")?;
     let k = kind.clone();
     let u = urgent.clone();
@@ -225,15 +293,9 @@ fn decisions(doc: &Document, bar: Element) -> Result {
             Ok(())
         })?;
         let plural = if visible > 1 { "s" } else { "" };
-        let count = if visible == 0 {
-            "Aucune décision pour ces filtres".to_string()
-        } else if value == "all" && !only {
-            format!("{total} décision{plural}")
-        } else {
-            format!("{visible} sur {total} décision{plural}")
-        };
-        status.set_text_content(Some(&count));
-        reset.toggle_attribute_with_force("hidden", visible != 0)?;
+        let count = if value == "all" && !only { total.to_string() } else { format!("{visible} sur {total}") };
+        status.set_text_content(Some(&format!("{count} décision{plural} affichée{plural}")));
+        empty.toggle_attribute_with_force("hidden", visible != 0)?;
         list.toggle_attribute_with_force("hidden", visible == 0)?;
         Ok(())
     };
@@ -307,12 +369,32 @@ pub(super) fn setup(doc: &Document) -> Result {
         decisions(doc, bar)?
     }
     each(&main, "form.rotation", groups)?;
+    if let Some(form) = main.query_selector("form.features:has(.feature-count)")? {
+        feature_totals(&form)?;
+        get(&main, "#feature-filter")?.set_attribute("hidden", "")?;
+        get(&form, ".save-features")?.set_attribute("hidden", "")?;
+        get(&form, ".feature-tools")?.remove_attribute("hidden")?;
+        let source = form.clone();
+        listen(&form, "change", move |_: Event| {
+            close_profile(&source)?;
+            feature_totals(&source)
+        })?;
+    }
     each(&main, ".presets", |bar| {
         let form = bar.closest("form")?.ok_or(JsValue::NULL)?;
         listen(&bar, "click", move |event: Event| {
             let Some(b) = event.target().and_then(|t| t.dyn_into::<Element>().ok()) else { return Ok(()) };
-            if let Some(key) = b.get_attribute("data-feature") {
-                feature_profile(&form, &key)?;
+            if b.has_attribute("data-feature") {
+                close_profile(&form)?;
+                b.set_attribute("aria-pressed", "true")?;
+                feature_profile(&form, &b, false)?;
+            }
+            if let Some(action) = b.get_attribute("data-profile-action") {
+                if action == "apply" {
+                    let selected = get(&form, "[data-feature][aria-pressed=true]")?;
+                    feature_profile(&form, &selected, true)?;
+                }
+                close_profile(&form)?;
             }
             if let Some(key) = b.get_attribute("data-preset") {
                 let panel = get(&form, ".confirm-preset")?;

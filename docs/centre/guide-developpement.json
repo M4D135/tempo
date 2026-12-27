@@ -2,7 +2,7 @@
   "slug": "guide-developpement",
   "label": "Guide de développement",
   "audience": "Développeuses et développeurs",
-  "summary": "Compilation Cargo, tests PostgreSQL et contrôles du client WebAssembly.",
+  "summary": "Reprendre le projet : carte du code, règles d’or, recettes, pièges.",
   "sections": [
     {
       "id": "ouvrir",

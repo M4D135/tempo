@@ -29,6 +29,7 @@ pub(super) fn page(org: Option<&legal::Organization>) -> Response {
                 (pages::assets())
             }
             body.landing{
+                div.glow aria-hidden="true"{}
                 a.skip href="#contenu"{"Aller au contenu"}
                 header{
                     nav aria-label="Navigation principale"{

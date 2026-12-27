@@ -122,16 +122,33 @@ fn action(k: &str, id: &str, label: &str) -> Markup {
 }
 pub(super) fn management(d: &Library) -> Markup {
     html! {
-        a href="/admin"{"Administration"}h1{"Messages du jour"}
-        @if d.all{form method="post" action=(PATH){
-            input type="hidden" name="version" value=(d.version);
-            label{input type="checkbox" name="enabled" checked[d.enabled]; "Activer les messages du jour pour l’organisation"}
-            button name="action" value="toggle"{"Enregistrer"}
-        }}
-        @if !d.enabled{p{"Les messages du jour sont désactivés pour l’organisation."}}
-        @else if d.all{details{summary{"Bandeau partagé"}(form(d,None))}}
-        h2{"Bandeaux par équipe"}
-        @for t in &d.teams{details{summary{(&t.name) @if !t.enabled{" · module désactivé"}}(form(d,Some(t)))}}
+        (crate::web::pages::back_to_admin())h1{"Messages du jour"}
+        p{"Un panneau par équipe, avec titre facultatif, alimenté par un catalogue commun ou par vos propres contenus. Le tirage quotidien reste stable toute la journée."}
+        @if d.all{
+            section.banner-switch{
+                form method="post" action=(PATH){
+                    input type="hidden" name="version" value=(d.version);
+                    label{input type="checkbox" name="enabled" checked[d.enabled]; "Module Message du jour"}
+                    @if d.enabled{p{"Les équipes actives peuvent afficher leur bandeau sur le tableau de bord."}}
+                    @else{p{"Aucun bandeau ni emplacement réservé n’apparaît sur les tableaux de bord. Le catalogue et les réglages restent conservés."}}
+                    button name="action" value="toggle"{"Enregistrer"}
+                }
+            }
+        } @else if !d.enabled{p{"Les messages du jour sont désactivés pour l’organisation."}}
+        h2{"Bandeaux des équipes"}
+        p{"Réglez une équipe en détail ou affectez le même message à toutes."}
+        div.banner-panels{
+            @if d.all{
+                details open[d.enabled] name="banner-scope"{
+                    summary{"Bandeau partagé — toutes les équipes ("(d.teams.len())")"}
+                    @if d.enabled{
+                        p{"Une seule configuration pour tout le monde. L’enregistrement applique ces réglages à chaque équipe active."}
+                        (form(d,None))
+                    } @else{p{"Activez le module pour enregistrer un bandeau commun."}}
+                }
+            }
+            @for t in &d.teams{details name="banner-scope"{summary{(&t.name) @if !t.enabled{" · module désactivé"}}(form(d,Some(t)))}}
+        }
         h2{"Catalogue"}
         @if d.all || !d.teams.is_empty(){details{summary{"Nouveau message"}(item(d,None))}}
         @for m in &d.messages{details{

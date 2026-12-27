@@ -6,13 +6,22 @@ pub(super) fn page() -> Response {
     pages::layout(
         "Importer un planning",
         html! {
-            a href="/admin"{"Administration"}h1{"Reprendre un planning Excel"}
-            p{"Chaque mois commence par son nom en colonne A. Utilisez deux colonnes par jour, matin et après-midi, et une ligne par personne."}
-            p{"Les absences reprises sont déjà approuvées. Aucun solde ne sera débité. Les formules et la mise en forme conditionnelle sont ignorées."}
-            form.form.import method="post" action=(PATH) enctype="multipart/form-data"{
-                (file())p{"5 Mo au maximum. Gardez cette page ouverte pour réutiliser le classeur jusqu’à la confirmation."}
-                label{"Année si elle manque dans le classeur" input type="number" min="2000" max="2100" name="year";}
-                button name="action" value="inspect"{"Lire les feuilles"}
+            (crate::web::pages::back_to_admin())h1{"Import du planning (Excel)"}
+            p{"Reprise initiale des personnes et des absences d’un planning en blocs mensuels, avec aperçu avant enregistrement."}
+            section.record.workbook{
+                h2{"Choisir le planning"}
+                p{"Un classeur Excel (.xlsx) en blocs mensuels : pour chaque mois, une ligne d’en-tête (le mois en colonne A, puis les jours 1, 2… chacun sur deux colonnes, matin et après-midi), puis une ligne par personne avec son nom en colonne A. Une absence est une cellule vide colorée, ou un code que vous associerez à un type d’absence. Les lettres d’affectation (M, F…) signifient « présent »."}
+                p{"Cet import sert à la reprise initiale d’un planning tenu sous Excel : ensuite, les absences se posent et se valident dans Tempo. Rien n’est enregistré avant l’aperçu et votre confirmation, et une absence déjà présente n’est jamais recréée."}
+                form.import method="post" action=(PATH) enctype="multipart/form-data"{
+                    (file())
+                    button name="action" value="inspect"{"Lire le classeur"}
+                    details{
+                        summary{"Options d’import"}
+                        label{"Année si elle manque dans le classeur" input type="number" min="2000" max="2100" name="year";}
+                        p{"5 Mo au maximum. Gardez cette page ouverte pour réutiliser le classeur jusqu’à la confirmation."}
+                        p{"Les absences reprises sont déjà approuvées. Aucun solde ne sera débité. Les formules et la mise en forme conditionnelle sont ignorées."}
+                    }
+                }
             }
         },
         true,

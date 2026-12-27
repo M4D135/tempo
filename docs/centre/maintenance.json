@@ -2,7 +2,7 @@
   "slug": "maintenance",
   "label": "Runbook de maintenance",
   "audience": "Exploitation (VPS)",
-  "summary": "Contrôles en lecture, gestion des tâches, sauvegardes et traitement des incidents.",
+  "summary": "Installation, déploiement, sauvegardes, timers, diagnostic, incidents.",
   "sections": [
     {
       "id": "du-territoire",

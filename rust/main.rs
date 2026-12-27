@@ -1,7 +1,8 @@
 use std::{env, net::SocketAddr};
-use tempo::web::{Config, router};
+use tempo::web::{Config, router_started_at};
 #[tokio::main]
 async fn main() -> Result<(), &'static str> {
+    let started_at = std::time::Instant::now();
     #[cfg(target_os = "linux")]
     if tempo::linux::launch_installer(&env::args().skip(1).collect::<Vec<_>>())? {
         return Ok(());
@@ -91,7 +92,7 @@ Consultez docs/portage-rust.md avant les opérations de maintenance.",
         }
         if args == ["web"] {
             tempo::services::execute(&["check".into(), "web".into()]).await?;
-            return serve(Config::load()?).await;
+            return serve(Config::load()?, started_at).await;
         }
         return tempo::services::execute(&args).await;
     }
@@ -264,9 +265,9 @@ Consultez docs/portage-rust.md avant les opérations de maintenance.",
         None | Some("serve") => return Err("Commande inattendue."),
         Some(name) => return tempo::web::command(&conf, name, &env::args().skip(2).collect::<Vec<_>>()).await,
     }
-    serve(conf).await
+    serve(conf, started_at).await
 }
-async fn serve(conf: Config) -> Result<(), &'static str> {
+async fn serve(conf: Config, started_at: std::time::Instant) -> Result<(), &'static str> {
     let address: SocketAddr = format!(
         "{}:{}",
         env::var("HOSTNAME_TEMPO").unwrap_or_else(|_| "127.0.0.1".into()),
@@ -274,7 +275,7 @@ async fn serve(conf: Config) -> Result<(), &'static str> {
     )
     .parse()
     .map_err(|_| "Adresse d’écoute incorrecte.")?;
-    let app = router(conf);
+    let app = router_started_at(conf, started_at);
     let listener = tokio::net::TcpListener::bind(address).await.map_err(|_| "Adresse indisponible.")?;
     axum::serve(listener, app).with_graceful_shutdown(shutdown()).await.map_err(|_| "Arrêt inattendu du serveur.")
 }

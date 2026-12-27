@@ -333,21 +333,25 @@ fn board(b: &Board, f: &Filters, now: DateTime<Utc>, queue: Markup) -> Markup {
     };
     html! {
         h1{"Suivi d’équipe"}
-        p{(&b.team.name)" · actualisé le "(time(now.timestamp_millis(),&b.state.time_zone,"%d/%m/%Y à %H:%M:%S"))" ("(&b.state.time_zone)") · "
-            a href=(url(f.filter,limit)){"Actualiser"}}
+        p{"Pointages constatés, services publiés et absences prévues, réunis pour suivre l’équipe."}
+        div.now-links{
+            a href=(format!("/pointage/bilan?teamId={}&vue=team",url_encode(&b.team.id))){"Bilan de la période"}
+            @if !queue.0.is_empty(){a href="#pointages-a-examiner"{"Pointages à examiner"}}
+            a href=(url(f.filter,limit)){(icons::icon("RefreshCw"))"Actualiser"}
+        }
         form.team-switch method="get" action="/equipe-maintenant"{
             label{"Équipe" select name="teamId"{@for t in &b.teams{option value=(&t.id) selected[t.id==b.team.id]{(&t.name)}}}}
-            button{"Afficher"}
-            a href=(format!("/pointage/bilan?teamId={}&vue=team",url_encode(&b.team.id))){"Bilan de l’équipe"}
+            button.secondary{"Afficher"}
         }
+        p role="status"{"Situation lue le "(time(now.timestamp_millis(),&b.state.time_zone,"%d/%m/%Y %H:%M:%S"))" · "(&b.state.time_zone)}
         div.info-panel{
             @if b.clock_enabled{"Sans entrée enregistrée, la présence reste à confirmer. Chaque état ci-dessous indique sa source."}
             @else{"Le pointage est désactivé pour cette équipe. Les services publiés, les absences confirmées et les traces existantes restent consultables."}
         }
         div.now-counts{
-            section{h2{"Sessions ouvertes ici"}strong{(b.state.counts.working+b.state.counts.break_)} p{(b.state.counts.working)" en service · "(b.state.counts.break_)" en pause"}}
-            section{h2{"Attendus sans entrée"}strong{(b.state.counts.expected)}p{"Selon le planning publié"}}
-            section{h2{"Corrections en attente"}strong{(b.pending.len())}p{"Toutes les équipes gérées"}}
+            section{(icons::icon("UsersRound"))h2{"Sessions ouvertes ici"}strong{(b.state.counts.working+b.state.counts.break_)} p{(b.state.counts.working)" en service · "(b.state.counts.break_)" en pause"}}
+            section{(icons::icon("Clock3"))h2{"Attendus sans entrée"}strong{(b.state.counts.expected)}p{"Selon le planning publié"}}
+            section{h2{(icons::icon("ClipboardPlus"))"Corrections en attente"}strong title="Toutes les équipes gérées"{(b.pending.len())}}
         }
         form id="team-search" method="get" action="/equipe-maintenant"{
             input type="hidden" name="teamId" value=(b.team.id);

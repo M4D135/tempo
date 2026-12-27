@@ -454,7 +454,7 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
     Ok(pages::layout(
         "Tâches automatiques",
         html! {
-            a href="/admin"{"Administration"}
+            (crate::web::pages::back_to_admin())
             h1{"Tâches automatiques"}
             p{"Sauvegardes, maintenance et traitements planifiés de toute la plateforme. Vous choisissez quand les activer. Une installation n’active aucune planification."}
             a href="/admin/taches"{"Actualiser l’état"}

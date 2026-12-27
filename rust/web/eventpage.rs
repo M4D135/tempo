@@ -62,7 +62,7 @@ pub(super) async fn config(State(app): State<App>, Extension(u): Extension<Optio
     Ok(pages::layout(
         "Événements du calendrier",
         html! {
-        a href="/admin"{"Administration"} h1{"Événements du calendrier"}
+        (crate::web::pages::back_to_admin()) h1{"Événements du calendrier"}
         p{"Désactivez les choix utilisés par des événements existants pour conserver leur historique."}
         section{h2{"Types d’événements"}
         @for t in types.iter().chain([&new_type]){

@@ -77,7 +77,8 @@ pub(in crate::web) async fn page(
     Ok(pages::layout(
         "Gestion des soldes",
         html! {
-            a href="/admin"{"Administration"}h1{"Gestion des soldes"}
+            (crate::web::pages::back_to_admin())h1{"Soldes"}
+            p{"Comptes par collaborateur, grand livre immuable, ajustements justifiés."}
             p{"Exercice du "(from)" au "(to)}
             @if p.contains("balance.allocate"){
                 details{summary{"Dotation collective"}

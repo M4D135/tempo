@@ -69,17 +69,17 @@ fn editor(o: &Options, old: Option<&Program>, today: NaiveDate) -> Markup {
     html! {
         form.form method="post" action=(PATH){
             @if let Some(p)=old{input type="hidden" name="id" value=(&p.id);}
-            label{"Nom du programme" input required maxlength="120" name="name" value=(draft.map_or("",|d|&d.name));}
-            label{"Motif" textarea maxlength="500" name="reason"{(draft.and_then(|d|d.reason.as_deref()).unwrap_or_default())}}
-            label{"Type" select name="leaveTypeId" required{@for (id,name) in &o.types{
+            label{"Nom" input required maxlength="120" name="name" value=(draft.map_or("",|d|&d.name));}
+            label{"Type de congé" select name="leaveTypeId" required{@for (id,name) in &o.types{
                 option value=(id) selected[draft.is_some_and(|d|d.leave_type_id==*id)]{(name)}
             }}}
-            label{"Jours par personne" input type="number" step="0.5" min="0.5" max="365" required name="quantity" value=[draft.map(|d|d.quantity)];}
-            label{"Fréquence" select name="cadence"{
+            label{"Motif (visible dans le grand livre)" textarea rows="1" placeholder="Ex. solde initial 2026, accord d’entreprise" maxlength="500" name="reason"{(draft.and_then(|d|d.reason.as_deref()).unwrap_or_default())}}
+            label{"Cadence" select name="cadence"{
                 @for (k,name) in [("ONCE","Ponctuelle"),("MONTHLY","Mensuelle"),("YEARLY","Annuelle")]{
-                    option value=(k) selected[spec.is_some_and(|s|json!(s.cadence)==k)]{(name)}
+                    option value=(k) selected[spec.map_or(k=="MONTHLY",|s|json!(s.cadence)==k)]{(name)}
                 }
             }}
+            label{"Jours par personne" input type="number" step="0.5" min="0.5" max="365" required name="quantity" value=[draft.map(|d|d.quantity)];}
             label{"Première attribution" input type="date" name="firstDate" value=(spec.map_or(today,|s|s.first_date)) required;}
             label{"Fin incluse" input type="date" name="endDate" value=[spec.and_then(|s|s.end_date)];}
             label{"Jour du mois (facultatif)" input type="number" name="dayOfMonth" min="1" max="31" value=[spec.and_then(|s|s.day_of_month)];}
@@ -130,13 +130,31 @@ pub(in crate::web) async fn page(State(app): State<App>, Extension(u): Extension
             .fetch_one(&mut *tx)
             .await?;
     tx.commit().await?;
+    let timer = if admin {
+        crate::web::jobalerts::get_scheduled_tasks(&app.config.pool, &u)
+            .await
+            .ok()
+            .and_then(|view| view.tasks.into_iter().find(|t| t.job == crate::jobs::JobName::Recharge))
+    } else {
+        None
+    };
     Ok(pages::layout(
         "Recharges programmées",
         html! {
-            a href="/admin/soldes"{"Gestion des soldes"}h1{"Recharges programmées"}
-            p{"L’activation prend effet aujourd’hui. Les dates antérieures ne sont pas créditées automatiquement. Vérifiez la planification de la tâche de recharge."}
-            @if admin{a href="/admin/taches"{"Piloter les tâches"}}
-            details{summary{"Nouveau programme"}(editor(&options,None,today))}
+            h1{"Programmes de recharge"}
+            p{"Crédits récurrents planifiés. Un programme ne crédite qu’une fois activé. Les dates antérieures ne sont pas créditées automatiquement."}
+            section.recharge-state{
+                h2{"Minuteur d’exécution"}
+                @if let Some(task)=timer{
+                    p{(task.state)}
+                } @else{
+                    p{"Minuteur non installé, verrouillé ou inaccessible. Les programmes actifs nécessitent une tâche de recharge planifiée par l’exploitation."}
+                }
+                @if admin{a href="/admin/taches"{"Piloter les tâches"}}
+            }
+            h2{"Nouveau programme"}
+            section.recharge-editor{(editor(&options,None,today))}
+            p{a href="/admin/soldes"{"Gestion des soldes"}}
             @for (p,label) in &programs{
                 @let active=p.status=="ACTIVE";
                 section{

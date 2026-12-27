@@ -238,13 +238,20 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
     Ok(pages::layout(
         "Rapprochement Excel",
         html! {
-            a href="/admin/exports"{"Exports"}a href="/admin"{"Administration"}
-            h1{"Comparer un planning Excel avec TEMPO"}
-            p{"Le rapprochement compare les absences par demi-journée. Il ne modifie aucune demande. Le fichier reste en mémoire le temps du calcul."}
-            form action=(PATH) method="post" enctype="multipart/form-data" target="_blank" rel="noopener"{
-                fieldset{legend{"Classeur"}
-                    label{"Fichier .xlsx de 2 Mo maximum" input name="file" type="file" accept=".xlsx" required;}
+            (pages::back_to_admin())
+            h1{"Vérifier un ancien planning Excel"}
+            p{"Une vérification ponctuelle des absences avant d’archiver votre ancienne feuille. Aucun congé ni solde n’est importé."}
+            form id="excel-comparison" action=(PATH) method="post" enctype="multipart/form-data" target="_blank" rel="noopener"{
+                section.record{
+                    h2{(icons::icon("FileSpreadsheet"))"1. Choisir la feuille de l’équipe"}
+                    p{"Le classeur est analysé pour cette comparaison, sans conservation du fichier. Les demandes, personnes et soldes de Tempo restent inchangés."}
+                    label{"Classeur Excel (.xlsx, 2 Mo maximum)" input name="file" type="file" accept=".xlsx" required;}
+                    p id="excel-status" role="status"{}
+                }
+                div id="excel-settings"{
                     button.secondary name="action" value="inspect" formnovalidate{"Aperçu des feuilles dans un nouvel onglet"}
+                    div id="excel-preview"{}
+                    fieldset{legend{"2. Format et feuille"}
                     label{"Numéro de feuille visible" input type="number" name="sheet" min="1" max="12" value="1" required;}
                     label{"Format" select name="format"{option value="grid"{"Grille de dates"}option value="list"{"Liste d’absences"}option value="sauge"{"Planning Sauge"}}}
                 }
@@ -264,7 +271,9 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
                     label{"Au" input type="date" name="to" value=(format!("{year}-12-31")) required;}
                     label{input type="checkbox" name="includeWeekends";" Inclure les week-ends"}
                 }
-                button name="action" value="compare"{"Comparer dans un nouvel onglet"}
+                label{input type="checkbox" id="excel-confirm" required;"J’ai vérifié le format, les colonnes, la légende et la période."}
+                button id="excel-compare" name="action" value="compare"{"Comparer avec Tempo dans un nouvel onglet"}
+                }
             }
         },
         true,

@@ -56,7 +56,7 @@ pub(super) fn layout(title: &str, content: Markup, signed_in: bool) -> Response 
                             rect x="12" y="13" width="20" height="22" rx="5" fill="#ffffff" opacity="0.35"{}
                             rect x="16" y="16" width="20" height="22" rx="5" fill="#ffffff"{}
                             path d="M22.3 14.8v3.4m7.4-3.4v3.4M21.5 28.5l3.2 3.2 6-6.4" stroke="#5457D6" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"{}
-                            circle cx="36" cy="12" r="5" fill="#F5A623"{}
+                            circle cx="37" cy="11" r="6" fill="#F5A623" stroke="#fff" stroke-width="2"{}
                         }
                         span{"Tempo" small{"Congés · Présences"}}
                     }
@@ -157,6 +157,8 @@ fn login_form(
     org: Option<&legal::Organization>,
     email: &str,
 ) -> Response {
+    let allow_handle = env == "dev";
+    let login_label = if allow_handle { "Adresse email ou identifiant" } else { "Adresse email" };
     layout(
         "Connexion",
         html! {
@@ -184,7 +186,7 @@ fn login_form(
                 @if !error.is_empty(){p.error role="alert"{(error)}}
                 form method="post" action="/login"{
                     @if let Some(path)=next {input type="hidden" name="next" value=(path);}
-                    label{"Adresse email ou identifiant" input type="text" placeholder="prenom.nom@entreprise.fr" name="email" value=(email) aria-label="Adresse email ou identifiant" autocomplete="username" autocapitalize="none" maxlength="320" required;}
+                    label{(login_label) input type="text" inputmode=(if allow_handle{"text"}else{"email"}) spellcheck="false" placeholder="prenom.nom@entreprise.fr" name="email" value=(email) aria-label=(login_label) autocomplete="username" autocapitalize="none" maxlength="320" required;}
                     label{"Mot de passe" input type="password" name="password" autocomplete="current-password" maxlength="200" required;}
                     button type="submit"{"Se connecter " (icons::icon("ArrowRight"))}
                 }
@@ -197,6 +199,9 @@ fn login_form(
         false,
     )
 }
+pub(super) fn back_to_admin() -> Markup {
+    html! {a.back href="/admin"{(icons::icon("ArrowLeft"))"Administration"}}
+}
 pub(super) fn document_response(route: &str, response: Response) -> Response {
     use StatusCode as S;
     if !matches!(response.status(), S::FORBIDDEN | S::NOT_FOUND) {
@@ -207,27 +212,30 @@ pub(super) fn document_response(route: &str, response: Response) -> Response {
     if (route == "/admin" || route.starts_with("/admin/")) && !admin {
         return redirect("/accueil");
     }
+    // Ces vues historiques envoient le document avant de résoudre le droit
+    // d’accès. Conserver leur page de repli, sans rendre les données protégées.
+    // Les appels API et les mutations ne passent jamais par ce traitement.
+    if matches!(route, "/mes-conges/ajustements" | "/validations/ajustements/{id}")
+        || (route == "/admin/equipes/{teamId}/avatar" && response.status() == S::NOT_FOUND)
+    {
+        return missing_document();
+    }
     if response.status() == S::NOT_FOUND {
         return not_found();
     }
     match route {
         "/admin/fonctionnalites" | "/admin/rapprochement-excel" => redirect("/admin"),
-        "/mes-conges/ajustements" | "/validations/ajustements/{id}" => not_found(),
         "/admin/equipes/{teamId}/configuration"
         | "/admin/equipes/{teamId}/organisation"
-        | "/admin/equipes/{teamId}/rotations" => {
-            let mut denied = layout(
-                "Accès refusé",
-                html! {
-                    h1{"Cette page n’a pas pu s’afficher"}
-                    p{"Seul un responsable autorisé de cette équipe peut modifier son planning."}
-                    a href="/admin"{"Retour à l’administration"}
-                },
-                true,
-            );
-            *denied.status_mut() = S::FORBIDDEN;
-            denied
-        }
+        | "/admin/equipes/{teamId}/rotations" => layout(
+            "Accès refusé",
+            html! {
+                h1{"Cette page n’a pas pu s’afficher"}
+                p{"Seul un responsable autorisé de cette équipe peut modifier son planning."}
+                a href="/admin"{"Retour à l’administration"}
+            },
+            true,
+        ),
         "/equipe-maintenant" => layout(
             "Suivi d’équipe",
             html! {
@@ -247,7 +255,7 @@ pub(super) fn document_response(route: &str, response: Response) -> Response {
         "/admin/badgeuses" => layout(
             "Paramètres de la badgeuse",
             html! {
-                a href="/admin"{"Administration"}h1{"Paramètres de la badgeuse"}
+                (crate::web::pages::back_to_admin())h1{"Paramètres de la badgeuse"}
                 p{"Une règle par équipe, des changements datés et un historique conservé."}
                 div.calbar{a href="/pointage"{"Ma badgeuse"} a href="/equipe-maintenant"{"Suivi d’équipe"}}
                 section{"Vous ne gérez aucune équipe pour le pointage."}
@@ -260,19 +268,22 @@ pub(super) fn document_response(route: &str, response: Response) -> Response {
     }
 }
 pub(super) fn not_found() -> Response {
-    let mut page = layout(
+    let mut page = missing_document();
+    *page.status_mut() = StatusCode::NOT_FOUND;
+    page
+}
+fn missing_document() -> Response {
+    layout(
         "Page introuvable",
         html! {
             div.missing{
                 h1{"Page introuvable"}
                 p{"Cette page n’existe pas ou ne vous est pas accessible. Si vous avez suivi un lien interne, il est peut-être périmé."}
-                a href="/accueil"{"Retour à l’accueil"}
+                a href="/accueil"{(icons::icon("House"))"Retour à l’accueil"}
             }
         },
         false,
-    );
-    *page.status_mut() = StatusCode::NOT_FOUND;
-    page
+    )
 }
 pub(super) fn password_fields() -> Markup {
     html! {
@@ -312,6 +323,11 @@ pub(super) fn signed(u: Option<User>) -> std::result::Result<User, Redirect> {
         Some(u) if u.must_change => Err(Redirect::to("/mot-de-passe-provisoire")),
         Some(u) => Ok(u),
     }
+}
+pub(super) fn instant_fr(at: chrono::DateTime<chrono::Utc>, zone: chrono_tz::Tz) -> String {
+    use chrono::Datelike;
+    let d = at.with_timezone(&zone);
+    format!("{} {} {} à {}", d.day(), crate::calendar::MONTH_NAMES[d.month0() as usize], d.year(), d.format("%H:%M"))
 }
 pub(super) fn date_fr(s: &str) -> String {
     chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d").map(|d| d.format("%d/%m/%Y").to_string()).unwrap_or_default()

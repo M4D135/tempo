@@ -529,10 +529,11 @@ pub(super) async fn mine(State(app): State<App>, Extension(u): Extension<Option<
     Ok(pages::layout(
         "Corrections de solde",
         html! {
-         a href="/mes-conges"{"Mes congés"}
-            h1{"Corrections de solde"}
+         a.back href="/mes-conges"{(icons::icon("ArrowLeft"))"Mes congés"}
+            h1{"Corriger un solde"}
+            p{"Signalez un écart à votre manager. Le grand livre ne change qu’après validation."}
          @if enabled && !types.is_empty(){section{
-           h2{"Demander une correction"}
+           h2{"Nouvelle demande"}
            form method="post" action="/mes-conges/ajustements"{
             input type="hidden" name="clientRequestId" value=(Uuid::new_v4().to_string());
             label{"Solde à corriger" select required name="leaveTypeId"{@for (id,label) in types{option value=(id){(label)}}}}
@@ -565,9 +566,13 @@ pub(super) async fn review(
         Err(r) => return Ok(r.into_response()),
     };
     let mut tx = app.config.pool.begin().await?;
+    sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY").execute(&mut *tx).await?;
     let perms = acl::effective(&mut tx, &u).await?;
-    let r=sqlx::query(r#"SELECT b."requesterId",b."approverUserId",p."firstName"||' '||p."lastName" AS name,l.label,b."effectiveDate",b.quantity::float8,b.reason,b.status::text,b.version,b."decisionComment"
+    let r=sqlx::query(r#"SELECT b."requesterId",b."approverUserId", b."leaveTypeId", b."createdAt",
+        coalesce(p."displayName",p."firstName"||' '||p."lastName") AS name,
+        coalesce(m."displayName",m."firstName"||' '||m."lastName") AS approver,l.label,b."effectiveDate",b.quantity::float8,b.reason,b.status::text,b.version,b."decisionComment"
         FROM "BalanceAdjustmentRequest" b JOIN "User" p ON p.id=b."requesterId" AND p."organizationId"=$1
+        JOIN "User" m ON m.id=b."approverUserId" AND m."organizationId"=$1
         JOIN "LeaveType" l ON l.id=b."leaveTypeId" AND l."organizationId"=$1 WHERE b."organizationId"=$1 AND b.id=$2"#).bind(&u.org).bind(&id).fetch_optional(&mut *tx).await?
         .ok_or_else(||Problem::rule(StatusCode::NOT_FOUND,"not_found","Demande d’ajustement introuvable."))?;
     let owner = r.try_get::<&str, _>("requesterId")? == u.id;
@@ -576,16 +581,45 @@ pub(super) async fn review(
         return Err(Problem::denied("Accès refusé."));
     }
     let status: &str = r.try_get("status")?;
+    let pending = status == "PENDING";
+    let effective = r.try_get::<&str, _>("effectiveDate")?.parse().map_err(|_| Problem::internal())?;
+    let (period, _) = org_period(&mut tx, &u.org).await?;
+    let (start, _) = period.bounds(period.year(effective)).map_err(domain)?;
+    let current = api::balances_of_type(&mut tx, &u, r.try_get("requesterId")?, start, Some(r.try_get("leaveTypeId")?))
+        .await?
+        .first()
+        .map_or(0.0, |b| b.summary.available);
+    let quantity: f64 = r.try_get("quantity")?;
+    let projected = if pending { current + quantity } else { current };
+    let submitted = r.civil::<chrono::NaiveDateTime>("createdAt")?.and_utc().with_timezone(&u.zone);
     tx.commit().await?;
     Ok(pages::layout(
         "Correction de solde",
         html! {
-          a href="/validations"{"Validations"}
-            h1{"Correction de solde"}
-          section{h2{(r.try_get::<&str,_>("name")?)" · "(r.try_get::<&str,_>("label")?)}
-            strong{(format_fr(r.try_get("quantity")?))" j"}
-            p{"Date d’effet "(pages::date_fr(r.try_get("effectiveDate")?))}
-            p{(r.try_get::<&str,_>("reason")?)} b{(pages::status(status))}
+          a.back href="/validations"{(icons::icon("ArrowLeft"))" Validations"}
+          section.adjustment-review{
+            div{
+                h1{(r.try_get::<&str,_>("name")?)}
+                p{(r.try_get::<&str,_>("label")?)" · effet au "(home::short_date(effective))}
+                b{(pages::status(status))}
+            }
+            div.adjustment-totals{
+                @for (label,value) in [("Solde actuel",current),("Correction demandée",quantity),(if pending{"Après approbation"}else{"Solde constaté"},projected)]{
+                    div{
+                        p{(label)}
+                        strong.negative[value<0.0]{
+                            @if label=="Correction demandée" && value>0.0{"+"}
+                            (format_fr(value))" j"
+                        }
+                    }
+                }
+            }
+            @if projected<0.0 && pending{div.reset-warning role="alert"{"Cette correction placerait le solde sous zéro. Vérifiez la justification avant de décider."}}
+            div.justification{p{"Justification du collaborateur"} (r.try_get::<&str,_>("reason")?)}
+            dl.reset-target{
+                div{dt{"Manager assigné"} dd{(r.try_get::<&str,_>("approver")?)}}
+                div{dt{"Soumise le"} dd{(home::short_date(submitted.date_naive()))" à "(submitted.format("%H:%M"))}}
+            }
             @if let Some(comment)=r.try_get::<Option<&str>,_>("decisionComment")?{p{(comment)}}
             @if assigned && !owner && status=="PENDING"{
               form method="post" action={"/validations/ajustements/"(id)}{

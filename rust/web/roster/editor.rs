@@ -203,8 +203,10 @@ pub(super) fn form(
     html! {form method="post" action=(route(team)){
         input type="hidden" name="expectedVersion" value=(head);
         input type="hidden" name="action" value="revision";
-        div.presets hidden{
-            h3{"Choisir un exemple d’organisation"}
+        div.presets.roster-base hidden{
+            div{(icons::icon("CalendarCog")) small{"01 · CHOISIR UNE BASE"}
+                h3{"Une organisation adaptée à l’équipe"}}
+            p{"Choisissez un exemple, vérifiez ses changements puis appliquez-le au formulaire. Vous pourrez ajuster les horaires et les repos avant d’enregistrer."}
             button.secondary type="button" data-preset="office"{"Bureau"}
             button.secondary type="button" data-preset="2x8"{"Exemple 2×8"}
             button.secondary type="button" data-preset="3x8"{"Exemple 3×8"}

@@ -80,7 +80,7 @@ pub(in crate::web) async fn index(
     Ok(pages::layout(
         "Équipes",
         html! {
-            a href="/admin"{"Administration"}h1{"Équipes"}
+            (crate::web::pages::back_to_admin())h1{"Équipes"}
             @if navigation::current(|p|p.home.permissions.contains("user.manage")&&p.home.permissions.contains("role.manage")).unwrap_or(false){a href="/admin/utilisateurs"{"Attribuer le grade Manager"}}
             section{details open[teams.is_empty()||edit.is_some()]{
                 summary{@if let Some(t)=edit{"Modifier "(&t.name)}@else{"Nouvelle équipe"}}
@@ -136,7 +136,9 @@ pub(in crate::web) async fn members(
     Ok(pages::layout(
         "Membres de l’équipe",
         html! {
-            a href=(BASE){"Équipes"}h1{(badge(&t))(&t.name)}
+            a.back href=(BASE){(icons::icon("ArrowLeft"))"Équipes"}h1{"Membres · "(&t.name)}
+            p{"Gérez l’équipe principale et les participations secondaires sans compter deux fois une même personne."}
+            (badge(&t))
             a href=(format!("{path}/avatar")){"Avatar de l’équipe"}
             p{(t.count)" membres actifs aujourd’hui"}
             form method="get" action=(&path){

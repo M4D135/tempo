@@ -281,7 +281,7 @@ pub(super) async fn page(
         Ok(u) => u,
         Err(r) => return Ok(r.into_response()),
     };
-    let body = content(&app, u, f.team, true, f.groupe.as_deref(), None).await?;
+    let body = content(&app, u, f.team.filter(|v| !v.is_empty()), true, f.groupe.as_deref(), None).await?;
     Ok(pages::layout("Fonctionnalités", body, true))
 }
 pub(in crate::web) async fn content(
@@ -305,26 +305,21 @@ pub(in crate::web) async fn content(
     let group = group.filter(|g| groups.contains(g));
     let state = |b: bool| if b { "Activé" } else { "Désactivé" };
     Ok(html! {
-        @if standalone{a href="/admin"{"Administration"}}
-        @if standalone{h1{"Fonctionnalités"}}
-        nav{
-            @if company{a href=(path(None)){"Entreprise"}}
-            @for t in &teams{a href=(path(Some(&t.id))){(&t.name)}}
-        }
-        h2{(name)}
-            nav aria-label="Réglages associés"{
-            @if let Some(team)=team{
-                a href=(format!("/admin/equipes/{team}/organisation")){"Horaires, cycles et postes"}
-            }@else if permissions.contains("team.manage"){a href="/admin/equipes"{"Horaires, cycles et postes"}}
-            @if !teams.is_empty(){a href=(team.map_or_else(||"/admin/badgeuses".to_string(),|t|format!("/admin/badgeuses?teamId={t}"))){"Règles datées de la badgeuse"}}
-            @if permissions.contains("holiday.manage"){a href="/admin/feries"{"Zone et calendrier scolaires"}}
-            @if permissions.contains("daily-message.manage.all")||permissions.contains("daily-message.manage.team"){
-                a href="/admin/messages-du-jour"{"Contenu et apparence des messages"}
+        @if standalone{
+            (pages::back_to_admin())h1{"Fonctionnalités"}
+            p{"Choisissez les outils utiles à l’entreprise, puis adaptez chaque équipe. Les données et les dossiers engagés restent conservés."}
+            section.record.scope{
+                form method="get"{
+                    label{"Périmètre des réglages" select name="teamId"{
+                        @if company{option value="" selected[team.is_none()]{"Toute l’entreprise"}}
+                        @for t in &teams{option value=(t.id) selected[team==Some(&t.id)]{(&t.name)}}
+                    }}
+                    button.secondary{"Afficher les réglages"}
+                }
+                p{"Les choix d’équipe héritent de l’entreprise. Une équipe peut désactiver un outil. Son activation reste soumise au choix de l’entreprise et aux droits de chaque personne."}
             }
-            @if company{a href="/admin/ambiances"{"Célébrations et confidentialité"}}
         }
-        p{"La désactivation bloque les nouvelles utilisations. Les présences ouvertes et les dossiers en cours restent accessibles pour être terminés."}
-        form.calfilters method="get"{
+        form.calfilters.feature-filter id="feature-filter" method="get"{
             @if standalone{
                 @if let Some(team)=team{input type="hidden" name="teamId" value=(team);}
             }@else{
@@ -333,8 +328,8 @@ pub(in crate::web) async fn content(
             }
             label{"Filtrer les fonctionnalités"
                 select name="groupe"{
-                   option value=""{"Toutes les fonctionnalités"}
-                   @for g in groups{option value=(g) selected[group==Some(g)]{(g)}}
+                   option value=""{"Tous les groupes"}
+                   @for g in &groups{option value=(g) selected[group==Some(g)]{(g)}}
                 }
             }
             button.secondary{"Filtrer"}
@@ -343,19 +338,49 @@ pub(in crate::web) async fn content(
             @if let Some(team)=team{input type="hidden" name="teamId" value=(team);}
             input type="hidden" name="expectedVersion" value=(resolved.state.version);
             input type="hidden" name="expectedOrganizationVersion" value=(resolved.state.organization_version);
-            @if group.is_none(){
-                div.presets hidden{
-                    h3{"Modèles de configuration"}
-                    p{"Ces choix préparent les réglages du formulaire. Vous pouvez les modifier avant enregistrement."}
-                    @for (id,label) in [("leave","Congés et relais"),("office","Bureau et planning"),("cycles","Cycles sans badgeuse"),("complete","Cycles et badgeuse"),("attendance","Pointage uniquement")]{
-                        button.secondary type="button" data-feature=(id){(label)}
+            section.record.feature-intro{
+                h2{(icons::icon("SlidersHorizontal"))(name)}
+                p{(if team.is_some(){"Réglages de l’équipe"}else{"Réglages de l’entreprise"})" · version "(resolved.state.version)
+                   @if team.is_some(){" · entreprise v"(resolved.state.organization_version)}}
+                @if group.is_none(){
+                    span.feature-count aria-live="polite"{(resolved.features.iter().filter(|r|r.effective).count())" outils actifs dans l’aperçu"}
+                    div.presets hidden{
+                        p{"Partez d’un profil ou ajustez les choix ci-dessous. Un profil propose des outils sans créer d’horaire ni de règle de pointage."}
+                        div.profile-buttons{
+                            @for (id,label,description) in [
+                                ("leave","Congés et relais","Congés, soldes et continuité, sans gestion des horaires ni pointage."),
+                                ("office","Bureau et planning","Congés et préparation des horaires, sans groupes de rotation ni badgeuse."),
+                                ("cycles","Cycles sans badgeuse","Planning, rotations et remplacements, sans suivi du temps."),
+                                ("complete","Cycles et badgeuse","Congés, cycles, remplacements et suivi du temps."),
+                                ("attendance","Pointage uniquement","Badgeuse et suivi du temps, sans congés ni planning. Les règles de pointage restent à configurer.")
+                            ]{
+                                button.secondary type="button" data-feature=(id) data-description=(description) aria-pressed="false"{(label)}
+                            }
+                        }
+                        div.profile-preview aria-label="Aperçu du profil" role="region" hidden{
+                            h3{}p.description{}
+                            p{"Communication, calendriers, décors et exports sont conservés. Les paramètres métier restent inchangés."}
+                            ul{}p.blocked{}
+                            button type="button" data-profile-action="apply"{"Utiliser ces choix dans le formulaire"}
+                            button.secondary type="button" data-profile-action="close"{"Fermer l’aperçu"}
+                        }
+                        p.profile-result role="status"{}
                     }
-                    p.profile-result role="status"{}
-                }
-            }@else{p{a href=(path(team)){"Afficher tous les réglages et les modèles"}}}
+                }@else{p{a href=(path(team)){"Afficher tous les réglages et les modèles"}}}
+            }
+            div.feature-tools hidden{
+                label{"Filtrer les fonctionnalités" select id="feature-group"{
+                    option value=""{"Tous les groupes"}
+                    @for g in &groups{option value=(g){(g)}}
+                }}
+                span role="status"{}
+                button{"Enregistrer les fonctionnalités"}
+            }
             @for row in resolved.features.into_iter().filter(|row|group.is_none_or(|g|g==row.feature.group)){
                 @let item=row.feature;
-                section data-group=(item.group){
+                section data-group=(item.group) data-key=(item.key) data-parent=[item.parent_key] data-label=(item.label)
+                    data-initial=(if team.is_some(){row.organization_enabled}else{row.initial_enabled})
+                    data-current=(row.configured.map(|v|v.to_string()).unwrap_or_else(||"inherit".into())){
                     h3{(item.group)" · "(item.label)}
                     p{(item.description)}
                     p{"État actuel · "(state(row.effective))}
@@ -375,8 +400,21 @@ pub(in crate::web) async fn content(
                     }@else{p.meta{"Réglage réservé à l’entreprise."}}
                 }
             }
-            button{"Enregistrer les modifications"}
+            button.save-features{"Enregistrer les modifications"}
         }
+            nav aria-label="Réglages associés"{
+            @if let Some(team)=team{
+                a href=(format!("/admin/equipes/{team}/organisation")){"Horaires, cycles et postes"}
+            }@else if permissions.contains("team.manage"){a href="/admin/equipes"{"Horaires, cycles et postes"}}
+            @if !teams.is_empty(){a href=(team.map_or_else(||"/admin/badgeuses".to_string(),|t|format!("/admin/badgeuses?teamId={t}"))){"Règles datées de la badgeuse"}}
+            @if permissions.contains("holiday.manage"){a href="/admin/feries"{"Zone et calendrier scolaires"}}
+            @if permissions.contains("daily-message.manage.all")||permissions.contains("daily-message.manage.team"){
+                a href="/admin/messages-du-jour"{"Contenu et apparence des messages"}
+            }
+            @if company{a href="/admin/ambiances"{"Célébrations et confidentialité"}}
+        }
+        p{"La désactivation bloque les nouvelles utilisations. Les présences ouvertes et les dossiers en cours restent accessibles pour être terminés."}
+
     })
 }
 

@@ -103,38 +103,82 @@ fn manage(b: &Board, p: &HashSet<&str>, daily: Markup) -> Markup {
         }}}
     }
 }
+fn scores(b: &Board, inbox: &validations::Inbox) -> Markup {
+    let Some(today) = b.presence.presence_days.first() else { return html! {} };
+    let risks = b
+        .teams
+        .iter()
+        .filter(|t| b.presence.risk_slots.iter().any(|slot| slot.team_id == t.id))
+        .map(|t| t.name.as_str())
+        .collect::<Vec<_>>();
+    let days = b.presence.dates.len();
+    let plural = |n: usize| if n > 1 { "s" } else { "" };
+    let corrections = inbox.adjustments;
+    html! {
+        div.pilot-scores{
+            a href="/pilotage?vue=decisions"{
+                (icons::icon("CheckSquare"))"Décisions en attente" strong.warn[inbox.total>0]{(inbox.total)}
+                @if corrections>0{"dont "(corrections)" correction"(plural(corrections))" de solde"}@else{"absences, annulations et raccourcissements"}
+            }
+            div{
+                (icons::icon("UsersRound"))"Absents aujourd’hui" strong{(today.away)"/"(today.scheduled)}
+                @if today.tentative>0{(today.tentative)" provisoire"(plural(today.tentative))}@else{"sur votre périmètre"}
+            }
+            a href="/pilotage?vue=presences"{
+                (icons::icon("LayoutDashboard"))"Couverture à risque" strong.warn[!risks.is_empty()]{(risks.len())}
+                @if risks.is_empty(){"aucune équipe sous le seuil sur "(days)" jours"}@else{"sur "(days)" jours · "(risks.join(", "))}
+            }
+            a href="/pilotage?vue=absences"{
+                (icons::icon("CalendarDays"))"Absences à venir" strong{(b.users.len())}"fenêtre de "(days)" jours"
+            }
+        }
+    }
+}
 pub(super) fn body(
     b: &Board,
     p: &HashSet<&str>,
     global: bool,
     tab: &str,
-    n: usize,
-    inbox: Markup,
+    today: chrono::NaiveDate,
+    inbox: validations::Inbox,
     daily: Markup,
 ) -> Markup {
+    let n = inbox.total;
+    let teams = b.teams.len();
     html! {
         h1{"Pilotage"}
-            a href="/calendrier"{"Calendrier équipe"}
+        p.pilot-subtitle{
+            @if global{"Toutes les équipes"}@else{(teams)" équipe"@if teams>1{"s"}" sous votre responsabilité"}
+            " · "(home::long_date(today))
+        }
+        div.pilot-actions{
+            a href="/validations"{(icons::icon("CheckSquare"))"Pré-validations"@if n>0{span{(n.min(9))@if n>9{"+"}}}}
+            a href={"/calendrier?mois="(today.format("%Y-%m"))"&affichage=planning&periode=semaine&ancre="(today)}{(icons::icon("CalendarDays"))"Calendrier équipe"}
+        }
         @if b.teams.is_empty(){
-            @if n>0{(inbox)}
+            @if n>0{(inbox.panel)}
             h2{"Aucune équipe dans votre périmètre"}
             @if p.contains("team.assign.self"){p{a href="/mes-equipes"{"Mes équipes"}" · "(b.unclaimed)" sans responsable"}}
         }@else{
-            p{(if global{"Toutes les équipes".into()}else{format!("{} équipe(s) sous votre responsabilité",b.teams.len())})" · "(b.users.len())" collaborateur(s)"}
             @if let Some((drafts,swaps,corrections))=b.operations{
-                div.cards{
-                    a href="/planning-equipe"{(drafts)" brouillon(s) de planning"}
-                    a href="/planning-equipe/echanges"{(swaps)" échange(s) à valider"}
-                    a href="/equipe-maintenant"{(corrections)" correction(s) de pointage"}
+                div.pilot-ops{
+                    @for (href,glyph,title,hint,count) in [
+                        ("/planning-equipe","CalendarClock","Planning & couverture","Horaires publiés, postes et alertes",drafts),
+                        ("/planning-equipe/echanges","ArrowDownUp","Échanges & remplacements","Trouver une personne disponible",swaps),
+                        ("/equipe-maintenant","Clock3","Suivi d’équipe","En service, en pause et points à vérifier",corrections)
+                    ]{
+                        a href=(href){strong{(icons::icon(glyph))(title)@if count>0{" · "(count)}}(hint)}
+                    }
                 }
             }
+            (scores(b,&inbox))
             nav aria-label="Vues du pilotage"{
                 @for(key,label) in [("decisions","Décisions"),("presences","Présences"),("absences","Absences"),("gerer","Gérer")]{
                     a href={"/pilotage?vue="(key)} aria-current=[(key==tab).then_some("page")]{(label)@if key=="decisions"{" ("(n)")"}}
                 }
             }
             @match tab{
-                "decisions"=>{h2{"Décisions en attente"}(inbox)(coverage(b,true))}
+                "decisions"=>{h2{"Décisions en attente"}(inbox.panel)(coverage(b,true))}
                 "absences"=>{(absences(b))}
                 "gerer"=>{(manage(b,p,daily))}
                 _=>{(presence(b,p))}

@@ -396,8 +396,9 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
     Ok(pages::layout(
         "Rétention",
         html! {
-            a href="/admin"{"Administration"}
-            h1{"Conservation des données"}
+            (crate::web::pages::back_to_admin())
+            h1{"Rétention RGPD"}
+            p{"Supprime les données au-delà des durées fixées ci-dessous. Faites valider ces durées par votre organisation."}
             section{
                 h2{"Durées en jours"}
                 form method="post" action=(PATH){

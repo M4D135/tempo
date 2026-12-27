@@ -80,40 +80,46 @@ pub(in crate::web) async fn page(
     Ok(pages::layout(
         "Remise à zéro de l’environnement",
         html! {
-            a.back href="/admin"{(icons::icon("ArrowLeft"))" Administration"}
+            (crate::web::pages::back_to_admin())
             h1{"Remise à zéro de l’environnement"}
             p{"Préparer une opération de maintenance exceptionnelle, en conservant un seul administrateur."}
-            section{
+            section.reset-intro{
                 p{"Cette préparation n’efface aucune donnée. Une commande d’exploitation distincte vérifiera la sauvegarde et sa restauration avant toute suppression."}
                 p.meta{"L’exécution rend temporairement cet environnement indisponible. Aucun effacement n’est déclenché à l’ouverture de cette page."}
             }
-            section{
+            section.reset-summary{
                 h2{"Cible de l’opération"}
                 dl.reset-target{
-                    dt{"Environnement"}dd{(v.target.environment.as_str())}
-                    dt{"Base concernée"}dd{(v.target.database_name)}
-                    dt{"Organisation"}dd{(v.target.organization_label)}
-                    dt{"Administrateur conservé"}dd{(v.retained_admin.display_name)" ("(v.retained_admin.login)")"}
+                    div{dt{"Environnement"}dd{(v.target.environment.as_str())}}
+                    div{dt{"Base concernée"}dd{(v.target.database_name)}}
+                    div{dt{"Organisation"}dd{(v.target.organization_label)}}
+                    div{dt{"Administrateur conservé"}dd{(v.retained_admin.display_name)" ("(v.retained_admin.login)")"}}
                 }
-                p{(v.counts.users)" compte(s) · "(v.counts.activity)" enregistrement(s) d’activité · "(v.counts.identity_subjects)" identité(s) partagée(s)"}
-                p{"Les fichiers seront inventoriés et sauvegardés par l’opérateur."}
+                p{"Comptes concernés : "(v.counts.users)". Enregistrements d’activité : "(v.counts.activity)". Fichiers : "
+                   @if let Some(files)=v.counts.files{(files)} @else{"décompte vérifié par l’opérateur avant exécution"}
+                   ". Identités locales de l’autorité : "(v.counts.identity_subjects)"."}
+            }
+            div.reset-danger role="alert"{
+                strong{"Ce qui disparaîtra"}
+                p{"Les autres comptes, les absences, les soldes et leur historique, les équipes, les notifications, les imports, les fichiers et les programmes de recharge de cet environnement seront supprimés."}
+                p{"Le socle de configuration sera reconstruit, sans compte de démonstration ni solde initial. L’administrateur indiqué conserve ses identifiants. Toutes les sessions ouvertes seront fermées."}
                 p{(match v.identity_effect{
-                   ResetIdentityEffect::Host=>"Attention, les autres identités communes seraient également supprimées sur cet hôte.",
-                   ResetIdentityEffect::Client=>"Les identités de l’hôte distant seront conservées.",
-                   ResetIdentityEffect::Local=>"Seul votre compte local sera conservé.",
+                   ResetIdentityEffect::Host=>"Cet environnement détient les identités partagées. Les autres identités seront révoquées, y compris leur accès à DEV. Les anciennes sessions partagées de l’administrateur seront aussi révoquées.",
+                   ResetIdentityEffect::Client=>"Les identités et les données métier de l’environnement principal ne seront pas modifiées. Seuls les comptes, liens et données locaux sont concernés.",
+                   ResetIdentityEffect::Local=>"Les identifiants de l’administrateur restent locaux à cet environnement.",
                 })}
             }
-            @if let Some(reason)=v.disabled_reason{p role="status"{(reason)}}
-            @else{
-                section{h2{"Première confirmation"}
-                    p{"L’autorisation expire après 15 minutes."}
-                    p{"La suppression des données et des fichiers exige une seconde confirmation, une sauvegarde restaurée et un opérateur distinct."}
-                    form method="post" action=(PATH){
-                        input type="hidden" name="planDigest" value=(v.plan_digest);
-                        label{"Mot de passe actuel" input type="password" required name="password" maxlength="200" autocomplete="current-password";}
-                        label{"Recopiez « "(v.first_confirmation)" »" input name="confirmation" required autocomplete="off" maxlength="300";}
-                        button name="action" value="prepare"{"Préparer la remise à zéro"}
-                    }
+            @let disabled=v.disabled_reason.is_some();
+            @if let Some(reason)=v.disabled_reason{div.reset-warning role="status"{(reason)}}
+            section.reset-confirm{
+                form method="post" action=(PATH) aria-label="Préparation de la remise à zéro"{
+                    h2{"Première confirmation"}
+                    p{"Cible à recopier : " strong{(v.first_confirmation)}}
+                    @if !disabled{input type="hidden" name="planDigest" value=(v.plan_digest);}
+                    label{"Recopiez exactement la cible affichée" input name="confirmation" required autocomplete="off" spellcheck="false" maxlength="300" disabled[disabled];}
+                    label{"Votre mot de passe actuel" input type="password" required name="password" maxlength="200" autocomplete="current-password" disabled[disabled];}
+                    button name="action" value="prepare" disabled[disabled]{"Préparer la remise à zéro"}
+                    p.meta{"L’autorisation expire après "(v.validity_seconds/60)" minutes. L’exécution opérateur exigera une seconde confirmation et une sauvegarde réellement restaurée."}
                 }
             }
         },

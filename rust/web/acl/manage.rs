@@ -288,10 +288,20 @@ pub(in crate::web) async fn overrides(
     let mut tx = app.config.pool.begin().await?;
     sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY").execute(&mut *tx).await?;
     require(&mut tx, &u, true).await?;
-    let (name,email,role,protected,legacy)=sqlx::query_as::<_,(String,String,String,bool,bool)>(r#"SELECT coalesce("displayName",trim("firstName"||' '||"lastName")),email,role::text,"isSuperAdmin",
-        NOT EXISTS(SELECT FROM "AclRole" WHERE "organizationId"=$1) AND NOT EXISTS(SELECT FROM "UserAclRole" WHERE "userId"=$2)
+    use sqlx::Row;
+    let account=sqlx::query(r#"SELECT id, coalesce("displayName",trim("firstName"||' '||"lastName")) AS name,
+        email, role::text, "isSuperAdmin", "avatarColor" AS color, "avatarEmoji" AS value,
+        CASE WHEN "avatarImage" IS NULL THEN 'EMOJI' ELSE 'IMAGE' END AS kind,
+        "avatarZoom","avatarOffsetX","avatarOffsetY",
+        NOT EXISTS(SELECT FROM "AclRole" WHERE "organizationId"=$1) AND NOT EXISTS(SELECT FROM "UserAclRole" WHERE "userId"=$2) AS legacy
         FROM "User" WHERE "organizationId"=$1 AND id=$2 AND "deletedAt" IS NULL"#)
         .bind(&u.org).bind(&person).fetch_optional(&mut *tx).await?.ok_or_else(missing)?;
+    let name: &str = account.try_get("name")?;
+    let email: &str = account.try_get("email")?;
+    let role: &str = account.try_get("role")?;
+    let protected: bool = account.try_get("isSuperAdmin")?;
+    let legacy: bool = account.try_get("legacy")?;
+    let avatar = crate::web::profile::portrait(&account, false)?;
     let roles = assigned(&mut tx, &u.org, &person).await?;
     let override_list = sqlx::query_as::<_, (String, String)>(
         r#"SELECT permission,effect::text FROM "UserPermissionOverride" WHERE "userId"=$1"#,
@@ -300,27 +310,28 @@ pub(in crate::web) async fn overrides(
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;
-    let base = legacy.then_some(role.as_str());
+    let base = legacy.then_some(role);
     let inherited = resolve(&roles, base, &[], protected);
     let active = resolve(&roles, base, &override_list, protected);
     Ok(pages::layout(
         "Permissions individuelles",
         html! {
-            a href="/admin/utilisateurs"{"Utilisateurs"}
-            " · " a href=(PATH){"Rôles"}
+            a.back href="/admin/utilisateurs"{(crate::web::icons::icon("ArrowLeft"))" Utilisateurs"}
             h1{"Permissions individuelles"}
             p{"Autorisez ou refusez une fonctionnalité pour ce compte, indépendamment de ses rôles."}
-            section{h2{(name)} p{(email)}}
-            @if protected{p{"Ce compte fondateur dispose de toutes les permissions."}}
-            @else{
-                p{strong{"Hérité"} " suit les rôles du compte. " strong{"Autoriser"} " accorde la fonctionnalité à ce compte seul. "
-                  strong{"Refuser"} " la lui retire quels que soient ses rôles. Les équipes restent toujours cloisonnées à l’organisation."}
-            }
+            div.permission-account{(avatar) div{strong{(name)}p{(email)}}}
             div id="permissions"{
                 div.filter-row{
                     input hidden type="search" aria-label="Filtrer les fonctionnalités" placeholder="Filtrer les fonctionnalités…";
                     @let n=override_list.len();
                     span{(n) (if n>1{" surcharges individuelles"}else{" surcharge individuelle"})}
+                }
+                div.permission-info{
+                    @if protected{"Ce compte fondateur dispose de toutes les permissions."}
+                    @else{
+                        strong{"Hérité"} " suit les rôles du compte. " strong{"Autoriser"} " accorde la fonctionnalité à ce compte seul. "
+                        strong{"Refuser"} " la lui retire quels que soient ses rôles. Les équipes restent toujours cloisonnées à l’organisation."
+                    }
                 }
                 p role="status" hidden{"Aucune fonctionnalité ne correspond à la recherche."}
                 @for group in PERMISSIONS.chunk_by(|a,b|permission_group(a.0)==permission_group(b.0)){
@@ -330,7 +341,7 @@ pub(in crate::web) async fn overrides(
                             @let value=override_list.iter().find(|r|r.0==*key).map_or("INHERIT",|r|r.1.as_str());
                             article{
                                 div{(label) br; code{(key)}}
-                                span{
+                                span.granted[active.contains(key)]{
                                     @if protected{"Accordé au fondateur"}
                                     @else if value=="INHERIT"{(if inherited.contains(key){"Accordé par rôle"}else{"Non accordé"})}
                                     @else{(if active.contains(key){"Accordé individuellement"}else{"Refusé individuellement"})}
@@ -346,6 +357,7 @@ pub(in crate::web) async fn overrides(
                     }
                 }
             }
+            p{a href=(PATH){"Rôles"}}
         },
         true,
     ))
@@ -410,12 +422,24 @@ pub(in crate::web) async fn page(State(app): State<App>, Extension(u): Extension
     Ok(pages::layout(
         "Rôles et permissions",
         html! {
-            a href="/admin"{"Administration"}h1{"Rôles et permissions"}
-            p{"Seuls les grades de niveau maximal s’appliquent. Les responsabilités applicatives ajoutent leurs permissions."}
-            details{summary{"Créer un rôle"}(role_form(&Value::Null))}
-            @for r in &roles{
-                details{summary{(r["name"].as_str().unwrap_or_default()) @if r["isSystem"]==true{" · système"} @if r["kind"]=="GRADE"{" · niveau "(r["level"].as_i64().unwrap_or(0))}}
-                    (role_form(r))}
+            h1{"Grades & responsabilités"}
+            p{"Le grade le plus élevé définit les droits hiérarchiques. Les responsabilités application se cumulent."}
+            a.return-link href="/admin"{(crate::web::icons::icon("ArrowLeft"))"Administration"}
+            section.role-guide{
+                h2{(crate::web::icons::icon("Users"))"Grades hiérarchiques"}
+                p{"Une personne peut recevoir plusieurs grades, mais seul le niveau le plus élevé s’applique. Les grades ex æquo se cumulent."}
+                h2{(crate::web::icons::icon("KeyRound"))"Responsabilités application"}
+                p{"Elles ajoutent des capacités précises et se cumulent toujours au grade effectif, sans modifier la position hiérarchique."}
+            }
+            h2{"Configuration des accès"}
+            p{"Créez un grade ou une responsabilité, puis assignez-le aux personnes concernées."}
+            details.role-new{summary{(crate::web::icons::icon("Plus"))"Nouveau"}(role_form(&Value::Null))}
+            @for (kind,title) in [("GRADE","Grades"),("APP","Responsabilités application")]{
+                h2{(title)" ("(roles.iter().filter(|r| r["kind"]==kind).count())")"}
+                @for r in roles.iter().filter(|r| r["kind"]==kind){
+                    details.role-edit{summary{(r["name"].as_str().unwrap_or_default()) @if r["isSystem"]==true{" · système"} @if kind=="GRADE"{" · niveau "(r["level"].as_i64().unwrap_or(0))}}
+                        (role_form(r))}
+                }
             }
             h2{"Attributions"}
             @for (person,name,protected,ids) in people{

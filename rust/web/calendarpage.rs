@@ -170,8 +170,12 @@ pub(super) async fn page(
         "Calendrier",
         html! {
         h1{"Calendrier"}
+        div.cal-heading{
         p{"Présences, moments d’équipe, jours fériés et vacances scolaires au même endroit."}
         div.cal-actions{
+            @if manage{
+                a.add-event href={"/calendrier/evenements?from="(w.start)"&to="(w.end)}{(icons::icon("CalendarClock"))"Événement"}
+            }
             @if enabled("team_planning"){
                 @let end=w.end.min(w.start+chrono::Days::new(61));
                 @let team=v.scope.selected.team_id.as_deref().map(|t|format!("&equipe={}",clocking::url_encode(t))).unwrap_or_default();
@@ -179,10 +183,11 @@ pub(super) async fn page(
             }
             @if enabled("exports"){
                 button id="add-calendar" type="button" aria-label="Ajouter à mon calendrier" hidden{(icons::icon("CalendarCheck"))"Ajouter" span{"à mon calendrier"}}
-                a id="download-ics" href="/api/v1/exports/calendrier" download{(icons::icon("Download")) span{"Exporter"}"ICS"}
+                a id="download-ics" href="/api/v1/exports/calendrier" download{(icons::icon("CalendarCheck")) span{"Exporter ("}"ICS" span{")"}}
                 (export_form(&v))
             }
-            (pages::print_button())
+            button.secondary id="print-page" type="button" aria-label="Imprimer ou exporter en PDF" hidden{(icons::icon("Printer")) span{"Imprimer"}}
+        }
         }
         p id="share-result" role="status"{}
         (controls(&v))
@@ -190,7 +195,7 @@ pub(super) async fn page(
         div.related{
             @if create{a href="/poser"{"Poser un congé"}}
             @if record{a href="/equipe/absences"{"Saisir une absence"}}
-            @if manage{a href={"/calendrier/evenements?from="(w.start)"&to="(w.end)}{"Événements d’équipe"}}
+
         }
         (feed(enabled("calendar_subscriptions"),subscription))
         },
@@ -270,12 +275,12 @@ fn controls(v: &View) -> Markup {
     let labels = calendar_period_nav_labels(c.period);
     html! {
     form id="cal-options" method="get" action="/calendrier"{
-    section.calendar-controls{
+    section.calendar-controls.quick[c.display!=CalendarDisplay::Chaleur]{
     div.period-nav{
         a href=(&v.nav.previous) title=(labels.previous) aria-label=(labels.previous){(icons::icon("ChevronLeft"))}
         h2 aria-label="Période affichée"{(calendar_period_label(&v.win))}
         a href=(&v.nav.next) title=(labels.next) aria-label=(labels.next){(icons::icon("ChevronRight"))}
-        a href=(&v.nav.today) aria-label="Aujourd’hui"{"Auj."}
+        a href=(&v.nav.today) aria-label="Aujourd’hui"{span{"Aujourd’hui"}abbr{"Auj."}}
     }
     @if c.display==CalendarDisplay::Chaleur{
         div.calbar role="tablist" aria-label="Détail du calendrier"{
@@ -288,6 +293,17 @@ fn controls(v: &View) -> Markup {
     (view_inputs(c))
     @if v.create&&supports_half_day_selection(c){label.select-dates{input type="checkbox" name="selection" value="1" checked[b.selection];" Sélectionner"}}
     (team_input(&v.scope))
+    @if !v.scope.teams.is_empty() && c.display!=CalendarDisplay::Chaleur {
+        div.team-choices role="group" aria-label="Choisir une équipe" hidden{
+            @for t in &v.scope.teams{
+                button type="button" data-team=(&t.id) aria-pressed=(v.scope.selected.team_id.as_ref()==Some(&t.id)){(&t.name)}
+            }
+            @if v.scope.access==CalendarPageAccess::All{button type="button" data-team="toutes" aria-pressed=(v.scope.global()){"Toutes"}}
+            @else if v.scope.access==CalendarPageAccess::Team && v.scope.teams.len()>=2{
+                button type="button" data-team=(CALENDAR_MY_TEAMS) aria-pressed=(v.scope.selected.my_teams){"Mes équipes"}
+            }
+        }
+    }
     @if let Some(anchor)=&b.anchor {input type="hidden" name="ancre" value=(anchor);}
     @if c.display==CalendarDisplay::Chaleur{
     label{"Détail" select name="mode"{option value="equipe" selected[!v.by_member]{"Équipe"}option value="membres" selected[v.by_member]{"Par personne"}}}
@@ -299,6 +315,7 @@ fn controls(v: &View) -> Markup {
         label{"Rechercher un collaborateur" input name="recherche" type="search" maxlength="120" value=(b.search.as_deref().unwrap_or_default());}
         label{input type="checkbox" name="filtre_nv" value="1" checked[b.pending_only];" Personnes avec demandes NV"}
         button{"Filtrer"}
+        span.meta title="Les effectifs restent ceux du périmètre complet."{(v.visible.len())" personne(s) affichée(s) sur "(v.data.members.len())}
         details.month-picker{
             summary{"Aller à un mois ou mémoriser la vue"}
             label{"Mois" input name="mois" type="month" value=(&b.month) min=(CALENDAR_MONTH_BOUNDS_MIN) max=(CALENDAR_MONTH_BOUNDS_MAX);}
@@ -307,7 +324,7 @@ fn controls(v: &View) -> Markup {
         }
     }
     }
-    p.meta{(v.visible.len())" personne(s) affichée(s) sur "(v.data.members.len())". Les effectifs restent ceux du périmètre complet."}
+
     }
 }
 
@@ -422,7 +439,7 @@ pub(super) async fn subscription(
 
 fn export_form(v: &View) -> Markup {
     html! {details.visual-export{
-    summary aria-label="Exporter PDF / PNG"{(icons::icon("Download"))"Export" span{"PDF / PNG"}}
+    summary aria-label="Exporter PDF / PNG"{(icons::icon("FileDown"))"Export" span{"er PDF / PNG"}}
     div.export-options{
     @if let Ok(year)=v.win.month[..4].parse::<i32>()&&(2000..=2100).contains(&year){a href={"/api/v1/exports/calendrier-sauge?annee="(year)} download{"Classeur SAUGE "(year)}}
     form method="get" action="/calendrier/export"{

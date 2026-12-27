@@ -182,7 +182,8 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
     Ok(pages::layout(
         "Importer des utilisateurs",
         html! {
-           a href="/admin"{"Administration"}h1{"Importer des utilisateurs"}
+           (crate::web::pages::back_to_admin())h1{"Import utilisateurs"}
+            p{"Créez des comptes en lot à partir d’un classeur Excel, avec analyse et aperçu avant application."}
            p{"Choisissez un classeur Excel ou un fichier CSV en UTF-8 de 2 Mo et 5 000 personnes au maximum."}
            p{"Indiquez l’email, le prénom et le nom. Vous pouvez ajouter l’équipe, l’email du responsable et le rôle. Les comptes existants seront ignorés."}
            a href="/admin/import-utilisateurs/modele"{"Télécharger le modèle Excel"}(form(None))

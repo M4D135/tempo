@@ -49,7 +49,7 @@ fn group(id: &str) -> (&'static str, &'static str) {
     }
 }
 fn selected(path: &str, url: &str) -> bool {
-    path == url || (url != "/admin" && path.strip_prefix(url).is_some_and(|s| s.starts_with('/')))
+    path == url || path.strip_prefix(url).is_some_and(|s| s.starts_with('/'))
 }
 fn feature(path: &str) -> Option<&'static str> {
     let path = path.split(['?', '#']).next()?.trim_end_matches('/');

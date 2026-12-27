@@ -172,6 +172,17 @@ impl Demo {
             if mobile {
                 chrome.live()?;
                 chrome.viewport(390, 844, false)?;
+                chrome.open(&format!("/admin/equipes/{team}/configuration?step=tools&date={start}"), None)?;
+                chrome.wait_for("html[data-tempo=ready] #setup-steps [aria-current=step]")?;
+                chrome.click("[data-feature=leave]")?;
+                chrome.wait_for(".profile-preview:not([hidden])")?;
+                chrome.wait_for(".feature-tools button:disabled")?;
+                chrome.click("[data-profile-action=close]")?;
+                chrome.wait_for(".profile-preview[hidden]")?;
+                chrome.click("[data-feature=attendance]")?;
+                chrome.click("[data-profile-action=apply]:enabled")?;
+                chrome.wait_for(".feature-tools button:enabled")?;
+                chrome.wait_for(".features [name=leave_requests] option[value=false]:checked")?;
                 chrome.open(&format!("/planning-equipe?equipe={team}&debut={start}&fin={end}"), None)?;
                 chrome.follow("main button[value=copy]")?;
                 chrome.wait_for("html[data-tempo=ready] #draft-grid [data-draft-shift]")?;
@@ -310,6 +321,7 @@ impl Demo {
                     chrome.wait_for(&format!("[data-date='2031-01-{day}']:focus"))?;
                 }
                 chrome.open("/calendrier?mois=2031-02&affichage=planning&periode=mois&selection=1", None)?;
+                chrome.wait_for("table.cal .daily-totals .halves")?;
                 chrome.click("#range-row [data-point='2031-02-04/M']")?;
                 chrome.click("#range-row [data-point='2031-02-02/A']")?;
                 chrome.wait_for("[data-point='2031-02-03/M'][aria-pressed=true]")?;

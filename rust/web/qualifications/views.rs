@@ -165,7 +165,7 @@ pub(in crate::web) async fn page(State(app): State<App>, Extension(u): Extension
     let today = Utc::now().with_timezone(&u.zone).date_naive().to_string();
     Ok(pages::layout(
         "Compétences",
-        html! {a href="/admin"{"Administration"} h1{"Compétences"} @for skill in skills{(skill.form(&people,&today))}},
+        html! {(crate::web::pages::back_to_admin()) h1{"Compétences"} @for skill in skills{(skill.form(&people,&today))}},
         true,
     ))
 }

@@ -106,18 +106,22 @@ pub(in crate::web) async fn content(
     let settings = planning_settings_at(&revs, start).unwrap_or(&default);
     let enabled = features.enabled.get("team_planning") == Some(&true);
     Ok(html! {
-        @if standalone{a href="/admin"{"Administration"} h1{"Organisation · "(&access.name)}}
-            @if standalone{
-            nav{a href="/admin/equipes"{"Équipes"} a href=(format!("/planning-equipe?equipe={team}")){"Ouvrir le planning"}}
-            nav aria-label="Étapes de l’organisation"{
-                a href="#organisation"{"1 Organisation"} a href="#horaires"{"2 Horaires et rotation"} a href="#besoins"{"3 Besoins et repères"}
+        @if standalone{
+            a.back href="/admin/equipes"{(icons::icon("ArrowLeft"))"Équipes"}
+            h1{"Organisation · "(&access.name)}
+            p{"Horaires, cycles, postes et besoins de couverture, applicables à partir d’une date choisie."}
+            nav.rotation-links aria-label="Réglages de l’équipe"{
+                a href=(format!("/admin/equipes/{team}/configuration")){"Configuration guidée"}
+                a href=(format!("/admin/equipes/{team}/rotations")){"Groupes de rotation"}
+                a href=(format!("/planning-equipe?equipe={team}")){"Ouvrir le planning"}
             }
-        }
-        @if standalone{p{a href=(format!("/admin/equipes/{team}/configuration")){"Configurer cette équipe"}}}
-        p{a href=(format!("/admin/equipes/{team}/rotations")){"Groupes de rotation"}}
-        p{a href=(format!("/admin/badgeuses?teamId={team}")){"Paramètres de la badgeuse"}}
-        section{
-            h2 id="organisation"{"Horaires et couverture"}
+            nav.roster-steps aria-label="Étapes de l’organisation"{
+                a href="#organisation"{span{"1"}"Organisation"} a href="#horaires"{span{"2"}"Horaires et rotation"} a href="#besoins"{span{"3"}"Besoins et repères"}
+            }
+        }@else{p{a href=(format!("/admin/equipes/{team}/rotations")){"Groupes de rotation"}}}
+        section.roster-editor id="organisation"{
+            details.revision-history open[!revs.is_empty() || date.is_some()]{
+            summary{"Horaires et couverture"}
             form method="get" action=(route(&team)){
                 label{"Réglages applicables au" input name="date" type="date" value=(start.to_string()) required;}
                 button.secondary{"Afficher"}
@@ -129,7 +133,9 @@ pub(in crate::web) async fn content(
                 }}
             }
             @if planning_settings_at(&revs,start).is_err(){p{"Aucune révision à cette date. Le formulaire propose les horaires de bureau."}}
+            }
             (editor::form(&team,db::head(&revs),start.max(tomorrow),settings,&skills))
+            p{a href=(format!("/admin/badgeuses?teamId={team}")){"Paramètres de la badgeuse"}}
         }
         section{
             h2{"Affectations aux cycles"}

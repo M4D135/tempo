@@ -62,6 +62,7 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
             "SlidersHorizontal",
             any(&["user.manage", "team.manage", "coverage.rule.manage.assigned"]),
         ),
+        ("Personnel", "/admin/comptes", "Demandes de compte", count.as_str(), "UserPlus", p.contains("account.manage")),
         (
             "Personnel",
             "/admin/utilisateurs",
@@ -296,7 +297,6 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
             "Trash2",
             any(&["retention.manage"]),
         ),
-        ("Personnel", "/admin/comptes", "Demandes de compte", count.as_str(), "UserPlus", p.contains("account.manage")),
     ];
     Ok(pages::layout(
         "Administration",
@@ -311,13 +311,13 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
                p role="alert"{"Le suivi des tâches est indisponible."}
             }
             @if founder{
-                section{a href="/admin/taches"{"Tâches automatiques"}
+                section.admin-tasks{a href="/admin/taches"{"Tâches automatiques"}
                     p{"Activer ou désactiver les sauvegardes, la maintenance et les traitements planifiés."}}
                 p{a href="/admin/systeme"{"Remise à zéro de l’environnement"}" — préparation exceptionnelle, sans effacement depuis cette page."}
             }
             div.admin-stats{
                 @for (label,value) in [("Collaborateurs",active),("Équipes",teams),("Demandes à traiter",pending),("Absents aujourd’hui",absences)]{
-                    section{small{(label)} strong{(value)}
+                    section{small{(label)} strong.pending[label=="Demandes à traiter" && value>0]{(value)}
                         @if label=="Collaborateurs"&&inactive>0{p{(inactive)" désactivé" @if inactive>1{"s"}}}
                     }
                 }

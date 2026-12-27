@@ -11,6 +11,9 @@ use web_sys::{
 const FILE: &str = "input[type=file][name=file]";
 
 pub(super) fn setup(doc: &Document) -> Result {
+    if let Some(form) = doc.get_element_by_id("excel-comparison") {
+        return comparison(doc, form.dyn_into()?);
+    }
     let Some(form) = doc.query_selector("form.import")? else { return Ok(()) };
     let main = form.closest("main")?.ok_or(JsValue::NULL)?;
     let panel = main.clone();
@@ -64,7 +67,7 @@ pub(super) fn setup(doc: &Document) -> Result {
     })
 }
 
-async fn preview(panel: &Element, path: &str, data: &FormData, files: &FileList) -> Result {
+async fn request_document(path: &str, data: &FormData) -> Result<Document> {
     let init = RequestInit::new();
     init.set_method("POST");
     init.set_body(data);
@@ -79,7 +82,11 @@ async fn preview(panel: &Element, path: &str, data: &FormData, files: &FileList)
         let problem: serde_json::Value = serde_json::from_str(&text).map_err(|_| JsValue::NULL)?;
         return Err(problem["detail"].as_str().map(JsValue::from_str).unwrap_or(JsValue::NULL));
     }
-    let next = DomParser::new()?.parse_from_string(&text, SupportedType::TextHtml)?;
+    DomParser::new()?.parse_from_string(&text, SupportedType::TextHtml)
+}
+
+async fn preview(panel: &Element, path: &str, data: &FormData, files: &FileList) -> Result {
+    let next = request_document(path, data).await?;
     let content = element(&next, "contenu")?;
     let title = content.query_selector("h1")?.ok_or(JsValue::NULL)?.dyn_into::<web_sys::HtmlElement>()?;
     let fields = content.query_selector_all("form.import input[type=file][name=file]")?;
@@ -101,5 +108,74 @@ async fn preview(panel: &Element, path: &str, data: &FormData, files: &FileList)
     title.set_tab_index(-1);
     title.focus()?;
     title.scroll_into_view();
+    Ok(())
+}
+
+// Le rapprochement est en lecture seule. La sélection du fichier déclenche
+// uniquement son inspection. Toute nouvelle saisie annule la confirmation.
+fn comparison(doc: &Document, form: HtmlFormElement) -> Result {
+    let fields = element(doc, "excel-settings")?;
+    let output = element(doc, "excel-preview")?;
+    let status = element(doc, "excel-status")?;
+    let check = element(doc, "excel-confirm")?.dyn_into::<HtmlInputElement>()?;
+    let submit = element(doc, "excel-compare")?;
+    let file = form.query_selector(FILE)?.ok_or(JsValue::NULL)?.dyn_into::<HtmlInputElement>()?;
+    let confirmed = check.clone();
+    let button = submit.clone();
+    listen(&fields, "input", move |event: Event| {
+        if event.target().and_then(|el| el.dyn_into::<Element>().ok()).is_none_or(|el| el.id() != "excel-confirm") {
+            confirmed.set_checked(false);
+        }
+        button.toggle_attribute_with_force("disabled", !confirmed.checked())?;
+        Ok(())
+    })?;
+    fields.set_attribute("hidden", "")?;
+    submit.set_attribute("disabled", "")?;
+    let input = file.clone();
+    listen(&file, "change", move |_: Event| {
+        fields.set_attribute("hidden", "")?;
+        output.replace_children_with_node_0();
+        status.set_text_content(None);
+        check.set_checked(false);
+        submit.set_attribute("disabled", "")?;
+        if input.files().is_none_or(|files| files.length() == 0) {
+            return Ok(());
+        }
+        let data = FormData::new_with_form(&form)?;
+        data.append_with_str("action", "inspect")?;
+        input.set_disabled(true);
+        status.set_text_content(Some("Analyse du classeur en cours…"));
+        let (input, fields, output, status) = (input.clone(), fields.clone(), output.clone(), status.clone());
+        spawn_local(async move {
+            let result = inspect_sheets(&data, &output).await;
+            input.set_disabled(false);
+            match result {
+                Ok(()) => {
+                    status.set_text_content(Some(
+                        "Classeur analysé. Vérifiez la feuille et les colonnes avant de comparer.",
+                    ));
+                    let _ = fields.remove_attribute("hidden");
+                }
+                Err(e) => {
+                    status.set_text_content(Some(
+                        &e.as_string()
+                            .unwrap_or_else(|| "Lecture impossible. Vérifiez le classeur et réessayez.".into()),
+                    ));
+                }
+            }
+        });
+        Ok(())
+    })
+}
+async fn inspect_sheets(data: &FormData, output: &Element) -> Result {
+    let next = request_document("/admin/rapprochement-excel", data).await?;
+    let sheets = element(&next, "contenu")?.query_selector_all("section")?;
+    if sheets.length() == 0 {
+        return Err("Le classeur ne contient aucune feuille visible.".into());
+    }
+    for i in 0..sheets.length() {
+        let sheet = sheets.get(i).ok_or(JsValue::NULL)?;
+        output.append_child(&sheet)?;
+    }
     Ok(())
 }

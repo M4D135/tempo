@@ -2,7 +2,7 @@
   "slug": "architecture",
   "label": "Architecture technique",
   "audience": "Développeurs",
-  "summary": "Un binaire Rust sert les pages et les API. Il réunit le moteur métier, les tâches, les migrations et les commandes opérateur.",
+  "summary": "Couches, moteur métier, grand livre, ACL, multi-tenant.",
   "sections": [
     {
       "id": "monolithe",

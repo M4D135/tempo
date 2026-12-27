@@ -128,15 +128,32 @@ pub(in crate::web) async fn page(
     Ok(pages::layout(
         "Configurer une équipe",
         html! {
-            a href="/admin"{"Administration"}h1{"Configurer · "(&t.name)}
-            form action=(&path) method="get"{
-                input type="hidden" name="step" value=(code(step));
-                label{"Évaluer la configuration au" input name="date" type="date" value=(date) required;}
-                button{"Vérifier cette date"}
+            a.back href={"/admin/fonctionnalites?teamId="(team)}{(icons::icon("ArrowLeft"))"Fonctionnalités de l’équipe"}
+            h1{"Configurer · "(&t.name)}
+            p{"Un parcours unique pour les outils, les horaires, les affectations et la badgeuse. Chaque étape enregistre ses propres réglages."}
+            section.record.setup-card{
+                h2{(icons::icon("SlidersHorizontal"))"Configuration de l’équipe"}
+                p{"Les vérifications suivent la date choisie et les règles réellement enregistrées."}
+                span.setup-status role="status"{
+                    @if data.missing.is_empty(){"Toutes les vérifications sont satisfaites."}
+                    @else{(data.missing.len())" point(s) à examiner"}
+                }
+                form action=(&path) method="get"{
+                    input type="hidden" name="step" value=(code(step));
+                    label{"Vérifier pour le" input name="date" type="date" value=(date) required;}
+                    button.secondary{"Actualiser la vérification"}
+                }
+                nav id="setup-steps" aria-label="Étapes de configuration"{@for (i,(s,title)) in steps.iter().enumerate(){
+                    a href=(href(*s)) aria-current=[(i==pos).then_some("step")]{
+                        (i+1)". "(title)
+                        @if let Some(c)=data.checks.iter().find(|c|c.step==*s){
+                            span role="img" aria-label=(state(c.status)) title=(state(c.status)){
+                                @match c.status{SetupStatus::Ready=>{(icons::icon("Check"))}SetupStatus::Attention=>{"○"}SetupStatus::Off=>{"–"}}
+                            }
+                        }
+                    }
+                }}
             }
-            nav id="setup-steps" aria-label="Étapes de configuration"{@for (i,(s,title)) in steps.iter().enumerate(){
-                a href=(href(*s)) aria-current=[(i==pos).then_some("step")]{(i+1)". "(title)@if let Some(c)=data.checks.iter().find(|c|c.step==*s){" · "(state(c.status))}}
-            }}
             h2{(label)}
             @if step!=Step::Review && let Some(c)=data.checks.iter().find(|c|c.step==step){p{(&c.detail)}}
             div id="setup-panel"{(body)}

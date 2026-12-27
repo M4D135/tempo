@@ -377,7 +377,12 @@ async fn probe(State(app): State<App>, route: MatchedPath) -> Response {
     (status, [("x-tempo-environment", env)], Json(payload)).into_response()
 }
 pub fn router(config: Config) -> Router {
-    let app = Arc::new(Server { config, start: Instant::now(), limits: Default::default() });
+    router_started_at(config, Instant::now())
+}
+
+/// L’état de préparation inclut le temps de démarrage avant la création du routeur.
+pub fn router_started_at(config: Config, start: Instant) -> Router {
+    let app = Arc::new(Server { config, start, limits: Default::default() });
     Router::new()
         .merge(identity::routes())
         .route("/fonts/{file}", get(appearance::font))

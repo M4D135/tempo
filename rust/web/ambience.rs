@@ -68,7 +68,8 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
     Ok(pages::layout(
         "Modules et ambiances",
         html! {
-            a href="/admin"{"Administration"}h1{"Modules et ambiances"}
+            (crate::web::pages::back_to_admin())h1{"Ambiances & célébrations"}
+            p{"Personnalisez les célébrations et les décors. Leur activation se règle dans Fonctionnalités."}
             @if daily{p{a href="/admin/messages-du-jour"{"Messages du jour"}@if features.enabled["daily_messages"]{" · activés"}@else{" · désactivés"}}}
             @if p.contains("holiday.manage"){p{a href="/admin/feries"{"Jours fériés et vacances scolaires"}}}
             @if admin{

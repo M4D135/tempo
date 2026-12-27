@@ -2,7 +2,7 @@
   "slug": "guide-administration",
   "label": "Guide d’administration",
   "audience": "Administrateurs, managers",
-  "summary": "Rôles, équipes, cycles et groupes de rotation, modules, SSO et audit.",
+  "summary": "Rôles et surcharges, équipes et cessions, modules, LED, SSO, audit.",
   "sections": [
     {
       "id": "configuration-equipe",

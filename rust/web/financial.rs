@@ -176,7 +176,7 @@ async fn period_forms(c: &Config, u: &User) -> Result<Markup> {
     }
     let month = today.format("%Y-%m").to_string();
     Ok(html! {
-        a href="/admin"{"Administration"}
+        (crate::web::pages::back_to_admin())
             h1{"Période CP et acquisitions"}
         section{
             h2{"Exercice en cours"}
@@ -382,7 +382,7 @@ async fn closing(
     Ok(pages::layout(
         "Clôture annuelle des soldes",
         html! {
-            a href="/admin"{"Administration"}
+            (crate::web::pages::back_to_admin())
             h1{"Clôture annuelle des soldes"}
             p{"Expiration des jours non pris et report sur l’année suivante, avec aperçu préalable. Une année clôturée n’est jamais rejouée."}
             p{"Exercice sélectionné du " (pages::date_fr(&start.to_string())) " au " (pages::date_fr(&end.to_string())) ". Les comptes utilisent l’année de début."}
