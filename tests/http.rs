@@ -2854,6 +2854,9 @@ async fn departure_rechecks_scope_and_records_individual_information_once() {
     let page = || get(&t.app, path, &t.manager_cookie);
     let form = page().await;
     assert_eq!(hidden(&form, "eligibleRequestIds"), t.owner);
+    assert_eq!(form.body.matches(r#"name="confirm" required"#).count(), 2);
+    assert!(form.body.contains(r#"name="operation" value="publish""#));
+    assert_eq!(save("operation=publish&expectedVersion=1&confirm=on").await.json()["code"], "no_entries");
     assert!(!form.body.contains("raison confidentielle"));
     assert_eq!(entries().await.status, 303);
     assert_eq!(entries().await.status, 409);

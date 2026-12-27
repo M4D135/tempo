@@ -229,18 +229,23 @@ pub(super) fn form(
         }
         details id="horaires" aria-label="Créneaux et pauses" open{
             summary{div.roster-title{(icons::icon("Clock3")) div{small{"02 · Définir les horaires"}h3{"Créneaux de travail"}}}}
-            p{"Indiquez les pauses en minutes ou détaillez-les, par exemple 10:30/15 puis 15:00/10, séparées par un espace."}
+            p.office-hint{"Définissez séparément matin et après-midi (frontière à midi). Le rythme individuel choisit les demi-journées travaillées."}
             input type="hidden" name="slotCount" value=(slots);
             @for i in 0..slots{
                 @let slot=s.slots.get(i);
-                fieldset data-slot=(i){legend{@if let Some(row)=slot{(&row.label)}@else{"Nouveau créneau"}}
+                fieldset data-slot=(i){legend{@if let Some(row)=slot{"Créneau "(&row.code)}@else{"Nouveau créneau"}}
                   label.slot-label{"Libellé" input name=(format!("s{i}.label")) value=[slot.map(|s|&s.label)] maxlength="60";}
                   label{"Début" input type="time" name=(format!("s{i}.from")) value=[slot.map(|s|time(s.start_minute))];}
                   label{"Fin" input type="time" name=(format!("s{i}.to")) value=[slot.map(|s|time(s.end_minute))];}
-                  label{input type="checkbox" name=(format!("s{i}.tomorrow")) checked[slot.is_some_and(|s|s.end_day_offset==1)];" Fin le lendemain"}
-                  label{"Pause en minutes" input type="number" min="0" max="240" name=(format!("s{i}.rest")) value=(slot.map_or(0,|s|s.break_minutes));}
+                  label.slot-end{"Jour de fin" span{input type="checkbox" name=(format!("s{i}.tomorrow")) checked[slot.is_some_and(|s|s.end_day_offset==1)];" Lendemain"}}
+                  label{"Pause (minutes)" input type="number" min="0" max="240" name=(format!("s{i}.rest")) value=(slot.map_or(0,|s|s.break_minutes));}
+                  fieldset.slot-breaks{
+                      legend{"Pauses prévisionnelles horodatées"}
+                      p{"Une pause horodatée retire la personne de la couverture pendant cette plage. Sans plage, seule la durée globale est déduite des heures."}
+                      label{"Détail des pauses" input name=(format!("s{i}.breaks")) value=[slot.map(breaks_text)] placeholder="10:30/15 15:00/10";}
+                      small{"Séparez les pauses par un espace. Exemple pour deux pauses de 15 et 10 minutes à 10 h 30 et 15 h, saisissez 10:30/15 15:00/10."}
+                  }
                   label.slot-code{"Code" input name=(format!("s{i}.code")) value=[slot.map(|s|&s.code)];}
-                  label.slot-breaks{"Détail des pauses" input name=(format!("s{i}.breaks")) value=[slot.map(breaks_text)];}
                   @if slot.is_some(){label{input type="checkbox" name=(format!("s{i}.remove"));" Retirer le créneau"}}
                 }
             }

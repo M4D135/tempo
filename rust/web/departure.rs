@@ -390,7 +390,7 @@ pub(super) async fn detail(
             a.back href=(BASE){(icons::icon("ArrowLeft"))"Ordre des départs"} h1{"Décision d’ordre des départs"}
             p{"Tempo n’envoie aucune information et ne classe personne. La décision et sa communication relèvent de l’organisation."}
             div.info-panel{(icons::icon("Info"))"L’information individuelle est une déclaration de l’employeur. Tempo ne conserve aucune preuve de réception."}
-            section.record{
+            section.record.order-summary{
                 h2{"Décision"}
                 p{"Période : " strong{(actions::range(row.try_get("periodStart")?,row.try_get("periodEnd")?)?)}}
                 p{"Statut : " strong{(status(state))}}
@@ -430,20 +430,30 @@ pub(super) async fn detail(
                         button name="operation" value="entries"{"Enregistrer l’ordre"}
                     }
                 }
-                @if !entries.is_empty(){
+                section.record.order-action{
+                    h2{"Publication"}
                     form method="post"{
-                        (&form)label{input type="checkbox" name="confirm" required;"Je confirme la publication du classement enregistré."}
-                        button name="operation" value="publish"{"Publier la décision"}
+                        (&form)
+                        label{input type="checkbox" name="confirm" required;
+                            span{"Je confirme publier cette décision. Après publication, elle ne sera plus modifiable. Pour corriger, il faudra l’archiver puis créer une nouvelle décision."}
+                        }
+                        button name="operation" value="publish"{"Publier"}
+                    }
+                }
+            }
+            @if state!="ARCHIVED"{
+                section.record.order-action{
+                    h2{"Archivage"}
+                    form method="post"{
+                        (&form)
+                        label{input type="checkbox" name="confirm" required;
+                            span{"Je confirme l’archivage. Une décision archivée n’est plus modifiable. Une correction passe par une nouvelle décision."}
+                        }
+                        button name="operation" value="archive"{"Archiver"}
                     }
                 }
             }
             p.meta{(row.try_get::<&str,_>("name")?)" · "(row.try_get::<&str,_>("author")?)}
-            @if state!="ARCHIVED"{
-                form method="post"{
-                    (&form)label{input type="checkbox" name="confirm" required;"Je confirme l’archivage de cette décision."}
-                    button name="operation" value="archive"{"Archiver"}
-                }
-            }
         },
         true,
     ))

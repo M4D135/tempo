@@ -174,9 +174,11 @@ pub(super) fn body(
             }
             (scores(b,&inbox))
             nav.pilot-tabs aria-label="Vues du pilotage"{
-                @for(key,label) in [("decisions","Décisions"),("presences","Présences"),("absences","Absences"),("gerer","Gérer")]{
-                    a href={"/pilotage?vue="(key)} aria-current=[(key==tab).then_some("page")]{(icons::icon(match key{"decisions"=>"CheckSquare","presences"=>"UsersRound","absences"=>"CalendarDays",_=>"Settings"}))
-                        (label)@if key=="decisions"{span{(n)}}@if key=="absences"{span{(b.users.len())}}}
+                @for(key,label,emoji) in [("decisions","Décisions","⚡"),("presences","Présences","📈"),("absences","Absences","🏖️"),("gerer","Gérer","🎮")]{
+                    a href={"/pilotage?vue="(key)} aria-current=[(key==tab).then_some("page")]{span aria-hidden="true"{(emoji)}
+                        (label)
+                        @let count=match key{"decisions"=>n,"absences"=>b.users.len(),_=>0};
+                        @if count>0{span.tab-count{@if count>9{"9+"}@else{(count)}}}}
                 }
             }
             @match tab{

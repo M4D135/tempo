@@ -238,7 +238,7 @@ pub(super) async fn page(
                         }@else{
                             section{
                                 h2{(&s.name)@if !s.active{" · Inactif"}}
-                                p{(address)}
+                                p{(icons::icon("MapPin"))span{(address)}}
                                 span title=(format!("{} compte(s) rattaché(s)",s.users)){(icons::icon("Users"))(s.users)}
                             }
                         }

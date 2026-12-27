@@ -303,7 +303,6 @@ pub(in crate::web) async fn content(
     tx.commit().await?;
     let groups = features::CATALOG.iter().map(|f| f.group).collect::<std::collections::BTreeSet<_>>();
     let group = group.filter(|g| groups.contains(g));
-    let state = |b: bool| if b { "Activé" } else { "Désactivé" };
     Ok(html! {
         @if standalone{
             (pages::back_to_admin())h1{"Fonctionnalités"}
@@ -391,13 +390,20 @@ pub(in crate::web) async fn content(
                                 p{"Dépend de « "(parent.label)" », actuellement désactivé."}
                             }
                             @if team.is_none()||item.team_scoped{
-                                label{(item.label)
-                                    select name=(item.key){
-                                        option value="keep"{"Conserver · "(row.configured.map(state).unwrap_or("Hérité"))}
-                                        option value="inherit"{"Hériter · "(state(if team.is_some(){row.organization_enabled}else{row.initial_enabled}))}
-                                        @if team.is_none()||row.organization_enabled{option value="true"{"Activer"}}
-                                        option value="false"{"Désactiver"}
+                                @let source=match row.source{
+                                    "TEAM"=>"Cette équipe","ORGANIZATION"=>"Entreprise","LEGACY"=>"Réglage existant",_=>"Choix initial"
+                                };
+                                @let inherit=if team.is_some(){"Hériter de l’entreprise"}else{"Réglage initial"};
+                                div.feature-choice{
+                                    label{"Choix · "(item.label)
+                                        select name=(item.key){
+                                            option value="keep"{(match row.configured{Some(true)=>"Conserver · Activé",Some(false)=>"Conserver · Désactivé",None=>inherit})}
+                                            @if row.configured.is_some(){option value="inherit"{(inherit)}}
+                                            @if team.is_none()||row.organization_enabled{option value="true"{"Activer"}}
+                                            option value="false"{"Désactiver"}
+                                        }
                                     }
+                                    span data-source=(source){(source)}
                                 }
                             }@else{p.meta{"Réglage réservé à l’entreprise."}}
                         }

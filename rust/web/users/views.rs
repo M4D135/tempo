@@ -129,7 +129,7 @@ fn account_summary(row: &sqlx::postgres::PgRow, account: &Value, can_edit: bool)
     let roles = account["roles"].as_array().map_or(&[][..], Vec::as_slice);
     let grade = roles.iter().find(|r| r["kind"] == "GRADE");
     let title = html! {
-        (profile::portrait(row, false)?)
+        (profile::menu_portrait(row)?)
         span.account-name{
             strong{(name)}
             span{

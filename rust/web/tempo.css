@@ -33,8 +33,9 @@ select,textarea{display:block;width:100%;margin-top:.4rem;padding:.7rem;font:inh
 .connected .docs>aside li a[aria-current]{color:var(--accent);background:none;font-weight:400}
 .doc-body{border:1px solid var(--edge);background:var(--paper);border-radius:1.125rem;padding:1.5rem;min-width:0;box-shadow:var(--card-shadow)}
 .connected main .doc-body section{background:none;box-shadow:none;padding:0;border:none;border-radius:0;margin:0;scroll-margin-top:6rem}
+@media screen and (max-width:40rem){.doc-body section{transform:translateZ(0)}}
 .connected main .doc-body section+section{padding-top:1.5rem;margin-top:.75rem;border-top:1px solid color-mix(in oklab,var(--edge) 70%,transparent)}
-.connected main .doc-body h2{display:flex;align-items:baseline;gap:.5rem;font-size:1.125rem;line-height:1.75rem;letter-spacing:-.025em;margin:0 0 .75rem}
+.connected main .doc-body h2{display:flex;align-items:baseline;gap:.5rem;font-size:1.125rem;line-height:1.75rem;margin:0 0 .75rem}
 .doc-body h2 span{color:color-mix(in oklab,var(--accent) 80%,transparent);font-variant-numeric:tabular-nums}
 .connected main .doc-body p,.doc-body li{margin:.75rem 0;line-height:1.625;color:var(--ink)}
 .connected main .doc-body p{color:color-mix(in oklab,var(--ink) 90%,transparent)}

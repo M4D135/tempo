@@ -182,7 +182,7 @@ pub(super) async fn team(State(app): State<App>, Extension(u): Extension<Option<
     .await?;
     let mut portraits = HashMap::new();
     for row in &faces {
-        portraits.insert(row.try_get::<&str, _>("id")?, profile::portrait(row, false)?);
+        portraits.insert(row.try_get::<&str, _>("id")?, profile::menu_portrait(row)?);
     }
     tx.commit().await?;
     report.people.sort_by_key(|p| (p.totals.lost <= 0., !p.inactive));

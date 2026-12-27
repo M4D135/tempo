@@ -211,7 +211,7 @@ pub(super) async fn page(
                 a href="#profil-securite"{"Sécurité"}
             }
             section.profile-card{
-                div.identity{(portrait(&row,false)?) div{h2{(&u.first)" "(&u.last)} p{(&u.email)} b{(field("roles")?.unwrap_or(role))}}}
+                div.identity{(menu_portrait(&row)?) div{h2{(&u.first)" "(&u.last)} p{(&u.email)} b{(field("roles")?.unwrap_or(role))}}}
                 dl{
                     div{dt{"Équipe"}dd{(field("team")?.unwrap_or("—"))}}
                     div{dt{"Responsable hiérarchique"}dd{(field("manager")?.unwrap_or("—"))}}

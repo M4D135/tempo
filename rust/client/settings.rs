@@ -35,7 +35,12 @@ fn feature_totals(form: &Element) -> Result {
     let group = get(form, "#feature-group")?.dyn_into::<HtmlSelectElement>()?.value();
     each(form, "section[data-key]", |row| {
         let value = feature_value(&row)?;
-        edits += usize::from(row.get_attribute("data-current").as_deref() != Some(&value));
+        let modified = row.get_attribute("data-current").as_deref() != Some(&value);
+        edits += usize::from(modified);
+        if let Some(source) = row.query_selector("[data-source]")? {
+            let initial = source.get_attribute("data-source");
+            source.set_text_content(if modified { Some("Modification à enregistrer") } else { initial.as_deref() });
+        }
         let active =
             value == "true" || (value == "inherit" && row.get_attribute("data-initial").as_deref() == Some("true"));
         if active && row.get_attribute("data-parent").is_none_or(|k| enabled.contains(&k)) {
@@ -189,11 +194,8 @@ fn preset(root: &Element, which: &str) -> Result {
         if let Ok(remove) = input(root, &format!("s{i}.remove")) {
             remove.set_checked(false)
         }
-        get(root, &format!("[data-slot='{i}'] legend"))?.set_text_content(Some(if code.is_empty() {
-            "Nouveau créneau"
-        } else {
-            label
-        }));
+        let heading = if code.is_empty() { "Nouveau créneau".to_string() } else { format!("Créneau {code}") };
+        get(root, &format!("[data-slot='{i}'] > legend"))?.set_text_content(Some(&heading));
     }
     let mode = get(root, "select[name=mode]")?.dyn_into::<HtmlSelectElement>()?;
     mode.set_value(if which == "office" { "OFFICE" } else { "CYCLE" });

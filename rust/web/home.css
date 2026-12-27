@@ -44,6 +44,9 @@
 .personal-heading{font-size:.65rem;letter-spacing:.025em;font-weight:700;line-height:1.5;text-transform:uppercase;color:var(--muted)}
 .personal-heading span{background:var(--sunken);border-radius:1rem;padding:.25rem .625rem}
 .personal-heading:after{content:"";flex:1;background:var(--edge);height:1px}
+@media screen and (min-width:64rem){
+  .connected main:has(.homegrid){transform:translateZ(0)}
+}
 .connected .homegrid{grid-template-columns:100%;margin-block:1.25rem;gap:1.25rem}
 .connected .homegrid>section{position:relative;padding:1.5rem}
 .connected .homegrid>section>h2{font-size:.875rem;letter-spacing:normal;padding-right:6.25rem}

@@ -35,7 +35,7 @@ fn config_actions(id: &str, order: i64, active: bool) -> Markup {
         label{"Ordre" input name="sortOrder" type="number" min="0" max="10000" required value=(order);}
         label{"Disponibilité" span{input type="checkbox" name="active" checked[active];" Actif"}}
         div.event-buttons{
-            button.secondary type="submit" name="action" value="save"{@if id.is_empty(){"Ajouter"}@else{"Enregistrer"}}
+            button.secondary type="submit" name="action" value="save"{@if id.is_empty(){(icons::icon("Plus"))"Ajouter"}@else{(icons::icon("Save"))"Enregistrer"}}
             @if !id.is_empty(){details{summary{(icons::icon("Trash2"))"Supprimer"}
                 button type="submit" name="action" value="delete" formnovalidate{"Confirmer la suppression"}}}
         }
@@ -57,7 +57,7 @@ fn edit_type(t: &TypeRow) -> Markup {
 }
 fn edit_reminder(r: &ReminderRow) -> Markup {
     html! {form.event-editor.reminder method="post"{
-        @if !r.id.is_empty(){h3{span{(icons::icon("Bell"))}div{(&r.label)small{(r.days_before)" jour(s) avant l’événement"}}b.active[r.active]{(if r.active{"Actif"}else{"Inactif"})}}}
+        @if !r.id.is_empty(){h3{span{(icons::icon("Bell"))}div{(&r.label)small{@if r.days_before==0{"Le jour de l’événement"}@else{(r.days_before)" jour"@if r.days_before>1{"s"}" avant"}}}b.active[r.active]{(if r.active{"Actif"}else{"Inactif"})}}}
         input type="hidden" name="kind" value="reminder";
         label{"Jours avant" input required type="number" min="0" max="366" name="daysBefore" value=(r.days_before);}
         label{"Libellé" input name="label" required maxlength="80" value=(&r.label);}
