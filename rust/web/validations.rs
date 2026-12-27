@@ -96,7 +96,7 @@ pub(super) async fn inbox(c: &Config, u: &User, filters: Filters) -> Result<Inbo
            @if ordered.is_empty(){p{"Rien à traiter. Tout est à jour."}}
            @else{
             p{(ordered.len())(if ordered.len()==1{" décision en attente"}else{" décisions en attente"})" · "(urgent)" à traiter rapidement."}
-            div.info-panel{"Tempo prépare le planning d’équipe. La décision définitive reste enregistrée dans l’outil officiel RH."}
+            div.info-panel.decision-info{(icons::icon("Info"))"Tempo prépare le planning d’équipe. La décision définitive reste enregistrée dans l’outil officiel RH."}
             @if filters.kind.is_none() && !filters.urgent.unwrap_or(false) {
                 div id="decision-filter" hidden{
                     div.filter-row{
@@ -135,12 +135,28 @@ pub(super) async fn inbox(c: &Config, u: &User, filters: Filters) -> Result<Inbo
                     (x.portrait)
                     div{
                         h3{(x.name)}
-                        span{(decision_kind_label(x.timing.kind))}
-                        @if let Some(label)=row.urgency.label{b{(label)}}
+                        @let icon=match x.timing.kind {
+                            DecisionKind::Balance=>"Scale",
+                            DecisionKind::Leave=>"CheckSquare",
+                            DecisionKind::Cancellation=>"Undo2",
+                            DecisionKind::Shortening=>"Scissors",
+                        };
+                        div.decision-labels{
+                            span{(icons::icon(icon))(decision_kind_label(x.timing.kind))}
+                            @if let Some(label)=row.urgency.label{
+                                b data-urgency=(match row.urgency.priority {
+                                    crate::decisions::DecisionPriority::Current=>"current",
+                                    crate::decisions::DecisionPriority::Soon=>"soon",
+                                    _=>"regularize",
+                                }){(icons::icon("Clock3"))(label)}
+                            }
+                        }
                         p{
-                            @if x.timing.kind==DecisionKind::Balance{"Effet au "}
-                            (x.timing.date.parse().map(home::short_date).unwrap_or_else(|_|pages::date_fr(&x.timing.date)))
-                            @if let Some(date)=x.timing.end_date{" – "(date.parse().map(home::short_date).unwrap_or_else(|_|pages::date_fr(&date)))}
+                            @if x.timing.kind==DecisionKind::Balance{
+                                "Effet au "(x.timing.date.parse().map(home::short_date).unwrap_or_else(|_|pages::date_fr(&x.timing.date)))
+                            }@else{
+                                (actions::range(&x.timing.date,x.timing.end_date.as_deref().unwrap_or(&x.timing.date))?)
+                            }
                             " · "(x.label)" · "
                             @if x.timing.kind==DecisionKind::Balance && x.quantity>0.0{"+"}
                             (x.quantity.to_string().replace('.',","))" j"

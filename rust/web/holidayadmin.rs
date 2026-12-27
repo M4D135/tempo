@@ -586,7 +586,7 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
     let delete = |op: &str, id: &str, name: &str| {
         html! {form method="post"{
             input type="hidden" name="id" value=(id);
-            button name="operation" value=(op) aria-label={"Retirer "(name)}{"Retirer"}
+            button.secondary[op=="school-remove"] name="operation" value=(op) aria-label={"Retirer "(name)}{ @if op=="school-remove"{(icons::icon("Trash2"))} @else{"Retirer"}}
         }}
     };
     Ok(pages::layout(
@@ -607,11 +607,14 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
                 @if let Some(z)=zone{
                     @let status=school::school_holiday_catalog_status(z,today).map_err(|_|Problem::internal())?;
                     div.info-panel{
+                        (icons::icon("Info"))
                         div{
                             strong{"Catalogue officiel contrôlé"}
-                            @if status.target_available{p{"L’année "(status.target_school_year)"-"(status.target_school_year+1)" est disponible."}}
-                            @else{p{"Année scolaire actuelle absente du catalogue. Renseignez les dates manuellement."}}
-                            @if let Some(year)=status.latest_available_year{p{"Dernière année embarquée · "(year)"-"(year+1)}}
+                            p{
+                                @if status.target_available{"L’année "(status.target_school_year)"-"(status.target_school_year+1)" est disponible."}
+                                @else{"Année scolaire actuelle absente du catalogue. Renseignez les dates manuellement."}
+                                @if let Some(year)=status.latest_available_year{" Dernière année embarquée · "(year)"-"(year+1)"."}
+                            }
                             @if let Some(src)=status.source{p{"Source vérifiée le "(pages::date_fr(&src.checked_on.to_string()))" · " a href=(src.url){(src.label)}}}
                             @if status.provisional_summer_end{p{"La date de fin des vacances d’été est provisoire."}}
                         }
@@ -636,14 +639,23 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
                     }
                 }
                 @if zone.is_some(){
-                    form method="post"{
-                        label{"Nom" input name="name" maxlength="80" required;}
-                        label{"Premier jour" input type="date" name="startDate" required;}
-                        label{"Dernier jour" input type="date" name="endDate" required;}
-                        button name="operation" value="school-add"{"Ajouter une période"}
+                    form.school-add method="post"{
+                        input aria-label="Nom de la période" name="name" placeholder="Nom (ex. Pont de mai)" maxlength="80" required;
+                        input aria-label="Premier jour" type="date" name="startDate" required;
+                        input aria-label="Dernier jour" type="date" name="endDate" required;
+                        button.secondary name="operation" value="school-add"{(icons::icon("Plus"))"Ajouter"}
                     }
-                    @for (id,name,start,end,source) in periods{
-                        article{p{(name)" · "(actions::range(&start,&end)?)" · "(if source=="manual"{"Manuel"}else{"Catalogue"})}(delete("school-remove",&id,&name))}
+                    @if !periods.is_empty(){
+                        ul.school-periods{
+                            @for (id,name,start,end,source) in periods{
+                                li{
+                                    (icons::icon("CalendarOff"))
+                                    p{(name) span{" · du "(pages::date_fr(&start))" au "(pages::date_fr(&end))}}
+                                    small{(if source=="manual"{"Manuel"}else{"Officiel"})}
+                                    (delete("school-remove",&id,&name))
+                                }
+                            }
+                        }
                     }
                 }
             }

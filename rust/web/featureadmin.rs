@@ -339,13 +339,13 @@ pub(in crate::web) async fn content(
             input type="hidden" name="expectedVersion" value=(resolved.state.version);
             input type="hidden" name="expectedOrganizationVersion" value=(resolved.state.organization_version);
             section.record.feature-intro{
-                h2{(icons::icon("SlidersHorizontal"))(name)}
+                h2{(icons::icon("Layers3"))(name)}
                 p{(if team.is_some(){"Réglages de l’équipe"}else{"Réglages de l’entreprise"})" · version "(resolved.state.version)
                    @if team.is_some(){" · entreprise v"(resolved.state.organization_version)}}
                 @if group.is_none(){
                     span.feature-count aria-live="polite"{(resolved.features.iter().filter(|r|r.effective).count())" outils actifs dans l’aperçu"}
                     div.presets hidden{
-                        p{"Partez d’un profil ou ajustez les choix ci-dessous. Un profil propose des outils sans créer d’horaire ni de règle de pointage."}
+                        p{"Partez d’un profil ou ajustez les choix ci-dessous. Un profil propose des outils. Il ne crée aucun horaire ni aucune règle de pointage."}
                         div.profile-buttons{
                             @for (id,label,description) in [
                                 ("leave","Congés et relais","Congés, soldes et continuité, sans gestion des horaires ni pointage."),

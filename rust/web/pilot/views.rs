@@ -117,19 +117,20 @@ fn scores(b: &Board, inbox: &validations::Inbox) -> Markup {
     html! {
         div.pilot-scores{
             a href="/pilotage?vue=decisions"{
-                (icons::icon("CheckSquare"))"Décisions en attente" strong.warn[inbox.total>0]{(inbox.total)}
-                @if corrections>0{"dont "(corrections)" correction"(plural(corrections))" de solde"}@else{"absences, annulations et raccourcissements"}
+                (icons::icon("CheckSquare"))span{"Décisions en attente"}
+                div{strong.warn[inbox.total>0]{(inbox.total)}span{@if corrections>0{"dont "(corrections)" correction"(plural(corrections))" de solde"}@else{"absences, annulations et raccourcissements"}}}
             }
             div{
-                (icons::icon("UsersRound"))"Absents aujourd’hui" strong{(today.away)"/"(today.scheduled)}
-                @if today.tentative>0{(today.tentative)" provisoire"(plural(today.tentative))}@else{"sur votre périmètre"}
+                (icons::icon("UsersRound"))span{"Absents aujourd’hui"}
+                div{strong{(today.away)"/"(today.scheduled)}span{@if today.tentative>0{(today.tentative)" provisoire"(plural(today.tentative))}@else{"sur votre périmètre"}}}
             }
             a href="/pilotage?vue=presences"{
-                (icons::icon("LayoutDashboard"))"Couverture à risque" strong.warn[!risks.is_empty()]{(risks.len())}
-                @if risks.is_empty(){"aucune équipe sous le seuil sur "(days)" jours"}@else{"sur "(days)" jours · "(risks.join(", "))}
+                (icons::icon("LayoutDashboard"))span{"Couverture à risque"}
+                div{strong.warn[!risks.is_empty()]{(risks.len())}span{@if risks.is_empty(){"aucune équipe sous le seuil sur "(days)" jours"}@else{"sur "(days)" jours · "(risks.join(", "))}}}
             }
             a href="/pilotage?vue=absences"{
-                (icons::icon("CalendarDays"))"Absences à venir" strong{(b.users.len())}"fenêtre de "(days)" jours"
+                (icons::icon("CalendarDays"))span{"Absences à venir"}
+                div{strong{(b.users.len())}span{"fenêtre de "(days)" jours"}}
             }
         }
     }
@@ -164,7 +165,7 @@ pub(super) fn body(
                 div.pilot-ops{
                     @for (href,glyph,title,hint,count) in [
                         ("/planning-equipe","CalendarClock","Planning & couverture","Horaires publiés, postes et alertes",drafts),
-                        ("/planning-equipe/echanges","ArrowDownUp","Échanges & remplacements","Trouver une personne disponible",swaps),
+                        ("/planning-equipe/echanges","ArrowLeftRight","Échanges & remplacements","Trouver une personne disponible",swaps),
                         ("/equipe-maintenant","Clock3","Suivi d’équipe","En service, en pause et points à vérifier",corrections)
                     ]{
                         a href=(href){strong{(icons::icon(glyph))(title)@if count>0{" · "(count)}}(hint)}

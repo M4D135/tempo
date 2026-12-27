@@ -374,6 +374,7 @@ fn current_team(doc: &Document, form: Element) -> Result {
             ("#now-expected", count("EXPECTED").to_string()),
             ("#now-pending", pending.to_string()),
             ("#now-visible", visible.to_string()),
+            ("#now-caption", if visible > 1 { "personnes affichées" } else { "personne affichée" }.to_owned()),
         ] {
             get(&board, id)?.set_text_content(Some(&text))
         }

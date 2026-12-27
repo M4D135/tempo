@@ -3,6 +3,7 @@
 .connected{--rail:15rem;--bar:3.5rem;--control-border:color-mix(in srgb,var(--muted) 76%,var(--paper));font-size:.875rem;line-height:1.45;-webkit-font-smoothing:antialiased}
 .connected:has(.shell[data-collapsed]){--rail:4rem}
 .connected>header{position:sticky;top:0;z-index:16;margin-left:var(--rail);background:color-mix(in srgb,var(--bg) 93%,transparent);backdrop-filter:blur(16px);height:var(--bar);border-bottom:1px solid var(--edge)}
+.connected:has(.environment)>header{box-shadow:0 2px 0 color-mix(in srgb,var(--warning) 25%,var(--edge))}
 .connected>header>nav{padding:0 1rem;margin:0;gap:.5rem;max-width:none;height:100%;flex-wrap:nowrap}
 .connected>header .brand,.connected .phoneonly{display:none}
 .connected .environment{background:light-dark(#fff3d4,#38290f);color:light-dark(#845200,#ffd47d);padding:.15rem .44rem;border-radius:1rem;font-weight:600;line-height:1.35;letter-spacing:.07em;font-size:.625rem}
@@ -25,15 +26,18 @@ html[data-scheme=light] .scheme .glyph:first-child,html:not([data-scheme=light])
 .connected .sidemenu{display:flex;flex-flow:column nowrap;align-items:stretch;gap:0}
 .connected .sidemenu .navitems{display:block;width:100%;padding:0 0 1rem;margin:0}
 .sidebrand{display:flex;align-items:center;justify-content:space-between;padding:0 .5rem;margin-bottom:1.5rem}
-.connected .sidebrand .brand{flex-wrap:nowrap;width:auto;color:var(--ink);font-size:1.125rem;font-weight:650;gap:.625rem;line-height:1.12;letter-spacing:-.03em;padding:0;border-radius:0}
+.connected .sidebrand .brand{flex-wrap:nowrap;width:auto;color:var(--ink);font-size:1.125rem;font-weight:700;gap:.625rem;line-height:1.55;letter-spacing:-.025em;padding:0;border-radius:0}
 .connected .sidebrand .brand:hover{background:transparent}
-.sidebrand small{max-width:7rem;font-size:.57rem;line-height:1.2;letter-spacing:.18em;font-weight:500;margin-top:.17rem}
+.sidebrand small{display:block;max-width:7rem;font-size:.6rem;line-height:1;letter-spacing:.18em;font-weight:600;margin:0}
+@media(min-width:64rem){
+  .topactions #account-menu{padding-left:.75rem}
+}
 .connected .sidemenu .newleave{margin:0 .25rem 1.25rem;min-height:2.75rem;justify-content:center;font-weight:550;color:var(--on-button);gap:.5rem;box-shadow:0 3px 10px color-mix(in srgb,var(--button) 16%,transparent)}
 .navitems{flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin;padding-bottom:1rem}
 .navgroup{line-height:.875rem;font-size:.625rem;font-weight:600;letter-spacing:.13em;text-transform:uppercase;color:var(--faint);margin:.125rem .75rem;padding:.75rem 0 .25rem}
 .navgroup:first-child{margin-top:0}
 .connected .sidemenu :where(a,button:not([hidden])){display:flex;align-items:center;justify-content:flex-start;gap:.75rem;width:100%;color:var(--muted);border:0;background:transparent;font-size:.875rem;font-weight:450;line-height:1.35;padding:.58rem .75rem;min-height:2.5rem;border-radius:.75rem;text-align:left}
-.connected .sidemenu .brand{height:2.5rem;padding:0;min-height:2.5rem;flex:1;font-size:1rem}
+.connected .sidemenu .brand{height:2.5rem;padding:0;min-height:2.5rem;flex:1}
 .connected .sidemenu .brand span{max-width:7rem}
 .connected .sidemenu .newleave{width:calc(100% - .5rem);background:var(--button);color:var(--on-button)}
 .connected .sidemenu .newleave .glyph{width:1rem}
@@ -45,8 +49,8 @@ html[data-scheme=light] .scheme .glyph:first-child,html:not([data-scheme=light])
 .navitems .count{margin-left:auto;border-radius:1rem;padding:.1rem .4rem;background:var(--coral);color:var(--on-coral);font-size:.6875rem;line-height:1rem;font-weight:600}
 .connected .sidemenu a,.connected .mobilebar a{text-decoration:none}
 @media(min-width:64rem){.connected .topactions .phoneonly:not([hidden]){display:none}}
-.navitems details{margin:.25rem 0;border:1px solid var(--edge);border-radius:.625rem}
-.navitems summary{font-weight:400;padding:.77rem .5rem;font-size:.84rem}
+.navitems details{margin:.125rem .25rem 0 0;padding:.5rem;border:1px solid var(--edge);border-radius:11px}
+.navitems summary{font-weight:400;padding:.25rem 0;font-size:.875rem;line-height:1.25rem}
 .shell[data-collapsed] .sidemenu{padding-inline:.5rem}
 .shell[data-collapsed] .sidemenu :is(a,button){justify-content:center;position:relative;padding-inline:0;margin-inline:auto}
 .shell[data-collapsed] .sidemenu :is(span:not(.count),.navgroup,details){display:none}
@@ -283,7 +287,12 @@ main>.auth.signup h1{margin-top:0}
 .connected .calendar-controls{padding:1rem;margin-bottom:1.25rem}
 .period-nav{margin:0 0 .75rem;flex-wrap:nowrap}
 .period-nav a{font-size:.875rem;padding:.375rem .625rem;min-height:2.375rem;background:var(--sunken)}
-.connected .period-nav h2{margin:0;font-size:.875rem;flex:1;text-align:center;text-transform:capitalize}
+.connected .period-nav h2{margin:0;font-size:.875rem;line-height:1.25rem;flex:1;text-align:center;font-weight:500}
+.connected .period-nav h2::first-letter{text-transform:uppercase}
+#cal-options .period-nav{position:relative}
+#cal-options .period-nav:before{content:"";position:absolute;inset:0 6.75rem 0 0;border-radius:11px;border:1px solid var(--edge);pointer-events:none}
+#cal-options .period-nav a:not(:last-child){padding-inline:.625rem}
+#cal-options .period-nav a:last-child{padding-inline:.75rem;font-weight:500}
 .related{margin:.75rem 0;gap:1rem;font-size:.8rem}
 #cal-options .calfilters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr));align-items:end;gap:.625rem}
 #cal-options .calfilters label,.connected #cal-options .calbar label{font-size:.75rem;margin:0;min-width:0}
@@ -291,7 +300,11 @@ main>.auth.signup h1{margin-top:0}
 #cal-options .calbar{margin:.5rem 0;gap:.75rem;align-items:end;justify-content:flex-start}
 #cal-options .calbar button{width:auto;margin:0}
 #cal-options .calbar label:has(input[type=checkbox]),#cal-options .select-dates{display:flex;align-items:center;gap:.375rem;min-height:2.375rem}
-#cal-options .select-dates input{margin:0;width:1rem;accent-color:var(--button)}
+#cal-options .select-dates{position:relative;cursor:pointer}
+#cal-options .select-dates input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+#cal-options .select-dates:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+#cal-options .select-dates:has(:checked){background:var(--soft);border-color:var(--accent);color:var(--accent)}
+#cal-options .select-dates .glyph{color:var(--accent);width:1rem;height:1rem}
 
 .markers{border:1px solid var(--edge);border-radius:1rem;padding:1rem;margin:1rem 0;background:var(--paper)}
 
@@ -327,7 +340,7 @@ main .permission-account{display:flex;align-items:center;gap:.75rem;padding:.75r
 #permissions [hidden],#decision-links[hidden],#decision-list[hidden],#decision-list [hidden],#decision-filter[hidden],#decision-filter [hidden],form.import [hidden]{display:none}
 .connected .mobilebar button[aria-controls]{position:relative}
 .connected .mobilebar button.active{color:var(--accent)}
-.mobilebar .count{position:absolute;top:0;left:calc(50% + .375rem);font-size:.6rem;line-height:1rem;height:1rem;min-width:1rem;color:#fff;background:#c43a3b;border-radius:1rem}
+.mobilebar .count{position:absolute;top:0;right:calc(50% - 1.4rem);font-size:.6rem;line-height:1rem;height:1rem;min-width:1rem;color:var(--on-coral);background:var(--coral);font-weight:600;border-radius:1rem}
 #more-nav .count{margin-left:auto}
 .connected main>h1:first-child{margin-top:0}
 .connected main>h1+p,.connected main .team-avatar>h1+p{margin:.5rem 0 2.25rem;line-height:1.625;max-width:48rem}
@@ -493,17 +506,36 @@ a.back,.leave-impact h2{display:inline-flex;align-items:center;gap:.45rem;color:
 .leave-type{display:grid;place-items:center;flex:none;width:3rem;height:3rem;border-radius:1rem;font-weight:700;color:var(--accent);background:color-mix(in srgb,var(--accent) 16%,transparent)}
 .leave-status[data-status=APPROVED]{background:color-mix(in srgb,#00ae66 15%,var(--paper));color:light-dark(#116237,#74e2ae)}
 .leave-status[data-status=REJECTED]{background:color-mix(in srgb,#d84857 15%,var(--paper));color:light-dark(#922031,#ff96a2)}
-.connected .school-holidays .school-description{display:flex;align-items:center;gap:.75rem;justify-content:space-between;flex-wrap:wrap;margin-bottom:1rem}
+.connected main section.school-holidays{padding:1.25rem}
+.connected .school-holidays .school-description{display:flex;align-items:start;gap:.75rem;justify-content:space-between;flex-wrap:wrap;margin-bottom:1rem}
 .connected .school-description h2,.connected .school-description p{margin:0;line-height:1.25rem}
 .connected .school-description h2{line-height:1.5rem;font-weight:500}
-.school-description span{font-size:.75rem;border-radius:1rem;padding:.25rem .625rem;background:light-dark(#eff6ff,#16283d);color:light-dark(#2066ba,#89c2fc)}
+.school-description span,.feature-count{display:inline-block;font-size:.75rem;font-weight:500;line-height:1.375;border-radius:1rem;padding:.25rem .625rem;background:light-dark(#e9f2fc,#16283d);color:light-dark(#1f66ad,#6aaef2)}
+.school-holidays .info-panel:before{display:none}
+.school-holidays .info-panel .glyph{margin-top:.125rem;width:1.25rem;height:1.25rem;color:light-dark(#1f66ad,#6aaef2)}
+.school-holidays .info-panel strong{font-weight:600}
 .connected .school-holidays .info-panel p{margin:.25rem 0 0;line-height:1.425rem;color:inherit}
-.connected .school-holidays .info-panel p+p{margin-top:0}
+.connected .school-add{display:flex;align-items:center;gap:.625rem;flex-wrap:wrap;margin:0 0 1rem}
+.connected .school-add input{flex:1 0 9rem;min-width:0;width:10.45rem;max-width:100%;margin:0;height:2.5rem;padding:0 .75rem;font-size:1rem}
+.connected .school-add input[type=date]{flex:0 1 10.45rem}
+.connected .school-add:invalid button{opacity:.55}
+.connected .school-periods{margin:0;list-style:none;padding:0;border:1px solid var(--edge);border-radius:11px}
+.school-periods li{display:flex;align-items:center;gap:.75rem;min-height:3.25rem;box-sizing:content-box;margin:0;padding:0 .875rem}
+.school-periods li+li{border-top:1px solid var(--edge)}
+.school-periods li .glyph,.school-years .glyph,.school-add .glyph{width:1rem;height:1rem}
+.school-periods li .glyph,.school-periods p span{color:var(--muted)}
+.connected main .school-periods li p{margin:0 auto 0 0;color:var(--ink);min-width:0;overflow-wrap:anywhere;line-height:1.25rem}
+.school-periods li small{font-size:.625rem;letter-spacing:normal;text-transform:none;color:var(--muted);font-weight:400}
+.connected .school-periods form,.connected .school-periods button{margin:0}
+.connected .school-periods button.secondary{border:0;background:transparent;box-shadow:none;padding:.25rem;min-height:2rem;width:2rem}
+.connected .school-periods button:hover .glyph{color:var(--danger)}
+@media(max-width:40rem){.connected .school-add input,.connected .school-add input[type=date]{flex:1 1 100%}}
 .school-years{display:flex;flex-wrap:wrap;align-items:end;gap:.625rem;margin-block:1rem}
 .connected .school-years :is(form,label){margin:0}
-.connected .school-years label{font-size:.75rem;color:var(--muted)}
-.connected .school-years select{font-size:1rem;width:auto;padding:.45rem 1rem;margin:.25rem 0 0;height:2.5rem}
-.connected .school-years button.secondary{display:inline-flex;align-items:center;gap:.5rem;margin:0;padding:.5rem 1rem;min-height:2.5rem;color:var(--ink);font-weight:550}
+.connected .school-years label{font-size:.75rem;font-weight:400;color:var(--muted);line-height:1rem}
+.connected .school-years select{font-size:1rem;min-width:100%;width:auto;color:var(--ink);font-weight:400;padding:0 .75rem;margin:.25rem 0 0;height:2.5rem}
+.connected :is(.school-years,.school-add,.scope,.identity-state,.profile-buttons) button.secondary{display:inline-flex;justify-content:center;align-items:center;gap:.5rem;margin:0;padding:.5rem 1rem;min-height:2.5rem;color:var(--ink);font-weight:600;font-size:.875rem;line-height:1.25rem;border-color:color-mix(in srgb,var(--ink) 12%,var(--edge))}
+.connected :is(.school-years,.school-add,.scope,.identity-state,.profile-buttons) button.secondary:hover{border-color:var(--faint)}
 #save-school-zone[hidden]{display:none}
 
 /* Présence de l’équipe */
@@ -514,7 +546,7 @@ a.back,.leave-impact h2{display:inline-flex;align-items:center;gap:.45rem;color:
 .connected main .now-counts h2,.connected main .now-counts p{margin:0;color:var(--muted);font-size:.875rem;font-weight:400}
 .now-counts strong{display:block;font-size:2rem;margin:.5rem 0}
 #team-people [hidden]{display:none}
-@media(max-width:44rem){
+@media(width < 40rem){
  .now-counts{grid-template-columns:repeat(2,minmax(0,1fr))}
  .now-counts section:last-child{grid-column:span 2}
 }
@@ -590,31 +622,43 @@ a.back,.leave-impact h2{display:inline-flex;align-items:center;gap:.45rem;color:
 .delivery-counts dt{font-size:.75rem;color:var(--muted)}
 .delivery-counts dd{font-weight:600;letter-spacing:-.03em;font-size:1.75rem;line-height:1.3;margin:.5rem 0 0}
 @media(max-width:40rem){.delivery-counts{grid-template-columns:repeat(2,minmax(0,1fr))}}
-#decision-filter .filter-row{margin:1.25rem 0 .75rem}
+.decision-info:before{display:none}
+.decision-info .glyph{margin-top:.125rem;width:1.25rem;height:1.25rem;color:light-dark(#1f66ad,#6aaef2)}
+#decision-filter .filter-row{margin:1.25rem 0 .75rem;line-height:1.25rem;gap:.75rem}
 #decision-filter label:first-child{flex:1 1 17rem}
 #decision-filter .empty-decisions{text-align:center}
-#decision-filter .filter-row label:has(input){min-height:2.25rem}
-#decision-filter select{font-weight:400}
-#decision-filter select{min-height:2.5rem;padding:.5rem .75rem}
-#decision-filter [role=status]{color:var(--ink);font-weight:500;margin:.25rem 0}
-#decision-filter .meta{font-size:.75rem;margin:.25rem 0 .75rem}
+#decision-filter .filter-row label:has(input){min-height:2.5rem;font-weight:400}
+#decision-filter input[type=checkbox]{width:1rem;height:1rem;margin:0}
+#decision-filter select{font-weight:400;height:2.5rem;margin:.375rem 0 0;padding:0 .75rem}
+#decision-filter [role=status]{color:var(--ink);font-weight:500;line-height:1.25rem;margin:.25rem .125rem}
+#decision-filter .meta{font-size:.75rem;line-height:1rem;margin:.25rem .125rem .75rem}
 .connected main #decision-list{padding:0;overflow:hidden}
 #decision-list article{margin:0;padding:0;border-bottom:1px solid var(--edge)}
 #decision-list article:last-child{border:0}
 #decision-list article>a{display:flex;width:100%;padding:1rem;gap:.75rem;align-items:flex-start;color:var(--ink)}
-#decision-list article>a:hover{background:var(--sunken);text-decoration:none}
-#decision-list article>a>svg:first-child{flex:none;border-radius:.75rem;width:2.5rem;height:2.5rem}
+#decision-list article>a:hover h3{color:var(--accent)}
+#decision-list article>a>svg:first-child{flex:none;border-radius:50%;width:2.5rem;height:2.5rem}
 #decision-list article>a>svg:first-child rect{fill-opacity:.3}
-#decision-list article>a>svg:last-child{margin-left:auto;width:1rem;color:var(--muted)}
-#decision-list h3{margin:0;font-size:1rem;font-weight:500}
-#decision-list article span,#decision-list article b{display:inline-block;font-size:.75rem;line-height:1rem;padding:.25rem .625rem;border-radius:1rem;background:var(--sunken);margin:.5rem .25rem 0 0;font-weight:500}
-#decision-list article b{background:light-dark(#eaf5ff,#162940);color:light-dark(#195390,#9acfff)}
-#decision-list article p{margin:.5rem 0 0;font-weight:400}
+#decision-list article>a>svg:last-child{margin:.25rem 0 0 auto;width:1rem;height:1rem;color:var(--muted)}
+#decision-list article>a>div{min-width:0;flex:1}
+#decision-list h3{margin:0;font-size:1rem;font-weight:500;line-height:1.375;letter-spacing:normal}
+.decision-labels{display:flex;flex-wrap:wrap;gap:.5rem;margin:.375rem 0}
+#decision-list .decision-labels :is(span,b){display:inline-flex;align-items:center;gap:.375rem;font-size:.75rem;line-height:1rem;padding:.25rem .625rem;border-radius:1rem;background:var(--sunken);font-weight:500;color:var(--ink)}
+.decision-labels span .glyph{width:.875rem;height:.875rem}
+.decision-labels b .glyph{width:.75rem;height:.75rem}
+#decision-list .decision-labels b{gap:.25rem;background:light-dark(#e9f2fc,#16283d);color:light-dark(#1f66ad,#6aaef2)}
+#decision-list .decision-labels b[data-urgency=current]{color:var(--danger);background:light-dark(#fdeaea,#401c25)}
+#decision-list .decision-labels b[data-urgency=soon]{color:var(--warning);background:var(--warning-soft)}
+#decision-list article p{margin:0;font-weight:400;line-height:1.25rem}
+@media(min-width:40rem){
+  #decision-list article>a{padding-inline:1.25rem;align-items:center;gap:1rem}
+  #decision-list article>a>svg:last-child{margin-top:0}
+}
 @media(max-width:40rem){
   .connected>header>nav{padding-inline:1rem;gap:.25rem}
   .connected .topactions{gap:0}
   .connected .topactions>:is(a,button):not([hidden]){min-width:2.5rem;width:2.5rem}
-  .connected .topactions #account-menu{width:4rem;padding-inline:.25rem .5rem}
+  .connected .topactions #account-menu{width:3.75rem;padding-inline:.25rem .5rem}
   .connected>header .brand svg{width:2rem;height:2rem}
   .connected>header .brand svg>rect:first-of-type{fill:transparent}
 }
@@ -757,19 +801,19 @@ main>.mail-decision h1{margin-top:1.25rem;margin-bottom:.5rem}
 .connected .ranking article label:last-child{flex-direction:column;gap:.25rem}
 .connected .ranking article input[type=number]{width:5rem;margin:0}
 .connected .scope form{display:flex;align-items:end;gap:.75rem;margin:0}
-.connected .scope label{flex:1;min-width:0;margin:0}
-.connected .scope select{height:2.75rem}
-.connected .scope button{margin:0;padding-inline:1rem}
+.connected .scope label{flex:1;min-width:0;margin:0;line-height:1.25rem}
+.connected .scope select{display:block;height:2.75rem;margin:.375rem 0 0}
+.connected main .scope form+p{margin:.75rem 0 0}
 .connected main .scope p,.connected main .feature-intro h2+p{font-size:.75rem;line-height:1rem}
-.connected main section.feature-intro{grid-column:1/-1;margin:0;display:block}
+.connected main section.feature-intro{grid-column:1/-1;margin:0;display:block;border-color:color-mix(in srgb,var(--button) 25%,transparent)}
 .connected .feature-intro h2{display:flex;align-items:center;gap:.5rem}
-.connected .feature-intro .glyph{color:var(--accent)}
+.connected .feature-intro .glyph{color:var(--accent);height:1.25rem;width:1.25rem}
 .connected main .feature-intro h2+p{margin:.25rem 0 .75rem}
-.feature-count{display:inline-block;font-size:.75rem;background:light-dark(#edf6ff,#162940);color:light-dark(#145595,#91c8ff);padding:.25rem .625rem;border-radius:.65rem}
+.connected main .feature-intro .presets>p{line-height:1.25rem}
 .connected .feature-intro .presets:not([hidden]){padding:0;border:0;background:transparent;margin:1rem 0 0}
 .profile-buttons{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr));gap:.5rem;margin-top:1rem}
-.connected .profile-buttons button{width:100%;margin:0;min-height:3rem;grid-column:auto}
-.connected .profile-buttons [aria-pressed=true]{color:var(--accent);border-color:var(--accent)}
+.connected .profile-buttons button.secondary{width:100%;margin:0;min-height:3rem;grid-column:auto}
+.connected .profile-buttons button.secondary[aria-pressed=true]{color:var(--accent);border-color:var(--accent)}
 .connected .profile-preview{margin-top:1rem;padding:1rem;border:1px solid var(--edge);border-radius:.8rem}
 .connected .feature-tools:not([hidden]){grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:end;gap:1rem}
 .connected .feature-tools :is(label,button){margin:0}
@@ -779,18 +823,22 @@ main>.mail-decision h1{margin-top:1.25rem;margin-bottom:.5rem}
 .connected main>h1+.pilot-subtitle{margin-bottom:1.25rem}
 .pilot-actions,.pilot-ops,.pilot-scores{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem;margin-bottom:2rem}
 .connected main :is(.pilot-actions,.pilot-ops,.pilot-scores)>*{display:block;border:1px solid var(--edge);color:var(--muted);background:var(--paper);font-weight:400;border-radius:1.125rem;padding:1rem;line-height:1.25rem;overflow-wrap:anywhere}
-.connected main .pilot-actions a{display:flex;align-items:center;justify-content:center;gap:.5rem;padding:0 .625rem;min-height:2.75rem;border-radius:.75rem;font-weight:500;color:var(--ink)}
-.pilot-actions span{padding:0 .35rem;min-width:1.25rem;text-align:center;border-radius:1rem;background:var(--coral);color:var(--on-coral);font-size:.75rem}
+.connected main .pilot-actions a{display:flex;align-items:center;justify-content:center;gap:.5rem;padding:0 .75rem;min-height:2.75rem;border-radius:.75rem;font-weight:500;color:var(--ink)}
+.pilot-actions span{padding:0 .375rem;font-weight:600;min-width:1.25rem;text-align:center;border-radius:1rem;background:var(--coral);color:var(--on-coral);font-size:.75rem}
 .pilot-actions .glyph,.pilot-ops .glyph{width:1rem;height:1rem;color:var(--accent)}
 .pilot-ops{grid-template-columns:repeat(3,minmax(0,1fr));gap:.75rem;margin-bottom:1.5rem}
 .pilot-ops strong{display:flex;align-items:center;gap:.5rem;color:var(--ink);font-weight:600;margin-bottom:.5rem}
 .pilot-scores{grid-template-columns:repeat(4,minmax(0,1fr));gap:.875rem}
-.connected main .pilot-scores>*{font-size:.75rem;position:relative;padding-right:3.75rem}
-.connected .pilot-scores strong{display:block;font-weight:600;letter-spacing:-.03em;font-size:1.75rem;line-height:2rem;margin:.75rem 0 .25rem;color:var(--ink)}
+.connected main .pilot-scores>*{font-size:.75rem;line-height:1.625;position:relative}
+.pilot-scores>*>span{display:block;font-weight:500;padding-right:2.75rem}
+.pilot-scores>*>div{display:flex;flex-wrap:wrap;align-items:baseline;gap:.25rem .5rem;margin-top:.5rem;padding-right:2.5rem}
+.connected .pilot-scores strong{font-weight:600;letter-spacing:-.025em;font-size:1.75rem;line-height:1.25;font-variant-numeric:tabular-nums;color:var(--ink)}
+@media(min-width:40rem){.connected .pilot-scores strong{font-size:2rem}}
 .connected .pilot-scores strong.warn{color:var(--warning);background:none;padding:0;border:0}
 .pilot-scores .glyph{width:2rem;height:2rem;background:var(--sunken);border-radius:.7rem;color:var(--accent);padding:.5rem;position:absolute;right:1rem;top:1rem}
 .pilot-scores>:first-child .glyph{color:var(--warning)}
 .pilot-scores>:nth-child(3) .glyph{color:var(--coral)}
+.pilot-scores>:nth-child(4) .glyph{color:light-dark(#157a4a,#4cc98a)}
 @media(max-width:63.99rem){.pilot-scores{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:47.99rem){.pilot-ops{grid-template-columns:1fr}}
 @media(min-width:48rem){.pilot-actions{display:flex;justify-content:end}.connected main .pilot-actions a{padding-inline:1rem}}
@@ -805,7 +853,7 @@ main>.mail-decision h1{margin-top:1.25rem;margin-bottom:.5rem}
 .connected .setup-card button.secondary,.connected .recharge-actions button.secondary{color:var(--ink);border-color:var(--control-border);background:var(--paper)}
 .connected .setup-card button.secondary{font-weight:600;min-height:2.5rem;padding:0 1rem}
 @media(min-width:48rem){
-  .connected main section.setup-card,.connected main section.feature-intro,.connected main section.record.ambience-intro{padding:1.5rem}
+  .connected main section.setup-card,.connected main section.scope,.connected main section.identity-state,.connected main section.feature-intro,.connected main section.record.ambience-intro{padding:1.5rem}
   .connected .features{row-gap:1.25rem}
   .connected main .feature-tools label{font-size:.75rem;line-height:1rem}
   .connected main .feature-tools label select{height:2.75rem;margin:.25rem 0 0;font-size:.875rem}
@@ -831,25 +879,26 @@ main>.mail-decision h1{margin-top:1.25rem;margin-bottom:.5rem}
 .connected #team-now h1{margin-top:0;margin-bottom:.5rem}
 .connected #team-now h1+p{line-height:1.625;margin:.5rem 0 1.25rem}
 .connected .now-links{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem}
-.connected .now-links a{font-weight:400;text-decoration:underline}
-.connected .now-links a:last-child{display:flex;align-items:center;text-decoration:none;gap:.5rem;min-height:2.5rem;border:1px solid var(--edge);border-radius:.8rem;background:var(--paper);padding:.5rem 1rem;color:var(--ink);font-weight:550}
+.connected .now-links a{line-height:1.25rem;font-weight:400;text-decoration:underline}
+.connected .now-links a:last-child{display:flex;align-items:center;text-decoration:none;gap:.5rem;min-height:2.5rem;border:1px solid var(--edge);border-radius:11px;background:var(--paper);padding:.5rem 1rem;color:var(--ink);font-weight:600}
 .now-links .glyph{width:1rem;height:1rem}
 .connected .team-switch{margin:2rem 0 .75rem;gap:.5rem}
 .connected .team-switch label{flex:0 1 auto}
-.connected .team-switch button,#team-search button{margin:0;min-height:2.5rem;padding:.5rem 1rem;color:var(--ink)}
-.connected #team-now :is(.team-switch,#team-search) label{line-height:1.25rem}
-.connected #team-now :is(.team-switch,#team-search) :is(input,select){margin:.25rem 0 0;min-height:2.375rem;height:2.375rem;padding-block:0}
+.connected .team-switch button,#team-search button{font-size:.875rem;font-weight:600;margin:0;min-height:2.5rem;padding:.5rem 1rem;color:var(--ink)}
+.connected #team-now :is(.team-switch,#team-search) label{font-weight:400;line-height:1.25rem}
+.connected #team-now :is(.team-switch,#team-search) :is(input,select){font-weight:400;margin:.25rem 0 0;min-height:2.375rem;height:2.375rem;padding-block:0}
 #team-now .team-switch+p{margin:.5rem 0 1.5rem;font-size:.75rem;line-height:1rem}
-.connected #team-now .info-panel{border:1px solid light-dark(#c2e0fc,#263a4d);background:light-dark(#edf6ff,#151f2c);color:light-dark(#145595,#91c8ff);padding:.75rem 1rem;line-height:1.25rem}
+.connected #team-now .info-panel{color:light-dark(#1f66ad,#6aaef2);border:1px solid color-mix(in srgb,currentColor 15%,transparent);background:color-mix(in srgb,light-dark(#e9f2fc,#16283d) 60%,transparent);border-radius:11px;padding:.75rem 1rem;line-height:1.25rem}
 #team-now .info-panel:before{display:none}
 #team-now .now-counts{margin:1.5rem 0}
 .connected .now-counts section{padding:1.25rem}
-.connected .now-counts .glyph{float:right;color:var(--accent);width:1.25rem;height:1.25rem}
+.connected .now-counts .glyph{flex:none;color:var(--accent);width:1.25rem;height:1.25rem}
 .connected .now-counts section:nth-child(2) .glyph{color:var(--warning)}
-.connected .now-counts section:first-child .glyph{color:light-dark(#196548,#71c6a9)}
-.connected main .now-counts h2{line-height:1.25rem}
+.connected .now-counts section:first-child .glyph{color:light-dark(#157a4a,#4cc98a)}
+.connected main .now-counts h2{display:flex;align-items:center;gap:.5rem;line-height:1.25rem;letter-spacing:normal}
+.connected main .now-counts section:not(:last-child) h2{justify-content:space-between;font-weight:500}
 .connected main .now-counts p{line-height:1rem;font-size:.75rem}
-.connected .now-counts strong{font-size:2.25rem;line-height:2.5rem;font-weight:600;margin:.75rem 0}
+.connected .now-counts strong{font-variant-numeric:tabular-nums;letter-spacing:-.025em;font-size:2.25rem;line-height:2.5rem;font-weight:600;margin:.75rem 0}
 #team-search{gap:.75rem;margin-bottom:.75rem}
 #team-search label:has(select){flex:0 1 auto}
 #team-search button[hidden]{display:none}
@@ -860,26 +909,32 @@ main>.mail-decision h1{margin-top:1.25rem;margin-bottom:.5rem}
 .now-person>span{display:grid;place-items:center;flex:none;width:2.5rem;height:2.5rem;background:var(--soft);border-radius:.7rem;font-weight:600;color:var(--accent)}
 .connected #team-people h3,.connected #team-people p{font-size:.875rem;line-height:1.25rem;margin:0;color:var(--ink)}
 .connected #team-people small{display:block;color:var(--muted);font-size:.75rem;letter-spacing:normal;text-transform:none;font-weight:400;line-height:1rem}
-#team-people .now-person small{margin-top:.25rem}
+.connected #team-people h3{font-size:1rem;font-weight:600;line-height:1.5rem}
+#team-people .now-person h3+small{margin-top:.25rem}
+.connected #team-people .now-state p{line-height:1.625}
+.now-planned .glyph{width:1rem;height:1rem}
 .now-planned,.now-detail,.now-state{display:grid;gap:.5rem;justify-items:start}
 .now-planned strong{display:flex;align-items:center;gap:.5rem;font-weight:500;line-height:1.25rem}
 .now-state strong{border-radius:1rem;background:var(--sunken);color:var(--muted);padding:.25rem .625rem;font-size:.75rem;line-height:1rem;font-weight:600}
 [data-state=WORKING] .now-state strong{color:light-dark(#126248,#73c6a6);background:light-dark(#e2f5ed,#17382f)}
 :is([data-state=REVIEW],[data-state=EXPECTED]) .now-state strong{color:var(--warning);background:light-dark(#fff3d4,#38290f)}
-.now-detail a{text-decoration:underline}
-.connected #pointages-a-examiner{margin-top:1.5rem}
+.connected .now-detail a{font-weight:400;line-height:1.25rem;text-decoration:underline}
+.connected #pointages-a-examiner{margin-top:1.5rem;scroll-margin-top:6rem}
+.connected #review-title{display:flex;align-items:center;gap:.5rem;font-size:1.125rem;line-height:1.75rem;margin:0}
+#review-title .glyph{color:var(--accent);width:1.25rem;height:1.25rem}
+.connected #review-title+p,.connected #pointages-a-examiner .review-guides{line-height:1.625;margin:.5rem 0 0;color:var(--muted)}
+.connected #pointages-a-examiner .review-guides{font-size:.75rem;margin-bottom:1.25rem}
 @media(min-width:75rem){
   .connected #team-now h1+p{max-width:calc(100% - 26rem);margin-bottom:0}
-  .connected .now-links{justify-content:flex-end;margin-top:-2rem}
+  .connected .now-links{justify-content:flex-end;margin-top:-2.5rem}
   #team-now .team-switch+p{margin:-1.75rem 0 1.5rem auto;max-width:45%;text-align:right}
-  #team-now .team-switch{max-width:54%}
+  #team-now .team-switch{max-width:54%;margin-top:2.25rem}
   .connected main .now-counts section{padding:1.5rem}
-  #team-people section[data-state]:not([hidden]){grid-template-columns:1.15fr 1.6fr 1.05fr auto}
+  #team-people section[data-state]:not([hidden]){grid-template-columns:minmax(0,1.1fr) minmax(0,1.5fr) minmax(0,1fr) auto}
 }
-@media(max-width:44rem){
-  .connected main .now-counts h2{font-size:.75rem;line-height:1rem}
+@media(width < 40rem){
+  .connected main .now-counts section:not(:last-child) h2{font-size:.75rem;line-height:1rem}
   .connected .now-counts section:last-child{display:flex;align-items:center;gap:.5rem;grid-column:span 2}
-  .now-counts section:last-child .glyph{flex:none}
   .connected .now-counts section:last-child strong{margin:0 0 0 auto}
   .connected .now-counts section:last-child p{display:none}
   #team-search label:has(select){flex:1 1 14rem}
@@ -887,10 +942,21 @@ main>.mail-decision h1{margin-top:1.25rem;margin-bottom:.5rem}
 }
 /* Lecture du calendrier par période et par demi-journée. */
 .cal-heading p{margin:0 0 1.25rem;line-height:1.625}
-.connected .cal-actions a.add-event{color:var(--on-button);background:var(--button);font-weight:550}
-.connected .cal-heading .cal-actions{margin:0 0 2rem}
+.connected .cal-actions a.add-event{color:var(--on-button);background:var(--button);font-weight:600}
+.connected .cal-heading .cal-actions{margin:0 0 2rem;align-items:start}
 .cal-actions #download-ics,.cal-actions .visual-export summary{gap:0}
-.cal-actions :is(#download-ics,.visual-export) svg{margin-right:.4rem}
+.cal-actions :is(#download-ics,.visual-export) svg{margin-right:.5rem}
+.connected .cal-actions :is(#download-ics,.visual-export summary,#print-page){color:var(--muted);font-weight:500}
+.connected .cal-actions #add-calendar{font-weight:500}
+.cal-actions #add-calendar span{margin-left:-.25rem}
+.connected .cal-actions :is(#add-calendar,#download-ics,.visual-export summary,#print-page,.add-event){padding-block:.375rem;min-height:2.25rem}
+.connected .cal-actions :is(#add-calendar,#print-page,.add-event){gap:.5rem}
+.connected .cal-actions>a:not([id],.add-event){min-height:2.5rem;font-weight:500}
+#cal-options .calbar label:has(input[type=checkbox]){font-size:.875rem;font-weight:400;gap:.5rem;min-height:2.25rem}
+#cal-options .calbar button{font-size:.875rem;font-weight:600;line-height:1.25rem;padding:.375rem .75rem}
+#cal-options .calbar label:first-child{font-weight:400}
+#cal-options .calbar span.meta{color:var(--muted)}
+#cal-options .quick .team-choices button{font-size:.875rem;font-weight:500;line-height:1.25rem;padding-block:.375rem}
 .calendar-controls .team-choices,.period-nav abbr{display:none}
 #cal-options .period-nav a:not(:last-child){border-color:transparent;background:none}
 #cal-options .period-nav a:last-child{background:var(--paper);color:var(--muted)}
@@ -902,34 +968,62 @@ main>.mail-decision h1{margin-top:1.25rem;margin-bottom:.5rem}
 .connected main .markers p{font-size:.75rem;line-height:1rem;margin:.125rem 0 .75rem}
 .marker-groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr));gap:.625rem}
 .marker-groups>div{border:1px solid;border-radius:.75rem;padding:.75rem;font-size:.75rem;line-height:1rem}
-.marker-groups strong{display:block;margin-bottom:.5rem}
+.marker-groups strong{display:flex;align-items:center;gap:.5rem;margin-bottom:.5rem;font-weight:600}
+.marker-groups strong .glyph{width:.875rem;height:.875rem}
+.marker-groups strong span{color:var(--muted);font-weight:400}
+.marker-groups a b{font-weight:500;font-size:.75rem}
+.holiday-guide a b{color:var(--warning)}
+.school-guide a b{color:light-dark(#235789,#9cc8ff)}
 .marker-groups .holiday-guide{color:light-dark(#875600,#f5c96f);background:light-dark(#fff9ee,#2b221d);border-color:light-dark(#f2d89d,#59432e)}
 .marker-groups .school-guide{color:light-dark(#235789,#9cc8ff);background:light-dark(#f2f7ff,#171f31);border-color:light-dark(#c2e0fc,#314362)}
 .connected .marker-groups a{display:inline-block;font-size:.75rem;padding:.25rem .625rem;color:var(--ink);border-radius:1rem;background:var(--paper);border:1px solid var(--edge);margin:0 .375rem .125rem 0}
 .planning-frame{min-width:0;background:var(--paper);overflow:hidden;border:1px solid var(--edge);border-radius:1.25rem}
 .planning-frame .scroll{position:relative;margin:0;max-width:100%;overflow:auto}
-.connected .grid-heading{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap;padding:.875rem 1rem;font-size:.75rem;color:var(--muted);background:color-mix(in srgb,var(--paper),var(--bg) 42%)}
+.connected .grid-heading{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;padding:.75rem 1rem;font-size:.75rem;color:var(--muted);background:color-mix(in srgb,var(--paper),var(--bg) 42%)}
 .connected .grid-heading div{margin-right:auto}
 .connected .grid-heading :is(h2,strong){color:var(--ink);margin:0}
 .connected main .grid-heading p{margin:.125rem 0 0;font-size:.75rem}
 .connected .grid-heading button{font-size:.75rem;margin:0;padding:.4rem .625rem;min-height:2rem;color:var(--muted)}
 .planning-frame .cal th,.planning-frame .cal td{padding:0;font-size:.75rem;line-height:1rem}
-.planning-frame .cal th:first-child{min-width:12rem;text-align:left;padding:.45rem .75rem;white-space:normal;font-weight:500;z-index:2}
-.planning-frame .cal tbody th[scope=row]{font-size:.875rem}
+.planning-frame .cal th:first-child{width:12rem;min-width:12rem;text-align:left;padding:.45rem .75rem;white-space:normal;font-weight:500;z-index:2}
+.planning-frame .cal tbody th[scope=row]{font-size:.875rem;padding-block:.25rem;font-weight:400}
+.planning-frame .cal tbody th[scope=row]>svg{border-radius:50%;height:1.5rem;width:1.5rem;vertical-align:middle;margin-right:.5rem}
+.planning-frame .cal tbody th[scope=row]>svg rect{fill-opacity:.3}
+.planning-frame .cal thead th .glyph{width:.625rem;height:.625rem;margin-right:.125rem}
+.planning-frame .cal thead th small.school-title{color:light-dark(#235789,#9cc8ff)}
+.planning-frame .cal thead th small.holiday-title{color:var(--warning)}
+.planning-frame .cal thead th small:is(.holiday-title,.school-title){white-space:nowrap;font-size:.5625rem}
+#grid-today .glyph{width:.875rem;height:.875rem;margin-right:.375rem}
+.planning-frame .cal .half-labels th[scope=row]{font-size:0}
 .planning-frame .cal .single-group th{padding:0}
 .planning-frame .cal .single-group{height:0;visibility:collapse}
 .planning-frame .cal thead th:not(:first-child){height:4.25rem;min-width:3.5rem;border-top:3px solid transparent;background:var(--paper)}
 .planning-frame .cal thead th small{display:block;font-weight:400;font-size:.625rem;line-height:.875rem;color:var(--muted)}
 .planning-frame .cal tbody .halves{gap:0}
-.planning-frame .cal .halves span{display:block;flex:1 1 50%;min-width:1.75rem;text-align:center;padding:.5rem .125rem;border-radius:0;font-size:.6875rem;line-height:1rem}
-.planning-frame .cal thead :is(.daily-totals,.half-labels) :is(span,th){font-size:.6875rem;line-height:1rem;padding-block:.25rem;color:var(--muted)}
+.planning-frame .cal .halves span{display:block;flex:1 1 50%;min-width:1.6875rem;text-align:center;padding:.5rem .125rem;border-radius:0;font-size:.6875rem;line-height:1rem}
+.planning-frame .cal :is(thead,tfoot) :is(.daily-totals,.half-labels) :is(span,th){font-size:.6875rem;line-height:1rem;padding-block:.25rem;color:var(--muted)}
 .planning-frame .cal .halves span+span{border-left:1px solid color-mix(in srgb,var(--edge) 60%,transparent)}
 .planning-frame .cal .halves :is(.present,.rest){font-size:0;background:none}
 .planning-frame .cal .halves .rest{background:var(--sunken)}
-.planning-frame .cal thead th.vacation:not(:first-child){border-top-color:#6a9cdb}
-.planning-frame .cal thead th.holiday:not(:first-child){background:light-dark(#fff2d6,#38290f);border-top-color:#f5bf5a}
+.planning-frame .cal thead th.vacation:not(:first-child){border-image:repeating-linear-gradient(135deg,#7bbaff 0 2px,transparent 2px 4px) 3 0 0}
+.planning-frame .cal thead th.holiday:not(:first-child){background:light-dark(#fff2d6,#38290f);border-top-color:#f5bf5a;border-image:none}
 .planning-frame .cal :is(thead th.today:not(:first-child),td.today){background:var(--soft);box-shadow:inset 0 -2px var(--button)}
 .planning-frame .cal thead a{color:inherit;font-weight:600}
+.planning-frame .cal .half-labels span{font-size:.75rem;font-weight:600}
+.planning-frame .cal .daily-totals span{padding-block:.1875rem}
+.planning-frame .cal.compact{border-spacing:.125rem;border-collapse:separate;margin-top:.625rem}
+.planning-frame .cal.compact :is(th,td){border:0}
+.planning-frame .cal.compact thead th:not(:first-child){height:2.75rem;border-radius:.375rem;font-size:.6875rem}
+.planning-frame .cal.compact thead th.today{outline:2px solid var(--button);outline-offset:-1px}
+.planning-frame .cal.compact th small{display:inline-block;margin-left:.125rem}
+.planning-frame .cal.compact th a{display:block}
+.planning-frame .cal.compact th[scope=row]>svg{width:1.25rem;height:1.25rem}
+.planning-frame .cal.compact .halves{overflow:hidden;border-radius:.375rem;background:var(--sunken)}
+.planning-frame .cal.compact .halves .present{background:light-dark(#e6f6ee,#143327)}
+.planning-frame .cal.compact .half-labels .halves{border:1px solid var(--edge)}
+.planning-frame .cal.compact .half-labels span{font-size:.625rem}
+.planning-frame .cal.compact .half-labels th[scope=row]{font-size:.625rem;text-transform:uppercase;color:var(--muted)}
+.planning-frame .cal.compact .halves .holiday{background:var(--warning-soft)}
 .connected .planning-frame>p.meta{margin:.75rem 1rem;font-size:.75rem}
 @media(min-width:82rem){
   .cal-heading{display:flex;align-items:end;gap:1.25rem;margin-bottom:2.25rem}
@@ -944,14 +1038,14 @@ main>.mail-decision h1{margin-top:1.25rem;margin-bottom:.5rem}
   #cal-options .quick .period-nav{margin:0;min-width:19rem}
   #cal-options .quick .period-nav h2{min-width:8rem}
   #cal-options .quick .calfilters{display:contents}
-  #cal-options .quick .period-picker{grid-column:2;grid-row:1;justify-self:end;margin-right:8.875rem}
-  #cal-options .quick .display-picker{grid-column:2;grid-row:1;justify-self:end;margin-right:20.875rem}
+  #cal-options .quick .period-picker{grid-column:2;grid-row:1;justify-self:end;margin-right:9rem}
+  #cal-options .quick .display-picker{grid-column:2;grid-row:1;justify-self:end;margin-right:21.375rem}
   #cal-options .quick .select-dates{grid-column:2;grid-row:1;justify-self:end}
   #cal-options .quick :is(.display-picker,.period-picker,.select-dates){display:flex;align-items:center;gap:.5rem;border:1px solid var(--edge);border-radius:.7rem;padding:0 .625rem;font-size:.8125rem}
   #cal-options .quick :is(.display-picker,.period-picker) select{width:auto;border:none;max-width:9rem;background:none;margin:0;min-height:2.125rem;padding:.25rem}
   #cal-options .quick .team-picker{grid-column:1/-1}
   #cal-options .quick:has(.team-choices:not([hidden])) .team-picker{display:none}
-  #cal-options .team-choices:not([hidden]){grid-column:1/-1;display:flex;justify-content:end;align-items:center;flex-wrap:wrap;gap:.5rem;border-top:1px solid var(--edge);padding-top:.75rem}
+  #cal-options .team-choices:not([hidden]){grid-column:1/-1;display:flex;justify-content:end;align-items:center;flex-wrap:wrap;gap:.375rem;border-top:1px solid var(--edge);padding-top:.75rem}
   #cal-options .team-choices button{font-size:.8125rem;background:none;color:var(--muted);border:0;border-radius:1.25rem;margin:0;padding:.45rem .75rem;min-height:2rem;box-shadow:none}
   #cal-options .team-choices [aria-pressed=true]{background:var(--soft);color:var(--accent)}
   #cal-options .team-choices button:before{content:"";display:inline-block;width:.5rem;height:.5rem;border-radius:50%;margin-right:.4rem;background:var(--button)}
@@ -966,10 +1060,13 @@ main>.mail-decision h1{margin-top:1.25rem;margin-bottom:.5rem}
   .period-nav abbr{display:inline}
   #cal-options .period-nav{margin-bottom:.5rem;gap:.25rem}
   #cal-options .period-nav a:not(:last-child){padding-inline:.25rem}
-  #cal-options .period-nav h2{text-transform:none}
-  #cal-options .calbar span.meta{line-height:1.25rem}
+  #cal-options .period-nav:before{right:3.625rem}
+  #cal-options .period-nav h2{line-height:1rem}
+  #cal-options .calbar span.meta{line-height:1.25rem;align-self:center}
+  #cal-options .calfilters .team-picker{position:relative}
+  #cal-options .calfilters .team-picker:before{content:"";pointer-events:none;position:absolute;inset:.75rem 0 0;border-radius:11px;border:1px solid var(--edge)}
   #cal-options .calbar .month-picker{max-width:100%}
-  .planning-frame .cal th:first-child{min-width:8rem;max-width:8rem}
+  .planning-frame .cal th:first-child{width:8rem;min-width:8rem;max-width:8rem}
 }
 #excel-comparison .record h2{display:flex;align-items:center;gap:.75rem}
 #excel-comparison .record .glyph{color:var(--accent);width:1.5rem;height:1.5rem}
@@ -985,19 +1082,26 @@ main>.mail-decision h1{margin-top:1.25rem;margin-bottom:.5rem}
 .planning-frame .cal td.today{box-shadow:none}
 .planning-frame .cal td.today .halves .rest{background:color-mix(in srgb,var(--sunken),var(--soft) 55%)}
 .planning-frame .cal thead th small{text-transform:none;letter-spacing:normal}
-.planning-frame .cal .halves .holiday{color:light-dark(#875600,#f5c96f);background:light-dark(#fff9ee,#2b221d)}
+.planning-frame .cal .halves .holiday{font-size:0;color:light-dark(#875600,#f5c96f);background:light-dark(#fff9ee,#2b221d)}
 .planning-frame .cal .halves :is(.away,.tentative){max-width:6rem;text-overflow:ellipsis;overflow:hidden}
 @media(min-width:76rem){#cal-options .calbar label:first-child{width:15rem}}
 .connected main .identity-state h2{font-size:.875rem;line-height:1.25rem}
-.identity-state :is(dl,ul){margin:1rem 0;padding:0}
-.identity-state dl div,.identity-state li{display:flex;align-items:flex-start;justify-content:space-between;gap:.75rem;line-height:1.25rem;margin:0 0 .875rem;padding-bottom:.375rem;border-bottom:1px solid var(--edge)}
-.identity-state li{margin-bottom:.375rem}
+.identity-state :is(dl,ul){margin:.75rem 0 1rem;padding:0}
+.identity-state dl{display:grid;gap:.5rem 1.5rem}
+@media(min-width:40rem){.identity-state dl{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.identity-state ul:last-of-type{margin-bottom:0}
+.connected main .identity-state ul+p{margin:.5rem 0 0;font-size:.75rem;line-height:1rem}
+.identity-state dl div{padding-top:.375rem;min-width:0}
+.identity-state dt{overflow-wrap:normal}
+.identity-state dd{min-width:0}
+.identity-state dl div,.identity-state li{display:flex;align-items:flex-start;justify-content:space-between;gap:1rem;line-height:1.25rem;margin:0;padding-bottom:.375rem;border-bottom:1px solid var(--edge)}
+.identity-state li:not(:last-child){margin-bottom:.375rem}
 .identity-state dt,.identity-state li span{color:var(--muted)}
 .identity-state dd,.identity-state li span{margin:0;text-align:right}
 .connected .identity-state li a{font-weight:400;color:var(--ink);overflow-wrap:anywhere}
-.identity-state li span{font-size:.75rem;line-height:1.25rem}
+.identity-state li span{font-size:.75rem;line-height:1rem;color:var(--faint)}
 .connected .identity-state :is(button,form){margin:0}
-.connected .identity-state button{display:inline-flex;align-items:center;gap:.5rem}
+.connected .identity-state li{align-items:center}
 .identity-state .glyph{width:1rem;height:1rem}
 .connected .sso-settings .sso-switch span span{line-height:1rem}
 .connected .sso-settings label:has([name=issuer]){margin-bottom:.25rem}
@@ -1206,9 +1310,9 @@ ul.account-directory{padding:0;margin:0;border:1px solid var(--edge);background:
 #cal-options .month-picker[open]{flex-basis:100%}
 .marker-head{display:flex;align-items:flex-start;justify-content:space-between;gap:1rem}
 .marker-key{display:flex;gap:1rem;font-size:.75rem;line-height:1rem;color:var(--muted)}
-.marker-key b{font-weight:600;color:var(--ink)}
+.marker-key b{font-size:.75rem;font-weight:600;color:var(--ink)}
 .marker-key span:before{display:inline-block;content:"";width:1.25rem;height:.3rem;border-top:.2rem solid var(--warning);margin-right:.375rem}
-.marker-key span+span:before{border-color:var(--accent)}
+.marker-key span+span:before{border-image:repeating-linear-gradient(135deg,#7bbaff 0 2px,transparent 2px 4px) 3}
 @media(max-width:63.99rem){
   .marker-head{display:block}
   .marker-key{flex-wrap:wrap;gap:.5rem 1rem;margin-bottom:.75rem}
@@ -1321,16 +1425,19 @@ ul.account-directory{padding:0;margin:0;border:1px solid var(--edge);background:
 @media(max-width:40rem){.heat-options a span{display:none}}
 @media print{.heat-options{display:none}}
 @media(max-width:44rem){
-  .connected .cal-heading .cal-actions{margin-bottom:2.25rem}
+  .connected .cal-heading .cal-actions{margin-bottom:2rem}
   #cal-options .period-nav a,#cal-options .calfilters :is(.display-picker,.period-picker,.select-dates){font-size:.875rem}
   .heat-options{justify-content:space-between}
 }
 @media(min-width:76rem){
   #cal-options .quick :is(.display-picker,.period-picker,.select-dates){min-height:2.25rem;height:auto;padding:.0625rem .625rem}
   #cal-options .quick :is(.display-picker,.period-picker) select{min-height:2rem;height:2rem}
-  #cal-options .quick .period-nav a{min-height:2.25rem}
+  #cal-options .quick .period-nav a{min-height:2.375rem}
+  #cal-options .quick .calfilters :is(.period-picker,.display-picker,.select-dates){font-size:.875rem;line-height:1.25rem;font-weight:500}
+  #cal-options .quick .calfilters select{font-size:.875rem;font-weight:600;padding-inline:.125rem}
+  #cal-options .quick .calfilters .select-dates{padding-inline:.75rem;color:var(--muted)}
   .cal-heading .cal-actions{max-width:calc(100% - 6rem);gap:.5rem}
-  .cal-heading .cal-actions>:is(a,button:not([hidden])),.cal-heading .visual-export summary{padding-inline:.75rem}
+  .cal-heading .cal-actions>a:not([id],.add-event){padding-inline:.75rem}
 }
 
 /* Clôture annuelle */
@@ -1584,7 +1691,7 @@ ul.account-directory{padding:0;margin:0;border:1px solid var(--edge);background:
   .connected .feature-intro .profile-buttons button{padding:.5rem;font-weight:600;color:var(--ink);font-size:.875rem;line-height:1.25rem}
   .feature-intro{position:relative}
   .feature-intro>h2,.connected main .feature-intro h2+p{padding-right:14rem}
-  .feature-intro>.feature-count{position:absolute;top:1.25rem;right:1.25rem}
+  .feature-intro>.feature-count{position:absolute;top:1.5rem;right:1.5rem}
 }
 .connected main section.ambience-intro{margin:2rem 0 .625rem}
 .connected main .ambience-intro h2,.connected main .ambience-links strong{line-height:1.25rem;font-size:.875rem;font-weight:600;margin:0}
@@ -1615,8 +1722,8 @@ ul.account-directory{padding:0;margin:0;border:1px solid var(--edge);background:
 #celebrations .celebration-row input:checked::after{margin-left:auto}
 #celebrations .birthday{grid-column:1/-1}
 .type-settings{margin-top:2rem;align-items:start;gap:1rem}
-.connected main .type-catalog p,.type-catalog details{font-size:.75rem;line-height:1.25rem;margin:0 0 .625rem}
-.connected .type-catalog button{display:block;width:100%;margin:0;font-size:.875rem;line-height:1.25rem;padding:0 .375rem;white-space:normal;height:auto;border:0;color:var(--ink)}
+.connected main .type-catalog p,.type-catalog details{font-size:.75rem;line-height:1.625;margin:0 0 .5rem}
+.connected .type-catalog button.secondary{display:flex;align-items:center;justify-content:center;gap:.5rem;width:100%;margin:0;font-size:.875rem;line-height:1.25rem;padding:0 1rem;white-space:normal;height:auto;border:0;color:var(--muted);background:transparent;box-shadow:none}
 .connected .type-catalog{background:transparent;padding:.75rem}
 .connected .type-settings .type-list{padding:.375rem;gap:.125rem;margin:0}
 .connected .type-settings .type-list>label{background:transparent;color:var(--ink);flex:1 0 100%;min-width:0;gap:.625rem;min-height:2.5rem;font-weight:500;cursor:pointer}

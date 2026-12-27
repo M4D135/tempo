@@ -48,7 +48,16 @@
   .greeting{padding-bottom:2rem}
   .connected .greeting h1{font-size:1.75rem}
   .greeting .quick a{padding:.5rem .75rem}
-  .my-planning .calbar h2{flex-basis:100%;margin-bottom:.55rem}
+  .my-planning .calbar{gap:.75rem}
+  .my-planning .calbar h2{flex-basis:100%;margin:0}
+  .my-planning .calbar a{display:inline-flex;align-items:center;min-height:2.25rem}
+  .my-planning p:last-child{margin-top:.5rem;line-height:1.25rem}
+  .dashboard-editor>summary{font-weight:600;line-height:1.25rem}
+  .personal-heading{font-weight:700;line-height:1.5;padding-block:.25rem}
+  .connected #carte-soldes h2{padding-left:.125rem;line-height:1.25rem}
+  #carte-soldes .widget-link{top:.125rem;line-height:1rem}
+  #carte-soldes .subtitle{margin:1rem 0;line-height:1rem}
+  .greeting:has(.moment)::before{top:-1.5rem}
   .connected #carte-soldes .cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem}
   #carte-soldes .amount:first-child{grid-column:1/-1}
   #carte-soldes .amount{padding:1rem}

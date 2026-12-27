@@ -174,7 +174,7 @@ pub(super) async fn page(
             p{"Présences, moments d’équipe, jours fériés et vacances scolaires au même endroit."}}
         div.cal-actions{
             @if manage{
-                a.add-event href={"/calendrier/evenements?from="(w.start)"&to="(w.end)}{(icons::icon("CalendarClock"))span.event-short{"Événement"}span.event-full{"Moment d’équipe"}}
+                a.add-event href={"/calendrier/evenements?from="(w.start)"&to="(w.end)}{(icons::icon("CalendarPlus"))span.event-short{"Événement"}span.event-full{"Moment d’équipe"}}
             }
             @if enabled("team_planning"){
                 @let end=w.end.min(w.start+chrono::Days::new(61));
@@ -182,8 +182,8 @@ pub(super) async fn page(
                 a href=(format!("/planning-equipe?debut={}&fin={end}{team}",w.start)){"Horaires & postes"}
             }
             @if enabled("exports"){
-                button id="add-calendar" type="button" aria-label="Ajouter à mon calendrier" hidden{(icons::icon("CalendarCheck"))"Ajouter" span{"à mon calendrier"}}
-                a id="download-ics" href="/api/v1/exports/calendrier" download{(icons::icon("CalendarCheck")) span{"Exporter ("}"ICS" span{")"}}
+                button id="add-calendar" type="button" aria-label="Ajouter à mon calendrier" hidden{(icons::icon("CalendarPlus"))"Ajouter" span{"à mon calendrier"}}
+                a id="download-ics" href="/api/v1/exports/calendrier" download{(icons::icon("CalendarArrowDown")) span{"Exporter ("}"ICS" span{")"}}
                 (export_form(&v))
             }
             button.secondary id="print-page" type="button" aria-label="Imprimer ou exporter en PDF" hidden{(icons::icon("Printer")) span{"Imprimer"}}
@@ -291,7 +291,7 @@ fn controls(v: &View) -> Markup {
     }
     div.calfilters{
     (view_inputs(c))
-    @if v.create&&supports_half_day_selection(c){label.select-dates{input type="checkbox" name="selection" value="1" checked[b.selection];" Sélectionner"}}
+    @if v.create&&supports_half_day_selection(c){label.select-dates{input type="checkbox" name="selection" value="1" checked[b.selection];(icons::icon("Gamepad2"))"Sélectionner"}}
     (team_input(&v.scope))
     @if !v.scope.teams.is_empty() {
         div.team-choices role="group" aria-label="Choisir une équipe" hidden{

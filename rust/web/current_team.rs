@@ -369,19 +369,19 @@ fn board(b: &Board, f: &Filters, now: DateTime<Utc>, queue: Markup) -> Markup {
         p role="status"{"Situation lue le "(time(now.timestamp_millis(),&b.state.time_zone,"%d/%m/%Y %H:%M:%S"))" · "(&b.state.time_zone)}
         div.info-panel{
             @if b.clock_enabled{"Sans entrée enregistrée, la présence reste à confirmer. Chaque état ci-dessous indique sa source."}
-            @else{"Le pointage est désactivé pour cette équipe. Les services publiés, les absences confirmées et les traces existantes restent consultables."}
+            @else{"Le pointage est désactivé pour cette équipe. Les services publiés, les absences confirmées et les traces existantes restent visibles. Aucune entrée manquante n’est déduite du planning."}
         }
         div.now-counts{
             @let working=count(TeamNowState::Working);
             @let paused=count(TeamNowState::Break);
-            section{(icons::icon("UsersRound"))h2{"Sessions ouvertes ici"}
+            section{h2{"Sessions ouvertes ici"(icons::icon("UsersRound"))}
                 strong id="now-open"{(working+paused)}
                 p id="now-present"{(working)" en service · "(paused)" en pause"}
             }
-            section{(icons::icon("Clock3"))h2{"Attendus sans entrée"}
+            section{h2{"Attendus sans entrée"(icons::icon("Clock3"))}
                 strong id="now-expected"{(count(TeamNowState::Expected))}p{"Selon le planning publié"}
             }
-            section{(icons::icon("ClipboardPlus"))h2{"Corrections en attente"}
+            section{h2{(icons::icon("ClipboardCheck"))"Corrections en attente"}
                 strong id="now-pending"{(people.iter().map(|r|r.pending_corrections).sum::<usize>())}
                 p{"Personnes de la sélection"}
             }
@@ -401,7 +401,9 @@ fn board(b: &Board, f: &Filters, now: DateTime<Utc>, queue: Markup) -> Markup {
             }
         }
         p.now-results aria-live="polite"{
-            "Personnes affichées · " span id="now-visible"{(visible)}" sur "(b.state.rows.len())" dans l’équipe. Les compteurs suivent la recherche. Le filtre d’état réduit la liste."
+            span id="now-visible"{(visible)}" "
+            span id="now-caption"{(if visible > 1 { "personnes affichées" } else { "personne affichée" })}
+            " sur "(b.state.rows.len())" dans l’équipe. Les compteurs suivent la recherche. Le filtre d’état réduit la liste."
         }
         div id="team-people" role="region" aria-label="Situation des personnes"{
             p role="status" hidden[visible!=0]{
@@ -440,7 +442,9 @@ pub(super) async fn page(
     sqlx::query("SET LOCAL statement_timeout='20s'").execute(&mut *tx).await?;
     let b = load(&mut tx, &u, f.team_id.as_deref(), now).await?;
     let queue = match timestatement::get_review_queue(&mut tx, &u, &b.team, &f, now).await {
-        Ok(q) => clock_review::panel(&b.team.id, &q.filters, &q.paginated, q.checked_days, q.exports_enabled),
+        Ok(q) => {
+            clock_review::panel(&b.team.id, &b.team.name, &q.filters, &q.paginated, q.checked_days, q.exports_enabled)
+        }
         Err(Problem(_, _, _, Some("feature_disabled"))) => html! {},
         Err(Problem(s, _, msg, _)) if s.is_client_error() => html! {section id="pointages-a-examiner"{
             h2{"Pointages à examiner"}p role="alert"{(msg)}

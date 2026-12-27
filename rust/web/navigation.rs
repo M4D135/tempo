@@ -314,7 +314,7 @@ pub(super) async fn panel(c: &Config, u: &User, h: &HeaderMap, path: &str) -> Re
         }
         div.navtools{
           a href="/profil" title="Profil" aria-current=[selected(path,"/profil").then_some("page")]{(icon("UserCircle"))span{"Profil"}}
-          a href="/profil/navigation" title="Réorganiser le menu"{(icon("ArrowDownUp"))span{"Modifier"}}
+          a href="/profil/navigation" title="Réorganiser le menu"{(icon("ArrowDown"))span{"Modifier"}}
           button.secondary id="fold-nav" type="button" aria-controls="sidebar" aria-expanded=((!collapsed).to_string()) title=(if collapsed{"Déployer le menu"}else{"Replier le menu"}) hidden{(icon("PanelLeft"))span{(if collapsed{"Déployer"}else{"Replier"})}}
         }
     };
@@ -345,7 +345,7 @@ pub(super) async fn panel(c: &Config, u: &User, h: &HeaderMap, path: &str) -> Re
           @else if a.permissions.contains("audit.view"){a.phoneonly href="/admin/audit" aria-label="Journal d’audit" title="Journal d’audit"{(icon("ScrollText"))}}
           a.bell href="/notifications" aria-label=(format!("Notifications · {} non lues",counters.unread_notifications)) title="Notifications"{(icon("Bell")) @if counters.unread_notifications>0{span.count{(counters.unread_notifications)}}}
           button.scheme type="button" aria-label="Passer en mode clair" hidden{(icon("Sun"))(icon("Moon"))}
-          button.secondary id="fullscreen" type="button" title="Plein écran" aria-label="Plein écran" hidden{(icon("Maximize"))(icon("Minimize"))}
+          button.secondary id="fullscreen" type="button" title="Plein écran" aria-label="Plein écran" hidden{(icon("Expand"))(icon("Shrink"))}
           button.secondary id="account-menu" type="button" popovertarget="account-panel" aria-label="Menu utilisateur"{(portrait)span{(u.display.as_ref().unwrap_or(&u.first))}(icon("ChevronDown"))}
           div id="account-panel" popover{
             a.profilelink href="/profil"{(icon("UserCircle"))"Profil et préférences"}

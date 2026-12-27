@@ -230,7 +230,7 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
                         details{summary{"Catalogue des congés familiaux"}p{"Référence du "(FAMILY_LEAVE_VERIFIED_ON)"."}
                             ul{@for e in FAMILY_LEAVE_CATALOG{li{(e.code)" · "(e.label)" · "(e.max_days)" j"}}}
                         }
-                        form method="post" action=(PATH){button.secondary name="action" value="family"{"Charger le catalogue légal (événements familiaux)"}}
+                        form method="post" action=(PATH){button.secondary name="action" value="family"{(icons::icon("BookOpen"))span{"Charger le catalogue légal (événements familiaux)"}}}
                     }
                 }@else{p{"Consultation seule. Modifier les règles exige les droits sur les types et les politiques."}}
                 div.editor-pick.type-list role="group" aria-label="Type d’absence"{

@@ -1987,6 +1987,9 @@ async fn current_team_scope_clock_and_search() {
     assert!(none.body.contains("Tous les états · 0") && !none.body.contains("Hélène Test"));
     let all = get(&t.app, "/equipe-maintenant?filter=&query=helene", &t.manager_cookie).await;
     assert!(all.body.contains("Hélène Test"));
+    assert!(all.body.contains(r#"id="now-caption">personne affichée</span>"#));
+    assert!(all.body.contains("Repères de durée du travail"));
+    assert!(all.body.contains("6 h de travail sans pause de 20 min"));
     assert_eq!(get(&t.app, "/equipe-maintenant?filter=inconnu", &t.manager_cookie).await.status, 400);
     let p = get(&t.app, "/pointage", &t.cookie).await;
     let form =
@@ -2587,6 +2590,9 @@ async fn holiday_catalogs_preserve_manual_days_and_switch_school_zone() {
     assert_eq!(save("operation=school-zone&zone=B").await.status, 303);
     let updated = get(&t.app, path, &t.manager_cookie).await;
     assert!(updated.body.contains(r#"id="school-zone""#));
+    assert!(updated.body.contains(r#"aria-label="Nom de la période""#));
+    assert!(updated.body.contains(r#"aria-label="Premier jour""#));
+    assert!(updated.body.contains(r#"aria-label="Dernier jour""#));
     assert!(updated.body.contains(r#"value="B" selected"#));
     assert!(updated.body.contains(r#"name="operation" value="school-zone""#));
     let c = config(&test_url(), "300");
@@ -3106,6 +3112,10 @@ async fn calendar_displays_markers_and_privacy() {
             }
             if matches!(display, "planning" | "compact") {
                 assert_eq!(r.body.contains("Présents M/A"), matches!(period, "mois" | "semaine"));
+                assert_eq!(
+                    r.body.contains(r#"<tfoot><tr class="daily-totals">"#),
+                    display == "compact" && matches!(period, "mois" | "semaine")
+                );
             }
             assert!(r.body.contains(&format!("value=\"{period}\" selected")));
             assert!(r.body.contains(&format!("value=\"{display}\" selected")));

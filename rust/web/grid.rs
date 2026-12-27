@@ -94,6 +94,7 @@ pub(super) struct Grid {
     pub cells: Vec<Vec<[Cell; 2]>>,
     pub totals: Vec<[Count; 2]>,
     pub markers: Vec<CalendarHolidayMarker>,
+    pub portraits: HashMap<String, maud::Markup>,
 }
 impl Grid {
     pub fn filter(&self, search: &str, pending: bool) -> Vec<usize> {
@@ -231,6 +232,8 @@ pub(super) async fn load(
     let own = !scope.global() && scope.ids.is_empty();
     let rows = sqlx::query(
         r#"SELECT u.id,coalesce(u."displayName",u."firstName"||' '||u."lastName") AS name,u."primaryTeamId",
+ u."avatarColor" AS color, CASE WHEN u."avatarImage" IS NULL THEN 'EMOJI' ELSE 'IMAGE' END AS kind,
+ u."avatarEmoji" AS value, u."avatarZoom", u."avatarOffsetX", u."avatarOffsetY",
  CASE WHEN $7 AND u."birthdayVisible" THEN u."birthDate" END AS birth, u."temporaryContract" AND $8 AS temporary,
  u."siteId",s."holidayCalendarId",v.id AS schedule,u."workScheduleId",
  m."teamId",m."startDate"::date AS a,m."endDate"::date AS b
@@ -274,6 +277,7 @@ pub(super) async fn load(
     let mut members = Vec::<Member>::new();
     let mut sites = Vec::new();
     let mut births = Vec::new();
+    let mut portraits = HashMap::new();
     for row in rows {
         let id: String = row.try_get("id")?;
         if members.last().is_none_or(|m| m.person.id != id) {
@@ -294,6 +298,9 @@ pub(super) async fn load(
                 None
             });
             births.push(row.try_get::<Option<String>, _>("birth")?);
+            if matches!(purpose, Purpose::Internal { .. }) {
+                portraits.insert(id.clone(), profile::portrait(&row, false)?);
+            }
             members.push(Member {
                 person: CalendarGroupMember { id, name: row.try_get("name")?, primary_team_id, memberships: vec![] },
                 temporary: row.try_get("temporary")?,
@@ -368,7 +375,7 @@ pub(super) async fn load(
     let days = w.start.iter_days().take_while(|d| *d <= w.end).collect::<Vec<_>>();
     let cells: Vec<_> = members.iter().map(|m| m.project(&days, &plan)).collect();
     let totals = agenda::counts(&cells, days.len(), scope.minimum);
-    Ok(Grid { days, members, cells, totals, markers })
+    Ok(Grid { days, members, cells, totals, markers, portraits })
 }
 
 pub(super) struct Marker {
@@ -400,12 +407,13 @@ pub(super) async fn markers(
         }
     }
     if school {
-        let rows=sqlx::query_as::<_,(String,String,String)>(r#"SELECT p.name,p."startDate",p."endDate" FROM "SchoolHolidayPeriod" p JOIN "Organization" o ON o.id=p."organizationId" AND p.zone=o."schoolHolidaysZone"
+        let rows=sqlx::query_as::<_,(String,String,String,String)>(r#"SELECT p.name,p."startDate",p."endDate",p.zone FROM "SchoolHolidayPeriod" p JOIN "Organization" o ON o.id=p."organizationId" AND p.zone=o."schoolHolidaysZone"
  WHERE o.id=$1 AND p."startDate"<=$3 AND p."endDate">=$2 ORDER BY p."startDate",p.name"#)
  .bind(&u.org).bind(w.start.to_string()).bind(w.end.to_string()).fetch_all(&mut *tx).await?;
+        let zone = rows.first().and_then(|row| crate::school::SchoolHolidayZone::parse(&row.3));
         let periods = rows
             .into_iter()
-            .map(|(name, a, b)| {
+            .map(|(name, a, b, _)| {
                 Ok(crate::school::SchoolHolidayPeriodSeed { name, start_date: day(&a)?, end_date: day(&b)? })
             })
             .collect::<Result<Vec<_>>>()?;
@@ -413,7 +421,11 @@ pub(super) async fn markers(
             &periods,
             crate::school::SchoolHolidayWindow { start: w.start, end: w.end },
         ) {
-            dates.entry(d).or_default().push(Marker { label: name, text: None, kind: "Vacances scolaires" });
+            dates.entry(d).or_default().push(Marker {
+                label: name,
+                text: zone.map(|z| z.label().to_owned()),
+                kind: "Vacances scolaires",
+            });
         }
     }
     let periods=sqlx::query_as::<_,(String,String,String,Option<String>)>(r#"SELECT p.title,p."startDate",p."endDate",p.description FROM "SensitivePeriod" p

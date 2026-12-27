@@ -40,6 +40,7 @@ fn key(v: impl serde::Serialize) -> String {
 
 pub(super) fn panel(
     team: &str,
+    team_name: &str,
     filters: &AttendanceReviewFilters,
     result: &PaginatedAttendanceReview,
     checked: usize,
@@ -56,9 +57,16 @@ pub(super) fn panel(
         )
     };
     html! {
-        section id="pointages-a-examiner"{
-            h2{"Pointages à examiner"}
-            p{(checked)" journées examinées · "(result.total)" résultats"}
+        section id="pointages-a-examiner" aria-labelledby="review-title"{
+            @let guides=crate::attendance_time::ATTENDANCE_WORKING_TIME_GUIDES;
+            h2 id="review-title"{(icons::icon("ClipboardList"))"Pointages à examiner"}
+            p{(team_name)" · du "(filters.from.format("%d/%m/%Y"))" au "(filters.to.format("%d/%m/%Y"))". Les services encore en cours au planning ne sont pas signalés comme sorties à vérifier."}
+            p.review-guides{
+                "Repères de durée du travail pour une journée de plus de "(guides.max_day_minutes/60)" h, "
+                (guides.break_due_minutes/60)" h de travail sans pause de "(guides.min_break_minutes)" min, un repos de moins de "
+                (guides.min_rest_minutes/60)" h ou une semaine de plus de "(guides.max_week_minutes/60)" h. "
+                "Ces aides à l’examen sont calculées sur les pointages terminés et ne bloquent aucune validation."
+            }
             form method="get" action="/equipe-maintenant#pointages-a-examiner"{
                 input type="hidden" name="teamId" value=(team);
                 label{"Du" input type="date" name="reviewFrom" value=(filters.from) required;}
@@ -75,6 +83,7 @@ pub(super) fn panel(
             @if exports{
                 p{a href=(format!("/api/v1/exports/pointage?teamId={}&from={}&to={}",clocking::url_encode(team),filters.from,filters.to)){"Décompte de toute l’équipe (.csv)"}}
             }
+            p{(checked)" journées examinées · "(result.total)" résultats"}
             @if result.rows.is_empty(){p{"Aucune journée à examiner dans cette sélection."}}
             @for r in &result.rows{
                 article{

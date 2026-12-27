@@ -181,6 +181,17 @@ fn period_title(v: &View) -> &'static str {
         CalendarPeriod::Annee => " de l’année",
     }
 }
+fn daily_totals(v: &View) -> Markup {
+    html! {
+    tr.daily-totals{th scope="row"{"Présents M/A"}@for totals in &v.data.totals{
+        td{div.halves{@for c in totals{
+            span.error[c.short()] title={(c.present())" présents sur "(c.scheduled)", "(c.pending)" en attente, minimum "(c.required)}{
+                @if c.scheduled==0{"–"}@else{(c.present())}
+            }
+        }}}
+    }}
+    }
+}
 fn table(v: &View, links: &[String]) -> Result<Markup> {
     let wide = is_wide_calendar_choice(&v.base.choice);
     let compact = v.base.choice.display == CalendarDisplay::Compact;
@@ -235,7 +246,7 @@ fn table(v: &View, links: &[String]) -> Result<Markup> {
             agenda::Threshold::Percent(n)=>{span{"Couverture minimale : " strong{(n)" %"}}}
             _=>{}
         }
-        @if v.data.days.contains(&v.today){button.secondary id="grid-today" hidden type="button"{"Aller à aujourd’hui"}}
+        @if v.data.days.contains(&v.today){button.secondary id="grid-today" hidden type="button"{(icons::icon("LocateFixed"))"Aller à aujourd’hui"}}
     }
     div.scroll tabindex="0" role="region" aria-label="Planning des équipes"{
     table class=(if compact{"cal compact"}else{"cal"}) {
@@ -248,10 +259,11 @@ fn table(v: &View, links: &[String]) -> Result<Markup> {
     th scope="col" .today[days.contains(&v.today)] .vacation[marked("Vacances scolaires")] .holiday[marked("Férié")]{
     a href=(href){
         @if wide{(label)}
+        @else if compact{(weekday(days[0]))". "(days[0].day())}
         @else{(days[0].day()) small{(weekday(days[0]).to_lowercase())"."}}
     }
-    @if marked("Férié"){small{"Férié"}}
-    @if marked("Vacances scolaires"){small title="Vacances scolaires"{"Vac."}}
+    @if marked("Férié"){small.holiday-title{(icons::icon("PartyPopper"))"Férié"}}
+    @if marked("Vacances scolaires"){small.school-title title="Vacances scolaires"{(icons::icon("GraduationCap"))"Vac."}}
     @if marked("Événement") || marked("Anniversaire") || marked("Période sensible"){span title="Repère du calendrier"{" •"}}
     }
     }}
@@ -265,21 +277,17 @@ fn table(v: &View, links: &[String]) -> Result<Markup> {
         }
       }
     }
-    tr.half-labels{th scope="row"{"Demi-journée"}@for _ in &v.data.days{td{div.halves{span{"M"}span{"A"}}}}}
-    tr.daily-totals{th scope="row"{"Présents M/A"}@for totals in &v.data.totals{
-        td{div.halves{@for c in totals{
-            span.error[c.short()] title={(c.present())" présents sur "(c.scheduled)", "(c.pending)" en attente, minimum "(c.required)}{
-                @if c.scheduled==0{"–"}@else{(c.present())}
-            }
-        }}}
-    }}
+    tr.half-labels{th scope="row"{(if compact&&v.create{"Sélection M/A"}else{"Demi-journée"})}@for _ in &v.data.days{td{div.halves{span{"M"}span{"A"}}}}}
+    @if !compact{(daily_totals(v))}
     }}
     @for group in positions(v){
     tbody{tr class=[(v.scope.selected.team_id.as_deref()==Some(&group.id)).then_some("single-group")]{th scope="rowgroup" colspan=(columns.len()+1){(&group.name)" · "(group.placements.len())}}
     @for place in &group.placements{
     @let j=index[&place.member.id];
     @let m=&v.data.members[j];
-    tr{th scope="row"{(member(m))
+    tr{th scope="row"{
+    @if let Some(face)=v.data.portraits.get(&m.person.id){(face)}
+    (member(m))
     @if place.secondary{span.meta{" · renfort"}}
     @if !place.also_in.is_empty(){div.meta{"Également dans "(place.also_in.join(", "))}}
     }
@@ -301,6 +309,7 @@ fn table(v: &View, links: &[String]) -> Result<Markup> {
     }
     }}
     }
+    @if compact&&!wide{tfoot{(daily_totals(v))}}
     }
     }
     p.meta{"P présent · A absent · NV en attente · F férié · – repos · · hors équipe. "(PENDING_LEAVE_LEGEND)}
@@ -509,12 +518,17 @@ pub(super) fn body(v: &View) -> Result<Markup> {
                 @let ranges=marker_ranges(v,kind);
                 @if !ranges.is_empty(){
                     div class=(style){
-                        strong{(label)}
+                        @let school=kind=="Vacances scolaires";
+                        strong{
+                            (icons::icon(if school{"GraduationCap"}else{"PartyPopper"}))(label)
+                            @if school&&let Some(zone)=&ranges[0].2.text{span{"· "(zone)}}
+                        }
                         @for (start,end,m) in ranges{
                             a href=(&links[start]) title=[m.text.as_deref()]{
-                                (v.data.days[start].format("%d/%m"))
-                                @if start!=end{" → "(v.data.days[end].format("%d/%m"))}
-                                " "(m.label)
+                                @if school{(m.label)" "}
+                                b{(v.data.days[start].format("%d/%m"))
+                                @if start!=end{" → "(v.data.days[end].format("%d/%m"))}}
+                                @if !school{" "(m.label)}
                             }
                         }
                     }

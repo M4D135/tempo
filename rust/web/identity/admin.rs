@@ -61,7 +61,7 @@ async fn display(c: &Config, u: &User, message: Option<&str>) -> Result<Response
                             span{"Dernière activité : "(crate::web::home::short_date(updated.0.and_utc().with_timezone(&u.zone).date_naive()))}
                         }
                     }}
-                    @if total-linked>10{p{(total-linked-10)" autre(s) compte(s) non rattaché(s), liste limitée aux 10 premiers."}}
+                    @if total-linked>10{p{(total-linked-10)" autre(s) compte(s) non rattaché(s), liste limitée aux dix premiers."}}
                 }
             }
             @if c.environment=="dev"&&!c.identity.host&&founder{
