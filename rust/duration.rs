@@ -150,6 +150,26 @@ mod tests {
     use super::*;
 
     #[test]
+    fn only_listed_half_days_can_be_charged() {
+        let span = Period {
+            start_date: "2031-02-11".parse().unwrap(),
+            end_date: "2031-02-13".parse().unwrap(),
+            start_part: Part::Full,
+            end_part: Part::Full,
+        };
+        let wednesday = ScheduleDay { weekday: 3, working: true, morning_working: true, afternoon_working: false };
+        let result = compute(span, &[wednesday], &BTreeSet::new()).unwrap();
+        assert_eq!(result.calendar_days, 3);
+        assert_eq!(result.charged_days, 0.5);
+        assert_eq!(result.non_working_skipped, 2);
+        assert_eq!(result.breakdown[0].reason, Reason::NotScheduled);
+        assert_eq!(result.breakdown[2].reason, Reason::NotScheduled);
+        let holidays = BTreeSet::from(["2031-02-12".parse().unwrap()]);
+        assert_eq!(compute(span, &[wednesday], &holidays).unwrap().charged_days, 0.);
+        assert_eq!(compute(span, &[], &BTreeSet::new()).unwrap().charged_days, 0.);
+    }
+
+    #[test]
     fn part_time_over_new_year() {
         let range = Period {
             start_date: "2026-12-31".parse().unwrap(),

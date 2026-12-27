@@ -11,14 +11,14 @@ pub(in crate::web) struct Options {
 pub(super) fn coverage(team: Option<&Team>) -> Markup {
     let percent = team.is_some_and(|t| t.coverage_threshold_type == "PERCENT");
     html! {
-            fieldset{
+            fieldset.team-thresholds{
                 legend{"Couverture minimale"}
                 label{"Type de seuil" select name="coverageThresholdType"{
-                    option value="ABSOLUTE" selected[!percent]{"Effectif"}
-                    option value="PERCENT" selected[percent]{"Pourcentage"}
+                    option value="ABSOLUTE" selected[!percent]{"Nombre de personnes"}
+                    option value="PERCENT" selected[percent]{"Pourcentage de l’effectif planifié"}
                 }}
-                label{"Personnes disponibles" input type="number" min="0" max="500" name="minimumAvailable" required value=(team.map_or(0,|t|t.minimum_available));}
-                label{"Pourcentage de disponibilité" input type="number" min="0" max="100" name="minimumAvailablePercent" required value=(team.map_or(0,|t|t.minimum_available_percent));}
+                label{"Minimum de personnes disponibles" input type="number" min="0" max="500" name="minimumAvailable" required value=(team.map_or(0,|t|t.minimum_available));}
+                label{"Pourcentage minimum disponible" input type="number" min="0" max="100" name="minimumAvailablePercent" required value=(team.map_or(0,|t|t.minimum_available_percent));}
                 label{"Contrôle" select name="coverageMode"{@for (code,title) in [("OFF","Désactivé"),("WARN","Avertissement"),("BLOCK","Blocage")]{
                     option value=(code) selected[team.map_or("WARN",|t|t.coverage_mode.as_str())==code]{(title)}
                 }}}
@@ -61,9 +61,14 @@ fn form(team: Option<&Team>, people: &[(String, String, bool)]) -> Markup {
                 (person("continuityOwnerId","Référent",editor("OWNER")))
                 (person("continuityDeputyId","Suppléant",editor("DEPUTY")))
             }
-            label{"Couleur" input name="color" type="color" value=(team.map_or("#5B5BD6",|t|&t.color));}
-            label{input name="active" type="checkbox" checked[team.is_none_or(|t|t.active)];" Équipe active"}
+            @let color=team.map_or("#3b82f6",|t|&t.color);
+            div.team-color{
+                label for="team-color"{"Couleur"}
+                div{input id="team-color" name="color" type="color" value=(color);
+                    output for="team-color"{(color.to_ascii_uppercase())}}
+            }
             (coverage(team))
+            label{input name="active" type="checkbox" checked[team.is_none_or(|t|t.active)];" Équipe active"}
             button{@if team.is_some(){"Enregistrer les modifications"}@else{"Créer l’équipe"}}
         }
     }

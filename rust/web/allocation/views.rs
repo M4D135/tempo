@@ -25,13 +25,29 @@ pub(super) fn preview(a: &Allocation, d: &Distribution) -> Markup {
 pub(in crate::web) struct Selection {
     u: Option<String>,
 }
-fn common(types: &[(String, String)], year: i32, day: NaiveDate, scope: Option<Markup>) -> Markup {
+fn common(types: &[(String, String)], period: crate::period::Period, day: NaiveDate, scope: Option<Markup>) -> Markup {
+    let year = period.year(day);
     let single = scope.is_none();
     html! {
         input type="hidden" name="clientRequestId" value=(Uuid::new_v4());
         label{"Type" select name="leaveTypeId" required{@for (id,name) in types{option value=(id){(name)}}}}
-        label{"Exercice (année de début)" input type="number" min="2000" max="2100" name="year" required value=(year);}
-        label{(if single{"Date d’effet"}else{"Date d’attribution"}) input type="date" name="effectiveDate" required[single] value=(day);}
+        label{"Exercice (année de début)"
+            @if single{
+                input type="number" min="2000" max="2100" name="year" required value=(year);
+            }@else{
+                select name="year" id="allocation-year" required{
+                    @for y in year-1..=year+1{
+                        @if let Ok((start,end))=period.bounds(y){
+                            option value=(y) selected[y==year] data-start=(start) data-limit=(day.clamp(start,end)){(y)}
+                        }
+                    }
+                }
+            }
+        }
+        label{(if single{"Date d’effet"}else{"Date d’attribution"})
+            input type="date" id=[(!single).then_some("allocation-date")] name="effectiveDate" required[single] value=(day);
+            @if !single{small id="allocation-future" hidden{"Exercice futur : le début de période est accepté pour le préfinancer."}}
+        }
         @if let Some(select)=scope{(select)}
         label{(if single{"Jours"}else{"Jours / personne"}) input type="number" placeholder="Ex. 25 ou 2,5" name="quantity" step="0.5" min=[(!single).then_some("0.5")] max=[(!single).then_some("366")] required;}
         label{"Justification " span.required aria-hidden="true"{"*"}
@@ -106,7 +122,7 @@ pub(in crate::web) async fn page(
                             label{"Périmètre" select name="teamId" id="allocation-target"{option value=""{"Tous les actifs ("(users.len())")"}
                                 option value="selection"{"Choisir plusieurs personnes"}@for (id,name) in &teams{option value=(id){(name)}}}}
                         };
-                        (common(&types,year,today,Some(scope)))
+                        (common(&types,period,today,Some(scope)))
                         fieldset id="allocation-users"{
                             legend{"Bénéficiaires · " output id="allocation-count"{"0"}" sélectionné(s)"}
                             label{"Rechercher une personne ou une équipe" input type="search" id="allocation-search";}
@@ -147,7 +163,7 @@ pub(in crate::web) async fn page(
                 @if p.contains("balance.adjust"){
                     details{summary{"Corriger un solde"}form.form method="post" action=(PATH){
                         input type="hidden" name="userId" value=(id);
-                        (common(&types,year,today,None))
+                        (common(&types,period,today,None))
                         label{input type="checkbox" name="allowProtectedPeriod";"Confirmer une correction exceptionnelle sur un solde gelé"}
                         button name="action" value="adjust"{"Inscrire la correction"}
                     }}

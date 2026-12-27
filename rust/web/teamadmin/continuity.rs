@@ -30,8 +30,14 @@ pub(in crate::web) async fn page(State(app): State<App>, Extension(u): Extension
         "Continuité d’activité",
         html! {
             (crate::web::pages::back_to_admin())h1{"Continuité d’activité"}
-            p{"Définissez l’effectif ou le pourcentage minimum de personnes disponibles pendant les absences."}
-            @if teams.is_empty(){p{"Aucune équipe active ne vous est attribuée."}}
+            p{"Réglez les seuils des activités dont vous êtes responsable ou suppléant."}
+            @if teams.is_empty(){
+                div.empty-mail.continuity-empty{
+                    (crate::web::icons::icon("ShieldCheck"))
+                    h2{"Aucune activité assignée"}
+                    p{"Un administrateur peut vous désigner responsable ou suppléant d’une activité."}
+                }
+            }
             @for t in &teams{
                 section{h2{(views::badge(t))(&t.name)}
                     @if t.manager_id.as_deref()==Some(&u.id){p{"Responsable de l’équipe"}}

@@ -301,7 +301,7 @@ pub(in crate::web) async fn overrides(
     let role: &str = account.try_get("role")?;
     let protected: bool = account.try_get("isSuperAdmin")?;
     let legacy: bool = account.try_get("legacy")?;
-    let avatar = crate::web::profile::portrait(&account, false)?;
+    let avatar = crate::web::profile::menu_portrait(&account)?;
     let roles = assigned(&mut tx, &u.org, &person).await?;
     let override_list = sqlx::query_as::<_, (String, String)>(
         r#"SELECT permission,effect::text FROM "UserPermissionOverride" WHERE "userId"=$1"#,

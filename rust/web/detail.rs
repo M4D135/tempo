@@ -223,7 +223,7 @@ async fn read(c: &Config, u: &User, id: &str, channel: PrivateReasonChannel) -> 
     let detail = Detail {
         can_read_balance,
         profile: if channel == PrivateReasonChannel::Page {
-            profile::portrait(&row, false)?
+            profile::menu_portrait(&row)?
         } else {
             html! {}
         },

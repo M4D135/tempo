@@ -670,7 +670,7 @@ pub(super) async fn review(
           section.adjustment-review{
             div.adjustment-person{
                 div{
-                    (profile::portrait(&r,false)?)
+                    (profile::menu_portrait(&r)?)
                     div{
                         span{"Correction de solde"}
                         h1{(r.try_get::<&str,_>("name")?)}
@@ -702,15 +702,15 @@ pub(super) async fn review(
             @if let Some(comment)=r.try_get::<Option<&str>,_>("decisionComment")?{p{(comment)}}
           }
           @if assigned && !owner && pending{
-            section.adjustment-choice{
+            section.adjustment-choice.leave-decision{
               h2{(icons::icon("Scale"))"Votre décision"}
               form method="post" action={"/validations/ajustements/"(id)}{
                 input type="hidden" name="version" value=(r.try_get::<i32,_>("version")?);
-                label{"Commentaire " span{"(obligatoire en cas de refus)"}
-                    textarea name="comment" rows="3" maxlength="2000" placeholder="Un mot pour accompagner votre décision…"{}}
-                div{
+                label for="balance-adjustment-decision"{"Commentaire" span{" (obligatoire en cas de refus)"}}
+                textarea id="balance-adjustment-decision" name="comment" rows="3" maxlength="2000" placeholder="Un mot pour accompagner votre décision…"{}
+                div.decision-options{
                     button name="decision" value="approve"{(icons::icon("Check"))"Approuver la correction"}
-                    button name="decision" value="reject"{(icons::icon("X"))"Refuser"}
+                    button.reject name="decision" value="reject"{(icons::icon("X"))"Refuser"}
                 }
               }
             }

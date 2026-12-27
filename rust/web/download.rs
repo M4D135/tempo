@@ -266,12 +266,14 @@ async fn balances(tx: &mut PgConnection, u: &User) -> Result<File> {
     let (cfg, _) = calculation::org_period(tx, &u.org).await?;
     let year = cfg.year(Utc::now().with_timezone(&u.zone).date_naive());
     let start = cfg.bounds(year).map_err(|_| Problem::internal())?.0.to_string();
+    // À courriel égal, suivre l’ordre configuré des types. Le code départage
+    // les types de même rang sans dépendre des identifiants de création.
     let rows=sqlx::query(r#"SELECT a.id,p.email,p."firstName"||' '||p."lastName" AS name,l.label,a."periodEnd",t.type::text,sum(t.quantity)::float8 AS qty
        FROM "LeaveBalanceAccount" a JOIN "User" p ON p.id=a."userId" AND p."organizationId"=$1
        JOIN "LeaveType" l ON l.id=a."leaveTypeId" AND l."organizationId"=$1
        LEFT JOIN "LeaveBalanceTransaction" t ON a.id=t."accountId"
        WHERE p.status='ACTIVE' AND l."requiresBalance" AND a."periodStart"=$2
-       GROUP BY a.id,p.id,l.id,t.type ORDER BY lower(p.email),l.id,a.id"#)
+       GROUP BY a.id,p.id,l.id,t.type ORDER BY lower(p.email),l."sortOrder",l.code,a.id"#)
        .bind(&u.org).bind(&start).fetch_all(tx).await?;
     let mut groups = indexmap::IndexMap::new();
     for row in &rows {

@@ -305,7 +305,7 @@ pub(super) async fn load(
             });
             births.push(row.try_get::<Option<String>, _>("birth")?);
             if matches!(purpose, Purpose::Internal { .. }) {
-                portraits.insert(id.clone(), profile::portrait(&row, false)?);
+                portraits.insert(id.clone(), profile::menu_portrait(&row)?);
             }
             members.push(Member {
                 person: CalendarGroupMember { id, name: row.try_get("name")?, primary_team_id, memberships: vec![] },

@@ -641,16 +641,14 @@ fn recipients(root: Element) -> Result {
     each(&list, "input", |radio| radio.set_attribute("tabindex", "-1"))?;
     picker.close()?;
     search.remove_attribute("hidden")?;
-    if list.query_selector("input:checked")?.is_some() {
-        picker.choose()?
-    } else {
-        // La mise au point initiale laisse le formulaire entier visible.
-        // La saisie, le clic ou les flèches ouvrent les suggestions.
-        search.focus()?;
-    }
     for event in ["focus", "input", "click"] {
         let p = picker.clone();
         listen(&search, event, move |_: Event| p.open(0))?;
+    }
+    if list.query_selector("input:checked")?.is_some() {
+        picker.choose()?
+    } else {
+        search.focus()?;
     }
     let p = picker.clone();
     listen(&search, "keydown", move |e| p.key(e))?;
@@ -702,6 +700,40 @@ fn adjustment(form: Element) -> Result {
     changed(&form)
 }
 
+// Le HTML seul associe chaque radio au formulaire qui la suit. Une fois
+// le sélecteur actif, les formulaires occupent leur propre ligne de grille.
+fn leave_types(settings: Element) -> Result {
+    let list = get(&settings, ".type-list")?;
+    let mut panels = Vec::new();
+    each(&list, "section", |panel| {
+        let choice = input(&panel.previous_element_sibling().ok_or(JsValue::NULL)?, "selected-type")?;
+        let privacy = get(&panel, "select[name=privacyLevel]")?.dyn_into::<HtmlSelectElement>()?;
+        let rest = input(&panel, "countsAsRest")?;
+        let source = privacy.clone();
+        let sync = move |_: Event| {
+            let private = source.value() != "PUBLIC";
+            if private {
+                rest.set_checked(false);
+            }
+            rest.set_disabled(private);
+            rest.parent_element().ok_or(JsValue::NULL)?.toggle_attribute_with_force("hidden", private)?;
+            Ok(())
+        };
+        sync(Event::new("change")?)?;
+        listen(&privacy, "change", sync)?;
+        settings.append_child(&panel)?;
+        panels.push((choice, panel));
+        Ok(())
+    })?;
+    let select = move |_: Event| {
+        for (radio, panel) in &panels {
+            panel.toggle_attribute_with_force("hidden", !radio.checked())?;
+        }
+        Ok(())
+    };
+    select(Event::new("change")?)?;
+    listen(&list, "change", select)
+}
 fn bind_color(root: Element) -> Result {
     let fallback = root.get_attribute("data-default").ok_or(JsValue::NULL)?;
     let color = get(&root, "input[name]")?.dyn_into::<HtmlInputElement>()?;
@@ -875,6 +907,20 @@ pub(super) fn setup(doc: &Document) -> Result {
         decisions(doc, bar)?
     }
     each(&main, "form.rotation", groups)?;
+    each(&main, ".team-color, .type-color", |root| {
+        let color = input(&root, "color")?;
+        let swatch = color.clone();
+        let value = get(&root, "output, code")?;
+        let upper = value.tag_name() == "OUTPUT";
+        listen(&color, "input", move |_: Event| {
+            let text = swatch.value();
+            value.set_text_content(Some(&if upper { text.to_ascii_uppercase() } else { text }));
+            Ok(())
+        })
+    })?;
+    if let Some(settings) = main.query_selector(".type-settings")? {
+        leave_types(settings)?;
+    }
     if let Some(form) = main.query_selector("form.features:has(.feature-count)")? {
         feature_totals(&form)?;
         get(&main, "#feature-filter")?.set_attribute("hidden", "")?;

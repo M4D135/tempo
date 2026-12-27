@@ -230,7 +230,7 @@ pub(super) async fn compose(State(app): State<App>, Extension(u): Extension<Opti
                         @for (i,row) in users.iter().enumerate(){
                             label id={"recipient-"(i)}{
                                 input type="radio" name="recipientId" required value=(row.try_get::<&str,_>("id")?);
-                                (profile::portrait(row,false)?)
+                                (profile::menu_portrait(row)?)
                                 span{(row.try_get::<&str,_>("name")?)}
                                 small{(row.try_get::<&str,_>("email")?)}
                             }

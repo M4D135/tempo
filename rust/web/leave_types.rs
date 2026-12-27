@@ -178,11 +178,13 @@ fn form(t: &Value, p: &Value, write: bool) -> Markup {
                     label{"Ordre" input type="number" name="sortOrder" min="0" max="999" value="100";}
                 }
                 label{"Libellé" input name="label" maxlength="80" required value=(t["label"].as_str().unwrap_or_default());}
-                label{"Couleur" input name="color" type="color" value=(t["color"].as_str().unwrap_or("#5b5bd6"));}
+                @let color=t["color"].as_str().unwrap_or("#5b5bd6");
+                label{"Couleur" span.type-color{input name="color" type="color" value=(color);code{(color)}}}
                 label{"Description" textarea name="description" maxlength="300"{(t["description"].as_str().unwrap_or_default())}}
-                label{"Confidentialité" select name="privacyLevel"{@for (k,label) in [("PUBLIC","Public"),("MASKED","Masqué"),("SENSITIVE","Sensible")]{
+                label{"Confidentialité" select name="privacyLevel"{@for (k,label) in [("PUBLIC","Publique — l’équipe voit le type"),("MASKED","Masquée — l’équipe voit « Absent »"),("SENSITIVE","Sensible — masquée + motif réservé à l’administration")]{
                     option value=(k) selected[t["privacyLevel"]==k]{(label)}
                 }}}
+                @if code.is_some(){label{"Délai de prévenance (jours)" input type="number" name="minimumNoticeDays" min="0" max="365" required value=(p["minimumNoticeDays"].as_i64().unwrap_or_default());}}
                 label{input type="checkbox" name="requiresBalance" checked[t["requiresBalance"]==true];"Utilise un solde"}
                 label{input type="checkbox" name="countsAsRest" checked[t["countsAsRest"]==true];"Compter dans les pauses planifiées"}
                 @if code.is_some(){
@@ -191,7 +193,6 @@ fn form(t: &Value, p: &Value, write: bool) -> Markup {
                     label{input type="checkbox" name="balanceRequired" checked[p["balanceRequired"]!=false];"Contrôler le solde"}
                     label{input type="checkbox" name="allowNegative" checked[p["allowNegative"]==true];"Autoriser un solde négatif"}
                     label{input type="checkbox" name="reserveOnSubmit" checked[p["reserveOnSubmit"]!=false];"Réserver dès la soumission"}
-                    label{"Préavis minimal en jours" input type="number" name="minimumNoticeDays" min="0" max="365" required value=(p["minimumNoticeDays"].as_i64().unwrap_or_default());}
                     @for (k,label) in [("negativeLimit","Découvert maximal"),("maximumConsecutiveDays","Durée maximale consécutive"),("extraApprovalThresholdDays","Deuxième validation au-delà de"),("carryoverLimit","Plafond de report")]{label{(label)" (jours)" input name=(k) type="number" min="0" max="365" step=(if k=="carryoverLimit"{"0.5"}else{"0.01"}) value=(number(k));}}
                     p{"Laissez le plafond de report vide pour un report illimité. Zéro interdit le report."}
                     @if write{button name="action" value="update"{"Enregistrer le type et sa politique"}}
@@ -223,7 +224,7 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
         html! {
             (crate::web::pages::back_to_admin())h1{"Types d’absence & politiques"}
             p{"Chaque règle est configurable — Tempo applique vos choix, il ne dit pas le droit."}
-            div.type-settings.separate[rows.len()+usize::from(edit)>=6]{
+            div.type-settings{
                 @if edit{
                     div.type-catalog{
                         details{summary title="Catalogue des congés familiaux"{"Le catalogue légal des congés pour événements familiaux (art. L3142-4 : mariage 4 j, naissance 3 j, deuil d’un enfant 12 j…) crée les types absents avec leur durée maximale — sans solde, masqués, sur justification. Rejouable sans doublon."}

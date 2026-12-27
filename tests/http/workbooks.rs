@@ -115,7 +115,11 @@ async fn user_import_is_scoped_atomic_and_manager_order_independent() {
         &[&emp, "A", "B", "EXPLOITATIÔN", "EMPLOYEE", &lead],
         &[&lead, "C", "D", "Inconnue", "responsable", &lead],
     ]);
-    assert_eq!(get(&t.app, path, c).await.status, 200);
+    let page = get(&t.app, path, c).await;
+    assert_eq!(page.status, 200);
+    for column in ["email", "prénom", "nom", "équipe", "manager", "rôle"] {
+        assert!(page.body.contains(&format!("<strong>{column}</strong>")), "{column}");
+    }
     assert_eq!(upload(&t.app, path, &t.cookie, "test.xlsx", &x, &preview).await.status, 403);
     let r = upload(&t.app, path, c, "test.xlsx", &x, &preview).await;
     assert_eq!(r.status, 200);

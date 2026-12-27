@@ -104,25 +104,25 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
                     div{
                         label for="birthday-symbol"{"Emoji d’anniversaire"}
                         div.glyph-picker hidden{
-                            @for emoji in ["🎂","🎉","🥳","🎈","🧁","🎁","✨"]{
-                                button.secondary type="button" data-symbol=(emoji){(emoji)}
+                            @for emoji in ["🎂","🎉","🥳","🎈","🧁","🎁","✨","🎊"]{
+                                button.secondary type="button" aria-label=(format!("Emoji {emoji}")) data-symbol=(emoji){(emoji)}
                             }
                         }
                         input id="birthday-symbol" name="birthdayEmoji" aria-describedby="birthday-help" value=(s["birthdayEmoji"].as_str().unwrap_or_default());
-                        small id="birthday-help"{"Utilisé sur la carte du jour J et l’alerte collègues."}
+                        small id="birthday-help"{"Affiché sur la carte du jour J et l’alerte collègues."}
                     }
-                    div.birthday-ink data-default="#f5aa22"{
+                    div.birthday-ink data-default="#f59e0b"{
                         label for="birthday-color"{"Couleur d’accent"}
                         div{
-                            input type="color" aria-label="Choisir la couleur d’accent" value=(s["birthdayColor"].as_str().unwrap_or("#f5aa22")) hidden;
+                            input type="color" aria-label="Couleur d’accent des anniversaires" value=(s["birthdayColor"].as_str().unwrap_or("#f59e0b")) hidden;
                             input id="birthday-color" name="birthdayColor" value=(s["birthdayColor"].as_str().unwrap_or_default()) placeholder="Teinte solaire du thème (défaut)";
                             button.secondary type="button" hidden{"Défaut"}
                         }
-                        small{"Bordure et fond des cartes et alertes d’anniversaire."}
+                        small{"Bordures et fonds des deux éléments d’anniversaire."}
                     }
                     @for (k,label,help) in [
                         ("birthdaySelfCard","Carte du jour J","La personne concernée voit une carte décorée le jour de son anniversaire."),
-                        ("birthdayTeamAlert","Alerte collègues","« Pensez à leur souhaiter » pour les anniversaires rendus visibles du périmètre, sans indication de l’âge."),
+                        ("birthdayTeamAlert","Alerte collègues","« Pensez à leur souhaiter » pour les anniversaires rendus visibles du périmètre — prénoms uniquement, jamais l’âge."),
                         ("seasonsEnabled","Décorations saisonnières","Halo coloré statique et cadré en haut de l’accueil (Noël, Pâques, saisons…), sans pictogramme derrière les contenus.") ]{
                         label.celebration-row{span{strong{(label)}small{(help)}}input type="checkbox" role="switch" name=(k) checked[s[k]==true];}
                     }

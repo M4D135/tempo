@@ -217,7 +217,7 @@ fn table(v: &View, links: &[String]) -> Result<Markup> {
                 columns.push((
                     a,
                     b,
-                    format!("S{}", week.week),
+                    week.week.to_string(),
                     v.nav.week(&v.base, &v.win.days[a]).map_err(|_| invalid())?,
                 ));
             }
@@ -229,8 +229,9 @@ fn table(v: &View, links: &[String]) -> Result<Markup> {
     }
     let mut groups = Vec::<(String, usize)>::new();
     if wide {
-        for (start, end, _, _) in &columns {
-            let month = month_name(&v.win.days[(*start + *end) / 2]);
+        // Une semaine qui chevauche deux mois appartient au mois de son premier jour affiché.
+        for (start, _, _, _) in &columns {
+            let month = month_name(&v.win.days[*start]);
             if let Some((prev, n)) = groups.last_mut()
                 && *prev == month
             {
@@ -316,15 +317,32 @@ fn table(v: &View, links: &[String]) -> Result<Markup> {
                 }
             }
         }
+    }@else if wide{
+        tr.week-numbers{th scope="col"{"Personne"}
+            @for (a,b,week,href) in &columns{
+                th scope="col" .today[v.data.days[*a..*b].contains(&v.today)]{
+                    a href=(href) aria-label={"Semaine "(week)" du "(pages::date_fr(&v.win.days[*a]))" au "(pages::date_fr(&v.win.days[*b-1]))}{(week)}
+                }
+            }
+        }
+        tr.week-peak{th scope="row"{"Absents (pic)"}
+            @for (a,b,week,_) in &columns{
+                @let halves=v.data.totals[*a..*b].iter().flatten();
+                @let peak=halves.clone().map(|c|c.away).max().unwrap_or_default();
+                @let below=halves.clone().any(|c|c.short());
+                th.shortage[below] title={"Semaine "(week)" : jusqu’à "(peak)" absent"@if peak>1{"s"}" sur une même demi-journée"@if below{" — couverture sous le seuil"}}{
+                    @if peak>0{(peak)}
+                }
+            }
+        }
     }@else{
-    tr{th scope="col" aria-label="Personne"{@if !compact||wide{"Personne"}}
-    @for (a,b,label,href) in &columns{
+    tr{th scope="col" aria-label="Personne"{@if !compact{"Personne"}}
+    @for (a,b,_,href) in &columns{
     @let days=&v.data.days[*a..*b];
     @let marked=|kind:&str|days.iter().any(|d|v.labels.get(d).is_some_and(|list|list.iter().any(|m|m.kind==kind)));
-    th scope="col" .weekend[!wide && days[0].weekday().number_from_monday()>=6] .today[days.contains(&v.today)] .vacation[marked("Vacances scolaires")] .holiday[marked("Férié")]{
+    th scope="col" .weekend[days[0].weekday().number_from_monday()>=6] .today[days.contains(&v.today)] .vacation[marked("Vacances scolaires")] .holiday[marked("Férié")]{
     a href=(href) title=[compact.then(||compact_date(v, days[0]))]{
-        @if wide{(label)}
-        @else if compact{
+        @if compact{
             @if v.data.days.len()==7{(weekday(days[0]))". "}
             @else{span{(weekday(days[0]).chars().take(2).collect::<String>())}}
             (days[0].day())
@@ -375,15 +393,10 @@ fn table(v: &View, links: &[String]) -> Result<Markup> {
         a.quick-record aria-label={"Enregistrer un congé pour "(&m.person.name)} href={"/equipe/absences?personne="(clocking::url_encode(&m.person.id))"&debut="(&record_day)"&fin="(&record_day)}{(icons::icon("Plus"))}
     }
     };
-    @if compact{
-        div.member-line{
-            @if let Some(face)=face{(face)}
-            span.member-label title=(&m.person.name){(member(m))}
-            (record)
-        }
-    }@else{
+    div.member-line{
         @if let Some(face)=face{(face)}
-        (record)(member(m))
+        span.member-label title=(&m.person.name){(member(m))}
+        (record)
     }
     @if place.secondary{span.meta{" · renfort"}}
     @if !place.also_in.is_empty(){div.meta{"Également dans "(place.also_in.join(", "))}}
@@ -392,10 +405,10 @@ fn table(v: &View, links: &[String]) -> Result<Markup> {
     @if wide&&!per_day{
     @let codes=(*a..*b).flat_map(|i|row(v,j,&group.id,i).map(|c|half_code(c.state))).collect::<Vec<_>>();
     @let s=summarize_week(&codes);
-    td title=(week_cell_label(&s)) class={"week w"(s.level)}{
-    @if s.worked==0{"–"}@else if s.away>0{(half_days_label(s.away))}@else{"P"}
-    @if s.tentative>0{" NV"}
-    }
+    @let text=week_cell_label(&s);
+    td.week.w1[s.level==1].w2[s.level==2].w3[s.level==3]
+        .unworked[s.worked==0 && s.outside==0].outside[s.worked==0 && s.outside>0]
+        .pending[s.tentative>0] title=(&text) aria-label=(&text){}
     }@else{
     @let halves=row(v,j,&group.id,*a);
     td.today[v.data.days[*a]==v.today]{
@@ -520,7 +533,7 @@ fn list(v: &View, links: &[String], actions: &Markup) -> Markup {
                 }
             }
             @for month in days.chunk_by(|a,b|a.1.month()==b.1.month()&&a.1.year()==b.1.year()){
-                h3{(crate::calendar::MONTH_NAMES[month[0].1.month0() as usize])" "span{(month[0].1.year())}}
+                h3{(crate::calendar::MONTH_NAMES[month[0].1.month0() as usize])" " span{(month[0].1.year())}}
                 @for week in month.chunk_by(|a,b|a.1.iso_week()==b.1.iso_week()){
                     @if long{h4{"Semaine "(week[0].1.iso_week().week())}}
                     @for &(i,d,ref entries) in week{
@@ -641,7 +654,7 @@ fn detailed_calendar(v: &View, links: &[String]) -> Result<Markup> {
                     @for layout in period_heatmap_layout(&v.win.start,&v.win.end).map_err(|_|invalid())?{
                         div{
                             div.calendar-month-title{
-                                h3{(month_name(&layout.month))" "span{(&layout.month[..4])}}
+                                h3{(month_name(&layout.month))" " span{(&layout.month[..4])}}
                                 @if year{span{"chiffre = absents"}}
                             }
                             div.calendar-days{

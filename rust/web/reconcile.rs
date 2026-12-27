@@ -178,7 +178,7 @@ fn preview(sheets: &[ExcelSheet]) -> Markup {
             section{
                 h2{(i+1)". "(&s.name)}
                 p{(s.rows.len())" lignes · "(width)" colonnes"}
-                @if !colors.is_empty(){p{"Couleurs détectées" @for c in colors{" "code{(c)}}}}
+                @if !colors.is_empty(){p{"Couleurs détectées" @for c in colors{" " code{(c)}}}}
                 div.scroll{table{
                     thead{tr{th{"Ligne"}@for col in 1..=width.min(12){th{(col)}}}}
                     tbody{@for (n,row) in s.rows.iter().take(8).enumerate(){

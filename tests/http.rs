@@ -743,6 +743,63 @@ async fn request_changes_resubmit_reject() {
 
 #[tokio::test]
 #[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn sparse_schedule_never_reserves_or_consumes_unlisted_days() {
+    let t = LeaveCase::new().await;
+    t.fund().await;
+    sqlx::query(r#"INSERT INTO "WorkSchedule" (id,"organizationId",name) VALUES ($1,$1,'Mercredi matin')"#)
+        .bind(&t.org)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    sqlx::query(
+        r#"INSERT INTO "WorkScheduleDay" (id,"workScheduleId",weekday,working,"afternoonWorking")
+                    VALUES ($1,$1,3,true,false)"#,
+    )
+    .bind(&t.org)
+    .execute(&t.db)
+    .await
+    .unwrap();
+    sqlx::query(r#"UPDATE "User" SET "workScheduleId"=$1 WHERE id=$2"#)
+        .bind(&t.org)
+        .bind(&t.owner)
+        .execute(&t.db)
+        .await
+        .unwrap();
+
+    // Le brouillon du mardi annonce une journée. Seul le mercredi matin existe dans le rythme.
+    let summary = |day: &str| {
+        format!("/api/v1/coverage/simulation?leaveTypeId={}&startDate=2031-02-11&endDate=2031-02-{day}", t.org)
+    };
+    let tue = get(&t.app, &summary("11"), &t.cookie).await;
+    assert_eq!(tue.status, 200);
+    assert_eq!(tue.json()["duration"]["chargedDays"], 0.);
+    assert_eq!(tue.json()["balance"]["projected"], 4.);
+    assert_eq!(t.act(false, "submit", 1).await.json()["code"], "empty_duration");
+    assert_eq!(t.balance().await, (4., 0., 0.));
+    let span = get(&t.app, &summary("13"), &t.cookie).await;
+    assert_eq!(span.status, 200);
+    assert_eq!(span.json()["duration"]["calendarDays"], 3);
+    assert_eq!(span.json()["duration"]["chargedDays"], 0.5);
+    assert_eq!(span.json()["balance"]["projected"], 3.5);
+    sqlx::query(r#"UPDATE "LeaveRequest" SET "endDate"='2031-02-13' WHERE id=$1"#)
+        .bind(&t.owner)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    assert_eq!(t.act(false, "submit", 1).await.status, 200);
+    assert_eq!(t.balance().await, (3.5, -0.5, 0.));
+    assert_eq!(t.act(true, "approve", 2).await.json()["status"], "APPROVED");
+    assert_eq!(t.balance().await, (3.5, 0., -0.5));
+    let charged: f64 = sqlx::query_scalar(r#"SELECT "chargedQuantity"::float8 FROM "LeaveRequest" WHERE id=$1"#)
+        .bind(&t.owner)
+        .fetch_one(&t.db)
+        .await
+        .unwrap();
+    assert_eq!(charged, 0.5);
+}
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
 async fn approval_updates_charged_quantity_with_calendar() {
     let t = LeaveCase::new().await;
     t.fund().await;
@@ -940,6 +997,41 @@ async fn csv_exports_obey_scope_dates_and_privacy() {
     }
     let count:i64=sqlx::query_scalar(r#"SELECT count(*) FROM "AuditEvent" WHERE "organizationId"=$1 AND "subjectType"='export' AND "subjectId" IS NULL"#).bind(&t.org).fetch_one(&t.db).await.unwrap();
     assert_eq!(count, 7);
+}
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn balance_export_breaks_email_ties_by_type_order_then_code() {
+    let t = LeaveCase::new().await;
+    t.promote().await;
+    sqlx::query(r#"UPDATE "LeaveType" SET "sortOrder"=1 WHERE id=$1"#).bind(&t.org).execute(&t.db).await.unwrap();
+    for (prefix, code, rank) in [("a", "RTT", 3), ("b", "RECUP", 3), ("z", "WEEKEND", 2)] {
+        let kind = format!("{prefix}-{}", t.org);
+        sqlx::query(
+            r#"INSERT INTO "LeaveType"(id,"organizationId",code,label,"sortOrder","requiresBalance")
+            VALUES($1,$2,$3,$3,$4,true)"#,
+        )
+        .bind(&kind)
+        .bind(&t.org)
+        .bind(code)
+        .bind(rank)
+        .execute(&t.db)
+        .await
+        .unwrap();
+        sqlx::query(
+            r#"INSERT INTO "LeaveBalanceAccount"(id,"userId","leaveTypeId","periodStart","periodEnd")
+            SELECT $1,"userId",$1,"periodStart","periodEnd" FROM "LeaveBalanceAccount" WHERE id=$2"#,
+        )
+        .bind(&kind)
+        .bind(&t.owner)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    }
+    let export = get(&t.app, "/api/v1/exports/soldes", &t.manager_cookie).await;
+    assert_eq!(export.status, 200);
+    let labels: Vec<_> = export.body.lines().skip(1).map(|row| row.split(';').nth(2).unwrap()).collect();
+    assert_eq!(labels, ["Congés payés", "WEEKEND", "RECUP", "RTT"]);
 }
 
 #[tokio::test]
@@ -3155,6 +3247,14 @@ async fn calendar_displays_markers_and_privacy() {
             }
             if matches!(display, "planning" | "compact") {
                 let daily = matches!(period, "trimestre" | "semestre") || (display == "compact" && period == "annee");
+                let weekly = display == "planning" && period == "annee";
+                assert_eq!(r.body.contains("Absents (pic)"), weekly);
+                if weekly {
+                    let peaks = r.body.split_once(r#"class="week-peak""#).unwrap().1.split_once("</tr>").unwrap().0;
+                    assert_eq!(peaks.matches("sur une même demi-journée").count(), 53);
+                    assert_eq!(peaks.matches("0 absent sur une même demi-journée").count(), 53);
+                    assert!(peaks.contains("couverture sous le seuil"));
+                }
                 assert_eq!(r.body.contains(r#"class="week-row""#), daily);
                 assert_eq!(r.body.contains(r#"class="present-row""#), daily && display == "planning");
                 assert_eq!(r.body.contains("Présents M/A"), matches!(period, "mois" | "semaine"));
@@ -3194,6 +3294,13 @@ async fn calendar_displays_markers_and_privacy() {
     assert!(filtered.body.contains("0 personne(s) affichée(s) sur 1"));
     assert!(filtered.body.contains("sous le minimum"));
     assert!(!get(&t.app, &base, &viewer).await.body.contains("Anniversaire"));
+    // En attente, la demande réduit la couverture projetée. Seule sa validation alimente le pic.
+    assert_eq!(t.act(true, "approve", 2).await.status, 200);
+    let year = get(&t.app, &format!("{base}&affichage=planning&periode=annee"), &viewer).await;
+    assert_eq!(year.status, 200);
+    let peaks = year.body.split_once(r#"class="week-peak""#).unwrap().1.split_once("</tr>").unwrap().0;
+    assert_eq!(peaks.matches("1 absent sur une même demi-journée").count(), 1);
+    assert_eq!(peaks.matches("0 absent sur une même demi-journée").count(), 52);
 }
 #[tokio::test]
 #[ignore = "PostgreSQL jetable sur boucle locale uniquement"]

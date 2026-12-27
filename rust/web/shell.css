@@ -310,7 +310,7 @@ main>.auth.signup h1{margin-top:0}
 .admin-stats strong{font-size:1.75rem;font-weight:600;letter-spacing:-.025em}
 @media(min-width:40rem){.admin-stats strong{font-size:2rem}}
 .admin-groups{grid-template-columns:repeat(2,minmax(0,1fr));gap:1.5rem}
-.connected .admin-groups h2{margin:0 .25rem;font-size:.875rem;line-height:1.25rem}
+.connected .admin-groups h2{letter-spacing:normal;margin:0 .25rem;font-size:.875rem;line-height:1.25rem}
 .connected .admin-groups>div>p{margin:0 .25rem .625rem;font-size:.75rem;line-height:1rem}
 .admin-groups a{display:flex;align-items:center;color:var(--ink);gap:.875rem;background:var(--paper);border:1px solid var(--edge);margin-top:.625rem;border-radius:1.125rem;padding:.875rem;min-height:4.625rem;box-shadow:var(--card-shadow)}
 .admin-groups a:hover{border-color:var(--button);text-decoration:none}
@@ -318,7 +318,7 @@ main>.auth.signup h1{margin-top:0}
 .admin-groups a div{min-width:0;flex:1;font-size:1rem;line-height:1.5rem}
 .admin-groups a p{margin:0;font-weight:400;line-height:1.25rem;overflow-wrap:anywhere}
 .admin-groups a>.glyph{color:var(--muted);opacity:0}.admin-groups a:is(:hover,:focus-visible)>.glyph{opacity:1}
-.admin-groups a b{font-size:.75rem;background:var(--coral);color:var(--on-coral);border-radius:1rem;margin-left:.5rem;padding:.1rem .375rem}
+.admin-groups a b{font-size:.75rem;background:var(--coral);color:var(--on-coral);border-radius:1rem;margin-left:.5rem;font-weight:600;display:inline-flex;vertical-align:middle;min-width:1.25rem;height:1.25rem;line-height:1rem;align-items:center;justify-content:center;padding:0 .375rem}
 @media(max-width:63.99rem){.admin-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.admin-groups{grid-template-columns:100%}}
 .connected main .wizard-period{font-size:.75rem;line-height:1rem;margin-top:2rem}
 .connected main #wizard{max-width:48rem;margin-top:1.5rem}
@@ -403,8 +403,9 @@ main>.auth.signup h1{margin-top:0}
 .filter-row input[type=search]{max-width:32rem;min-width:0;flex:1 1 14rem}
 .filter-row label{margin:0}.filter-row label:has(input){display:flex;align-items:center;gap:.5rem;min-height:2.5rem}
 main .permission-account{display:flex;align-items:center;gap:.75rem;padding:.75rem 1rem;background:var(--paper);border:1px solid var(--edge);border-radius:.6875rem;overflow-wrap:anywhere}
-.permission-account svg{width:2.5rem;height:2.5rem;border-radius:50%;flex:none}
-.permission-account strong{font-weight:500;line-height:1.5rem;font-size:1rem}
+.permission-account>.portrait{width:2.5rem;height:2.5rem;border-radius:50%;flex:none}
+.permission-account .menu-portrait{font-size:2.1rem}
+.permission-account strong{display:block;font-weight:500;line-height:1.375rem;font-size:1rem}
 .connected .permission-account p{font-size:.75rem;margin:0;line-height:1rem}
 #permissions .filter-row{background:none;border:none;padding:0;align-items:center;margin:1.25rem 0 1rem;gap:.75rem;line-height:1.25rem}
 #permissions .filter-row input[type=search]{font-size:1rem;padding:0 .875rem;max-width:none;height:2.5rem;margin:0}
@@ -526,7 +527,7 @@ main .permission-account{display:flex;align-items:center;gap:.75rem;padding:.75r
 #clock .service-date{color:var(--ink)}
 #clock .service-date strong{font-weight:700}
 @media(min-width:40rem){#clock .refresh-clock{top:1.5rem;right:1.5rem}}
-.connected #clock h2{font-size:1.5rem;line-height:2rem;margin:.5rem 3rem .5rem 0;letter-spacing:-.025em}
+.connected #clock h2{font-size:1.5rem;line-height:2rem;margin:.5rem 3rem .5rem 0;letter-spacing:-.015em}
 #clock>strong{display:inline-flex;align-items:center;line-height:1.25rem;padding:.375rem .75rem;font-size:.875rem;font-weight:600;margin-bottom:1.25rem}
 #clock>strong.outside{background:var(--sunken);color:var(--muted)}
 #clock>strong:before{content:"";display:inline-block;background:currentColor;width:.5rem;height:.5rem;border-radius:100%;margin-right:.5rem}
@@ -571,13 +572,16 @@ a.back,.leave-impact h2{display:inline-flex;align-items:center;gap:.45rem;color:
 .connected main .leave-decision textarea{width:100%;margin:0;padding:.625rem .875rem;font-size:1rem;font-weight:400;line-height:1.5rem;min-height:0;vertical-align:baseline;display:inline-block}
 .leave-decision textarea::placeholder{color:var(--faint)}
 .decision-options{display:flex;flex-wrap:wrap;gap:.625rem;margin-top:.75rem}
+.connected main .leave-decision form{font-size:1rem;line-height:1.5rem}
 .connected main .leave-decision .decision-options button{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;min-height:2.5rem;margin:0;padding:0 1rem;border:1px solid transparent;border-radius:11px;font-size:.875rem;line-height:1.25rem;font-weight:600}
 .connected main .leave-decision .decision-options button.secondary{background:var(--paper);color:var(--ink);border-color:var(--edge);box-shadow:0 1px 2px color-mix(in srgb,var(--ink) 5%,transparent)}
 .connected main .leave-decision .decision-options button.reject{background:var(--danger);color:var(--on-danger);box-shadow:none}
 .decision-options .glyph{width:1rem;height:1rem}
 .connected main .leave-card{display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:.75rem;padding:1.5rem}
 .leave-who{display:flex;align-items:center;gap:.875rem;flex:1 1 17rem}
-.leave-who svg{width:3rem;height:3rem;flex:none;border-radius:100%}
+.leave-who>.portrait,.adjustment-person>div>.portrait{width:3rem;height:3rem;flex:none;border-radius:100%}
+:is(.leave-who,.adjustment-person) .menu-portrait{font-size:2.55rem}
+:is(.permission-account,.leave-who,.adjustment-person) .portrait{box-shadow:0 0 0 1px var(--edge)}
 .connected main .leave-who h1{font-size:1.25rem;letter-spacing:-.025em;line-height:1.75rem;margin:0}
 .leave-who p,.leave-note p,.leave-card dl,.leave-card dd,.leave-impact p{margin:0}
 .leave-status,.unpublished{display:inline-block;background:var(--bg);border-radius:1rem;font-size:.75rem;padding:.2rem .55rem}
@@ -624,7 +628,7 @@ a.back,.leave-impact h2{display:inline-flex;align-items:center;gap:.45rem;color:
 .public-copy strong{display:block;margin-bottom:.25rem;font-weight:600}
 .connected main .public-text{margin-top:1.25rem}
 .public-text .text-heading{display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:.75rem}
-.connected main .public-text h2{margin:0;line-height:1.5rem;letter-spacing:normal}
+.connected main .public-text h2{margin:0;line-height:1.5rem;letter-spacing:-.015em}
 .connected main .public-text h2+p{margin:.25rem 0 0;line-height:1.25rem}
 .public-text .unpublished{color:var(--muted);background:var(--sunken);font-weight:500;line-height:1.375;padding:.25rem .625rem}
 .public-text .unpublished.active{color:light-dark(#157a4a,#4cc98a);background:light-dark(#e6f6ee,#143327)}
@@ -736,9 +740,9 @@ a.back,.leave-impact h2{display:inline-flex;align-items:center;gap:.45rem;color:
 .connected main .logbook-filters+.info-panel a{font-weight:400}
 .connected main .logbook-filters :is(select,input){margin:0;height:2.75rem;font:inherit;padding:0 .75rem}
 .logbook-filters :is(input,select){min-height:2.5rem;width:auto;max-width:100%;padding:.5rem .75rem}
-.connected main .logbook-empty{text-align:center;padding:3.75rem 2rem;margin-top:1.25rem}
+.connected main .logbook-empty{text-align:center;padding:3.75rem 2.25rem;margin-top:1.25rem}
 .logbook-empty svg,.sso-switch svg{background:var(--soft);color:var(--accent);border-radius:.875rem;width:3rem;height:3rem;padding:.75rem}
-.connected main .logbook-empty h2{margin:1rem 0 .5rem;font-size:1rem;letter-spacing:-.025em}
+.connected main .logbook-empty h2{margin:1rem 0 .5rem;font-size:1rem;letter-spacing:-.015em}
 @media(min-width:48rem){
  .connected main .logbook-filters{padding:1.5rem}
  .connected main .logbook-empty{padding:4.5rem 2.5rem}
@@ -766,8 +770,8 @@ a.back,.leave-impact h2{display:inline-flex;align-items:center;gap:.45rem;color:
 .adjustment-person{display:flex;align-items:start;justify-content:space-between;flex-wrap:wrap;gap:.75rem}
 .adjustment-person>div{display:flex;align-items:center;gap:.75rem;min-width:0}
 .adjustment-person>div{gap:.875rem}
-.adjustment-person svg{width:3rem;height:3rem;flex:none;border-radius:50%}
-.adjustment-person>div span,.connected main .adjustment-choice h2{text-transform:uppercase;letter-spacing:.025em;font-size:.75rem;font-weight:600;line-height:1rem}
+.connected main>.back:has(+.adjustment-review),.connected main .review .back{margin-left:0;gap:.375rem;font-weight:400}
+.adjustment-person>div span{text-transform:uppercase;letter-spacing:.025em;font-size:.75rem;font-weight:600;line-height:1rem}
 .adjustment-person>div span{color:var(--accent);display:block}
 .connected .adjustment-review h1{font-size:1.25rem;margin:0;font-weight:600;line-height:1.75rem;overflow-wrap:anywhere}
 .connected main .adjustment-person p{margin:0;line-height:1.25rem}
@@ -790,14 +794,8 @@ a.back,.leave-impact h2{display:inline-flex;align-items:center;gap:.45rem;color:
 .adjustment-review .reset-target dt{font-size:.75rem;line-height:1rem}
 .adjustment-review .reset-target dd{line-height:1.25rem}
 .connected main .adjustment-choice{padding:1.25rem}
-.connected main .adjustment-choice h2{display:flex;align-items:center;gap:.5rem;color:var(--muted);margin:0;font-size:.875rem;letter-spacing:0}
+.connected main .adjustment-choice h2{display:flex;align-items:center;gap:.5rem;letter-spacing:normal}
 .adjustment-choice .glyph{width:1rem;height:1rem}
-.adjustment-choice form{margin:0}
-.adjustment-choice label span{color:var(--muted)}
-.adjustment-choice textarea{height:5.875rem;background:transparent;border-color:var(--faint);font-size:1rem}
-.adjustment-choice form>div{display:flex;align-items:center;flex-wrap:wrap;gap:.625rem}
-.adjustment-choice button{display:inline-flex;align-items:center;gap:.5rem;margin:0;padding:.5rem 1rem;min-height:2.5rem}
-.connected main .adjustment-choice button[value=reject]{background:light-dark(#b82828,#fb8178);color:light-dark(white,#151519)}
 
 .delivery-warning{display:flex;gap:.75rem;align-items:flex-start}
 .connected main .delivery-warning{padding:1rem;line-height:1.625}
@@ -866,7 +864,7 @@ a.back,.leave-impact h2{display:inline-flex;align-items:center;gap:.45rem;color:
 .connected main .policy-links a{font-weight:400;text-decoration:underline;text-underline-offset:auto}
 .policy-team{display:flex;flex-wrap:wrap;align-items:end;gap:.75rem;max-width:42rem;margin:0 0 1.5rem}
 .connected main .policy-team label{flex:1;min-width:0;margin:0;line-height:1.25rem;font-weight:400}
-.connected main .policy-team label select{font-weight:400;margin-top:.25rem;min-height:2.375rem;height:2.375rem}
+.connected main .policy-team label select{padding-block:.5rem;font-weight:400;margin-top:.25rem;min-height:2.375rem;height:2.375rem}
 .connected main .policy-team .secondary{margin:0;padding:0 1rem;min-height:2.5rem;color:var(--ink);font-weight:600;line-height:1.25rem;font-size:.875rem;box-shadow:0 1px 2px rgb(22 24 29/.15);border-color:light-dark(#cfd4e0,#363b4a)}
 .connected main :is(.policy-editor,.policy-summary,.policy-history){margin:1.5rem 0 0}
 .connected main :is(.policy-editor,.policy-summary,.policy-history) h2{margin:0}
@@ -1294,8 +1292,6 @@ main>.mail-decision h1{margin-top:1.25rem;margin-bottom:.5rem}
 .planning-frame .cal th,.planning-frame .cal td{padding:0;font-size:.75rem;line-height:1rem}
 .planning-frame .cal th:first-child{width:12rem;min-width:12rem;text-align:left;padding:.45rem .75rem;white-space:normal;font-weight:500;z-index:2}
 .planning-frame .cal tbody th[scope=row]{font-size:.875rem;padding-block:.25rem;font-weight:400}
-.planning-frame .cal tbody th[scope=row]>svg{border-radius:50%;height:1.5rem;width:1.5rem;vertical-align:middle;margin-right:.5rem}
-.planning-frame .cal tbody th[scope=row]>svg rect{fill-opacity:.3}
 .planning-frame .cal thead th .glyph{width:.625rem;height:.625rem;margin-right:.125rem}
 .planning-frame .cal thead th small.school-title{color:var(--info)}
 .planning-frame .cal thead th small.holiday-title{color:var(--warning)}
@@ -1365,15 +1361,18 @@ main>.mail-decision h1{margin-top:1.25rem;margin-bottom:.5rem}
 .planning-frame .cal.with-markers:not(.compact,.wide) thead th.holiday:not(:first-child){height:4.25rem}
 .planning-frame .cal thead th.weekend:not(.today,.holiday):not(:first-child){background:var(--sunken);color:var(--faint)}
 .planning-frame .cal:not(.compact) thead th.vacation:before{content:"";position:absolute;inset:0 0 auto;height:3px;background:repeating-linear-gradient(135deg,var(--info) 0 2px,transparent 2px 4px)}
-.planning-frame .cal:not(.compact) .half-labels .halves{background:color-mix(in oklab,var(--sunken) 30%,transparent);gap:0}
+/* Une seule couche pour les libellés translucides, sans déplacer la colonne fixe. */
+@media screen{.planning-frame .cal:not(.compact) .half-labels{transform:translateZ(0)}}
+.planning-frame .cal:not(.compact) .half-labels td{background:color-mix(in oklab,var(--sunken) 30%,transparent)}
+.planning-frame .cal:not(.compact) .half-labels .halves{gap:0}
 .planning-frame .cal:not(.compact) .half-labels .halves span{font-size:.75rem;line-height:1rem;font-weight:700;padding:.375rem 0;color:var(--faint);border:none}
 .planning-frame .cal:not(.compact) .daily-totals :is(th,span){font-size:.65rem;line-height:1.33333;font-weight:600;padding-block:.25rem}
 .planning-frame .cal:not(.compact) .daily-totals .halves{gap:0}
 .planning-frame .cal:not(.compact) .daily-totals :is(td,th:first-child){background:color-mix(in oklab,var(--sunken) 40%,transparent)}
 .planning-frame .cal:not(.compact) .daily-totals .current-day{background:color-mix(in oklab,var(--soft) 40%,transparent)}
-.planning-frame .cal:not(.compact) .half-labels .current-day .halves{background:color-mix(in oklab,var(--soft) 60%,transparent)}
+.planning-frame .cal:not(.compact) .half-labels .current-day{background:color-mix(in oklab,var(--soft) 60%,transparent)}
 .planning-frame .cal:not(.compact) :is(.half-labels,.daily-totals) .current-day .halves span:not(.error){color:var(--accent)}
-.planning-frame .cal:not(.compact) .half-labels .holiday .halves{background:color-mix(in oklab,light-dark(#fdf3e2,#38290f) 70%,transparent)}
+.planning-frame .cal:not(.compact) .half-labels .holiday{background:color-mix(in oklab,light-dark(#fdf3e2,#38290f) 70%,transparent)}
 .planning-frame .cal:not(.compact) .half-labels .holiday .halves span{color:light-dark(#9a6200,#ffc35c)}
 .planning-frame .cal:not(.compact) tbody th[scope=row]{font-weight:500;box-shadow:none}
 .planning-frame .cal thead th:not(:first-child){height:4.25rem;min-width:3.5rem;border-top:3px solid transparent;background:var(--paper)}
@@ -1396,6 +1395,23 @@ main>.mail-decision h1{margin-top:1.25rem;margin-bottom:.5rem}
 .planning-frame .quick-record:hover{background:var(--sunken);color:var(--accent)}
 .planning-frame .quick-record .glyph{width:1rem;height:1rem}
 @media print{.planning-frame .quick-record{display:none}}
+/* Planning à la semaine sur l’année. */
+.planning-frame table.cal.annual:not(.compact){width:auto;border-collapse:collapse;font-size:.65rem;line-height:1.5}
+.planning-frame .cal.annual:not(.compact) thead th{padding:.25rem 0;height:auto;min-width:1.25rem;font-weight:600;background:var(--paper);border-top:none;color:var(--muted)}
+.planning-frame .cal.annual:not(.compact) thead .month-row th{font-size:.75rem;line-height:1rem;text-align:left;padding:.375rem .25rem;background:var(--sunken);color:var(--ink)}
+.planning-frame .cal.annual:not(.compact) thead .month-row th:first-child{background:var(--paper)}
+.planning-frame .cal.annual:not(.compact) thead .week-numbers th.today{background:var(--button);color:var(--on-button);outline:none}
+.planning-frame .cal.annual:not(.compact) thead .week-peak th{padding-block:.125rem;background:color-mix(in oklab,var(--sunken) 40%,transparent)}
+.planning-frame .cal.annual:not(.compact) thead .week-peak th.shortage{background:var(--warning-soft);color:var(--warning)}
+.planning-frame .cal.annual:not(.compact) thead tr th:first-child{width:12rem;min-width:12rem;max-width:12rem;padding-inline:.75rem;text-align:left;z-index:2}
+.planning-frame .cal.annual:not(.compact) td.week{height:1.6rem;min-width:1.25rem;padding:0;border-right-color:color-mix(in srgb,var(--edge) 60%,transparent)}
+.planning-frame .cal.annual .week.w1{background-color:color-mix(in srgb,var(--danger) 30%,var(--paper))}
+.planning-frame .cal.annual .week.w2{background-color:color-mix(in srgb,var(--danger) 55%,var(--paper))}
+.planning-frame .cal.annual .week.w3{background-color:color-mix(in srgb,var(--danger) 82%,var(--paper))}
+.planning-frame .cal.annual .week.unworked{background:color-mix(in srgb,var(--sunken) 85%,transparent)}
+.planning-frame .cal.annual .week.outside{background:repeating-linear-gradient(135deg,var(--sunken) 0 2px,transparent 2px 6px)}
+.planning-frame .cal.annual .week.pending{background-image:repeating-linear-gradient(135deg,color-mix(in srgb,var(--warning) 75%,transparent) 0 2px,transparent 2px 6px)}
+@media(max-width:39.99rem){.planning-frame .cal.annual:not(.compact) thead tr th:first-child{width:7rem;max-width:7rem;min-width:7rem;padding-inline:.5rem}}
 .planning-frame .cal.compact{border-spacing:0 .25rem;border-collapse:separate;margin:.5rem 1rem;width:calc(100% - 2rem)}
 .planning-frame .cal.compact:not(.wide) th:first-child{width:11rem;min-width:11rem;max-width:11rem;padding:0 .5rem 0 0;box-shadow:none}
 .planning-frame .cal.compact:not(.wide) thead th:first-child{font-weight:600}
@@ -1412,14 +1428,15 @@ main>.mail-decision h1{margin-top:1.25rem;margin-bottom:.5rem}
 .planning-frame .cal.compact:not(.wide) thead th a{font-weight:500;line-height:inherit}
 .planning-frame .cal.compact .group-head th{padding:0;background:none;box-shadow:none}
 .connected main .planning-frame .cal.compact .group-head button{background:var(--sunken);border-radius:.6875rem}
-.planning-frame .cal.compact .group-head span{letter-spacing:normal;font-variant-numeric:normal}
+.planning-frame .cal .group-head span{letter-spacing:normal;font-variant-numeric:normal}
 .planning-frame .cal.compact tbody th[scope=row]{font-weight:500;line-height:1.25rem;padding:0 .5rem 0 0}
-.planning-frame .cal.compact .member-line{display:flex;align-items:center;gap:.5rem}
-.planning-frame .cal.compact .member-line>svg{flex:none;width:1.5rem;height:1.5rem;border-radius:50%}
-.planning-frame .cal.compact .member-line>svg rect{fill-opacity:.3}
-.planning-frame .cal.compact .member-line>.quick-record{margin-left:auto;display:grid;flex:none}
-.planning-frame .cal.compact .member-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
-.planning-frame .cal.compact .member-line:focus-within .member-label{white-space:normal}
+.planning-frame .cal .member-line{contain:inline-size;display:flex;align-items:center;gap:.5rem;line-height:1.25rem;font-variant-numeric:normal}
+.planning-frame .cal .member-line>.portrait{flex:none;font-size:1.2rem;width:1.5rem;height:1.5rem;border-radius:50%}
+.planning-frame .cal .member-line>svg rect{fill-opacity:.3}
+.planning-frame .cal .member-line>.quick-record{margin-left:auto;display:grid;flex:none}
+.planning-frame .cal .member-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.planning-frame .cal .member-line:has(.quick-record:focus-visible) .member-label{white-space:normal}
+@media print{.planning-frame .cal .member-line>.quick-record{display:none}.planning-frame .cal .member-label{white-space:normal}}
 .planning-frame .cal.per-day.compact :is(thead,tbody) tr:not(.group-head)>th:first-child{width:11rem;min-width:11rem;max-width:11rem;padding:0 .5rem 0 0;box-shadow:none}
 .planning-frame .cal.per-day.compact .group-head button,.planning-frame .cal.per-day.compact tr:not(.group-head)>th:first-child{left:1rem}
 .planning-frame .cal.per-day.compact thead .week-row th:not([scope=rowgroup]){font-size:.6rem;line-height:.75rem;height:.75rem}
@@ -1445,7 +1462,7 @@ main>.mail-decision h1{margin-top:1.25rem;margin-bottom:.5rem}
 .planning-frame .cal.compact thead th.today{outline:2px solid var(--button);outline-offset:-1px}
 .planning-frame .cal.compact th small{display:inline-block;margin-left:.125rem}
 .planning-frame .cal.compact th a{display:block}
-.planning-frame .cal.compact .halves{overflow:hidden;border-radius:.375rem;background:var(--sunken)}
+.planning-frame .cal.compact .halves{overflow:hidden;border-radius:.375rem}
 .planning-frame .cal.compact .halves .present{background:color-mix(in srgb,light-dark(#e6f6ee,#143327) 80%,var(--paper))}
 .planning-frame .cal.compact .half-labels .halves{border:1px solid var(--edge)}
 .planning-frame .cal.compact .half-labels span{font-size:.625rem}
@@ -1562,7 +1579,7 @@ main>.mail-decision h1{margin-top:1.25rem;margin-bottom:.5rem}
 .order-list{margin-top:1rem}
 .order-list table{width:100%;border-collapse:collapse;line-height:1.25rem}
 .order-list :is(td,th){text-align:left;padding:.5rem 1rem .5rem 0;overflow-wrap:normal}
-.order-list th{font-weight:600;color:var(--muted)}
+.order-list th{font-weight:700;color:var(--muted)}
 .order-list td{border-top:1px solid var(--edge)}
 
 .accounts-search{display:flex;flex-wrap:wrap;align-items:start;gap:.5rem;margin-bottom:1rem}
@@ -1595,7 +1612,7 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 .connected main .record.equity p{margin:0 0 1rem}
 .equity table{border-collapse:collapse;line-height:1.25rem;width:100%}
 .equity caption{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-.equity :is(th,td){overflow-wrap:normal;white-space:nowrap;text-align:left;padding:.75rem;border-bottom:1px solid var(--edge);font-variant-numeric:tabular-nums}
+.equity :is(th,td){overflow-wrap:normal;white-space:normal;text-align:left;padding:.75rem;border-bottom:1px solid var(--edge);font-variant-numeric:tabular-nums}
 .equity thead th{color:var(--muted);font-size:.75rem;line-height:1rem}
 .equity :is(th,td):first-child{padding-left:0}
 .equity :is(th,td):last-child{padding-right:0}
@@ -1691,15 +1708,17 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 .role-heading h3,.role-counts{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin:0;font-size:1rem;line-height:1.5rem;font-weight:500;letter-spacing:normal}
 .role-counts{margin-top:.75rem}
 .role-heading span,.role-counts span,.role-category span{padding:.25rem .625rem;border-radius:1rem;background:var(--soft);color:var(--accent);font-size:.75rem;font-weight:500;line-height:1.375}
+.role-counts span{line-height:1rem}
+.role-heading span,.role-category span{box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 12%,transparent)}
 .role-heading span{background:light-dark(#e9f2fc,#16283d);color:var(--info)}
 .role-heading .system,.role-category span{background:var(--sunken);color:var(--muted)}
 .connected main .role-card p{margin:.125rem 0 0}
 .connected main .role-heading p:last-child,.connected main .role-calendar p{font-size:.75rem;line-height:1rem;color:var(--faint)}
 .connected main .role-calendar p{color:var(--muted);margin:0}
-.role-edit summary,.role-card button.role-assign{position:absolute;top:1rem;right:1rem;display:grid;place-items:center;cursor:pointer;width:2.625rem;min-height:2.25rem;height:2.25rem;margin:0;border:1px solid transparent;padding:0;border-radius:11px;color:var(--muted);background:none;box-shadow:none}
+.role-edit summary,.connected main .role-card button.role-assign{position:absolute;top:1rem;right:1rem;display:grid;place-items:center;cursor:pointer;width:2.625rem;min-height:2.25rem;height:2.25rem;margin:0;border:1px solid transparent;padding:0;border-radius:11px;color:var(--muted);background:none;box-shadow:none}
 .role-edit summary svg,.role-assign svg{width:1rem;height:1rem}
-.role-card button.role-assign{right:4.125rem}
-.role-edit summary:hover,.role-edit[open] summary,.role-card button.role-assign:hover{background:var(--soft);color:var(--accent)}
+.connected main .role-card button.role-assign{right:4.125rem}
+.role-edit summary:hover,.role-edit[open] summary,.connected main .role-card button.role-assign:hover{background:var(--soft);color:var(--accent)}
 .role-edit summary::-webkit-details-marker{display:none}
 .role-members{margin:auto;padding:1.25rem;width:min(28rem,95vw);max-height:85dvh;border:1px solid var(--edge);border-radius:1rem;background:var(--paper);color:var(--ink);box-shadow:var(--pop-shadow)}
 .role-members::backdrop{background:rgb(0 0 0/.35)}
@@ -1707,9 +1726,9 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 .role-members form{display:flex;align-items:center;justify-content:space-between;gap:.5rem;border-top:1px solid var(--edge);padding:.5rem 0;overflow-wrap:anywhere}
 .role-members form button{margin:0}
 .role-calendar{border-top:1px solid var(--edge);margin:1rem 0 0;padding-top:1rem}
-.role-calendar button{margin:0 0 0 auto;min-height:2.25rem;line-height:1.25rem;font-weight:600;color:var(--ink);padding:0 .75rem}
+.connected main .role-calendar button{box-shadow:var(--secondary-shadow);font-size:.875rem;margin:0 0 0 auto;min-height:2.25rem;line-height:1.25rem;font-weight:600;color:var(--ink);padding:0 .75rem}
 .role-calendar strong{font-weight:500}
-@media(max-width:39.99rem){.role-calendar{flex-direction:column;align-items:start}.role-calendar button{margin:0}}
+@media(max-width:39.99rem){.role-calendar{flex-direction:column;align-items:start}.connected main .role-calendar button{margin:0}}
 .permission-account svg rect{fill-opacity:.3}
 .connected main .tasks-explanation{line-height:1.25rem;margin:0 0 1.25rem}
 .connected main .task-refresh{display:block;width:fit-content;padding-top:.125rem;line-height:1.25rem;text-decoration:underline;color:var(--ink);font-weight:400}
@@ -1828,8 +1847,12 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 .inbox-heading .glyph,.empty-mail a .glyph,.notification-list button .glyph{width:1rem;height:1rem}
 .connected main .empty-mail{background:transparent;padding:3rem 1rem;border:0;box-shadow:none;text-align:center}
 .empty-mail>.glyph{width:3rem;height:3rem;padding:.5rem;border-radius:1rem;background:var(--soft);color:var(--faint);display:block;margin:auto}
+.connected main :is(section.empty-mail,.continuity-empty) h2{letter-spacing:-.025em}
 .connected main .empty-mail h2{margin:1rem 0 .5rem;line-height:1.5rem}
 .connected main .empty-mail p{max-width:28rem;margin:0 auto 1.25rem;line-height:1.625}
+.connected main .continuity-empty{margin-top:1.25rem}
+.continuity-empty>.glyph{padding:.75rem}
+.connected main .continuity-empty p{margin-bottom:0}
 .connected main .empty-handover{max-width:48rem}
 .connected main .empty-handover .empty-mail .glyph{padding:.625rem;color:var(--faint);background:var(--soft)}
 .connected main .empty-handover .empty-mail p{margin-bottom:0}
@@ -1930,6 +1953,7 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 .calendar-days .blank,.fullmonth .calendar-days .day{min-width:0;min-height:6rem;border:0;border-bottom:1px solid var(--edge);border-right:1px solid var(--edge);border-radius:0}
 .fullmonth .calendar-days .day{display:flex;flex-direction:column;gap:.25rem;padding:.625rem .375rem .375rem;position:relative;font-size:.75rem}
 .fullmonth .calendar-days:is(.week-only,.month-only) .day{min-height:7rem}
+@media screen{.calendar-days.month-only>.blank{transform:translateZ(0)}}
 .calendar-days .blank{background:color-mix(in oklab,var(--sunken) 30%,transparent)}
 .calendar-blocks .calendar-days{overflow:hidden;border:1px solid var(--edge);border-radius:11px}
 .calendar-blocks .calendar-days>strong{font-size:.6rem;padding-block:.25rem;background:color-mix(in oklab,var(--sunken) 50%,transparent);border-bottom:1px solid var(--edge)}
@@ -2006,9 +2030,10 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 .calendar-list>:is(h3,h4),.list-day,.school-range,.list-key{display:block;border-top:1px solid var(--edge);margin:0;padding:.75rem 1rem}
 .calendar-list>h3{background:color-mix(in oklab,var(--sunken) 50%,transparent);font-size:.875rem;line-height:1.25rem;font-weight:600;padding-block:.5rem}
 .calendar-list>h3::first-letter,.list-date a::first-letter{text-transform:uppercase}
-.calendar-list>h3.school-heading{color:var(--muted);font-size:.75rem;line-height:1rem;background:color-mix(in oklab,var(--sunken) 35%,transparent)}
+.calendar-list .school-range+h3{border-top:none}
+.calendar-list>h3.school-heading{border-bottom:1px solid var(--edge);color:var(--muted);font-size:.75rem;line-height:1rem;background:color-mix(in oklab,var(--sunken) 35%,transparent)}
 .calendar-list h4{font-size:.7rem;line-height:1.5;letter-spacing:.025em;font-weight:600;text-transform:uppercase;padding-block:.375rem;color:var(--faint);background:color-mix(in oklab,var(--sunken) 25%,transparent)}
-.calendar-list .school-range{display:flex;align-items:start;gap:.75rem;color:var(--info);background:color-mix(in oklab,light-dark(#e9f2fc,#16283d) 25%,transparent)}
+.calendar-list .school-range{border-top:none;border-bottom:1px solid var(--edge);display:flex;align-items:start;gap:.75rem;color:var(--info);background:color-mix(in oklab,light-dark(#e9f2fc,#16283d) 25%,transparent)}
 .school-range .glyph{width:2rem;height:2rem;padding:.4375rem;border-radius:11px;background:var(--paper);border:1px solid color-mix(in oklab,var(--info) 25%,transparent)}
 .school-range strong{display:block;font-size:.875rem;font-weight:600;line-height:1.25rem}
 .connected main .school-range p{margin:.125rem 0 0;font-size:.75rem;line-height:1rem;font-weight:400}
@@ -2224,8 +2249,19 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 .connected .editor-card p{color:var(--muted);font-size:.75rem;line-height:1rem;margin:.375rem 0 0}
 .editor-card .continuity,.editor-card .holders{display:grid;gap:1rem;grid-template-columns:repeat(2,minmax(0,1fr));min-width:0;margin:0;padding:1rem;background:var(--sunken);border:1px solid var(--edge);border-radius:1rem}
 .editor-card .holders{border:0;background:none;gap:.5rem;padding:0}
+.connected .editor-card .holders legend{font-weight:500;line-height:1.25rem;padding:0}
+.connected .editor-card .holders p{margin-bottom:-.125rem}
+.connected .editor-card>form:first-of-type .holders label{font-weight:400}
 .editor-card .holders input[type=checkbox]{width:1rem;height:1rem}
 .editor-card fieldset p{grid-column:1/-1}
+.connected .editor-card .continuity p{margin:0}
+.editor-card .continuity legend{padding-inline:.25rem}
+.connected main .editor-card label select{padding-block:0}
+.editor-card .team-color>div{display:flex;align-items:center;gap:.75rem;margin-top:.375rem}
+.connected .team-color input[type=color]{width:2.5rem;height:2.5rem;margin:0;padding:.25rem;border-radius:11px;background:var(--paper)}
+.team-color output{font-size:1rem;line-height:1.5rem;font-variant-numeric:tabular-nums}
+.editor-card .team-thresholds{display:grid;gap:1rem;margin:0;padding:0;min-width:0;border:none}
+.editor-card .team-thresholds legend{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .editor-card legend{font-size:.875rem;font-weight:600;line-height:1.25rem}
 .connected .clock-day .clock-filter{margin:1rem 0 0}
 @media(max-width:48rem){
@@ -2264,11 +2300,12 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 
 .connected main .users-help{line-height:1.25rem;margin-bottom:1.5rem}
 .connected main .record.users-workbook p{margin:.25rem 0 0}
-.users-workbook .import input[type=file]{min-height:2.25rem;height:2.25rem;padding:0;font-weight:400}
+.connected .users-workbook .import label{line-height:1.5rem}
+.connected .users-workbook .import input[type=file]{margin-top:0;min-height:2.25rem;height:2.25rem;padding:0;font-weight:400}
 .users-workbook .import input::file-selector-button{height:2.25rem;padding:0 1rem;font-weight:500;margin-right:.75rem}
 .connected main .users-workbook p strong{color:inherit;font-weight:700}
 .connected main .users-workbook a{font-weight:500;text-underline-offset:.125rem}
-.connected .users-workbook .import button{font-weight:600;line-height:1.25rem;border:0;box-shadow:var(--primary-shadow)}
+.connected .users-workbook .import button{font-weight:600;line-height:1.25rem;border:1px solid transparent;padding:0 1rem;box-shadow:var(--primary-shadow)}
 @media(max-width:47.999rem){.connected .users-workbook .import button{margin-top:.75rem}}
 .users-workbook a{text-decoration:underline}
 .editor-card .dates-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}
@@ -2284,7 +2321,7 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 .connected main :is(.retention-days,.retention-preview) h2{margin-bottom:.75rem;font-size:.875rem;line-height:1.25rem}
 .connected .retention-days label{color:var(--muted);font-weight:400;line-height:1.25rem;margin:0}
 .connected main .retention-days form{display:grid;grid-template-columns:minmax(0,1fr);gap:1rem;margin:0}
-.connected main .retention-days button{margin:0;justify-self:start;grid-column:1/-1;font-size:.875rem;min-height:2.5rem;padding:.5rem 1rem}
+.connected main .retention-days button{margin:0;justify-self:start;grid-column:1/-1;font-size:.875rem;min-height:2.5rem;background:var(--paper);color:var(--ink);border:1px solid var(--secondary-edge);box-shadow:var(--secondary-shadow);line-height:1.25rem;font-weight:600;padding:0 1rem}
 .connected main section.retention-preview{margin-top:1.25rem}
 .connected main .retention-preview h2+p{font-size:.75rem;line-height:1rem;margin:0 0 .75rem}
 .retention-preview dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem;margin:0}
@@ -2317,13 +2354,14 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 
 /* Messagerie et demandes de correction */
 .connected main .message-return{display:flex;width:fit-content;margin:2rem 0 1.4375rem}
+.connected main .message-return:has(+.compose-message){gap:.25rem;margin:1.9375rem 0 1.5rem}
+@media(min-width:40rem){.connected main .message-return:has(+.compose-message){margin-top:2.1875rem}}
 .connected main .compose-message form{margin:0}
 .connected main section.compose-message{max-width:42rem;padding:1.25rem}
-@media(min-width:40rem){.connected main section.compose-message{padding:1.5rem}}
 .connected main .compose-message form>label{display:block;color:var(--muted);font-size:.75rem;line-height:1rem;margin:1.25rem 0 0}
 .compose-message form>label :is(input,textarea){display:block;font-size:.875rem;line-height:1.25rem;margin:.5rem 0 0;min-height:2.25rem;padding:.5rem .75rem;color:var(--ink)}
 .compose-message form>label input{height:2.25rem}
-.compose-message form>label textarea{min-height:8rem;resize:none}
+.compose-message form>label textarea{font-weight:400;min-height:8rem;resize:none}
 #recipients{position:relative}
 #recipients [role=listbox]{position:absolute;inset:auto 0 auto;z-index:5;max-height:14rem;background:var(--paper);box-shadow:var(--pop-shadow);border-radius:1.125rem}
 #recipients [aria-selected=true],#recipients .selected-person{background:var(--sunken)}
@@ -2342,7 +2380,7 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 .recipient-list input[type=radio]{position:absolute;width:1px;height:1px;opacity:0}
 .recipient-list label:hover,.recipient-list label:has(:checked){background:var(--sunken)}
 .recipient-list label:focus-within{outline:2px solid var(--accent);outline-offset:-2px}
-.recipient-list label svg{width:1.5rem;height:1.5rem;flex:none;border-radius:50%}
+.recipient-list label .portrait{font-size:1.2rem;width:1.5rem;height:1.5rem;flex:none;border-radius:50%}
 .recipient-list label small{margin-left:auto;color:var(--faint);line-height:1rem;text-transform:none;letter-spacing:normal;font-size:.75rem;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;min-width:0}
 .connected .compose-message form button[type=submit]{display:flex;align-items:center;gap:.5rem;border:0;margin:1.4375rem 0 0 auto;height:2.5rem;padding:.5rem 1rem;font-weight:600;line-height:1.25rem;font-size:.875rem;box-shadow:var(--primary-shadow)}
 .compose-message button:disabled{opacity:.5;cursor:default}
@@ -2392,24 +2430,25 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 .ambience-links a,.type-catalog,.type-list,#celebrations{background:var(--paper);border:1px solid var(--edge);border-radius:1.125rem;padding:1rem}
 .connected .ambience-links a{display:grid;grid-template-columns:1fr auto auto;gap:.375rem .5rem;align-items:center;color:var(--ink);min-height:5.25rem}
 .ambience-links a:hover{border-color:var(--accent)}
-.ambience-links a span{border-radius:1rem;padding:.25rem .625rem;background:var(--sunken);font-size:.75rem;line-height:1.375;color:var(--muted)}
+.ambience-links a span{box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 12%,transparent);border-radius:1rem;padding:.25rem .625rem;background:var(--sunken);font-size:.75rem;line-height:1.375;color:var(--muted)}
 .ambience-links a[href="/admin/feries"] span{background:light-dark(#e9f2fc,#16283d);color:var(--info)}
 .ambience-links small,#celebrations small{grid-column:1/-1;text-transform:none;letter-spacing:normal;font-size:.75rem;line-height:1.625;color:var(--muted);display:block;font-weight:400}
-.connected main .ambience-links+h2{font-size:.875rem;line-height:1.25rem;margin:1.25rem 0 .5rem}
+.connected main .ambience-links+h2{padding-inline:.125rem;letter-spacing:normal;font-size:.875rem;line-height:1.25rem;margin:1.25rem 0 .5rem}
 .connected #celebrations{max-width:none;margin:0;padding:1.25rem;gap:1rem .75rem}
 #celebrations .glyph-picker:not([hidden]){display:flex;flex-wrap:wrap;gap:.375rem;margin:.375rem 0}
-#celebrations .glyph-picker button{margin:0;padding:.25rem;font-size:1.25rem;line-height:1.75rem;background:var(--paper);border:1px solid var(--edge);width:2.5rem;height:2.5rem}
-#celebrations .glyph-picker [aria-pressed=true]{border-color:var(--accent);background:var(--soft)}
+#celebrations .glyph-picker button{margin:0;padding:0;display:inline-flex;align-items:center;justify-content:center;color:var(--ink);font-weight:400;font-size:1.25rem;line-height:1.75rem;background:var(--paper);border:1px solid var(--edge);width:2.5rem;height:2.5rem}
+#celebrations .glyph-picker [aria-pressed=true]{border-color:var(--button);background:var(--soft)}
 #birthday-symbol{margin:0 0 .375rem;text-align:center}
 #celebrations label{line-height:1.25rem}
+#celebrations #birthday-symbol{font-size:1.25rem;line-height:1.75rem;padding:0 .75rem}
 #celebrations small{line-height:1rem}
 #celebrations .celebration-row small{line-height:1.21875rem;margin-top:.125rem}
 #celebrations label,.type-rule label{font-size:.875rem;margin:0;min-width:0}
-#celebrations .celebration-row{display:flex;gap:1rem;align-items:center;justify-content:space-between;border:1px solid var(--edge);border-radius:1rem;padding:.875rem;grid-column:1/-1;background:color-mix(in oklab,var(--sunken) 30%,transparent);align-items:flex-start}
+#celebrations .celebration-row{display:flex;gap:1rem;justify-content:space-between;border:1px solid var(--edge);border-radius:11px;padding:.875rem;grid-column:1/-1;background:color-mix(in oklab,var(--sunken) 30%,transparent);align-items:flex-start}
 #celebrations .celebration-row strong{font-weight:500}
-#celebrations .celebration-row input{flex-shrink:0;width:2.75rem;height:1.5rem;appearance:none;background:var(--muted);border-radius:2rem;cursor:pointer;margin:0;padding:2px;border:0}
+#celebrations .celebration-row input{flex-shrink:0;width:2.75rem;height:1.5rem;appearance:none;background:var(--edge);border-radius:2rem;cursor:pointer;margin:0;padding:2px;border:0}
 #celebrations .celebration-row input:checked{background:var(--button)}
-#celebrations .celebration-row input::after{content:"";display:block;width:1.25rem;height:1.25rem;border-radius:50%;background:white}
+#celebrations .celebration-row input::after{box-shadow:0 1px 3px rgb(0 0 0/.1),0 1px 2px -1px rgb(0 0 0/.1);content:"";display:block;width:1.25rem;height:1.25rem;border-radius:50%;background:white}
 #celebrations .celebration-row input:checked::after{margin-left:auto}
 #celebrations .birthday{grid-column:1/-1}
 .type-settings{margin-top:2rem;align-items:start;gap:1rem}
@@ -2424,35 +2463,33 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 .connected .type-settings .type-list>label svg{width:.625rem;height:.625rem}
 .connected .type-settings .type-list{padding:.375rem;gap:.125rem;margin:0;box-shadow:var(--card-shadow)}
 .connected .type-settings .type-list>label{background:transparent;color:var(--muted);flex:1 0 100%;min-width:0;gap:.625rem;min-height:2.5rem;font-weight:500;cursor:pointer}
-.connected .type-settings .type-list>label:has([value=new]){color:var(--accent);border-top:1px solid var(--edge);gap:.5rem}
+.connected .type-settings .type-list>label:has([value=new]){color:var(--accent);border-top:1px solid var(--edge);gap:.625rem;padding-block:.25rem 0;margin-top:.125rem;border-radius:11px}
 .connected .type-settings .type-list>label:has([value=new]) svg{width:1rem;height:1rem}
 .connected main .type-settings .type-list>label:has(:checked){background:var(--soft);color:var(--accent);border-radius:11px;min-height:2.5rem;font-weight:500;box-shadow:none;padding-inline:.75rem}
 .connected .type-settings .type-list>label input{height:100%;width:100%}
-.connected main .type-settings section.record{margin:.75rem 0 0}
+.connected main .type-settings>section.record{margin:0;padding:1.25rem;min-width:0}
+.type-settings [hidden]{display:none!important}
 .type-rule,.type-rule fieldset{margin:0;padding:0;border:0;min-width:0;max-width:none}
 .type-rule fieldset>:is(h3,p,button){grid-column:1/-1}
-@media(min-width:48rem){
- .ambience-links,#celebrations,.type-rule fieldset{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(min-width:64rem){
  .type-settings{grid-template-columns:15rem minmax(0,1fr)}
- /* Six lignes ou plus réservent au catalogue la hauteur nécessaire à côté du sélecteur. */
- .type-settings.separate{row-gap:0}
- .type-settings.separate>:first-child{grid-row:1/7;grid-column:1}
- .type-settings.separate .type-catalog button.secondary{height:2.5rem}
- .type-settings.separate .type-catalog button .glyph{overflow:visible}
- .connected .type-settings.separate .type-list{display:contents}
- .type-settings.separate .type-list>label{grid-column:2;align-self:stretch}
- .connected .type-settings.separate .type-list>label{background:var(--paper);border-inline:1px solid var(--edge);padding:.5rem 1.125rem;min-height:2.625rem;border-radius:0}
- .connected main .type-settings.separate .type-list>label:has(:checked){padding-inline:1.125rem;background:var(--soft);box-shadow:inset 0 0 0 .375rem var(--paper)}
- .connected main .type-settings.separate .type-list>label:first-child{min-height:2.9375rem;border-top:1px solid var(--edge);border-radius:1.125rem 1.125rem 0 0;padding-top:.875rem}
- .connected main .type-settings.separate .type-list>label:last-of-type{min-height:3.0625rem;border-bottom:1px solid var(--edge);border-radius:0 0 1.125rem 1.125rem;padding-bottom:.875rem}
- .connected main .type-settings.separate .type-list section.record{grid-column:1/-1;width:15rem;margin:1rem 0 0}
+}
+@media(min-width:40rem){
+ .ambience-links,#celebrations,.type-rule fieldset{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+.connected .type-catalog button.secondary{height:2.5rem}
+.connected .type-catalog button .glyph{overflow:visible}
+.connected .type-rule .type-color{display:flex;align-items:center;gap:.5rem;margin-top:.375rem}
+.connected .type-rule .type-color input[type=color]{width:3.5rem;margin:0;padding:.25rem;border-radius:11px}
+.type-rule .type-color code{font-size:.875rem;line-height:1.25rem;color:var(--muted);font-weight:400}
+.connected .type-rule fieldset textarea{height:2.75rem}
+.connected .type-rule fieldset :is(input:not([type=checkbox],[type=color]),textarea,select){padding:.55rem .875rem;font-size:1rem;line-height:1.5rem}
  .connected .type-rule fieldset{gap:1rem;overflow-wrap:anywhere}
  .connected .type-rule fieldset>:is(button,h3,p,label:has(textarea),label:has(input[type=checkbox])){grid-column:1/-1}
  .connected .type-rule fieldset label{font-weight:500;line-height:1.25rem}
  .connected .type-rule fieldset :is(input:not([type=checkbox]),textarea,select){min-width:0;width:100%;margin:.375rem 0 0;min-height:2.75rem;font-weight:400}
  .connected .type-rule fieldset button{white-space:normal;height:auto;max-width:100%}
  .ambience-links a:only-child{grid-column:1/-1}
-}
 
 /* Repères et légende de la liste imprimable du calendrier */
 .connected main .calendar-list>.list-day{border-bottom:0;padding-top:1rem;font-size:.75rem;line-height:1rem;position:relative}
@@ -2572,6 +2609,8 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 .allocation-bulk form{gap:.75rem;margin-top:1rem}
 .allocation-bulk form>label{margin:0;min-width:0;line-height:1.25rem;font-weight:500}
 .allocation-bulk form>label:has([name=reason]),.allocation-actions,#allocation-users{grid-column:1/-1}
+#allocation-future[hidden]{display:none}
+#allocation-future{letter-spacing:normal;text-transform:none;color:var(--muted);font-size:.75rem;line-height:1rem}
 .allocation-bulk .required{color:var(--danger)}
 .allocation-bulk form>label :is(select,input){display:block;width:100%;margin:.375rem 0 0;padding:0 .875rem;line-height:1.5rem;font-size:1rem;height:2.75rem;font-weight:400}
 .allocation-bulk input::placeholder,.sso-settings input::placeholder{color:var(--faint);opacity:1}
@@ -2579,8 +2618,8 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 .connected main .allocation-actions p{display:flex;align-items:center;gap:.375rem;font-size:.75rem;line-height:1rem;color:var(--faint);margin:0}
 .allocation-actions svg{width:.875rem;height:.875rem;flex:none}
 .allocation-actions>div{display:flex;gap:.5rem;align-items:center}
-.allocation-actions button{margin:0;line-height:1.25rem;font-size:.875rem;min-height:2.5rem;padding:0 1rem;font-weight:600;box-shadow:var(--primary-shadow);border:0}
-.allocation-actions button.secondary{background:transparent;color:var(--ink);border:1px solid var(--edge);box-shadow:none}
+.connected main .allocation-actions button{margin:0;line-height:1.25rem;font-size:.875rem;min-height:2.5rem;padding:0 1rem;font-weight:600;box-shadow:var(--primary-shadow);border:0}
+.connected main .allocation-actions button.secondary{background:var(--paper);color:var(--ink);border:1px solid var(--secondary-edge);box-shadow:var(--secondary-shadow)}
 .allocation-actions button:disabled,.allocation-bulk form:has(:invalid) button[value=preview]{opacity:.5}
 #allocation-users{min-width:0;border:1px solid var(--edge);border-radius:11px;padding:.75rem}
 #allocation-users>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));max-height:15rem;overflow:auto;gap:.25rem}
@@ -2591,7 +2630,7 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 @media(max-width:39.99rem){.allocation-actions{flex-direction:column;align-items:stretch}.allocation-actions>div{flex-wrap:wrap}}
 .ledger-picker,.ledger-content{min-width:0}
 .ledger-content{overflow:auto}
-.connected main .ledger-content>p:only-child{text-align:center;border:1px solid var(--edge);border-radius:1rem;background:var(--paper);margin:0;padding:2rem;color:var(--muted)}
+.connected main .ledger-content>p:only-child{text-align:center;border:1px solid var(--edge);border-radius:1.125rem;line-height:1.25rem;box-shadow:var(--card-shadow);background:var(--paper);margin:0;padding:2rem;color:var(--muted)}
 .connected .ledger-picker form{display:flex;align-items:end;gap:.5rem;margin:0 0 .75rem}
 .ledger-picker form label{flex:1;min-width:0;margin:0}
 .ledger-picker form button{margin:0}
@@ -2670,10 +2709,12 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 .feature-choice{display:flex;flex-wrap:wrap;align-items:center;gap:.75rem;font-size:.75rem;line-height:1rem;color:var(--muted)}
 .connected main .feature-choice label{display:grid;min-width:0;flex:1 1 9rem;gap:.25rem;margin:0;font:inherit;color:inherit}
 .connected main .feature-choice select{width:100%;margin:0;height:2.75rem;padding:0 .75rem;color:inherit;font-weight:400}
-#celebrations .birthday-ink>div{display:flex;gap:.5rem;align-items:center;margin:.375rem 0}
-#celebrations .birthday-ink input{margin:0;min-width:0}
-#celebrations .birthday-ink input[type=color]{height:2.5rem;width:3rem;padding:.125rem;flex:none}
-#celebrations .birthday-ink button{padding:.375rem .625rem;font-size:.75rem;margin:0;flex:none;width:auto;white-space:nowrap;min-height:2.5rem}
+#celebrations .birthday-ink>div{display:flex;gap:.5rem;align-items:center;margin:.375rem 0;border:1px solid var(--edge);border-radius:11px;background:var(--paper);height:2.5rem;padding:0 .5rem}
+#celebrations .birthday-ink input{margin:0;min-width:0;background:transparent;border:none;padding:0;border-radius:4px;height:1.75rem;font-size:.75rem;line-height:1rem;flex:1}
+#celebrations .birthday-ink input::placeholder{color:var(--muted);opacity:1}
+#celebrations .birthday-ink input[type=color]{width:2.25rem;cursor:pointer;flex:none}
+#celebrations .birthday-ink button{padding:0;font-size:.75rem;line-height:1rem;margin:0;flex:none;width:auto;height:auto;min-height:0;border:none;background:none;color:var(--muted)}
+#celebrations .birthday-ink button:hover{color:var(--ink)}
 #celebrations .birthday-ink [hidden]{display:none}
 
 .connected .reply-message label:has(textarea){grid-column:1;min-width:0}

@@ -188,8 +188,8 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
              "Pour reprendre les absences d’un planning Excel, utilisez l’import du planning ; aucun import ne reprend les soldes."}
            section.record.workbook.users-workbook{
                h2{"Importer des utilisateurs"}
-               p{"Classeur Excel dont une feuille porte les colonnes "strong{"email"}", "strong{"prénom"}", "strong{"nom"}
-                   "(et éventuellement " strong{"équipe"}", "strong{"manager"}", "strong{"rôle"} "). Un mot de passe provisoire est généré pour chaque compte créé."}
+               p{"Classeur Excel dont une feuille porte les colonnes " strong{"email"}", " strong{"prénom"}", " strong{"nom"}
+                   "(et éventuellement " strong{"équipe"}", " strong{"manager"}", " strong{"rôle"} "). Un mot de passe provisoire est généré pour chaque compte créé."}
                p{"Les titres des colonnes peuvent se trouver sous quelques lignes de titre ; les autres feuilles sont ignorées. "
                    a href="/admin/import-utilisateurs/modele"{"Télécharger le modèle Excel"}}
                (form(None))

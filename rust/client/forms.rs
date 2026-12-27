@@ -6,6 +6,24 @@ fn allocation(doc: &Document) -> Result {
     use web_sys::{HtmlInputElement, HtmlSelectElement};
     let Some(target) = doc.get_element_by_id("allocation-target") else { return Ok(()) };
     let scope = target.dyn_into::<HtmlSelectElement>()?;
+    let year = element(doc, "allocation-year")?;
+    let date = element(doc, "allocation-date")?.dyn_into::<HtmlInputElement>()?;
+    let future = element(doc, "allocation-future")?;
+    let today = date.get_attribute("value").ok_or(JsValue::NULL)?;
+    let picker = year.clone();
+    let refresh = move |reset: bool| {
+        let option = picker.query_selector("option:checked")?.ok_or(JsValue::NULL)?;
+        let start = option.get_attribute("data-start").ok_or(JsValue::NULL)?;
+        let limit = option.get_attribute("data-limit").ok_or(JsValue::NULL)?;
+        date.set_min(&start);
+        date.set_max(&limit);
+        if reset {
+            date.set_value(&limit);
+        }
+        if start > today { future.remove_attribute("hidden") } else { future.set_attribute("hidden", "") }
+    };
+    refresh(false)?;
+    listen(&year, "change", move |_: Event| refresh(true))?;
     let search = element(doc, "allocation-search")?.dyn_into::<HtmlInputElement>()?;
     let panel = element(doc, "allocation-users")?;
     let count = element(doc, "allocation-count")?;
