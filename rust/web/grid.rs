@@ -28,6 +28,7 @@ pub(super) fn day(s: &str) -> Result<NaiveDate> {
 pub(super) struct Scope {
     pub access: CalendarPageAccess,
     pub teams: Vec<TeamRef>,
+    pub team_colors: HashMap<String, String>,
     pub selected: CalendarTeamSelection,
     pub ids: Vec<String>,
     pub minimum: Threshold,
@@ -69,10 +70,11 @@ pub(super) async fn scope(
         primary_team_id: u.team.clone(),
         allow_my_teams: true,
     });
-    let rows=sqlx::query(r#"SELECT id,name,"minimumAvailable","coverageThresholdType"::text,"minimumAvailablePercent","coverageMode"::text
+    let rows=sqlx::query(r#"SELECT id,name,color,"minimumAvailable","coverageThresholdType"::text,"minimumAvailablePercent","coverageMode"::text
  FROM "Team" WHERE "organizationId"=$1 AND id=ANY($2) AND active ORDER BY name,id"#).bind(&u.org).bind(&ids).fetch_all(tx).await?;
     let mut minimum = Threshold::Off;
     let mut teams = Vec::new();
+    let mut team_colors = HashMap::new();
     for row in rows {
         let id: String = row.try_get("id")?;
         if selected.team_id.as_ref() == Some(&id) && row.try_get::<&str, _>("coverageMode")? != "OFF" {
@@ -82,10 +84,13 @@ pub(super) async fn scope(
                 Threshold::Absolute(row.try_get::<i32, _>("minimumAvailable")?.max(0) as usize)
             };
         }
+        if let Ok(Some(color)) = crate::daily::normalize_hex_color(row.try_get("color")?) {
+            team_colors.insert(id.clone(), color);
+        }
         teams.push(TeamRef { id, name: row.try_get("name")? });
     }
     let ids = selected.team_id.as_ref().map(|id| vec![id.clone()]).unwrap_or(ids);
-    Ok(Scope { access, selected, ids, teams, minimum })
+    Ok(Scope { access, selected, ids, teams, team_colors, minimum })
 }
 
 pub(super) struct Grid {

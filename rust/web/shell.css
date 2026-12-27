@@ -375,21 +375,30 @@ main>.auth.signup h1{margin-top:0}
 .filter-row{display:flex;align-items:end;justify-content:space-between;gap:1rem;flex-wrap:wrap;padding:1rem;background:var(--paper);border:1px solid var(--edge);border-radius:1.2rem}
 .filter-row input[type=search]{max-width:32rem;min-width:0;flex:1 1 14rem}
 .filter-row label{margin:0}.filter-row label:has(input){display:flex;align-items:center;gap:.5rem;min-height:2.5rem}
-main .permission-account{display:flex;align-items:center;gap:.75rem;padding:.75rem 1rem;background:var(--paper);border:1px solid var(--edge);border-radius:.875rem;overflow-wrap:anywhere}
+main .permission-account{display:flex;align-items:center;gap:.75rem;padding:.75rem 1rem;background:var(--paper);border:1px solid var(--edge);border-radius:.6875rem;overflow-wrap:anywhere}
 .permission-account svg{width:2.5rem;height:2.5rem;border-radius:50%;flex:none}
-.connected .permission-account p{font-size:.75rem;margin:0}
-#permissions .filter-row{background:none;border:none;padding:0;align-items:center;margin:1.25rem 0;gap:.75rem;line-height:1.25rem}
-#permissions .filter-row span,#permissions article>span{padding:.2rem .625rem;border-radius:2rem;font-size:.75rem;background:var(--sunken);color:var(--muted)}
-#permissions article>span.granted{color:light-dark(#11633d,#75dfac);background:light-dark(#e4f6ee,#12392b)}
-.permission-info{background:var(--soft);color:var(--accent);border-radius:.875rem;padding:1rem 1.25rem;margin-bottom:1.25rem}
-#permissions article{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap;padding:.75rem 0;border-bottom:1px solid var(--edge)}
-#permissions article div{flex:1 1 14rem;min-width:0}#permissions article code{color:var(--muted);font-size:.75rem;overflow-wrap:anywhere}
-#permissions article span{font-size:.75rem;color:var(--muted)}#permissions article:last-child{border:0}
-#permissions article form{display:flex;width:auto;gap:.125rem;margin:0;padding:.125rem;border:1px solid var(--edge);background:var(--paper);border-radius:.75rem}
-#permissions article button{padding:.5rem;border:0;font-size:.8125rem;min-width:0;margin:0;background:none;color:var(--muted)}
-#permissions article button[aria-pressed=true]{color:var(--ink);background:var(--sunken);opacity:1;cursor:default}
-#permissions article button[value=ALLOW][aria-pressed=true]{color:light-dark(#11633d,#75dfac)}
-#permissions article button[value=DENY][aria-pressed=true]{color:light-dark(#9e3232,#ff9687)}
+.permission-account strong{font-weight:500;line-height:1.5rem;font-size:1rem}
+.connected .permission-account p{font-size:.75rem;margin:0;line-height:1rem}
+#permissions .filter-row{background:none;border:none;padding:0;align-items:center;margin:1.25rem 0 1rem;gap:.75rem;line-height:1.25rem}
+#permissions .filter-row input[type=search]{font-size:1rem;padding:0 .875rem;max-width:none;height:2.5rem;margin:0}
+#permissions .filter-row input::placeholder{color:var(--faint)}
+#permissions .filter-row span,#permissions article>span{display:inline-flex;align-items:center;max-width:100%;padding:.25rem .625rem;border-radius:2rem;font-size:.75rem;font-weight:500;line-height:1.375;background:var(--sunken);color:var(--muted);box-shadow:0 0 0 1px color-mix(in srgb,currentColor 12%,transparent) inset}
+#permissions .filter-row span.active{color:var(--info);background:light-dark(#e9f2fc,#16283d)}
+#permissions article>span.granted,#permissions article button[value=ALLOW][aria-pressed=true]{color:light-dark(#157a4a,#4cc98a);background:light-dark(#e6f6ee,#143327)}
+#permissions article>span.denied,#permissions article button[value=DENY][aria-pressed=true]{color:var(--danger);background:light-dark(#fdecea,#3b1a17)}
+#permissions article span .glyph{width:.75rem;height:.75rem}
+#permissions .permission-info{display:flex;gap:.75rem;color:var(--ink);padding:1rem;border:1px solid color-mix(in oklab,var(--info) 20%,transparent);border-radius:.6875rem;background:light-dark(#e9f2fc,#16283d);line-height:1.25rem;margin-bottom:1rem}
+#permissions .permission-info .glyph{width:1.25rem;height:1.25rem;flex:none;color:var(--info);margin-top:.125rem}
+.connected main #permissions section{padding:0;overflow:hidden;margin:1rem 0 0}
+.connected main #permissions h2{margin:0;padding:.625rem 1rem;font-size:.875rem;line-height:1.25rem;border-bottom:1px solid var(--edge);letter-spacing:normal;background:color-mix(in oklab,var(--sunken) 30%,transparent)}
+#permissions article{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap;padding:.625rem 1rem;margin:0;border-bottom:1px solid var(--edge)}
+#permissions article:last-child{border:0}
+#permissions article div{flex:1 1 0;min-width:min(100%,14rem);line-height:1.375;font-weight:500}
+#permissions article code{display:block;color:var(--muted);font:400 .75rem/1rem 'geist-mono',monospace;overflow-wrap:anywhere}
+#permissions article form{display:inline-flex;gap:0;margin:0;padding:0;border:1px solid var(--edge);background:var(--paper);border-radius:.6875rem;overflow:hidden;flex:none}
+#permissions article form button{border:0;border-radius:0;padding:0 .625rem;margin:0;height:2rem;min-height:2rem;min-width:0;font-size:.75rem;font-weight:500;line-height:1rem;color:var(--muted);background:var(--paper)}
+#permissions article form button:not(:last-child){border-right:1px solid var(--edge)}
+#permissions article form button[aria-pressed=true]{color:var(--ink);background:var(--sunken);opacity:1;cursor:default}
 #permissions [hidden],#decision-links[hidden],#decision-list[hidden],#decision-list [hidden],#decision-filter[hidden],#decision-filter [hidden],form.import [hidden]{display:none}
 .connected .mobilebar button[aria-controls]{position:relative}
 .connected .mobilebar button.active{color:var(--accent)}
@@ -767,34 +776,59 @@ a.back,.leave-impact h2{display:inline-flex;align-items:center;gap:.45rem;color:
   .connected .topactions #account-menu{width:3rem;padding:0}
 }
 
-.policy-links{display:flex;flex-wrap:wrap;gap:1rem;margin:-.75rem 0 2rem}
-.connected main .policy-links a{font-weight:400;text-decoration:underline}
-.policy-team{display:flex;align-items:end;gap:.75rem;max-width:42rem;margin:0 0 1.5rem}
-.policy-team label{flex:1;min-width:0;margin:0}
-.policy-team .secondary{margin:0;padding:.5rem 1rem;min-height:2.5rem}
-.policy-editor form{display:grid;gap:1rem;margin:1rem 0 0}
-.connected main .policy-editor{margin-top:1.5rem}
-.connected main .policy-editor h2{margin:0}
+.policy-links{display:flex;flex-wrap:wrap;gap:1rem;margin:-.75rem 0 2rem;line-height:1.25rem}
+.connected main .policy-links a{font-weight:400;text-decoration:underline;text-underline-offset:auto}
+.policy-team{display:flex;flex-wrap:wrap;align-items:end;gap:.75rem;max-width:42rem;margin:0 0 1.5rem}
+.connected main .policy-team label{flex:1;min-width:0;margin:0;line-height:1.25rem;font-weight:400}
+.connected main .policy-team label select{font-weight:400;margin-top:.25rem;min-height:2.375rem;height:2.375rem}
+.connected main .policy-team .secondary{margin:0;padding:0 1rem;min-height:2.5rem;color:var(--ink);font-weight:600;line-height:1.25rem;font-size:.875rem;box-shadow:0 1px 2px rgb(22 24 29/.15);border-color:var(--control-border)}
+.connected main :is(.policy-editor,.policy-summary,.policy-history){margin:1.5rem 0 0}
+.connected main :is(.policy-editor,.policy-summary,.policy-history) h2{margin:0}
 .connected main .policy-editor p{margin:.25rem 0 0;line-height:1.25rem}
-.policy-editor form label{display:grid;margin:0;gap:.375rem;font-weight:400;line-height:1.25rem}
-.policy-editor label span{font-size:.75rem;color:var(--muted);line-height:1rem}
-.connected main .policy-editor input:not([type=checkbox]){min-height:2.375rem;margin:0;padding:.5rem .75rem;line-height:1.25rem}
-.policy-editor form label:has([type=checkbox]){grid-column:1/-1;display:flex;gap:.75rem;align-items:center;padding:.75rem 1rem;border:1px solid var(--edge);border-radius:.6875rem}
-.policy-editor form button{grid-column:1/-1;justify-self:start}
-.connected .policy-team label{line-height:1.25rem}
-.connected .policy-team label select{margin-top:.25rem;min-height:2.375rem;height:2.375rem}
-@media(min-width:48rem){
- .connected main .policy-links{justify-content:end;margin:-3.5rem 0 2.25rem;line-height:1.25rem}
- .policy-team label{max-width:24rem}
- .policy-editor form{grid-template-columns:repeat(2,minmax(0,1fr))}
-}
-.policy-overview{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:.75rem}
+.connected main .policy-editor .policy-last{margin-top:1rem}
+.policy-editor form,.policy-editor .policy-options,.policy-fields{display:grid;grid-template-columns:minmax(0,1fr);gap:.75rem}
+.policy-editor form{margin:1rem 0 0}
+.policy-editor form>.policy-fields{gap:1rem}
+.policy-editor form label{display:grid;grid-template-columns:minmax(0,1fr);margin:0;gap:.375rem;font-weight:400;line-height:1.25rem}
+.policy-editor label span,.connected main .policy-options p,.connected main .policy-summary p+p,.connected main .policy-history li>p:last-child{font-size:.75rem;color:var(--muted);line-height:1rem}
+.connected main .policy-editor input:not([type=checkbox]){min-height:2.375rem;height:auto;margin:0;padding:.5rem .75rem;line-height:1.25rem}
+.policy-editor input::-webkit-datetime-edit{display:inline-flex;padding-block:0}
+.policy-editor input::-webkit-datetime-edit-fields-wrapper{padding:0}
+.policy-editor input::-webkit-datetime-edit-year-field,.policy-editor input::-webkit-datetime-edit-month-field,.policy-editor input::-webkit-datetime-edit-day-field,.policy-editor input::-webkit-datetime-edit-hour-field,.policy-editor input::-webkit-datetime-edit-minute-field{padding-block:0}
+.policy-editor input::-webkit-calendar-picker-indicator{line-height:1}
+.policy-editor .policy-options{margin:0;padding:1rem;border:1px solid var(--edge);border-radius:.6875rem;background:var(--sunken)}
+.policy-options legend{padding:0 .25rem;font-size:.875rem;line-height:1.25rem;font-weight:600}
+.connected main .policy-options p{margin:0}
+.policy-options .policy-fields label{gap:.25rem}
+.policy-editor form label:has([type=checkbox]){display:flex;gap:.75rem;align-items:start}
+.policy-editor input[type=checkbox]{width:auto;height:auto;margin:.125rem 0 0;flex:none}
+.policy-editor form button{justify-self:start;margin:0;font-size:.875rem;min-height:2.5rem;padding:.5rem 1rem}
+.connected main .policy-summary p{margin:.5rem 0 0;line-height:1.25rem;color:var(--ink)}
+.policy-history :is(details,h2+p){margin:1rem 0 0}
+.policy-history summary,.policy-history li{color:var(--muted);font:inherit;line-height:1.25rem}
+.policy-history ul{margin:.75rem 0 0;list-style:none;padding:0}
+.policy-history li{padding:.75rem 0}
+.policy-history li+li{border-top:1px solid var(--edge)}
+.policy-history li div{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;justify-content:space-between;font-weight:500}
+.policy-history .scheduled{color:var(--accent)}
+.policy-history .live{color:light-dark(#157a4a,#4cc98a)}
+.connected main .policy-history li p{margin:0;color:var(--ink)}
+.connected main .policy-history li>p{margin-top:.25rem}
+.policy-overview{display:grid;gap:.75rem}
 .connected main .policy-overview section{margin:0}
-.policy-overview p{display:flex;align-items:center;gap:.5rem;margin:0}
+.policy-overview p{display:flex;align-items:center;gap:.5rem;margin:0;line-height:1.25rem}
 .policy-overview svg{width:1rem;height:1rem}
 .policy-overview strong{display:block;font-size:1.25rem;line-height:1.4;margin:.5rem 0;font-weight:600}
 .policy-overview section:first-child strong{font-size:1rem;line-height:1.5}
-.connected main .policy-overview p:last-child{font-size:.75rem;line-height:1.333}
+.connected main .policy-overview p:last-child{font-size:.75rem;line-height:1rem}
+@media(min-width:40rem){
+ .policy-team label{max-width:24rem}
+ .policy-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(min-width:48rem){
+ .connected main .policy-links{justify-content:end;margin:-3.5rem 0 2.25rem}
+ .policy-overview{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
 
 body:has(main>.missing)>header nav{padding:0 0 1.25rem}
 body:has(main>.missing) .brand{width:auto;padding:0}
@@ -1170,6 +1204,24 @@ main>.mail-decision h1{margin-top:1.25rem;margin-bottom:.5rem}
 .planning-frame .cal.per-day thead .present-row th:not(:first-child){background:color-mix(in oklab,var(--sunken) 40%,var(--paper));color:var(--muted)}
 .planning-frame .cal.per-day .week-row a{display:block;color:var(--muted);font-weight:500;overflow:hidden;white-space:nowrap}
 .planning-frame .cal.per-day thead tr th.today:not(:first-child){background:var(--button);color:var(--on-button)}
+.planning-frame table.cal.per-day:not(.compact){table-layout:auto;width:auto}
+.planning-frame .cal.per-day:not(.compact) thead th:first-child{min-width:12rem;max-width:12rem;background:var(--paper);font-weight:600;color:var(--muted)}
+.planning-frame .cal.per-day:not(.compact) .month-row th:first-child{color:var(--ink)}
+.planning-frame .cal.per-day:not(.compact) .month-row th:not(:first-child){text-transform:none;overflow:visible;padding:0}
+.planning-frame .month-row th span{position:sticky;left:12rem;padding:0 .5rem}
+.planning-frame .cal.per-day:not(.compact) .week-row th:not(:first-child){background:var(--paper)}
+.planning-frame .cal.per-day:not(.compact) .week-row th.this-week{background:var(--soft)}
+.planning-frame .cal.per-day:not(.compact) .week-row .this-week a{color:var(--accent)}
+.planning-frame .cal.per-day:not(.compact) .week-row a{font-weight:600;font-size:.6rem}
+.planning-frame .cal.per-day:not(.compact) .date-row th:not(:first-child){position:relative;font-size:.6rem;color:var(--muted)}
+.planning-frame .cal.per-day:not(.compact) .date-row th.today:not(:first-child){color:var(--on-button);outline:0}
+.planning-frame .cal.per-day:not(.compact) .date-row th.weekend:not(.today,.holiday){color:var(--faint);background:var(--sunken)}
+.planning-frame .cal.per-day:not(.compact) .date-row th.holiday:not(:first-child){color:var(--warning);background:var(--warning-soft)}
+.planning-frame .cal.per-day:not(.compact) .date-row th a{font-weight:500}
+.planning-frame .cal.per-day:not(.compact) .present-row th{height:1.3rem;background:color-mix(in oklab,var(--sunken) 40%,transparent)}
+.planning-frame .cal.per-day:not(.compact) .present-row th:not(:first-child){font-size:.6rem;font-weight:600}
+.planning-frame .cal.per-day:not(.compact) .present-row th.shortage{color:var(--warning);background:var(--warning-soft)}
+.planning-frame .cal.per-day:not(.compact) col.start-period{border-left:1px solid var(--control-border)}
 .planning-frame .cal.per-day td{padding:0;border-right:none}
 .planning-frame .cal.per-day td .halves{height:1.6rem;align-items:stretch}
 .planning-frame .cal.per-day:not(.compact) td .halves{flex-direction:column}
@@ -1178,7 +1230,10 @@ main>.mail-decision h1{margin-top:1.25rem;margin-bottom:.5rem}
 .planning-frame .cal.per-day td .halves .away{background:var(--accent)}
 .planning-frame .cal.per-day.compact td .halves{height:1.5rem;margin-inline:1px}
 .planning-frame .cal.per-day.compact thead th:not([scope=rowgroup]){height:1rem;background:transparent}
-@media(max-width:40rem){.planning-frame .cal.per-day thead th:first-child{width:7rem}}
+@media(max-width:39.999rem){
+ .planning-frame .cal.per-day:not(.compact) thead th:first-child,.planning-frame .cal.per-day:not(.compact) tbody th[scope=row]{width:7rem;min-width:7rem;max-width:7rem;padding-inline:.5rem}
+ .planning-frame .month-row th span{left:7rem}
+}
 .planning-frame .cal:not(.compact,.wide){table-layout:fixed;width:0;border-collapse:collapse}
 .planning-frame .day-column{width:3.5rem}
 .planning-frame .cal thead th:first-child{font-weight:700;box-shadow:none}
@@ -1256,6 +1311,8 @@ main>.mail-decision h1{margin-top:1.25rem;margin-bottom:.5rem}
   #cal-options .quick .calfilters{display:contents}
   #cal-options .quick .period-picker{grid-column:2;grid-row:1;justify-self:end;margin-right:8.825rem}
   #cal-options .quick .display-picker{grid-column:2;grid-row:1;justify-self:end;margin-right:21.125rem}
+  #cal-options .quick:not(:has(.select-dates)) .period-picker{margin-right:0}
+  #cal-options .quick:not(:has(.select-dates)) .display-picker{margin-right:12.3rem}
   #cal-options .quick .select-dates{grid-column:2;grid-row:1;justify-self:end}
   #cal-options .quick :is(.display-picker,.period-picker,.select-dates){display:flex;align-items:center;gap:.5rem;border:1px solid var(--edge);border-radius:.7rem;padding:0 .625rem;font-size:.8125rem}
   #cal-options .quick :is(.display-picker,.period-picker) select{width:auto;border:none;max-width:9rem;background:none;margin:0;min-height:2.125rem;padding:.25rem}
@@ -1264,11 +1321,8 @@ main>.mail-decision h1{margin-top:1.25rem;margin-bottom:.5rem}
   #cal-options .team-choices:not([hidden]){grid-column:1/-1;display:flex;justify-content:end;align-items:center;flex-wrap:wrap;gap:.375rem;border-top:1px solid var(--edge);padding-top:.75rem}
   #cal-options .team-choices button{font-size:.8125rem;background:none;color:var(--muted);border:0;border-radius:1.25rem;margin:0;padding:.45rem .75rem;min-height:2rem;box-shadow:none}
   #cal-options .team-choices [aria-pressed=true]{background:var(--soft);color:var(--accent)}
-  #cal-options .team-choices button:before{content:"";display:inline-block;width:.5rem;height:.5rem;border-radius:50%;margin-right:.4rem;background:var(--button)}
-  #cal-options .team-choices button:nth-child(4n+1):before{background:#d85b7b}
-  #cal-options .team-choices button:nth-child(4n+2):before{background:#cd853b}
-  #cal-options .team-choices button:nth-child(4n):before{background:#249d95}
-  #cal-options .team-choices [data-team=toutes]:before{display:none}
+  #cal-options .team-choices button{display:inline-flex;align-items:center;gap:.375rem}
+  #cal-options .team-choices svg{pointer-events:none;flex:none}
   #cal-options .calbar label:first-child input{max-width:15rem;display:block}
 }
 @media(max-width:44rem){
@@ -1481,22 +1535,7 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
   .role-new form{text-align:left}
 }
 @media(max-width:39.99rem){.role-calendar{flex-direction:column;align-items:start}.role-calendar button{margin:0}}
-#permissions .filter-row input[type=search]{font-size:1rem;padding:0 .875rem;max-width:none;height:2.5rem;margin:0}
-#permissions .permission-info{display:flex;gap:.75rem;color:var(--ink);padding:1rem;border:1px solid color-mix(in oklab,var(--info) 20%,transparent);border-radius:.6875rem;background:light-dark(#e9f2fc,#16283d);line-height:1.25rem}
-#permissions .permission-info .glyph{color:var(--info);margin-top:.125rem}
-#permissions .filter-row>span{border:1px solid var(--edge);padding:.1875rem .5625rem;line-height:1rem}
-#permissions .granted .glyph{width:.75rem;height:.75rem}
-#permissions article form{padding:0;gap:0;overflow:hidden}
-#permissions article form button{border-radius:0;padding:0 .65rem;height:2rem;min-height:2rem;font-size:.75rem;font-weight:500}
-#permissions article form button+button{border-left:1px solid var(--edge)}
-.permission-info svg{width:1.25rem;height:1.25rem;color:light-dark(#195390,#9acfff)}
-.connected main #permissions section{padding:0;overflow:hidden;margin-top:1rem}
-#permissions .permission-info{margin-bottom:1rem}
-#permissions .filter-row{margin-bottom:1rem}
-@media(max-width:39.99rem){#permissions article>div{flex-basis:100%}#permissions article>span{white-space:nowrap}#permissions article form{flex-basis:100%;width:fit-content;background:transparent;border:0;padding:0}.connected main .role-new{margin-top:.75rem}}
-.connected main #permissions h2{margin:0;padding:.625rem 1rem;font-size:.875rem;line-height:1.25rem;border-bottom:1px solid var(--edge)}
-#permissions article{padding:.625rem 1rem;margin:0;line-height:1.25rem;gap:.75rem;font-weight:500}
-#permissions article button{padding:.375rem .625rem;font-size:.75rem;line-height:1rem;min-height:1.75rem}
+@media(max-width:39.99rem){.connected main .role-new{margin-top:.75rem}}
 .permission-account svg rect{fill-opacity:.3}
 .connected main .tasks-explanation{line-height:1.25rem;margin:0 0 1.25rem}
 .connected main .task-refresh{display:inline-block;text-decoration:underline;color:var(--ink);font-weight:400}
@@ -1780,9 +1819,11 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 .calendar-list .list-day{font-size:.75rem;line-height:1rem;scroll-margin-top:max(4rem,calc(50vh - 2.5rem));background:transparent;border-radius:0}
 .list-key{color:var(--muted);font-size:.75rem}
 .list-key,.heat-options{display:flex;align-items:center;gap:.5rem 1rem;flex-wrap:wrap}
-.heat-options{margin:1rem 0;gap:.75rem;box-shadow:var(--card-shadow);padding:.75rem;background:var(--paper);border:1px solid var(--edge);border-radius:1.125rem;justify-content:end}
-.heat-options>span{border-radius:1rem;padding:.25rem .625rem;background:var(--sunken);border:1px solid var(--edge);color:var(--muted);font-size:.75rem;line-height:1rem;margin-right:auto;font-weight:500}
-.heat-options>div{display:flex;align-items:center;gap:0;min-height:2.25rem;padding:.1875rem;border-radius:.6875rem;border:1px solid var(--edge)}
+.heat-options{margin:1rem 0;gap:.5rem;box-shadow:var(--card-shadow);padding:.75rem;background:var(--paper);border:1px solid var(--edge);border-radius:1.125rem;justify-content:end}
+.heat-options>span{border-radius:1rem;padding:.25rem .625rem;background:color-mix(in oklab,var(--sunken) 60%,transparent);border:1px solid var(--edge);color:var(--muted);font-size:.75rem;line-height:1rem;margin-right:auto;font-weight:500}
+.heat-options>span::first-letter{text-transform:uppercase}
+.heat-switches{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem;margin-left:auto}
+.heat-switches>div{display:flex;align-items:center;gap:0;height:2.25rem;padding:.125rem;border-radius:.6875rem;border:1px solid var(--edge)}
 .connected main .heat-options a{display:flex;align-items:center;gap:.375rem;padding:.375rem .625rem;min-height:1.75rem;color:var(--muted);font-weight:600;line-height:1rem;font-size:.75rem;border-radius:.4rem}
 .heat-options .glyph{width:.875rem;height:.875rem}
 .connected main .heat-options a:is([aria-selected=true],[aria-current=true]){background:var(--button);color:var(--on-button)}
@@ -1791,13 +1832,12 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 @media(max-width:44rem){
   .connected .cal-heading .cal-actions{margin-bottom:2rem}
   #cal-options .period-nav a,#cal-options .calfilters :is(.display-picker,.period-picker,.select-dates){font-size:.875rem}
-  .heat-options{justify-content:space-between}
 }
 @media(min-width:76rem){
-  #cal-options .quick :is(.display-picker,.period-picker,.select-dates){min-height:2.25rem;height:auto;padding:.0625rem .625rem}
+  #cal-options .quick :is(.display-picker,.period-picker,.select-dates){min-height:2.25rem;height:auto;padding:.0625rem .75rem}
   #cal-options .quick :is(.display-picker,.period-picker) select{min-height:2rem;height:2rem}
   #cal-options .quick .calfilters :is(.period-picker,.display-picker,.select-dates){font-size:.875rem;line-height:1.25rem;font-weight:500}
-  #cal-options .quick .calfilters select{font-size:.875rem;font-weight:600;padding-inline:.125rem}
+  #cal-options .quick .calfilters select{font-size:.875rem;font-weight:600;padding-inline:0}
   #cal-options .quick .calfilters .select-dates{padding-inline:.75rem;color:var(--muted)}
   .cal-heading .cal-actions{max-width:calc(100% - 6rem);gap:.5rem}
   .cal-heading .cal-actions>a:not([id],.add-event){padding-inline:.75rem}

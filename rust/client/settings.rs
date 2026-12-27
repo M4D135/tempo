@@ -634,6 +634,36 @@ fn bind_color(root: Element) -> Result {
     reset.remove_attribute("hidden")
 }
 
+fn document_outline(doc: &Document) -> Result {
+    let Some(sidebar) = doc.query_selector(".docs>aside")? else { return Ok(()) };
+    let mut sections = Vec::new();
+    each(&sidebar, "ol a", |link| {
+        if let Some(href) = link.get_attribute("href")
+            && let Some(id) = href.strip_prefix('#')
+            && let Some(section) = doc.get_element_by_id(id)
+        {
+            sections.push((link, section));
+        }
+        Ok(())
+    })?;
+    let mut current: Option<Element> = None;
+    let mut update = move || {
+        let Some((link, _)) = sections.iter().find(|(_, section)| section.get_bounding_client_rect().bottom() > 96.0)
+        else {
+            return Ok(());
+        };
+        if current.as_ref() != Some(link) {
+            if let Some(old) = current.replace(link.clone()) {
+                old.remove_attribute("aria-current")?;
+            }
+            link.set_attribute("aria-current", "location")?;
+        }
+        Ok(())
+    };
+    update()?;
+    listen(doc, "scroll", move |_: Event| update())
+}
+
 pub(super) fn setup(doc: &Document) -> Result {
     if let Some(form) = doc.get_element_by_id("record-absence") {
         let start = input(&form, "startDate")?;
@@ -689,6 +719,7 @@ pub(super) fn setup(doc: &Document) -> Result {
             element(doc, "save-school-zone")?.set_attribute("hidden", "")?;
         } else {
             form.remove_attribute("hidden")?;
+            document_outline(doc)?;
         }
     }
     if let Some(reply) = doc.query_selector(".reply-message")? {

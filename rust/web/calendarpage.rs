@@ -236,7 +236,7 @@ fn feed(enabled: bool, subscription: Option<Value>) -> Markup {
 fn team_input(scope: &Scope) -> Markup {
     let key = scope.key();
     html! {
-    label.team-picker{span{(icons::icon("Users"))"Équipe"} select name="equipe" aria-label="Équipe" disabled[scope.teams.is_empty()&&!scope.global()]{
+    label.team-picker{span{(icons::icon("UsersRound"))"Équipe"} select name="equipe" aria-label="Équipe" disabled[scope.teams.is_empty()&&!scope.global()]{
     @if scope.access==CalendarPageAccess::All{option value="toutes" selected[scope.global()]{"Toutes"}}
     @if scope.access==CalendarPageAccess::Team&&scope.teams.len()>=2{option value=(CALENDAR_MY_TEAMS) selected[scope.selected.my_teams]{"Mes équipes"}}
     @if scope.teams.is_empty()&&!scope.global(){option{"Moi uniquement"}}
@@ -246,10 +246,10 @@ fn team_input(scope: &Scope) -> Markup {
 }
 fn view_inputs(c: &CalendarChoice) -> Markup {
     html! {
-    label.period-picker{(icons::icon("CalendarDays"))span{"Période"} select name="periode" aria-label="Période"{@for p in [CalendarPeriod::Semaine,CalendarPeriod::Mois,CalendarPeriod::Trimestre,CalendarPeriod::Semestre,CalendarPeriod::Annee]{
+    label.period-picker{(icons::icon("CalendarRange"))span{"Période"} select name="periode" aria-label="Période"{@for p in [CalendarPeriod::Semaine,CalendarPeriod::Mois,CalendarPeriod::Trimestre,CalendarPeriod::Semestre,CalendarPeriod::Annee]{
     option value=(period_to_str(p)) selected[p==c.period]{(period_option_label(p))}
     }}}
-    label.display-picker{(icons::icon("LayoutDashboard"))span{"Affichage"} select name="affichage" aria-label="Affichage"{@for d in [CalendarDisplay::Planning,CalendarDisplay::Compact,CalendarDisplay::Calendrier,CalendarDisplay::Liste,CalendarDisplay::Chaleur]{
+    label.display-picker{(icons::icon("LayoutGrid"))span{"Affichage"} select name="affichage" aria-label="Affichage"{@for d in [CalendarDisplay::Planning,CalendarDisplay::Compact,CalendarDisplay::Calendrier,CalendarDisplay::Liste,CalendarDisplay::Chaleur]{
     option value=(display_to_str(d)) selected[d==c.display]{(calendar_display_label(d))}
     }}}
     }
@@ -314,7 +314,12 @@ fn controls(v: &View) -> Markup {
     @if !v.scope.teams.is_empty() {
         div.team-choices role="group" aria-label="Choisir une équipe" hidden{
             @for t in &v.scope.teams{
-                button type="button" data-team=(&t.id) aria-pressed=(v.scope.selected.team_id.as_ref()==Some(&t.id)){(&t.name)}
+                button type="button" data-team=(&t.id) aria-pressed=(v.scope.selected.team_id.as_ref()==Some(&t.id)){
+                    svg width="8" height="8" viewBox="0 0 8 8" aria-hidden="true"{
+                        circle cx="4" cy="4" r="4" fill=(v.scope.team_colors.get(&t.id).map_or("currentColor",String::as_str)){}
+                    }
+                    (&t.name)
+                }
             }
             @if v.scope.access==CalendarPageAccess::All{button type="button" data-team="toutes" aria-pressed=(v.scope.global()){"Toutes"}}
             @else if v.scope.access==CalendarPageAccess::Team && v.scope.teams.len()>=2{

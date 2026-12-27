@@ -1527,10 +1527,23 @@ impl LeaveCase {
         let before = get(&self.app, path, &self.manager_cookie).await;
         assert_eq!(before.status, 200);
         assert!(before.body.contains("Aucune règle en vigueur"));
+        assert!(
+            before.body.contains("Rappels de sortie oubliée") && before.body.contains("Désactivés pour cette équipe")
+        );
+        assert!(
+            before.body.contains("Aucun rappel créé pour cette équipe.")
+                && before.body.contains("attendance-timezones")
+        );
+        assert!(before.body.contains("La première règle apparaîtra ici après enregistrement."));
         assert_eq!(post(&self.app, path, &self.manager_cookie, form()).await.status, 303);
         assert_eq!(post(&self.app, path, &self.manager_cookie, form()).await.status, 409);
         let history = get(&self.app, path, &self.manager_cookie).await;
         assert!(history.body.contains("En vigueur"));
+        assert!(history.body.contains("Activés : 30 minutes après la fin publiée"));
+        assert!(
+            history.body.contains("Remontée après 60 minutes.") && history.body.contains("Aucune plage de silence.")
+        );
+        assert!(history.body.contains("Version 1 · mercredi 1 janvier 2020"));
     }
 }
 #[tokio::test]

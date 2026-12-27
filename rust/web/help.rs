@@ -213,12 +213,14 @@ pub(super) async fn page(
                         }
                     }
                     h2{"Dans ce document"}
-                    ol{@for s in &doc.sections{li{a href=(format!("#{}",s.id)){(s.title)}}}}
+                    ol{@for (i,s) in doc.sections.iter().enumerate(){
+                        li{a href=(format!("#{}",s.id)){span aria-hidden="true"{(i+1)"."}" "(s.title)}}
+                    }}
                 }
                 div.doc-body aria-label=(&doc.info.label) role="region"{
                     @for (i,s) in doc.sections.iter().enumerate(){
                         section id=(s.id){
-                            h2{span{(i+1)". "}(&s.title)}
+                            h2{span aria-hidden="true"{(i+1)"."}(&s.title)}
                             @for b in &s.blocks{(block(b))}
                         }
                     }

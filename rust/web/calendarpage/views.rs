@@ -156,8 +156,9 @@ fn heat_options(v: &View) -> Markup {
     html! {
         div.heat-options{
             span{(calendar_period_label(&v.win))" · "(team)}
+            div.heat-switches{
             div role="tablist" aria-label="Mode d’affichage"{
-                @for (members,label,icon) in [(false,"Équipe","LayoutDashboard"),(true,"Membres","Users")]{
+                @for (members,label,icon) in [(false,"Équipe","LayoutGrid"),(true,"Membres","Users")]{
                     a role="tab" aria-selected=(members==v.by_member) aria-label=(label) aria-controls="calendrier-surface" href=(link(members,v.dense)){
                        (icons::icon(icon)) span{(label)}
                     }
@@ -167,6 +168,7 @@ fn heat_options(v: &View) -> Markup {
                 @for (dense,label) in [(false,"Confort"),(true,"Compacte")]{
                     a aria-current=[(dense==v.dense).then_some("true")] href=(link(v.by_member,dense)){(label)}
                 }
+            }
             }
         }
     }
@@ -268,16 +270,20 @@ fn table(v: &View, links: &[String]) -> Result<Markup> {
     div.scroll tabindex="0" role="region" aria-label="Planning des équipes"{
     table.cal.compact[compact].wide[wide].per-day[per_day].six-months[v.base.choice.period==CalendarPeriod::Semestre].annual[yearly].with-markers[marked_days].short-week[v.data.days.len()==7] {
     @if !compact && !wide || per_day{
-        colgroup{col;@for _ in &columns{col.day-column;}}
+        colgroup{col;@for (a,_,_,_) in &columns{
+            @let d=v.data.days[*a];
+            col.day-column.start-period[per_day && (d.weekday().number_from_monday()==1 || d.day()==1)];
+        }}
     }
     thead{
-    @if wide{tr.month-row{th scope="col"{(&v.win.start[..4])} @for (name,n) in groups{th scope="colgroup" colspan=(n){(name)}}}}
+    @if wide{tr.month-row{th scope="col"{(&v.win.start[..4])} @for (name,n) in groups{th scope="colgroup" colspan=(n){@if per_day && !compact{span{(name.to_lowercase())}}@else{(name)}}}}}
     @if per_day{
         tr.week-row{th scope="row"{"Semaine"}
             @for week in &weeks{
                 @let start=week.days.first().ok_or_else(invalid)?;
                 @let href=v.nav.week(&v.base,start).map_err(|_|invalid())?;
-                th scope="colgroup" colspan=(week.days.len()) .today[compact && week.days.contains(&v.today.to_string())]{
+                @let now=week.days.contains(&v.today.to_string());
+                th scope="colgroup" colspan=(week.days.len()) .today[compact && now] .this-week[now]{
                     a href=(href) aria-label={"Semaine "(week.week)" du "(pages::date_fr(start))}{
                         @if week.days.len()>2{"S"}(week.week)
                     }
@@ -297,7 +303,7 @@ fn table(v: &View, links: &[String]) -> Result<Markup> {
                 @for totals in &v.data.totals{
                     @let minimum=totals.iter().filter(|c|c.scheduled>0).map(|c|c.present()).min();
                     th.shortage[totals.iter().any(|c|c.short())] title={"Matin "(totals[0].present())" · Après-midi "(totals[1].present())}{
-                        @if let Some(n)=minimum{(n)}@else{"–"}
+                        @if let Some(n)=minimum{(n)}
                     }
                 }
             }

@@ -542,6 +542,24 @@ pub(in crate::web) async fn content(
     tx.commit().await?;
     let now = Utc::now();
     let head = revisions.iter().max_by_key(|r| r.version);
+    let zone = head.map_or(u.zone.name(), |p| p.time_zone.as_str());
+    let today = now.with_timezone(&zone.parse::<chrono_tz::Tz>().unwrap_or(u.zone)).date_naive().to_string();
+    let effective = head.map_or(today.as_str(), |p| p.effective_from.as_str().max(&today));
+    let zones = [
+        "Europe/Paris",
+        "Europe/Brussels",
+        "Europe/Madrid",
+        "Europe/London",
+        "America/Montreal",
+        "Indian/Reunion",
+        "UTC",
+    ];
+    let policy_date = |p: &PolicyRow| {
+        p.effective_from.parse().map(home::long_date).unwrap_or_else(|_| pages::date_fr(&p.effective_from))
+    };
+    let state = |p: &PolicyRow| {
+        if p.attendance_enabled && p.web_clock_enabled { "Badgeuse activée" } else { "Badgeuse désactivée" }
+    };
     let future = |r: &PolicyRow| {
         map_domain(crate::attendance::attendance_work_date(
             now.timestamp_millis(),
@@ -556,9 +574,9 @@ pub(in crate::web) async fn content(
     for r in &revisions {
         let label = if future(r)? {
             planned += 1;
-            "À venir"
+            "Programmée"
         } else if current.is_some() {
-            "Passée"
+            "Historique"
         } else {
             current = Some(r);
             "En vigueur"
@@ -581,11 +599,11 @@ pub(in crate::web) async fn content(
             button.secondary{"Afficher"}
         }
         @if standalone{
-            div.policy-overview{
+            div.policy-overview role="region" aria-label="Règle actuellement en vigueur"{
                 section{
                     p{(icons::icon("Clock3"))"Aujourd’hui"}
                     @if let Some(active)=current{
-                        strong{(if active.attendance_enabled&&active.web_clock_enabled{"Badgeuse activée"}else{"Badgeuse désactivée"})}
+                        strong{(state(active))}
                         p{"Version "(active.version)" · "(&active.time_zone)}
                     } @else{
                         strong{"Aucune règle en vigueur"}
@@ -598,7 +616,7 @@ pub(in crate::web) async fn content(
                     p{"Une session ouverte conserve toujours sa journée de service."}
                 }
                 section{
-                    p{(icons::icon("CalendarDays"))"Changements programmés"}
+                    p{(icons::icon("History"))"Changements programmés"}
                     strong{(planned)}
                     p{"Les règles futures ne s’appliquent pas avant leur date."}
                 }
@@ -607,29 +625,81 @@ pub(in crate::web) async fn content(
         section.policy-editor{
         h2{"Règles de pointage · "(team.name)}
         p{"Préparez une nouvelle révision. Les anciens pointages et leurs règles restent conservés."}
-        @if let Some(last)=reminder{p{"Dernier rappel le "(last.0.and_utc().with_timezone(&u.zone).format("%d/%m/%Y à %Hh%M"))}}
+        @if let Some(p)=head{p.policy-last{"Dernière révision : "(p.version)", applicable à partir du "(policy_date(p))". Le formulaire reprend ses valeurs."}}
         form method="post" action="/admin/badgeuses"{
             input type="hidden" name="operation" value="policy";
             input type="hidden" name="teamId" value=(team.id);
             input type="hidden" name="version" value=(head.map_or(0,|p|p.version));
-            label{"Applicable à partir du" input type="date" name="effectiveFrom" required value=(now.with_timezone(&u.zone).date_naive());}
-            label{"Fuseau horaire" input name="timeZone" value=(head.map_or(u.zone.name(),|p|p.time_zone.as_str())) required;}
-            label{"Heure de changement de journée" input type="time" name="workDayStart" required value=(hm(Some(head.map_or(0,|p|p.work_day_start_minutes))));span{"Hors service publié en cours, à 04:00 une entrée à 03:30 est rattachée à la veille. Un service publié en cours conserve sa date de début."}}
-            label{"Tolérance d’écart de durée (minutes)" input type="number" name="attendanceToleranceMinutes" min="0" max="1440" value=(head.map_or(0,|p|p.attendance_tolerance_minutes));span{"Compare le temps réalisé au temps prévu. Elle ne définit ni un retard ni un arrondi des heures."}}
-            label{input type="checkbox" name="attendanceEnabled" checked[head.is_some_and(|p|p.attendance_enabled)]; "Activer le pointage pour l’équipe"}
-            label{input type="checkbox" name="webClockEnabled" checked[head.is_some_and(|p|p.web_clock_enabled)]; "Autoriser le pointage web"}
-            label{input type="checkbox" name="reminderEnabled" checked[head.is_some_and(|p|p.reminder_enabled)]; "Rappeler les sorties oubliées"}
-            label{"Délai du rappel en minutes" input type="number" name="reminderDelayMinutes" min="5" max="1440" value=(head.map_or(30,|p|p.reminder_delay_minutes));}
-            label{"Début de la plage de silence" input type="time" name="reminderQuietStart" value=(hm(head.and_then(|p|p.reminder_quiet_start_minutes)));}
-            label{"Fin de la plage de silence" input type="time" name="reminderQuietEnd" value=(hm(head.and_then(|p|p.reminder_quiet_end_minutes)));}
-            label{"Prévenir le responsable après ce délai en minutes" input type="number" min="5" max="10080" name="reminderManagerEscalationMinutes" value=(head.and_then(|p|p.reminder_manager_escalation_minutes).map(|m|m.to_string()).unwrap_or_default());}
-            button{"Enregistrer la règle"}
+            div.policy-fields{
+                label{"Applicable à partir du" input type="date" name="effectiveFrom" required value=(effective);}
+                label{"Fuseau horaire" input name="timeZone" list="attendance-timezones" maxlength="100" value=(zone) required;
+                    datalist id="attendance-timezones"{
+                        option value=(zone){}
+                        @for z in zones{ @if z!=zone{option value=(z){}} }
+                    }
+                }
+                label{"Heure de changement de journée" input type="time" name="workDayStart" step="60" required value=(hm(Some(head.map_or(0,|p|p.work_day_start_minutes))));span{"Hors service publié en cours, à 04:00 une entrée à 03:30 est rattachée à la veille. Un service publié en cours conserve sa date de début."}}
+                label{"Tolérance d’écart de durée (minutes)" input type="number" name="attendanceToleranceMinutes" required min="0" max="1440" value=(head.map_or(0,|p|p.attendance_tolerance_minutes));span{"Compare le temps réalisé au temps prévu. Elle ne définit ni un retard ni un arrondi des heures."}}
+            }
+            div.policy-options{
+                label{input type="checkbox" name="attendanceEnabled" checked[head.is_some_and(|p|p.attendance_enabled)]; "Activer le pointage pour l’équipe"}
+                label{input type="checkbox" name="webClockEnabled" checked[head.is_some_and(|p|p.web_clock_enabled)]; "Autoriser le pointage personnel sur le web"}
+                p{"Les deux options activent la badgeuse dans les comptes de cette équipe. Une désactivation empêche les nouvelles entrées ; les personnes déjà en service peuvent toujours terminer leur pointage."}
+            }
+            fieldset.policy-options{
+                legend{"Rappels de sortie oubliée"}
+                label{input type="checkbox" name="reminderEnabled" checked[head.is_some_and(|p|p.reminder_enabled)]; "Rappeler aux membres leurs sessions restées ouvertes après un service publié"}
+                div.policy-fields{
+                    label{"Délai après la fin prévue (minutes)" input type="number" name="reminderDelayMinutes" required min="5" max="1440" value=(head.map_or(30,|p|p.reminder_delay_minutes));}
+                    label{"Remontée au responsable après (minutes, facultatif)" input type="number" min="5" max="10080" name="reminderManagerEscalationMinutes" value=(head.and_then(|p|p.reminder_manager_escalation_minutes).map(|m|m.to_string()).unwrap_or_default());}
+                    label{"Début du silence (facultatif)" input type="time" name="reminderQuietStart" value=(hm(head.and_then(|p|p.reminder_quiet_start_minutes)));}
+                    label{"Fin du silence (facultatif)" input type="time" name="reminderQuietEnd" value=(hm(head.and_then(|p|p.reminder_quiet_end_minutes)));}
+                }
+                p{"Notifications dans Tempo uniquement, selon la préférence de rappels de chaque destinataire. Les deux heures de silence suivent le fuseau de l’équipe. Sans service publié, aucune heure de fin n’est supposée. Aucune sortie ni absence n’est créée automatiquement. L’activation s’applique aux sessions commencées après cette révision."}
+            }
+            button{"Enregistrer une nouvelle révision"}
         }
         }
-        h2{"Historique des règles"}
-        @for (p,label) in history{
-            p{(label)" · version "(p.version)" · "(pages::date_fr(&p.effective_from))" · "(p.time_zone)" · "(if p.attendance_enabled{"pointage actif"}else{"pointage désactivé"})}
+        section.policy-summary aria-label="État des rappels"{
+            h2{"Rappels en vigueur"}
+            @if let Some(p)=current.filter(|r|r.reminder_enabled){
+                p{"Activés : "(p.reminder_delay_minutes)" minutes après la fin publiée"}
+                p{
+                    @if let Some(m)=p.reminder_manager_escalation_minutes{"Remontée après "(m)" minutes. "}@else{"Aucune remontée au responsable. "}
+                    @if p.reminder_quiet_start_minutes.is_some(){"Silence de "(hm(p.reminder_quiet_start_minutes))" à "(hm(p.reminder_quiet_end_minutes))" · "(&p.time_zone)". "}@else{"Aucune plage de silence. "}
+                    "Le traitement est vérifié périodiquement ; une session terminée ou corrigée ne déclenche plus de rappel."
+                }
+            }@else{p{"Désactivés pour cette équipe"}}
+            p{
+                @if let Some(last)=reminder{
+                    @let tz=current.and_then(|p|p.time_zone.parse::<chrono_tz::Tz>().ok()).unwrap_or(u.zone);
+                    "Dernier rappel créé le "(last.0.and_utc().with_timezone(&tz).format("%d/%m/%Y %H:%M"))"."
+                }@else{"Aucun rappel créé pour cette équipe."}
+            }
         }
-        a href=(format!("/pointage?teamId={}",url_encode(&team.id))){"Voir le pointage"}
+        section.policy-history{
+            h2{"Historique des règles"}
+            @if history.is_empty(){
+                p{"La première règle apparaîtra ici après enregistrement."}
+            }@else{
+                details open[history.len()<=5]{
+                    summary{(history.len())" révision"@if history.len()>1{"s"}" conservée"@if history.len()>1{"s"}}
+                    ul{
+                        @for (p,label) in history{
+                            li{
+                                div{p{"Version "(p.version)" · "(policy_date(p))}
+                                    span.live[label=="En vigueur"].scheduled[label=="Programmée"]{(label)}
+                                }
+                                p{(state(p))" · "(&p.time_zone)}
+                                p{"Changement de journée à "(hm(Some(p.work_day_start_minutes)))" · Tolérance de durée : "(p.attendance_tolerance_minutes)" min · Rappels "
+                                    @if p.reminder_enabled{"après "(p.reminder_delay_minutes)" min"}@else{"désactivés"}
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        @if !standalone{a href=(format!("/pointage?teamId={}",url_encode(&team.id))){"Voir le pointage"}}
     })
 }

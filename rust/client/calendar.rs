@@ -243,15 +243,23 @@ pub(super) fn setup(doc: &Document) -> Result {
         && let Some(viewport) = today.closest(".scroll")?
         && let Some(button) = doc.get_element_by_id("grid-today")
     {
-        let today = today.dyn_into::<HtmlElement>()?;
-        let center = move || {
-            viewport.set_scroll_left(today.offset_left() + (today.offset_width() - viewport.client_width()) / 2)
+        let sticky = viewport.query_selector("thead th:first-child")?;
+        let link = today.query_selector("a")?;
+        let show_today = move || {
+            let rect = today.get_bounding_client_rect();
+            let left = rect.left() - viewport.get_bounding_client_rect().left() + f64::from(viewport.scroll_left());
+            let fixed = sticky.as_ref().map_or(0.0, |col| col.get_bounding_client_rect().width());
+            let context = (f64::from(viewport.client_width()) / 4.0).min(rect.width() * 6.0);
+            viewport.set_scroll_left((left - fixed - context).max(0.0).round() as i32);
         };
         if doc.get_element_by_id("jour").is_none() {
-            center();
+            show_today();
         }
         listen(&button, "click", move |_: Event| {
-            center();
+            if let Some(link) = link.as_ref().and_then(|el| el.dyn_ref::<HtmlElement>()) {
+                link.focus()?;
+            }
+            show_today();
             Ok(())
         })?;
         button.remove_attribute("hidden")?;

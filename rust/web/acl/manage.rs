@@ -324,7 +324,7 @@ pub(in crate::web) async fn overrides(
                 div.filter-row{
                     input hidden type="search" aria-label="Filtrer les fonctionnalités" placeholder="Filtrer les fonctionnalités…";
                     @let n=override_list.len();
-                    span{(n) (if n>1{" surcharges individuelles"}else{" surcharge individuelle"})}
+                    span.active[n>0]{(n) (if n>1{" surcharges individuelles"}else{" surcharge individuelle"})}
                 }
                 div.permission-info{(icon("Info"))div{
                     @if protected{"Ce compte fondateur dispose de toutes les permissions."}
@@ -340,12 +340,13 @@ pub(in crate::web) async fn overrides(
                         @for (key,label) in group{
                             @let value=override_list.iter().find(|r|r.0==*key).map_or("INHERIT",|r|r.1.as_str());
                             article{
-                                div{(label) br; code{(key)}}
-                                span.granted[active.contains(key)]{
-                                    @if active.contains(key){(icon("CircleCheck"))}
-                                    @if protected{"Accordé au fondateur"}
-                                    @else if value=="INHERIT"{(if inherited.contains(key){"Accordé par rôle"}else{"Non accordé"})}
-                                    @else{(if active.contains(key){"Accordé individuellement"}else{"Refusé individuellement"})}
+                                div{(label) code{(key)}}
+                                span.granted[active.contains(key)].denied[value=="DENY"]{
+                                    @if protected{(icon("CircleCheck"))"Accordé au fondateur"}
+                                    @else if value=="ALLOW"{(icon("ShieldCheck"))" Autorisé pour ce compte"}
+                                    @else if value=="DENY"{(icon("ShieldX"))" Refusé pour ce compte"}
+                                    @else if inherited.contains(key){(icon("CircleCheck"))"Accordé par rôle"}
+                                    @else{(icon("Minus"))"Non accordé"}
                                 }
                                 @if !protected{form method="post" aria-label=(label){
                                     input type="hidden" name="permission" value=(key);
