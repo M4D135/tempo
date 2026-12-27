@@ -1,5 +1,6 @@
 //! Navigation de la requête HTML courante. Une préférence ne confère
 //! aucun droit. Les pages et écritures contrôlent toujours leurs propres ACL.
+use super::icons::icon;
 use super::{
     calendarpage::{cookie, pref},
     fields::Fields,
@@ -27,6 +28,29 @@ const ITEMS: [(&str, &str, &str); 15] = [
     ("admin", "/admin", "Administration"),
     ("audit", "/admin/audit", "Audit"),
 ];
+fn group(id: &str) -> (&'static str, &'static str) {
+    match id {
+        "accueil" => ("Perso", "House"),
+        "mes-conges" => ("Perso", "CalendarRange"),
+        "relais" => ("Perso", "Handshake"),
+        "messagerie" => ("Perso", "Mail"),
+        "pointage" => ("Perso", "Clock3"),
+        "calendrier" => ("Équipe", "CalendarDays"),
+        "planning-equipe" => ("Équipe", "CalendarClock"),
+        "releve" => ("Équipe", "Handshake"),
+        "pilotage" => ("Management", "LayoutDashboard"),
+        "validations" => ("Management", "CheckSquare"),
+        "mes-equipes" => ("Management", "UsersRound"),
+        "equipe-maintenant" => ("Management", "Users"),
+        "absence-equipe" => ("Management", "ClipboardPlus"),
+        "admin" => ("Admin", "Settings"),
+        "audit" => ("Admin", "ScrollText"),
+        _ => ("", "UserCircle"),
+    }
+}
+fn selected(path: &str, url: &str) -> bool {
+    path == url || (url != "/admin" && path.strip_prefix(url).is_some_and(|s| s.starts_with('/')))
+}
 fn feature(path: &str) -> Option<&'static str> {
     let path = path.split(['?', '#']).next()?.trim_end_matches('/');
     [
@@ -227,7 +251,6 @@ pub(super) struct Panel {
     pub footer: Markup,
     pub privacy: Markup,
     pub counters: api::Counters,
-    pub actions: Markup,
     pub home: HomeAccess,
 }
 pub(super) fn current<T>(render: impl FnOnce(&Panel) -> T) -> Option<T> {
@@ -237,7 +260,8 @@ pub(super) fn current<T>(render: impl FnOnce(&Panel) -> T) -> Option<T> {
 pub(super) async fn panel(c: &Config, u: &User, h: &HeaderMap, path: &str) -> Result<Panel> {
     let a = load(c, u).await?;
     let counters = api::shell_counts(c, u, &a.permissions).await?;
-    let ranks = order(&pref(h, "nav:ordre").unwrap_or_default());
+    let custom_order = pref(h, "nav:ordre").unwrap_or_default();
+    let ranks = order(&custom_order);
     let hidden = ids(&pref(h, "nav:masques").unwrap_or_default());
     let shortcuts = shortcuts(&pref(h, "nav:liens").unwrap_or_default());
     let collapsed = pref(h, "sidebar").as_deref() == Some("collapsed");
@@ -262,23 +286,41 @@ pub(super) async fn panel(c: &Config, u: &User, h: &HeaderMap, path: &str) -> Re
         @if a.enabled("balance_projection")&&a.permissions.contains("projection.view.team"){a href="/projection-equipe"{"Projections de congés"}}
         a href="/agences"{"Sites et agences"}
     };
+    let face=sqlx::query(r#"SELECT id, "firstName" AS name, "avatarColor" as color,CASE WHEN "avatarImage" IS NULL THEN 'EMOJI' ELSE 'IMAGE' END AS kind,"avatarEmoji" AS value,
+        "avatarZoom","avatarOffsetX","avatarOffsetY" FROM "User" WHERE id=$1 AND "organizationId"=$2"#).bind(&u.id).bind(&u.org).fetch_one(&c.pool).await?;
+    let portrait = profile::portrait(&face, false)?;
+    let env = html! { @if c.environment!="prod"{span.environment{(c.environment)}} };
+    let mut visible = rows
+        .into_iter()
+        .filter(|(id, url, _)| a.allowed(id, counters.pending_approvals) && a.visible(url) && !hidden.contains(id))
+        .collect::<Vec<_>>();
+    if custom_order.is_empty() {
+        visible.sort_by_key(|r| ["Perso", "Équipe", "Management", "Admin"].iter().position(|k| *k == group(r.0).0));
+    }
     let sidebar = html! {
-        @if can_create {a.newleave href="/poser"{"＋ Poser un congé"}}
-        @for (id,url,label) in rows{
-            @if a.allowed(id,counters.pending_approvals)&&a.visible(url)&&!hidden.contains(&id){
-                @let count=match id{"messagerie"=>counters.unread_messages,"validations"=>counters.pending_approvals,_=>0};
-                a href=(url) aria-current=[(url==path).then_some("page")]{(label) @if count>0{span.count{(count)}}}
-            }
+        div.sidebrand{a.brand href="/accueil" aria-label="Accueil"{img src="/icon.svg" width="32" height="32" alt="";span{"Tempo" small{"Congés · Présences"}}}(&env)}
+        @if can_create {a.newleave href="/poser" title="Poser un congé"{(icon("Plus"))span{"Poser un congé"}}}
+        nav.navitems aria-label="Rubriques"{
+        @for (i,&(id,url,label)) in visible.iter().enumerate(){
+            @let (section,glyph)=group(id);
+            @if i==0 || group(visible[i-1].0).0!=section{div.navgroup{(section)}}
+            @let count=match id{"messagerie"=>counters.unread_messages,"validations"=>counters.pending_approvals,_=>0};
+            a href=(url) title=(label) aria-current=[selected(path,url).then_some("page")]{(icon(glyph))span{(label)} @if count>0{span.count{(count)}}}
         }
         @if !history.is_empty(){
-            details{summary{"Historique"} @for (url,label) in &history{a href=(url){(label)}}}
+            details{summary title="Historiques conservés"{"Historiques conservés"} @for (url,label) in &history{a href=(url){(label)}}}
         }
-        @for (label,url) in &shortcuts{@if a.visible(url){a.shortcut href=(url){(label)}}}
-        a.editnav href="/profil/navigation"{"Personnaliser le menu"}
+        @for (label,url) in &shortcuts{@if a.visible(url){a.shortcut href=(url) title=(label){(icon("ExternalLink"))span{(label)}}}}
+        }
+        div.navtools{
+          a href="/profil" title="Profil" aria-current=[selected(path,"/profil").then_some("page")]{(icon("UserCircle"))span{"Profil"}}
+          a href="/profil/navigation" title="Réorganiser le menu"{(icon("ArrowDownUp"))span{"Modifier"}}
+          button.secondary id="fold-nav" type="button" aria-controls="sidebar" aria-expanded=((!collapsed).to_string()) title=(if collapsed{"Déployer le menu"}else{"Replier le menu"}) hidden{(icon("PanelLeft"))span{(if collapsed{"Déployer"}else{"Replier"})}}
+        }
     };
     let top = html! {
-        @if c.environment!="prod"{span.environment{(c.environment)}}
-        button.find type="button" aria-haspopup="dialog" aria-controls="palette" hidden{"Rechercher " kbd{"⌘ K"}}
+        (env)
+        button.find type="button" aria-label="Rechercher" aria-haspopup="dialog" aria-controls="palette" hidden{(icon("Search"))span{"Rechercher…"} kbd{"⌘K"}}
         dialog id="palette" aria-label="Palette de commandes"{
             input id="query" type="search" maxlength="80" autocomplete="off" autofocus role="combobox" aria-expanded="true" aria-controls="results" aria-autocomplete="list" aria-label="Rechercher une action ou un collaborateur" placeholder="Rechercher une action ou un collaborateur";
             div id="results" role="listbox" aria-label="Résultats"{
@@ -298,33 +340,52 @@ pub(super) async fn panel(c: &Config, u: &User, h: &HeaderMap, path: &str) -> Re
             p role="status" id="matches"{}
             form method="dialog"{button type="submit"{"Fermer"}}
         }
-        a href="/notifications"{"Notifications" @if counters.unread_notifications>0{span.count{(counters.unread_notifications)}}}
-        a.profilelink href="/profil" aria-label="Mon profil"{(u.display.as_ref().unwrap_or(&u.first))}
-        form action="/logout" method="post"{button.secondary type="submit"{"Déconnexion"}}
+        div.topactions{
+          @if admin::allowed(&a.permissions){a.phoneonly href="/admin" aria-label="Administration" title="Administration"{(icon("Settings"))}}
+          @else if a.permissions.contains("audit.view"){a.phoneonly href="/admin/audit" aria-label="Journal d’audit" title="Journal d’audit"{(icon("ScrollText"))}}
+          a.bell href="/notifications" aria-label=(format!("Notifications · {} non lues",counters.unread_notifications)) title="Notifications"{(icon("Bell")) @if counters.unread_notifications>0{span.count{(counters.unread_notifications)}}}
+          button.scheme type="button" aria-label="Passer en mode clair" hidden{(icon("Sun"))(icon("Moon"))}
+          button.secondary id="fullscreen" type="button" title="Plein écran" aria-label="Plein écran" hidden{(icon("Maximize"))(icon("Minimize"))}
+          button.secondary id="account-menu" type="button" popovertarget="account-panel" aria-label="Menu utilisateur"{(portrait)span{(u.display.as_ref().unwrap_or(&u.first))}(icon("ChevronDown"))}
+          div id="account-panel" popover{
+            a.profilelink href="/profil"{(icon("UserCircle"))"Profil et préférences"}
+            (actions)
+            form action="/logout" method="post"{button.secondary type="submit"{(icon("LogOut"))"Se déconnecter"}}
+          }
+        }
     };
     let fourth = if a.mobile_clock.is_some() && !hidden.contains(&"pointage") && a.visible("/pointage") {
         "pointage"
     } else {
         "calendrier"
     };
+    let more_count = counters.pending_approvals + counters.unread_messages;
+    let more_active = ["/messagerie", "/validations", "/equipe/absences", "/profil", "/pilotage", "/mes-equipes"]
+        .iter()
+        .any(|url| selected(path, url))
+        || (fourth == "pointage" && selected(path, "/calendrier"));
     let mobile = html! {
         nav.mobilebar aria-label="Navigation mobile"{
           @for (id,url,label,mark) in [
-            ("accueil","/accueil","Accueil","⌂"),
-            ("mes-conges","/mes-conges",if a.visible("/mes-conges"){"Congés"}else{"Historique"},"☷"),
-            if can_create{("poser","/poser","Poser","＋")}else{("profil","/profil","Profil","◎")},
-            if fourth=="pointage"{("pointage",a.mobile_clock.as_deref().unwrap_or("/pointage"),"Badgeuse","◷")}else{("calendrier","/calendrier","Calendrier","▦")}
+            ("accueil","/accueil","Accueil","House"),
+            ("mes-conges","/mes-conges",if a.visible("/mes-conges"){"Congés"}else{"Historique"} , "CalendarRange"),
+            if can_create{("poser","/poser","Poser","Plus")}else{("profil","/profil","Profil","UserCircle")},
+            if fourth=="pointage"{("pointage",a.mobile_clock.as_deref().unwrap_or("/pointage"),"Badgeuse","Clock3")}else{("calendrier","/calendrier","Calendrier","CalendarDays")}
           ]{
-            a href=(url) aria-label=[(id=="poser").then_some("Poser un congé")] aria-current=[(url.split('?').next()==Some(path)).then_some("page")]{span aria-hidden="true"{(mark)}(label)}
+            a href=(url) aria-label=[(id=="poser").then_some("Poser un congé")] aria-current=[(url.split('?').next()==Some(path)).then_some("page")]{span aria-hidden="true"{(icon(mark))} @if id!="poser"{(label)}}
           }
-          button.secondary type="button" aria-controls="more-nav" aria-haspopup="dialog"{span aria-hidden="true"{"•••"}"Plus"}
+          button.secondary.active[more_active] type="button" aria-controls="more-nav" aria-haspopup="dialog" aria-expanded="false"{
+              span aria-hidden="true"{(icon("Menu"))}"Plus"
+              @if more_count>0{b.count{(if more_count>9{"9+".to_owned()}else{more_count.to_string()})}}
+          }
         }
         dialog id="more-nav" aria-label="Navigation complémentaire"{
           form method="dialog"{button{"Fermer"}}
           h2{"Menu"}
           @for (id,url,label) in rows{
             @if id!=fourth&&!matches!(id,"accueil"|"mes-conges")&&a.allowed(id,counters.pending_approvals)&&a.visible(url)&&!hidden.contains(&id){
-               a href=(url) aria-current=[(url==path).then_some("page")]{(label)}
+               @let count=match id{"messagerie"=>counters.unread_messages,"validations"=>counters.pending_approvals,_=>0};
+               a href=(url) aria-current=[(url==path).then_some("page")]{(label) @if count>0{span.count{(count)}}}
             }
           }
           @for (label,url) in &shortcuts{@if a.visible(url){a href=(url){(label)}}}
@@ -340,7 +401,7 @@ pub(super) async fn panel(c: &Config, u: &User, h: &HeaderMap, path: &str) -> Re
     } else {
         html! {}
     };
-    Ok(Panel { privacy, collapsed, sidebar, mobile, top, footer, counters, actions, home })
+    Ok(Panel { privacy, collapsed, sidebar, mobile, top, footer, counters, home })
 }
 const EDIT: &str = "/profil/navigation";
 pub(super) async fn editor(Extension(u): Extension<Option<User>>, h: HeaderMap) -> Result<Response> {
@@ -393,6 +454,22 @@ pub(super) async fn save(
 ) -> Result<Response> {
     if let Err(r) = pages::signed(u) {
         return Ok(r.into_response());
+    }
+    if f.get("action") == "fold" {
+        let value = match f.get("sidebar") {
+            "expanded" => "expanded",
+            "collapsed" => "collapsed",
+            _ => {
+                return Err(Problem::rule(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "invalid_sidebar",
+                    "Position du menu invalide.",
+                ));
+            }
+        };
+        let mut response = Json(json!({"sidebar":value})).into_response();
+        cookie(&mut response, &app.config, "sidebar", value)?;
+        return Ok(response);
     }
     let mut response = Redirect::to(EDIT).into_response();
     let mut values = BTreeMap::from([

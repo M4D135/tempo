@@ -326,9 +326,8 @@ pub(super) fn body(v: &View) -> Result<Markup> {
     @if let Some(selected)=&v.win.selected_day&&let Ok(i)=v.win.days.binary_search(selected){(detail(v,i))}
     @if v.visible.is_empty(){p{"Aucune personne ne correspond à cette sélection."}}
     @if v.data.totals.iter().flatten().any(|c|c.short()){p.error{"⚠ Le nombre de personnes présentes passerait sous le minimum de l’équipe pour au moins une demi-journée."}}
-    (content)
     @if !v.labels.is_empty()&&v.base.choice.display!=CalendarDisplay::Liste{
-    details{summary{"Événements et repères de la période"}
+    details.markers{summary{"Repères de la période"}
     @for (d,markers) in &v.labels{
     @if let Ok(i)=v.data.days.binary_search(d){
     article{a href=(&links[i]){(pages::date_fr(&d.to_string()))}
@@ -337,5 +336,6 @@ pub(super) fn body(v: &View) -> Result<Markup> {
     }}
     }
     }
+    (content)
     })
 }

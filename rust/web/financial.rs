@@ -176,7 +176,8 @@ async fn period_forms(c: &Config, u: &User) -> Result<Markup> {
     }
     let month = today.format("%Y-%m").to_string();
     Ok(html! {
-        h1{"Période CP et acquisitions"}
+        a href="/admin"{"Administration"}
+            h1{"Période CP et acquisitions"}
         section{
             h2{"Exercice en cours"}
             p{(actions::range(&start.to_string(),&end.to_string())?)}
@@ -300,16 +301,22 @@ pub(super) struct ClosingForm {
     year: i32,
     confirmed: Option<String>,
 }
-pub(super) async fn closing_page(a: State<App>, u: Extension<Option<User>>) -> Result<Response> {
-    closing(a, u, None).await
+pub(super) async fn closing_page(
+    a: State<App>,
+    u: Extension<Option<User>>,
+    axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>,
+) -> Result<Response> {
+    closing(a, u, None, q.get("annee").and_then(|v| v.parse().ok())).await
 }
 pub(super) async fn close(a: State<App>, u: Extension<Option<User>>, f: Form<ClosingForm>) -> Result<Response> {
-    closing(a, u, Some(f)).await
+    let year = f.year;
+    closing(a, u, Some(f), Some(year)).await
 }
 async fn closing(
     State(app): State<App>,
     Extension(u): Extension<Option<User>>,
     f: Option<Form<ClosingForm>>,
+    selected: Option<i32>,
 ) -> Result<Response> {
     let u = match pages::signed(u) {
         Ok(u) => u,
@@ -339,6 +346,8 @@ async fn closing(
                         @for r in p.items{
                             article{div{h3{(r.user_name)" · "(r.leave_type_label)}p{"Solde "(r.available)" j · Report "(r.carryover)" j · Expiration "(r.expired)" j · Dette "(r.debt)" j"}}}
                         }
+                        h2{"Exécution "(year)}
+                        p{"La clôture écrit les expirations, les reports et les découverts au grand livre, verrouille les comptes et notifie les collaborateurs."}
                         form method="post" action=(CLOSE){
                             input type="hidden" name="year" value=(year);
                             label{input type="checkbox" name="confirmed" required;"Je confirme la clôture définitive de cet exercice."}
@@ -359,7 +368,11 @@ async fn closing(
         .fetch_one(pool)
         .await?;
     let today = Utc::now().with_timezone(&zone.parse::<chrono_tz::Tz>().map_err(|_| Problem::internal())?).date_naive();
-    let year = Period::parse(&data).year(today) - 1;
+    let period = Period::parse(&data);
+    let current = period.year(today);
+    let years = [current, current - 1, current - 2];
+    let year = selected.filter(|y| (2000..=2100).contains(y)).unwrap_or(current - 1);
+    let (start, end) = period.bounds(year).map_err(|_| Problem::internal())?;
     let history = sqlx::query_as::<_, (i32, String, PgCivil<chrono::NaiveDateTime>)>(
         r#"SELECT year,status::text,"startedAt" FROM "CloseoutRun" WHERE "organizationId"=$1 ORDER BY year DESC"#,
     )
@@ -367,12 +380,20 @@ async fn closing(
     .fetch_all(pool)
     .await?;
     Ok(pages::layout(
-        "Clôture des congés",
+        "Clôture annuelle des soldes",
         html! {
-            h1{"Clôture des congés"}
-            section{form method="post" action=(CLOSE){
+            a href="/admin"{"Administration"}
+            h1{"Clôture annuelle des soldes"}
+            p{"Expiration des jours non pris et report sur l’année suivante, avec aperçu préalable. Une année clôturée n’est jamais rejouée."}
+            p{"Exercice sélectionné du " (pages::date_fr(&start.to_string())) " au " (pages::date_fr(&end.to_string())) ". Les comptes utilisent l’année de début."}
+            nav aria-label="Exercice"{@for y in years{
+                a href=(format!("{CLOSE}?annee={y}")) aria-current=[(year==y).then_some("page")]{(y)}
+            }}
+            section{h2{"Aperçu "(year)}
+                p{"Vérifiez les jours expirés, reportés ou portés en découvert pour chaque compte. La simulation ne modifie aucun solde."}
+                form method="post" action=(CLOSE){
                 label{"Année de début de l’exercice" input type="number" name="year" min="2000" max="2100" value=(year) required;}
-                button name="action" value="preview"{"Afficher l’aperçu"}
+                button name="action" value="preview"{"Calculer l’aperçu"}
             }}
             (result)
             @if !history.is_empty(){

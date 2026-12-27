@@ -583,16 +583,60 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
     let periods=sqlx::query_as::<_,(String,String,String,String,String)>(r#"SELECT id,name,"startDate","endDate",source FROM "SchoolHolidayPeriod" WHERE "organizationId"=$1 AND zone=$2 ORDER BY "startDate",name"#)
         .bind(&u.org).bind(zone.map(zone_code)).fetch_all(&mut *tx).await?;
     tx.commit().await?;
-    let delete = |op: &str, id: &str| {
+    let delete = |op: &str, id: &str, name: &str| {
         html! {form method="post"{
             input type="hidden" name="id" value=(id);
-            button name="operation" value=(op){"Retirer"}
+            button name="operation" value=(op) aria-label={"Retirer "(name)}{"Retirer"}
         }}
     };
     Ok(pages::layout(
         "Jours fériés",
         html! {
-            a href="/admin"{"Administration"} h1{"Jours fériés"}
+            a.back href="/admin"{(icons::icon("ArrowLeft"))"Administration"} h1{"Jours fériés"}
+            p{"Catalogue local officiel par zone française, sans dépendance réseau. Les dates manuelles restent distinctes et protégées."}
+            section{
+                h2{"Vacances scolaires"}
+                p{"Zones françaises A, B, C et Corse. Les calendriers apparaissent dans la vue calendrier dès qu’une zone est choisie."}
+                @if let Some(z)=zone{
+                    @let status=school::school_holiday_catalog_status(z,today).map_err(|_|Problem::internal())?;
+                    div.info-panel{
+                        div{
+                            strong{"Catalogue officiel contrôlé"}
+                            @if status.target_available{p{"L’année "(status.target_school_year)"-"(status.target_school_year+1)" est disponible."}}
+                            @else{p{"Année scolaire actuelle absente du catalogue. Renseignez les dates manuellement."}}
+                            @if let Some(year)=status.latest_available_year{p{"Dernière année embarquée · "(year)"-"(year+1)}}
+                            @if let Some(src)=status.source{p{"Source vérifiée le "(pages::date_fr(&src.checked_on.to_string()))" · " a href=(src.url){(src.label)}}}
+                            @if status.provisional_summer_end{p{"La date de fin des vacances d’été est provisoire."}}
+                        }
+                    }
+                }
+                form method="post"{
+                    label{"Zone scolaire" select name="zone"{
+                        option value=""{"Désactivées"}
+                        @for z in school::SCHOOL_HOLIDAY_ZONES{option value=(zone_code(z.id)) selected[zone==Some(z.id)]{(z.label)}}
+                    }}
+                    button name="operation" value="school-zone"{"Enregistrer la zone"}
+                }
+                @if let Some(z)=zone{
+                    div.school-years{
+                        @for year in school::available_school_holiday_years(z){
+                            form method="post"{
+                                input type="hidden" name="schoolYear" value=(year);
+                                button name="operation" value="school-generate"{"Générer "(year)"-"(year+1)}
+                            }
+                        }
+                    }
+                    form method="post"{
+                        label{"Nom" input name="name" maxlength="80" required;}
+                        label{"Premier jour" input type="date" name="startDate" required;}
+                        label{"Dernier jour" input type="date" name="endDate" required;}
+                        button name="operation" value="school-add"{"Ajouter une période"}
+                    }
+                    @for (id,name,start,end,source) in periods{
+                        article{p{(name)" · "(actions::range(&start,&end)?)" · "(if source=="manual"{"Manuel"}else{"Catalogue"})}(delete("school-remove",&id,&name))}
+                    }
+                }
+            }
             p{"Calendriers de "(y-1)" à "(y+3)". Une date manuelle différente du catalogue bloque la génération jusqu’à résolution du conflit."}
             @if calendars.is_empty(){p{"Aucun calendrier configuré."}}
             @for (id,name,country,current) in calendars{
@@ -614,39 +658,7 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
                         button name="operation" value="add"{"Ajouter un jour"}
                     }
                     @for (h,_,date,title,source) in days.iter().filter(|d|d.1==id){
-                        article{p{(pages::date_fr(date))" · "(title)" · "(match source.as_str(){"OFFICIAL_FR"=>"Catalogue","IMPORT"=>"Import",_=>"Manuel"})}(delete("remove",h))}
-                    }
-                }
-            }
-            section{
-                h2{"Vacances scolaires"}
-                form method="post"{
-                    label{"Zone scolaire" select name="zone"{
-                        option value=""{"Désactivées"}
-                        @for z in school::SCHOOL_HOLIDAY_ZONES{option value=(zone_code(z.id)) selected[zone==Some(z.id)]{(z.label)}}
-                    }}
-                    button name="operation" value="school-zone"{"Enregistrer la zone"}
-                }
-                @if let Some(z)=zone{
-                    @let status=school::school_holiday_catalog_status(z,today).map_err(|_|Problem::internal())?;
-                    @if let Some(src)=status.source{p{a href=(src.url){(src.label)}" · vérifié le "(pages::date_fr(&src.checked_on.to_string()))}}
-                    @if !status.target_available{p{"Année scolaire actuelle absente du catalogue. Renseignez les dates manuellement."}}
-                    @if status.provisional_summer_end{p{"La date de fin des vacances d’été est provisoire."}}
-                    @let years=school::available_school_holiday_years(z);
-                    @if !years.is_empty(){
-                        form method="post"{
-                            label{"Année scolaire" select name="schoolYear"{@for year in years{option value=(year) selected[year==status.target_school_year]{(year)" – "(year+1)}}}}
-                            button name="operation" value="school-generate"{"Générer les périodes"}
-                        }
-                    }
-                    form method="post"{
-                        label{"Nom" input name="name" maxlength="80" required;}
-                        label{"Premier jour" input type="date" name="startDate" required;}
-                        label{"Dernier jour" input type="date" name="endDate" required;}
-                        button name="operation" value="school-add"{"Ajouter une période"}
-                    }
-                    @for (id,name,start,end,source) in periods{
-                        article{p{(name)" · "(actions::range(&start,&end)?)" · "(if source=="manual"{"Manuel"}else{"Catalogue"})}(delete("school-remove",&id))}
+                        article{p{(pages::date_fr(date))" · "(title)" · "(match source.as_str(){"OFFICIAL_FR"=>"Catalogue","IMPORT"=>"Import",_=>"Manuel"})}(delete("remove",h,title))}
                     }
                 }
             }

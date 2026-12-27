@@ -169,7 +169,7 @@ pub(super) async fn case(
     Ok(pages::layout(
         "Dossier de droits",
         html! {
-            a href="/admin/droits"{"Dossiers de droits"}
+            a.back href="/admin/droits"{(icons::icon("ArrowLeft"))"Dossiers de droits"}
             h1{(kind(&c.kind))" · "(name(&c.person))}
             section{
                 h2{(status(&c.status))}
@@ -196,22 +196,30 @@ pub(super) async fn case(
                     @if let Some(reason)=&p.reason{p.error{(reason)}}
                     form method="post"{
                         input type="hidden" name="expectedVersion" value=(c.version);
-                        @if p.requires_carry_declaration{
-                            label{"Ces droits ont-ils déjà été reportés ?" select name="rightsAlreadyCarried"{
-                                option value=""{"À déterminer"} option value="true"{"Oui"} option value="false"{"Non"}
-                            }}
+                        fieldset{
+                            legend{"Décision"}
+                            label{input type="radio" name="decision" value="CREDIT" checked[p.reason.is_none()] disabled[p.reason.is_some()] required; "Créditer le compte"}
+                            label{input type="radio" name="decision" value="NO_CREDIT" required; "Sans crédit"}
                         }
-                        label{"Commentaire" textarea maxlength="1000" name="comment"{}}
-                        label{input type="checkbox" name="confirm" required;"Je confirme ma décision."}
-                        @if p.reason.is_none(){button name="decision" value="CREDIT"{"Créditer le compte"}}
-                        button name="decision" value="NO_CREDIT"{"Décider sans crédit"}
+                        @if p.requires_carry_declaration{
+                            fieldset{
+                                legend{"Jours déjà reportés par la clôture"}
+                                label{input type="radio" name="rightsAlreadyCarried" value="true";"Oui"}
+                                label{input type="radio" name="rightsAlreadyCarried" value="false";"Non"}
+                                label{input type="radio" name="rightsAlreadyCarried" value="" checked;"Je ne sais pas"}
+                                p{"« Je ne sais pas » empêche le crédit."}
+                            }
+                        }
+                        label{"Commentaire (facultatif)" textarea maxlength="1000" name="comment"{}}
+                        label{input type="checkbox" name="confirm" required;"Je confirme la décision."}
+                        button type="submit"{"Enregistrer la décision"}
                     }
                 }
             }@else if c.status=="OPEN"&&u.id==c.user_id{p{"Un autre responsable doit décider de ce dossier."}}
             @if c.status=="OPEN"&&perms.contains("leaveentitlement.manage"){
                 form method="post"{
                     input type="hidden" name="expectedVersion" value=(c.version);
-                    label{input type="checkbox" name="confirm" required;"Je confirme l’annulation de ce dossier."}
+                    label{input type="checkbox" name="confirm" required;"Je confirme l’annulation. Un dossier annulé n’est plus modifiable."}
                     button name="decision" value="CANCEL"{"Annuler le dossier"}
                 }
             }

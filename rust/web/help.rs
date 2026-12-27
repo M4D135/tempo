@@ -191,6 +191,7 @@ pub(super) async fn page(
         html! {
             a href="/admin"{"Administration"}
             h1{"Documentation"}
+            (pages::print_button())
             div.docs{
                 aside{
                     h2{"Guides"}

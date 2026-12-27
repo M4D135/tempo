@@ -169,6 +169,7 @@ pub(in crate::web) async fn page(
         "Cahier de relève",
         html! {
             h1{"Cahier de relève · "(&team.name)}
+            @if team.manage{a href=(format!("/admin/fonctionnalites?teamId={id}")){"Configurer cette équipe"}}
             form action=(PAGE) method="get"{
                 label{"Équipe" select name="teamId"{@for t in &teams{option value=(&t.id) selected[t.id==*id]{(&t.name)}}}}
                 label{"Journée" input name="date" type="date" value=(&day) required;}

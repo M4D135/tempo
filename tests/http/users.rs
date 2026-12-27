@@ -242,6 +242,10 @@ async fn dev_identity_management_requires_founder_and_matching_configuration() {
     };
     let dev = configured(&t.org, &login);
     assert_eq!(get(&dev, path, c).await.status, 200);
+    let local = post(&dev, path, c, "action=probe".into()).await;
+    assert_eq!(local.status, 200);
+    assert!(local.body.contains("Aucune autorité commune n’est active"));
+    assert!(!local.body.contains("127.0.0.1") && !local.body.contains("TEMPO_IDENTITY"));
     let form = || "action=provision".to_owned();
     assert_eq!(post(&dev, path, c, form()).await.status, 403);
     sqlx::query(r#"UPDATE "User" SET "isSuperAdmin"=true WHERE id=$1"#).bind(&t.manager).execute(&t.db).await.unwrap();

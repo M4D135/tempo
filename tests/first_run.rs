@@ -13,7 +13,9 @@ async fn single_first_admin_and_configuration() {
     let app = router(config(&url, "300"));
     let db = &conf.pool;
     let path = "/premiere-installation";
-    assert_eq!(get(&app, path, "").await.status, 404);
+    let absent = get(&app, path, "").await;
+    assert_eq!(absent.status, 404);
+    assert!(absent.body.contains("Page introuvable") && absent.body.contains("href=\"/accueil\""));
     let mut public = config(&url, "300");
     public.public_landing = true;
     let landing = router(public);

@@ -307,6 +307,7 @@ pub(super) async fn list(State(app): State<App>, Extension(u): Extension<Option<
         "Ordre des départs",
         html! {
             a href="/admin"{"Administration"} h1{"Ordre des départs"}
+            @if navigation::current(|p|p.home.permissions.contains("leaverules.manage")).unwrap_or(false){p{a href="/admin/regles-conges"{"Règles de congés applicables"}}}
             p{"Consignez l’ordre décidé pour les congés approuvés. Cette opération ne modifie aucun congé et n’envoie aucune notification."}
             section{
                 h2{"Nouvelle décision"}

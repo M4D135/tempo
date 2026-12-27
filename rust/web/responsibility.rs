@@ -29,7 +29,9 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
     };
     let mut tx = app.config.pool.begin().await?;
     sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY").execute(&mut *tx).await?;
-    require(&mut tx, &u).await?;
+    if !acl::effective(&mut tx, &u).await?.contains("team.assign.self") {
+        return Ok(Redirect::temporary("/accueil").into_response());
+    }
     let today = chrono::Utc::now().with_timezone(&u.zone).date_naive();
     let teams=sqlx::query(r#"SELECT t.id,t.name,CASE WHEN t."managerId"=$2 THEN 0 WHEN t."managerId" IS NULL THEN 3 WHEN e.id IS NOT NULL THEN 1 ELSE 2 END AS category,
          concat_ws(' ',m."firstName",m."lastName") AS manager,

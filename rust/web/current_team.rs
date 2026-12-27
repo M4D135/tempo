@@ -33,6 +33,7 @@ struct Board {
     teams: Vec<TeamRef>,
     pending: Vec<Pending>,
     state: TeamNowResult,
+    clock_enabled: bool,
 }
 fn ms(row: &PgRow, key: &str) -> Result<i64> {
     Ok(row.civil::<NaiveDateTime>(key)?.and_utc().timestamp_millis())
@@ -217,10 +218,11 @@ async fn load(tx: &mut PgConnection, u: &User, id: Option<&str>, now: DateTime<U
             proposed_punches: r.try_get("proposedPunches")?,
         });
     }
+    let clock_enabled = flags["attendance"] && flags["attendance_web"];
     let state = map_domain(build_team_attendance_now(&TeamNowInput {
         team_id: team.id.clone(),
         now: now.timestamp_millis(),
-        clock_enabled: flags["attendance"] && flags["attendance_web"],
+        clock_enabled,
         fallback_time_zone: fallback.name().into(),
         policies,
         people,
@@ -231,7 +233,7 @@ async fn load(tx: &mut PgConnection, u: &User, id: Option<&str>, now: DateTime<U
         requests,
         managed_team_names: teams.iter().map(|t| (t.id.clone(), t.name.clone())).collect(),
     }))?;
-    Ok(Board { team, teams, state, pending })
+    Ok(Board { team, teams, state, pending, clock_enabled })
 }
 
 #[derive(serde::Deserialize, Default)]
@@ -239,6 +241,7 @@ async fn load(tx: &mut PgConnection, u: &User, id: Option<&str>, now: DateTime<U
 pub(super) struct Filters {
     team_id: Option<String>,
     query: String,
+    #[serde(deserialize_with = "state_filter")]
     filter: Option<TeamNowState>,
     pending_limit: Option<usize>,
     pub review_from: Option<String>,
@@ -246,6 +249,13 @@ pub(super) struct Filters {
     pub review_type: Option<String>,
     pub review_page: Option<String>,
     pub review_query: Option<String>,
+}
+fn state_filter<'de, D: serde::Deserializer<'de>>(input: D) -> std::result::Result<Option<TeamNowState>, D::Error> {
+    let value = <String as serde::Deserialize>::deserialize(input)?;
+    if value.is_empty() {
+        return Ok(None);
+    }
+    serde_json::from_value(Value::String(value)).map(Some).map_err(serde::de::Error::custom)
 }
 fn label(s: TeamNowState) -> &'static str {
     use TeamNowState::*;
@@ -289,7 +299,7 @@ fn time(t: i64, tz: &str, fmt: &str) -> String {
 }
 fn row(team: &str, r: &TeamNowRow) -> Markup {
     html! {
-        section{
+        section data-state=(json!(r.state).as_str().unwrap_or_default()) data-name=(normalize_review_name(&r.name)){
             article{
                 h3{a href=(punches::person_link(team,&r.work_date,&r.user_id)){(&r.name)}}
                 strong{(label(r.state))}
@@ -304,7 +314,7 @@ fn row(team: &str, r: &TeamNowRow) -> Markup {
     }
 }
 
-fn board(b: &Board, f: &Filters, now: DateTime<Utc>) -> Markup {
+fn board(b: &Board, f: &Filters, now: DateTime<Utc>, queue: Markup) -> Markup {
     let query = normalize_review_name(f.query.trim());
     let people = b.state.rows.iter().filter(|r| normalize_review_name(&r.name).contains(&query)).collect::<Vec<_>>();
     let limit = f.pending_limit.unwrap_or(20).clamp(20, 5000);
@@ -325,19 +335,44 @@ fn board(b: &Board, f: &Filters, now: DateTime<Utc>) -> Markup {
         h1{"Suivi d’équipe"}
         p{(&b.team.name)" · actualisé le "(time(now.timestamp_millis(),&b.state.time_zone,"%d/%m/%Y à %H:%M:%S"))" ("(&b.state.time_zone)") · "
             a href=(url(f.filter,limit)){"Actualiser"}}
-        form method="get" action="/equipe-maintenant"{
+        form.team-switch method="get" action="/equipe-maintenant"{
             label{"Équipe" select name="teamId"{@for t in &b.teams{option value=(&t.id) selected[t.id==b.team.id]{(&t.name)}}}}
-            label{"Nom" input type="search" name="query" value=(&f.query) maxlength="128";}
             button{"Afficher"}
+            a href=(format!("/pointage/bilan?teamId={}&vue=team",url_encode(&b.team.id))){"Bilan de l’équipe"}
         }
-        p{a href=(format!("/pointage/bilan?teamId={}&vue=team",url_encode(&b.team.id))){"Bilan de l’équipe"}}
-        article{
-            a href=(url(None,limit)){"Tous · "(people.len())}
-            @for state in TEAM_NOW_STATES{
-                @let count=people.iter().filter(|r|r.state==state).count();
-                @if count>0{a href=(url(Some(state),limit)){(label(state))" · "(count)}}
+        div.info-panel{
+            @if b.clock_enabled{"Sans entrée enregistrée, la présence reste à confirmer. Chaque état ci-dessous indique sa source."}
+            @else{"Le pointage est désactivé pour cette équipe. Les services publiés, les absences confirmées et les traces existantes restent consultables."}
+        }
+        div.now-counts{
+            section{h2{"Sessions ouvertes ici"}strong{(b.state.counts.working+b.state.counts.break_)} p{(b.state.counts.working)" en service · "(b.state.counts.break_)" en pause"}}
+            section{h2{"Attendus sans entrée"}strong{(b.state.counts.expected)}p{"Selon le planning publié"}}
+            section{h2{"Corrections en attente"}strong{(b.pending.len())}p{"Toutes les équipes gérées"}}
+        }
+        form id="team-search" method="get" action="/equipe-maintenant"{
+            input type="hidden" name="teamId" value=(b.team.id);
+            label{"Rechercher une personne" input type="search" name="query" placeholder="Nom ou prénom" value=(&f.query) maxlength="128";}
+            label{"État" select name="filter"{
+                option value="" selected[f.filter.is_none()]{"Tous les états · "(b.state.rows.len())}
+                @for state in TEAM_NOW_STATES{
+                    @let count=b.state.rows.iter().filter(|r|r.state==state).count();
+                    option value=(status(state)) selected[f.filter==Some(state)]{(label(state))" · "(count)}
+                }
+            }}
+            button.secondary{"Filtrer"}
+            @if f.filter.is_some()||!query.is_empty(){
+                a href=(format!("/equipe-maintenant?teamId={}",url_encode(&b.team.id))){"Effacer les filtres"}
             }
         }
+        div id="team-people" role="region" aria-label="Situation des personnes"{
+            @let empty=people.iter().all(|r|f.filter.is_some_and(|s|s!=r.state));
+            p role="status" hidden[!empty]{
+                @if b.state.rows.is_empty(){"Aucune personne rattachée à cette équipe pour la situation actuelle."}
+                @else{"Aucune personne ne correspond à cette recherche et à cet état."}
+            }
+            @for r in &people{@if f.filter.is_none_or(|s|s==r.state){(row(&b.team.id,r))}}
+        }
+        (queue)
         @if !b.pending.is_empty(){
             section id="corrections"{
                 h2{"Corrections en attente · "(b.pending.len())}
@@ -348,9 +383,7 @@ fn board(b: &Board, f: &Filters, now: DateTime<Utc>) -> Markup {
                 @if b.pending.len()>limit{a href=(format!("{}#corrections",url(f.filter,limit+20))){"Afficher les suivantes"}}
             }
         }
-        h2{(f.filter.map_or("Situation de l’équipe",label))}
-        @if people.iter().all(|r|f.filter.is_some_and(|s|s!=r.state)){p{"Aucune personne dans cette sélection."}}
-        @for r in &people{@if f.filter.is_none_or(|s|s==r.state){(row(&b.team.id,r))}}
+        p.meta{"La situation est relue chaque minute quand cet onglet est visible et qu’aucun formulaire n’est en cours de modification."}
     }
 }
 
@@ -378,5 +411,5 @@ pub(super) async fn page(
         Err(e) => return Err(e),
     };
     tx.commit().await?;
-    Ok(pages::layout("Suivi d’équipe", html! {div id="team-now"{(board(&b,&f,now))(queue)}}, true))
+    Ok(pages::layout("Suivi d’équipe", html! {div id="team-now"{(board(&b,&f,now,queue))}}, true))
 }

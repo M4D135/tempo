@@ -1,9 +1,11 @@
 //! Lecture d'une demande. Le motif d'un tiers ne sort qu'après validation de la trace d'audit.
+use super::icons::icon;
 use super::*;
 use crate::privacy::{self, PrivateReasonChannel, RequestEvent};
 use axum::extract::Path;
+use chrono::Datelike;
 use chrono::{NaiveDateTime, SecondsFormat};
-use maud::html;
+use maud::{Markup, html};
 use serde::Serialize;
 use sqlx::{PgConnection, Row};
 
@@ -45,6 +47,10 @@ struct Step {
 struct Event {
     r#type: String,
     created_at: String,
+    #[serde(skip)]
+    actor: Option<String>,
+    #[serde(skip)]
+    comment: Option<String>,
 }
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -64,6 +70,12 @@ pub(super) struct Detail {
     backup_user: Option<Backup>,
     approval_steps: Vec<Step>,
     events: Vec<Event>,
+    #[serde(skip)]
+    can_read_balance: bool,
+    #[serde(skip)]
+    profile: Markup,
+    #[serde(skip)]
+    display_name: Option<String>,
 }
 fn instant(date: NaiveDateTime) -> String {
     date.and_utc().to_rfc3339_opts(SecondsFormat::Millis, true)
@@ -111,7 +123,9 @@ async fn read(c: &Config, u: &User, id: &str, channel: PrivateReasonChannel) -> 
     let permissions = acl::effective(&mut tx, u).await?;
     let row=sqlx::query(r#"SELECT r."userId",r."leaveTypeId",r."startDate",r."endDate",r."startPart"::text,r."endPart"::text,
         r."chargedQuantity"::float8,r.status::text,r.version,r."publicComment",r."privateReason",
-        p."firstName",p."lastName",l.code,l.label,b.id AS backup,b."firstName" AS name,
+        p."firstName",p."lastName",p."displayName",l.code,l.label,l."requiresBalance",b.id AS backup,b."firstName" AS backup_name,
+        p.id,p."firstName" AS name,p."avatarColor" as color,CASE WHEN p."avatarImage" IS NULL THEN 'EMOJI' ELSE 'IMAGE' END AS kind,
+        p."avatarEmoji" AS value,p."avatarZoom",p."avatarOffsetX",p."avatarOffsetY",
         (p."managerId" IS NOT DISTINCT FROM $3 OR EXISTS (
             SELECT FROM "Team" t LEFT JOIN "TeamMembership" m ON m."teamId"=t.id AND m."userId"=p.id
             WHERE t."organizationId"=r."organizationId" AND t."managerId"=$3 AND
@@ -156,11 +170,16 @@ async fn read(c: &Config, u: &User, id: &str, channel: PrivateReasonChannel) -> 
     }
     let mut events = Vec::new();
     let mut history = Vec::new();
-    for (event_type,PgCivil(at),source) in sqlx::query_as::<_,(String,PgCivil<NaiveDateTime>,Option<String>)>(
-        r#"SELECT e.type,e."createdAt",CASE WHEN jsonb_typeof(e.data->'fromUserId')='string' THEN e.data->>'fromUserId' END
+    for event in sqlx::query(r#"SELECT e.type,e."createdAt",
+        CASE WHEN jsonb_typeof(e.data->'fromUserId')='string' THEN e.data->>'fromUserId' END AS source,
+        CASE WHEN jsonb_typeof(e.data->'comment')='string' THEN e.data->>'comment' END AS comment,
+        COALESCE(p."displayName",p."firstName" || ' ' || p."lastName") AS actor
         FROM "LeaveRequestEvent" e JOIN "LeaveRequest" r ON r.id=e."requestId"
-        WHERE r.id=$1 AND r."organizationId"=$2 ORDER BY e."createdAt",e.id"#).bind(id).bind(&u.org).fetch_all(&mut *tx).await?{
-        events.push(Event{r#type:event_type.clone(),created_at:instant(at)});
+        LEFT JOIN "User" p ON starts_with(e.type,'handover_') AND p.id=e."actorId" AND p."organizationId"=r."organizationId"
+        WHERE r.id=$1 AND r."organizationId"=$2 ORDER BY e."createdAt""#).bind(id).bind(&u.org).fetch_all(&mut *tx).await?{
+        let event_type: String = event.try_get("type")?;
+        let source: Option<String> = event.try_get("source")?;
+        events.push(Event{r#type:event_type.clone(),created_at:instant(event.civil("createdAt")?),actor:event.try_get("actor")?,comment:event.try_get("comment")?});
         history.push(RequestEvent{event_type,data:source.map(|s|json!({"fromUserId":s}))});
     }
     let transferred = privacy::is_transferred_on_offboard(&events.iter().map(|e| e.r#type.clone()).collect::<Vec<_>>());
@@ -174,12 +193,33 @@ async fn read(c: &Config, u: &User, id: &str, channel: PrivateReasonChannel) -> 
         audit_read(&mut tx, u, id, privacy::PrivateReasonRequest { user_id: owner.clone(), events: history }, channel)
             .await?;
     }
+    if transferred && u.id == owner {
+        for event in &mut events {
+            event.comment = None;
+        }
+    }
     let public_comment = if transferred && u.id == owner { None } else { row.try_get("publicComment")? };
     let backup_user = match row.try_get::<Option<String>, _>("backup")? {
-        Some(id) => Some(Backup { id, first_name: row.try_get("name")? }),
+        Some(id) => Some(Backup { id, first_name: row.try_get("backup_name")? }),
         None => None,
     };
+    // La lecture d’une demande seule ne donne pas accès au solde du titulaire.
+    let can_read_balance = row.try_get::<bool, _>("requiresBalance")?
+        && (u.id == owner
+            || permissions.contains("balance.adjust")
+            || permissions.contains("balance.allocate")
+            || permissions.contains("request.approve.any")
+            || (permissions.contains("balance.view.team") || permissions.contains("request.approve.team"))
+                && row.try_get::<bool, _>("managed")?
+            || permissions.contains("request.approve.team") && row.try_get::<bool, _>("approver")?);
     let detail = Detail {
+        can_read_balance,
+        profile: if channel == PrivateReasonChannel::Page {
+            profile::portrait(&row, false)?
+        } else {
+            html! {}
+        },
+        display_name: row.try_get("displayName")?,
         id: id.into(),
         user: Person { id: owner, first_name: row.try_get("firstName")?, last_name: row.try_get("lastName")? },
         leave_type: Type { id: row.try_get("leaveTypeId")?, code: row.try_get("code")?, label: row.try_get("label")? },
@@ -208,6 +248,7 @@ pub(super) async fn api(
     Ok(Json(read(&app.config, &User::require(u)?, &id, PrivateReasonChannel::Api).await?))
 }
 pub(super) async fn page(
+    path: axum::extract::MatchedPath,
     State(app): State<App>,
     Extension(u): Extension<Option<User>>,
     Path(id): Path<String>,
@@ -255,20 +296,19 @@ pub(super) async fn page(
             .enabled
             .get("leave_requests")
             == Some(&true);
+    let review = path.as_str().starts_with("/validations/");
+    let summary = summary(&app.config, &u, &d, review).await?;
     Ok(pages::layout(
-        "Demande de congé",
+        if review { "Pré-valider une demande" } else { "Demande de congé" },
         html! {
-            a href="/mes-conges"{"Mes congés"}
-            h1{(d.leave_type.label)}
-            section{
-                article{div{h3{(d.user.first_name)" "(d.user.last_name)}
-                (pages::date_fr(&d.start_date))" – "(pages::date_fr(&d.end_date))" · "(d.charged_quantity.to_string().replace('.',","))" j"}
-                b{(pages::status(&d.status))}}
-                @if let Some(comment)=d.public_comment {p{"Commentaire public"} p{(comment)}}
-                @if let Some(reason)=d.private_reason {p{"Motif privé"} p{(reason)}}
-                @if let Some(person)=d.backup_user {p{"Relais proposé "(person.first_name)}}
+            div.leave-detail{
+            @if review || d.user.id != u.id {
+                a.back href="/validations"{(icon("ArrowLeft"))"Pré-validations"}
+            }@else{
+                a.back href="/mes-conges"{(icon("ArrowLeft"))"Mes congés"}
             }
-            (handover)
+            div.info-panel{"Tempo prépare le planning d’équipe. La décision définitive reste enregistrée dans l’outil officiel RH."}
+            (summary)
             (team_cancel)
             @if may_change && before_start && d.status=="APPROVED"{
                 form method="post" action=(format!("/demandes/{id}/action")){
@@ -314,14 +354,14 @@ pub(super) async fn page(
                 }
             }
             @if can_decide && matches!(d.status.as_str(),"PENDING"|"CANCELLATION_PENDING"){
-                section{h2{"Votre décision"}
+                section{h2{"Votre pré-validation"}
                     form method="post" action=(format!("/demandes/{id}/action")){
                         input type="hidden" name="version" value=(d.version);
                         label{"Commentaire, obligatoire pour refuser ou demander une modification" textarea rows="3" maxlength="2000" name="comment"{}}
                         @if d.status=="PENDING"{
                             button name="action" value="approve"{"Pré-valider"}
                             button.secondary name="action" value="request-changes"{"Demander une modification"}
-                            button.secondary name="action" value="reject"{"Refuser"}
+                            button.secondary name="action" value="reject"{"Ne pas pré-valider"}
                         }@else{
                             @if before_start {button name="action" value="approve-cancellation"{"Accepter l’annulation"}}
                             button.secondary name="action" value="reject-cancellation"{"Refuser l’annulation"}
@@ -330,7 +370,7 @@ pub(super) async fn page(
                 }
             }
             @if can_cancel{form method="post" action=(format!("/demandes/{id}/annuler")){
-                input type="hidden" name="version" value=(d.version);button type="submit"{"Annuler cette demande"}
+                input type="hidden" name="version" value=(d.version);button type="submit"{"Annuler la demande"}
             }}
             @if can_edit{
                 form method="post" action=(format!("/demandes/{id}/soumettre")){
@@ -341,11 +381,170 @@ pub(super) async fn page(
                   input type="hidden" name="version" value=(d.version);button type="submit"{"Repasser en brouillon"}
                 }}
             }
-            @if !d.approval_steps.is_empty(){
+            (handover)
+            @if review && !can_decide && matches!(d.status.as_str(),"PENDING"|"CANCELLATION_PENDING"|"SHORTEN_PENDING"){
+                @let step=d.approval_steps.iter().find(|s|s.version==d.version&&s.status=="PENDING");
+                div.info-panel{"Cette demande attend la pré-validation de "(step.map_or("quelqu’un d’autre",|s|&s.approver.first_name))"."}
+            }
+            @if !review && !d.approval_steps.is_empty(){
                 h2{"Étapes de validation"}
                 section{@for step in d.approval_steps{article{span{(step.approver.first_name)" "(step.approver.last_name)} b{(pages::status(&step.status))} @if let Some(comment)=step.comment{p{(comment)}}}}}
+            }
+            @if review{
+                a href=(format!("/demandes/{id}")){"Voir la chronologie complète"}
+            }@else{
+                (timeline(&d.events))
+                @if d.user.id==u.id{a href="/relais"{"Voir les relais qui me sont demandés"}}
+            }
             }
         },
         true,
     ))
+}
+
+async fn summary(c: &Config, u: &User, d: &Detail, review: bool) -> Result<Markup> {
+    let period = crate::duration::Period {
+        start_date: d.start_date.parse().map_err(|_| Problem::internal())?,
+        end_date: d.end_date.parse().map_err(|_| Problem::internal())?,
+        start_part: eventstore::parse_part(&d.start_part)?,
+        end_part: eventstore::parse_part(&d.end_part)?,
+    };
+    let balance = if review && d.can_read_balance {
+        let today = chrono::Utc::now().with_timezone(&u.zone).date_naive();
+        let cfg = crate::period::Period::parse(&u.settings);
+        let (start, _) = cfg.bounds(cfg.year(today)).map_err(|_| Problem::internal())?;
+        api::balances_of_type(&mut *c.pool.acquire().await?, u, &d.user.id, start, Some(&d.leave_type.id))
+            .await?
+            .into_iter()
+            .next()
+    } else {
+        None
+    };
+    let impact = if review && d.status == "PENDING" {
+        Some(capacity::simulate(&mut *c.pool.acquire().await?, &u.org, &d.user.id, period, Some(&d.id)).await?)
+    } else {
+        None
+    };
+    let number = |n: f64| n.to_string().replace('.', ",");
+    let days = format!("{} {}", number(d.charged_quantity), if d.charged_quantity > 1. { "jours" } else { "jour" });
+    let range = if period.start_date == period.end_date {
+        home::short_date(period.start_date)
+    } else {
+        format!("du {} au {}", home::short_date(period.start_date), home::short_date(period.end_date))
+    };
+    let owner = d.display_name.clone().unwrap_or_else(|| format!("{} {}", d.user.first_name, d.user.last_name));
+    let part = |p| match p {
+        crate::duration::Part::Morning => " (matin)",
+        crate::duration::Part::Afternoon => " (après-midi)",
+        _ => "",
+    };
+    let status = match d.status.as_str() {
+        "PENDING" => "En pré-validation",
+        "APPROVED" => "Pré-validée",
+        "REJECTED" => "Non pré-validée",
+        s => pages::status(s),
+    };
+    Ok(html! {
+        section.leave-card{
+            div.leave-who{
+                @if review{(&d.profile)}
+                @else{span.leave-type aria-hidden="true"{(d.leave_type.code.chars().take(2).collect::<String>())}}
+                div{
+                    h1{@if review{(owner)}@else{(range)}}
+                    p{
+                       (d.leave_type.label)" · "
+                       @if review{(range)" · "}
+                       (days)
+                       @if !review && d.user.id!=u.id{" · "(owner)}
+                    }
+                }
+            }
+            span.leave-status data-status=(d.status){(status)}
+            @if !review{
+                dl{
+                    div{dt{"Début"}dd{(home::short_date(period.start_date))(part(period.start_part))}}
+                    div{dt{"Fin"}dd{(home::short_date(period.end_date))(part(period.end_part))}}
+                    div{dt{"Décompté"}dd{(days)}}
+                    @if let Some(person)=&d.backup_user{div{dt{"Relais"}dd{(person.first_name)}}}
+                }
+            }
+            @if let Some(comment)=&d.public_comment {div.leave-note{span{@if review{"Commentaire du collaborateur"}@else{"Commentaire"}}(comment)}}
+            @if let Some(reason)=&d.private_reason {div.leave-note{span{"Motif privé" @if d.user.id==u.id{" (visible de vous et de l’administration)"}@else{" · Votre consultation est enregistrée dans le journal d’audit"}}(reason)}}
+            @if review && let Some(person)=&d.backup_user {p{"Relais proposé "(person.first_name)}}
+            @if review{
+                dl{
+                    @if let Some(b)=balance{
+                        div{dt{"Solde disponible"}dd{(number(b.summary.available))" j"}}
+                        div{dt{"Dont réservé"}dd{(number(b.summary.reserved))" j"}}
+                    }
+                    div{dt{"Demandé"}dd{(days)}}
+                }
+            }
+        }
+        @if let Some(coverage)=impact{
+            section.leave-impact{
+                h2{(icon("Users"))"Impact sur l’équipe"}
+                @for a in coverage.alerts{
+                    @let style=match a.level{crate::coverage::AlertLevel::Warn=>"warn",crate::coverage::AlertLevel::Block=>"error",_=>"info-panel"};
+                    div class=(style){(a.message)}
+                }
+                @if let Some(low)=coverage.worst{
+                    @let suffix=if low.available>1{"s"}else{""};
+                    p{"Point bas de "(low.available)" personne"(suffix)" disponible"(suffix)" sur "(low.scheduled)
+                    @if !low.absent_names.is_empty(){" · Déjà absents " (low.absent_names.join(", "))}"."}
+                }
+            }
+        }
+    })
+}
+
+fn timeline(events: &[Event]) -> Markup {
+    html! {
+        section.leave-timeline{
+            h2{"Chronologie"}
+            ol{
+                @for e in events{
+                    @let label=match e.r#type.as_str(){
+                        "created"=>"Demande créée",
+                        "updated"=>"Demande modifiée",
+                        "submitted"=>"Envoyée en pré-validation",
+                        "step_approved"=>"Étape pré-validée",
+                        "approved"=>"Demande pré-validée",
+                        "rejected"=>"Demande non pré-validée",
+                        "changes_requested"=>"Modifications demandées",
+                        "reopened"=>"Reprise en brouillon",
+                        "cancelled"=>"Demande annulée",
+                        "cancellation_requested"=>"Annulation demandée",
+                        "cancellation_approved"=>"Annulation acceptée",
+                        "cancellation_rejected"=>"Annulation refusée",
+                        "shorten_requested"=>"Raccourcissement demandé",
+                        "shorten_approved"=>"Raccourcissement appliqué",
+                        "shorten_rejected"=>"Raccourcissement refusé",
+                        "approval_reassigned"=>"Pré-validation réaffectée",
+                        "transferred_on_offboard"=>"Demande transférée (offboarding)",
+                        "transfer_reverted"=>"Demande rendue à la personne qui l’a posée",
+                        "cancelled_on_offboard"=>"Annulée au départ de la personne",
+                        "handover_requested"=>"Confirmation de relais demandée",
+                        "handover_accepted"=>"Relais confirmé",
+                        "handover_declined"=>"Relais décliné",
+                        "handover_invalidated"=>"Confirmation de relais retirée après modification",
+                        "handover_updated"=>"Passation préparée",
+                        "recorded_by_manager"=>"Absence enregistrée par un responsable",
+                        k=>k,
+                    };
+                    li{
+                        (label)
+                        time datetime=(e.created_at){
+                            @if let Ok(date)=chrono::DateTime::parse_from_rfc3339(&e.created_at){
+                                @let local=date.with_timezone(&chrono_tz::Europe::Paris);
+                                (local.day())" "(crate::coverage::MONTHS_FR_SHORT[local.month0() as usize])" à "(local.format("%H h %M"))
+                            }
+                            @if let Some(actor)=&e.actor{" · "(actor)}
+                        }
+                        @if let Some(comment)=&e.comment{p{"« "(comment)" »"}}
+                    }
+                }
+            }
+        }
+    }
 }

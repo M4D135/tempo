@@ -25,7 +25,19 @@ async fn permission_grades_protect_management_and_overrides_are_tenant_local() {
         .await
         .unwrap();
     assert_eq!(get(&t.app, path, c).await.status, 200);
-    assert_eq!(get(&t.app, &personal, c).await.status, 200);
+    let display = get(&t.app, &personal, c).await;
+    assert_eq!(display.status, 200);
+    for marker in [
+        "Filtrer les fonctionnalités",
+        "Calendrier &amp; messagerie",
+        "Pilotage avancé",
+        "request.edit.self",
+        "Hérité",
+        "Autoriser",
+        "Refuser",
+    ] {
+        assert!(display.body.contains(marker), "{marker}");
+    }
     assert_eq!(get(&t.app, &format!("/admin/utilisateurs/{}/permissions", other.owner), c).await.status, 404);
     assert_eq!(get(&t.app, "/admin/audit", &t.cookie).await.status, 403);
     assert_eq!(change("ALLOW").await.status, 303);

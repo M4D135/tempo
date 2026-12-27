@@ -107,11 +107,17 @@ pub(in crate::web) async fn content(
     let enabled = features.enabled.get("team_planning") == Some(&true);
     Ok(html! {
         @if standalone{a href="/admin"{"Administration"} h1{"Organisation · "(&access.name)}}
+            @if standalone{
+            nav{a href="/admin/equipes"{"Équipes"} a href=(format!("/planning-equipe?equipe={team}")){"Ouvrir le planning"}}
+            nav aria-label="Étapes de l’organisation"{
+                a href="#organisation"{"1 Organisation"} a href="#horaires"{"2 Horaires et rotation"} a href="#besoins"{"3 Besoins et repères"}
+            }
+        }
         @if standalone{p{a href=(format!("/admin/equipes/{team}/configuration")){"Configurer cette équipe"}}}
         p{a href=(format!("/admin/equipes/{team}/rotations")){"Groupes de rotation"}}
         p{a href=(format!("/admin/badgeuses?teamId={team}")){"Paramètres de la badgeuse"}}
         section{
-            h2{"Horaires et couverture"}
+            h2 id="organisation"{"Horaires et couverture"}
             form method="get" action=(route(&team)){
                 label{"Réglages applicables au" input name="date" type="date" value=(start.to_string()) required;}
                 button.secondary{"Afficher"}

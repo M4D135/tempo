@@ -194,6 +194,11 @@ impl Browser {
         let post = match req["method"].as_str() {
             Some("POST")
                 if matches!(path, "/api/v1/me/search" | "/api/v1/leave-assistance" | "/pointage")
+                    || path == "/profil/navigation"
+                        && matches!(
+                            req["postData"].as_str(),
+                            Some("action=fold&sidebar=collapsed" | "action=fold&sidebar=expanded")
+                        )
                     || path == "/planning-equipe"
                         && req["postData"].as_str().is_some_and(|s| {
                             s.split('&').any(|p| matches!(p, "action=copy" | "action=edit" | "action=replace"))

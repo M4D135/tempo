@@ -159,19 +159,29 @@ pub(in crate::web) async fn page(
         Err(r) => return Ok(r.into_response()),
     };
     let mut tx = readonly(&app.config.pool).await?;
-    let teams = db::teams(&mut tx, &u, None, true).await?.into_iter().filter(|t| t.manage).collect::<Vec<_>>();
+    let teams = db::teams(&mut tx, &u, None, true).await?;
     let team = if !q.equipe.is_empty() {
         teams.iter().find(|t| t.id == q.equipe)
     } else {
         teams.iter().find(|t| Some(&t.id) == u.team.as_ref()).or_else(|| teams.first())
     }
     .ok_or_else(|| Problem::denied("Accès à la répartition des créneaux refusé."))?;
+    // L’écran d’entrée propose les équipes visibles. Une consultation
+    // explicite d’une équipe requiert toujours le droit de gestion.
+    if !team.manage && !q.equipe.is_empty() {
+        return Err(Problem::denied("Accès à la répartition des créneaux refusé."));
+    }
     let start = if q.debut.is_empty() { Utc::now().with_timezone(&u.zone).date_naive() } else { civil(&q.debut)? };
     let end =
         if q.fin.is_empty() { start.checked_add_days(Days::new(27)).ok_or_else(over_limit)? } else { civil(&q.fin)? };
-    let data = Data::load(&mut tx, &u, &team.id, start, end).await?;
-    tx.commit().await?;
-    let rows = tokio::task::spawn_blocking(move || data.rows()).await.map_err(|_| Problem::internal())??;
+    let rows = if team.manage {
+        let data = Data::load(&mut tx, &u, &team.id, start, end).await?;
+        tx.commit().await?;
+        tokio::task::spawn_blocking(move || data.rows()).await.map_err(|_| Problem::internal())??
+    } else {
+        tx.commit().await?;
+        html! {p role="alert"{"Seul un responsable autorisé de cette équipe peut modifier son planning."}}
+    };
     Ok(pages::layout(
         "Répartition des créneaux",
         html! {
@@ -184,9 +194,9 @@ pub(in crate::web) async fn page(
                 button{"Afficher"}
             }
             section{
-                p{"Chaque service publié compte à sa date de début. La période peut couvrir 366 jours. Les heures excluent les pauses et les absences confirmées. Une nuit compte à partir de trois heures de travail de nuit."}
+                @if team.manage {p{"Chaque service publié compte à sa date de début. La période peut couvrir 366 jours. Les heures excluent les pauses et les absences confirmées. Une nuit compte à partir de trois heures de travail de nuit."}}
                 (rows)
-                p{"La charge compare les heures prévues à la capacité de la personne sur la même période. Un tiret indique une valeur indisponible."}
+                @if team.manage {p{"La charge compare les heures prévues à la capacité de la personne sur la même période. Un tiret indique une valeur indisponible."}}
             }
         },
         true,

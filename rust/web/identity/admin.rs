@@ -22,7 +22,7 @@ async fn display(c: &Config, u: &User, message: Option<&str>) -> Result<Response
         .bind(&u.org).fetch_all(&mut *tx).await?;
     tx.commit().await?;
     let status = match c.authority {
-        Authority::Local => "Les comptes sont gérés localement.",
+        Authority::Local => "Locale — chaque environnement garde ses propres comptes",
         Authority::Host => "Cet environnement héberge l’autorité commune.",
         Authority::Client if c.client()?.reachable().await => "Autorité joignable.",
         Authority::Client => "Autorité injoignable. Les nouvelles connexions partagées sont refusées.",
@@ -30,15 +30,23 @@ async fn display(c: &Config, u: &User, message: Option<&str>) -> Result<Response
     Ok(pages::layout(
         "Identité commune",
         html! {
+            a href="/admin"{"Administration"}
             h1{"Identité commune"}
             @if let Some(msg)=message{p role="status"{(msg)}}
-            p{(status)}
+            section{h2{"Mode de fonctionnement"}p role=[message.is_none().then_some("status")]{(status)}
+                @if c.authority==Authority::Local{
+                    p{"Les comptes et les mots de passe restent propres à cet environnement."}
+                }@else{
+                    p{"Les comptes et les mots de passe sont partagés. Les données métier, les droits et les soldes restent propres à chaque environnement."}
+                }
+
             @if c.authority!=Authority::Local{
                 @if c.identity.read.is_none(){p role="alert"{"La clé d’accès en lecture manque."}}
                 @if c.identity.read.is_some() && c.identity.read==c.identity.write{p role="alert"{"Les accès en lecture et en écriture doivent être distincts. Les modifications distantes sont bloquées."}}
-                form method="post" action=(PATH){button name="action" value="probe"{"Tester la connexion à l’autorité"}}
             }
-            h2{"Comptes de cette organisation"}
+            form method="post" action=(PATH){button name="action" value="probe"{"Tester la connexion à l’autorité"}}
+            }
+            h2{"Comptes de l’organisation"}
             p{(total)" compte(s) · "(linked)" rattaché(s) · "(total-linked)" non rattaché(s)"}
             @if !sample.is_empty(){
                 ul{@for (id,name,updated) in &sample{li{a href=(format!("/admin/utilisateurs?personne={id}")){(name)}" · mise à jour le "(updated.0.and_utc().with_timezone(&u.zone).format("%d/%m/%Y"))}}}
@@ -47,7 +55,7 @@ async fn display(c: &Config, u: &User, message: Option<&str>) -> Result<Response
             @if c.environment=="dev"&&!c.identity.host&&founder{
                 h2{"Administration locale de développement"}
                 p{"L’opération utilise les paramètres de l’environnement. Elle déconnecte les sessions du compte local existant."}
-                form method="post" action=(PATH){button name="action" value="provision"{"Créer le compte local ou renouveler son accès"}}
+                form method="post" action=(PATH){button name="action" value="provision"{"Provisionner le compte admin local"}}
             }
         },
         true,
@@ -120,7 +128,11 @@ pub(in crate::web) async fn save(
     let u = User::require(u)?;
     let c = &app.config;
     match f.get("action") {
-        "probe" => display(c, &u, None).await,
+        "probe" => {
+            let local = (c.authority == Authority::Local)
+                .then_some("Aucune autorité commune n’est active dans cet environnement.");
+            display(c, &u, local).await
+        }
         "provision" => {
             if c.environment != "dev" || c.identity.host {
                 return Err(denied());

@@ -225,23 +225,32 @@ pub(super) async fn page(
             p{(r.name)" · du "(pages::date_fr(&r.from.to_string()))" au "(pages::date_fr(&r.to.to_string()))}
             form method="get" action="/pointage/bilan"{
                 input type="hidden" name="teamId" value=(r.team_id);
-                label{"Jour de référence" input type="date" name="date" value=(anchor) required;}
+
                 label{"Période" select name="periode"{
                     option value="week" selected[mode==AttendancePeriodMode::Week]{"Semaine"}
                     option value="month" selected[mode==AttendancePeriodMode::Month]{"Mois"}
                 }}
-                @if r.manager{
-                    label{"Périmètre" select name="vue"{
-                        option value="self" selected[!r.team]{"Moi"}
-                        option value="team" selected[r.team]{"Équipe"}
-                    }}
-                }
+                label{"Date dans la période" input type="date" name="date" value=(anchor) required;}
+                label{"Périmètre" select name="vue"{
+                    option value="self" selected[!r.team]{"Mon pointage"}
+                    @if r.manager{option value="team" selected[r.team]{"Équipe"}}
+                }}
                 button{"Afficher le bilan"}
             }
+            div.period-totals{
+                section{h2{"Prévu publié"}strong{(duration((t.expected_minutes*60000.).round() as i64))" min"} p{(t.unpublished_days)" journée(s) sans prévu publié"}}
+                section{h2{"Travail enregistré"}strong{(duration(t.worked_milliseconds))" min"}p{(duration(t.approved_milliseconds))" min validées · "(t.approved_days)" journée(s)"}}
+                section{h2{"Pauses enregistrées"}strong{(duration(t.break_milliseconds))" min"}p{"Segments terminés"}}
+                section{h2{"Écart comparable"}strong{(if t.delta_minutes<0.{"−"}else{"+"})(duration((t.delta_minutes.abs()*60000.).round() as i64))" min"}
+                    p{(t.comparable_days)" journée(s) complètes avec prévu"}}
+            }
             h2{@if r.team{(r.people)" personnes · total de toute l’équipe"}@else{"Ma période"}}
+            details{
+            summary{(t.approved_days)" validée(s) · "(t.open_days)" ouverte(s) · "(t.unknown_days)" inconnue(s)"}
             p{(t.open_days)" journées ouvertes · "(duration(t.provisional_milliseconds))" estimées hors du total enregistré."}
             p{(t.approved_days)" journées validées · "(t.unknown_days)" sans durée connue · "(t.missing_days)" avec horaire prévu mais sans pointage · "(t.unpublished_days)" sans planning publié."}
             p{"L’écart porte sur "(t.comparable_days)" journées comparables."}
+            }
             table{
                 thead{tr{th{"Personne ou date"}th{"Prévu"}th{"Enregistré"}th{"Pauses"}th{"Validé"}th{"Écart"}th{"À traiter"}}}
                 tbody{

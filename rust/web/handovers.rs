@@ -412,9 +412,13 @@ pub(super) async fn panel(c: &Config, u: &User, id: &str, version: i32) -> Resul
     Ok(html! {
       @if !d.inherited && (manage || status.is_some() || s.handover_note.is_some()){
         section{
-         h2{"Passation"}
-         @if let Some(a)=status{b{(label(a))}}
+         h2{"Relais et passation"}
+         b{(status.map_or("Confirmation non demandée",label))}
          @if manage{
+           p{"Personne choisie · "(users.iter().find(|(id,_)| Some(id)==s.backup_user_id.as_ref()).map_or("Aucune personne choisie",|(_,name)|name.as_str()))}
+           p{"Choisir une personne ne vaut pas accord. Elle doit recevoir une sollicitation et confirmer son rôle."}
+           details{
+           summary{"Préparer la passation"}
            form.handover method="post" action=(url){
              input type="hidden" name="version" value=(r.version);
              label{"Personne de relais" select name="backupUserId"{
@@ -423,6 +427,7 @@ pub(super) async fn panel(c: &Config, u: &User, id: &str, version: i32) -> Resul
              }}
              label{"Note partagée" textarea name="handoverNote" rows="3" maxlength="2000"{(s.handover_note.as_deref().unwrap_or_default())}}
              button name="action" value="update"{"Enregistrer la passation"}
+           }
            }
            @if ask{
               form.handover method="post" action=(url){
@@ -490,8 +495,13 @@ pub(super) async fn inbox(State(app): State<App>, Extension(u): Extension<Option
     Ok(pages::layout(
         "Mes relais",
         html! {
-           h1{"Mes relais"}p.meta{(total)" en attente de réponse"}
-           @if items.is_empty(){p{"Aucune passation reçue."}}
+           h1{"Mes relais"}
+           p{"Les collègues qui vous demandent d’assurer leur relais. Consultez leur passation, puis confirmez ou déclinez."}
+           @if items.is_empty(){
+               section{h2{"Aucun relais demandé"}
+                   p{"Les sollicitations qui vous sont adressées apparaîtront ici. Choisir votre nom dans une demande ne vaut jamais votre accord."}
+               }
+           }@else{p.meta{(total)" en attente de réponse"}}
            @for (i,(_,_,_,recent,content)) in items.into_iter().enumerate(){@if i<100||recent<=100{(content)}}
         },
         true,

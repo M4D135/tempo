@@ -1,4 +1,5 @@
 //! Tableau de bord personnel. L’ordre ne concerne que les cartes facultatives.
+use super::icons::icon;
 use super::{
     calendarpage::{cookie, pref},
     fields::Fields,
@@ -7,7 +8,21 @@ use super::{
     *,
 };
 use axum::{Form, response::Redirect};
-use chrono::{NaiveDate, Utc};
+use chrono::{Datelike, NaiveDate, Utc};
+
+pub(super) fn long_date(d: NaiveDate) -> String {
+    let names = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"];
+    format!(
+        "{} {} {} {}",
+        names[d.weekday().num_days_from_monday() as usize],
+        d.day(),
+        crate::calendar::MONTH_NAMES[d.month0() as usize],
+        d.year()
+    )
+}
+pub(super) fn short_date(d: NaiveDate) -> String {
+    format!("{} {} {}", d.day(), crate::coverage::MONTHS_FR_SHORT[d.month0() as usize], d.year())
+}
 use maud::{Markup, html};
 
 mod leaves;
@@ -19,7 +34,7 @@ const HIDDEN: &str = "accueil:masques";
 const CARDS: [(&str, &str); 5] = [
     ("soldes", "Mes soldes"),
     ("prochaine-absence", "Prochaine absence"),
-    ("demandes", "Mes demandes en attente"),
+    ("demandes", "Demandes en cours"),
     ("mes-pauses", "Mes pauses"),
     ("presence-equipe", "L’équipe aujourd’hui"),
 ];
@@ -71,9 +86,9 @@ fn cards(h: &HeaderMap, contents: [Option<Markup>; 5]) -> Markup {
         .collect::<Vec<_>>();
     cards.sort_by_key(|r| order.split(',').position(|k| k == r.0).unwrap_or(usize::MAX));
     html! {
-        h2 id="tableau"{"Mon tableau de bord"}
-        details{
-            summary{"Personnaliser mon accueil"}
+        details.dashboard-editor{
+            summary id="tableau"{"Mon tableau de bord" span{(icon("SlidersHorizontal"))" Personnaliser"}}
+
             form method="post" action="/accueil"{
                 p{"Cochez les cartes à afficher et indiquez leur position sur cet appareil."}
                 @for (i,(id,label,_,hidden)) in cards.iter().enumerate(){
@@ -88,6 +103,7 @@ fn cards(h: &HeaderMap, contents: [Option<Markup>; 5]) -> Markup {
                 }
             }
         }
+        div.personal-heading{"👤 Mon espace perso"}
         div.homegrid{
             @for (id,label,body,hidden) in cards{
                 @if !hidden{section id={"carte-"(id)} aria-label=(label){h2{(label)}(body)}}
@@ -106,16 +122,8 @@ pub(super) async fn page(
         Err(r) => return Ok(r.into_response()),
     };
     let c = &app.config;
-    let (a, pending, unread, messages, links) = navigation::current(|p| {
-        (
-            p.home.clone(),
-            p.counters.pending_approvals,
-            p.counters.unread_notifications,
-            p.counters.unread_messages,
-            p.actions.clone(),
-        )
-    })
-    .ok_or_else(Problem::internal)?;
+    let (a, pending) =
+        navigation::current(|p| (p.home.clone(), p.counters.pending_approvals)).ok_or_else(Problem::internal)?;
     let pilot = pilot::allowed(&a.permissions);
     let today = Utc::now().with_timezone(&u.zone).date_naive();
     let can_create = a.personal["leave_requests"] && a.permissions.contains("request.create.self");
@@ -161,20 +169,18 @@ pub(super) async fn page(
     Ok(pages::layout(
         "Accueil",
         html! {
-            div.calbar{
-                h1{"Bonjour "(u.display.as_ref().unwrap_or(&u.first))}
-                time datetime=(today.to_string()){(today.format("%d/%m/%Y").to_string())}
-                a href="/calendrier"{"Calendrier"}
-                @if can_create{a href="/poser"{"Poser un congé"}}
-                @if let Some(link)=shortcut{a href=(link){"Pointer"}}
+            div.greeting{
+                div{
+                    h1{"Bonjour, "(&u.first)" 👋"}
+                    div.greeting-date{time datetime=(today.to_string()){(long_date(today))}(celebration)}
+                }
+                div.quick{
+                    a href="/calendrier"{(icon("CalendarDays"))"Calendrier"}
+                    @if can_create{a.tempo-primary href="/poser"{"Poser un congé"(icon("ArrowRight"))}}
+                    @if let Some(link)=shortcut{a href=(link){"Pointer"}}
+                }
             }
-            div.calbar{
-                @if pending>0{a href="/validations"{(pending)" à valider"}}
-                @if unread>0{a href="/notifications"{(unread)(if unread==1{" notification non lue"}else{" notifications non lues"})}}
-                @if messages>0{a href="/messagerie"{(messages)(if messages==1{" message non lu"}else{" messages non lus"})}}
-                (links)
-            }
-            (actions)(mine)(celebration)(daily)
+            (actions)(mine)(daily)
             @if pilot{
                 section{h2{"Pilotage"}div.calbar{
                     a href="/validations"{(pending)" à pré-valider"}

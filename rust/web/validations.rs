@@ -74,6 +74,12 @@ pub(super) async fn inbox(c: &Config, u: &User, filters: Filters) -> Result<(usi
         });
     }
     let ordered = prioritize_decisions(&items, &Utc::now().with_timezone(&u.zone).date_naive().to_string());
+    let kinds = [
+        (DecisionKind::Leave, "leave"),
+        (DecisionKind::Cancellation, "cancellation"),
+        (DecisionKind::Shortening, "shortening"),
+        (DecisionKind::Balance, "balance"),
+    ];
     let urgent = ordered.iter().filter(|x| x.urgency.urgent).count();
     let filtered = filter_decisions(&ordered, filters.kind, filters.urgent.unwrap_or(false));
     Ok((
@@ -81,18 +87,36 @@ pub(super) async fn inbox(c: &Config, u: &User, filters: Filters) -> Result<(usi
         html! {
            @if ordered.is_empty(){p{"Rien à traiter. Tout est à jour."}}
            @else{
-            nav aria-label="Filtrer les décisions"{
+            @if filters.kind.is_none() && !filters.urgent.unwrap_or(false) {
+                div id="decision-filter" hidden{
+                    div.filter-row{
+                        label{"Type de décision" select name="decision"{
+                            option value="all"{"Toutes les décisions (" (ordered.len()) ")"}
+                            @for (kind,key) in kinds{
+                                @let n=ordered.iter().filter(|x|x.item.timing.kind==kind).count();
+                                option value=(key){(decision_kind_label(kind))" (" (n) ")"}
+                            }
+                        }}
+                        label{input type="checkbox" name="urgent";"À traiter rapidement ("(urgent)")"}
+                    }
+                    p role="status"{}
+                    p.meta{"En cours, dans les 7 jours, à régulariser, puis plus tard. À date égale, les demandes les plus anciennes sont prioritaires."}
+                    button.secondary type="button" hidden{"Afficher toutes les décisions"}
+                }
+            }
+            nav id="decision-links" aria-label="Filtrer les décisions"{
               a href="/validations"{"Tout (" (ordered.len()) ")"}
               a href="/validations?urgent=true"{"Urgent (" (urgent) ")"}
-              @for (kind,key) in [(DecisionKind::Leave,"leave"),(DecisionKind::Cancellation,"cancellation"),(DecisionKind::Shortening,"shortening"),(DecisionKind::Balance,"balance")]{
+              @for (kind,key) in kinds{
                @let n=ordered.iter().filter(|x|x.item.timing.kind==kind).count();
                @if n>0 {a href={"/validations?kind="(key)}{(decision_kind_label(kind))" (" (n) ")"}}
               }
             }
-            section{
+            section id="decision-list" aria-label="File de décisions"{
              @for row in filtered{
                 @let x=row.item;
-                article{
+                @let key=kinds.iter().find(|(k,_)|*k==x.timing.kind).map(|p|p.1).unwrap_or_default();
+                article data-kind=(key) data-urgent[row.urgency.urgent]{
                   div{
                      h3{a href=(x.href){(x.name)" · "(x.label)}}
                      (decision_kind_label(x.timing.kind))" · "(pages::date_fr(&x.timing.date))
@@ -139,7 +163,7 @@ async fn actionable(config: &Config, u: &User, only_requests: bool) -> Result<Ve
          b.quantity::float8,b."delegatedFromUserId" IS NOT NULL,b."createdAt",NULL::jsonb
          FROM "BalanceAdjustmentRequest" b JOIN "User" o ON o.id=b."requesterId" AND o."organizationId"=$1
          JOIN "LeaveType" l ON l.id=b."leaveTypeId" AND l."organizationId"=$1
-         WHERE $5 AND b."organizationId"=$1 AND b."approverUserId"=$2 AND b."requesterId"<>$2 AND b.status='PENDING' ORDER BY start,id"#)
+         WHERE $5 AND b."organizationId"=$1 AND b."approverUserId"=$2 AND b."requesterId"<>$2 AND b.status='PENDING' ORDER BY start"#)
         .bind(&u.org).bind(&u.id).bind(any).bind(team).bind(!only_requests&&p.contains("balance.adjustment.approve.team")).fetch_all(&mut *tx).await?;
     tx.commit().await?;
     Ok(rows)

@@ -266,6 +266,16 @@ pub(in crate::web) async fn override_key(
     })).await?;
     Ok(Redirect::to(&format!("/admin/utilisateurs/{}/permissions", args.1)))
 }
+fn permission_group(key: &str) -> &'static str {
+    match key.split('.').next().unwrap_or_default() {
+        "request" => "Demandes",
+        "balance" => "Soldes",
+        "calendar" | "daily-message" | "message" => "Calendrier & messagerie",
+        "delegation" | "leaveperiod" | "leaverules" | "departureorder" | "leaveentitlement" | "accrual"
+        | "retention" | "projection" => "Pilotage avancé",
+        _ => "Administration",
+    }
+}
 pub(in crate::web) async fn overrides(
     State(app): State<App>,
     Extension(u): Extension<Option<User>>,
@@ -296,21 +306,46 @@ pub(in crate::web) async fn overrides(
     Ok(pages::layout(
         "Permissions individuelles",
         html! {
-            a href=(PATH){"Rôles"}h1{"Permissions de "(name)}p{(email)}
+            a href="/admin/utilisateurs"{"Utilisateurs"}
+            " · " a href=(PATH){"Rôles"}
+            h1{"Permissions individuelles"}
+            p{"Autorisez ou refusez une fonctionnalité pour ce compte, indépendamment de ses rôles."}
+            section{h2{(name)} p{(email)}}
             @if protected{p{"Ce compte fondateur dispose de toutes les permissions."}}
-            table{thead{tr{th{"Permission"}th{"Héritée"}th{"Effective"}th{"Dérogation"}}}tbody{
-                @for (key,label) in PERMISSIONS{
-                    @let value=override_list.iter().find(|r|r.0==*key).map_or("INHERIT",|r|r.1.as_str());
-                    tr{th scope="row"{(label)}td{(if inherited.contains(key){"Oui"}else{"Non"})}td{(if active.contains(key){"Oui"}else{"Non"})}
-                        td{@if !protected{form method="post"{
-                            input type="hidden" name="permission" value=(key);
-                            select aria-label=(label) name="effect"{@for (k,text) in [("INHERIT","Hériter"),("ALLOW","Autoriser"),("DENY","Refuser")]{
-                                option value=(k) selected[k==value]{(text)}
-                            }}button{"Appliquer"}
-                        }}}
+            @else{
+                p{strong{"Hérité"} " suit les rôles du compte. " strong{"Autoriser"} " accorde la fonctionnalité à ce compte seul. "
+                  strong{"Refuser"} " la lui retire quels que soient ses rôles. Les équipes restent toujours cloisonnées à l’organisation."}
+            }
+            div id="permissions"{
+                div.filter-row{
+                    input hidden type="search" aria-label="Filtrer les fonctionnalités" placeholder="Filtrer les fonctionnalités…";
+                    @let n=override_list.len();
+                    span{(n) (if n>1{" surcharges individuelles"}else{" surcharge individuelle"})}
+                }
+                p role="status" hidden{"Aucune fonctionnalité ne correspond à la recherche."}
+                @for group in PERMISSIONS.chunk_by(|a,b|permission_group(a.0)==permission_group(b.0)){
+                    section{
+                        h2{(permission_group(group[0].0))}
+                        @for (key,label) in group{
+                            @let value=override_list.iter().find(|r|r.0==*key).map_or("INHERIT",|r|r.1.as_str());
+                            article{
+                                div{(label) br; code{(key)}}
+                                span{
+                                    @if protected{"Accordé au fondateur"}
+                                    @else if value=="INHERIT"{(if inherited.contains(key){"Accordé par rôle"}else{"Non accordé"})}
+                                    @else{(if active.contains(key){"Accordé individuellement"}else{"Refusé individuellement"})}
+                                }
+                                @if !protected{form method="post" aria-label=(label){
+                                    input type="hidden" name="permission" value=(key);
+                                    @for (k,text) in [("INHERIT","Hérité"),("ALLOW","Autoriser"),("DENY","Refuser")]{
+                                        button.secondary type="submit" name="effect" value=(k) aria-pressed=((k==value).to_string()) disabled[k==value]{(text)}
+                                    }
+                                }}
+                            }
+                        }
                     }
                 }
-            }}
+            }
         },
         true,
     ))

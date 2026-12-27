@@ -9,8 +9,8 @@ pub(super) fn page() -> Response {
             a href="/admin"{"Administration"}h1{"Reprendre un planning Excel"}
             p{"Chaque mois commence par son nom en colonne A. Utilisez deux colonnes par jour, matin et après-midi, et une ligne par personne."}
             p{"Les absences reprises sont déjà approuvées. Aucun solde ne sera débité. Les formules et la mise en forme conditionnelle sont ignorées."}
-            form.form method="post" action=(PATH) enctype="multipart/form-data"{
-                (file())p{"5 Mo au maximum. Le fichier reste en mémoire pendant chaque étape. Sélectionnez le même fichier à chaque envoi."}
+            form.form.import method="post" action=(PATH) enctype="multipart/form-data"{
+                (file())p{"5 Mo au maximum. Gardez cette page ouverte pour réutiliser le classeur jusqu’à la confirmation."}
                 label{"Année si elle manque dans le classeur" input type="number" min="2000" max="2100" name="year";}
                 button name="action" value="inspect"{"Lire les feuilles"}
             }
@@ -47,7 +47,7 @@ pub(super) fn inspect(sheets: &[ExcelSheet], c: &Choices, year: Option<i32>, has
                         @let last=g.months.iter().map(|m|&m.month).max().and_then(|d|d.parse::<NaiveDate>().ok()).and_then(|d|d.checked_add_months(chrono::Months::new(1))).and_then(|d|d.pred_opt());
                         p{(g.months.len())" mois · "(g.people.len())" personne(s)"}
                         (issues(&g.issues,g.issues.len()))
-                        form.form method="post" action=(PATH) enctype="multipart/form-data"{
+                        form.form.import method="post" action=(PATH) enctype="multipart/form-data"{
                             (source(i,year,hash))
                             label{"Du" input type="date" name="from" required value=[first];}
                             label{"Au" input type="date" name="to" required value=[last];}
@@ -100,7 +100,7 @@ pub(super) fn preview(b: &Batch, built: &Built) -> Response {
                 }}
             }}
             @if t.created+t.requests>0{
-                form.form method="post" action=(PATH) enctype="multipart/form-data"{
+                form.form.import method="post" action=(PATH) enctype="multipart/form-data"{
                     (source(b.index,b.year,&b.digest))
                     input type="hidden" name="fingerprint" value=(&built.fingerprint);
                     input type="hidden" name="defaultLeaveTypeId" value=(&m.default_leave_type_id);

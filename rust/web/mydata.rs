@@ -44,7 +44,7 @@ async fn export_personal_data(
         'sequence',s."sequence", 'status',s."status", 'comment',s."comment",
         'actedAt',(extract(epoch from s."actedAt")*1000)::bigint, 'delegated',s."delegatedFromUserId" IS NOT NULL, 'approver',(SELECT jsonb_build_object(
         'firstName',p."firstName", 'lastName',p."lastName", 'displayName',p."displayName") FROM "User" p WHERE p."organizationId"=$2 AND p.id=s."approverUserId")) FROM "ApprovalStep" s WHERE s."leaveRequestId"=r.id ORDER BY s.sequence,s.id), 'events',ARRAY(SELECT jsonb_build_object(
-        'type',e."type", 'createdAt',(extract(epoch from e."createdAt")*1000)::bigint) FROM "LeaveRequestEvent" e WHERE e."requestId"=r.id ORDER BY e."createdAt",e.id))
+        'type',e."type", 'createdAt',(extract(epoch from e."createdAt")*1000)::bigint) FROM "LeaveRequestEvent" e WHERE e."requestId"=r.id ORDER BY e."createdAt"))
         FROM "LeaveRequest" r  JOIN "LeaveType" lt ON lt.id=r."leaveTypeId" AND lt."organizationId"=$2
          WHERE r."organizationId"=$2 AND r."userId"=$1  ORDER BY r."startDate",r.id"#
     );

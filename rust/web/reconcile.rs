@@ -238,7 +238,8 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
     Ok(pages::layout(
         "Rapprochement Excel",
         html! {
-            a href="/admin/exports"{"Exports"}h1{"Comparer un planning Excel avec TEMPO"}
+            a href="/admin/exports"{"Exports"}a href="/admin"{"Administration"}
+            h1{"Comparer un planning Excel avec TEMPO"}
             p{"Le rapprochement compare les absences par demi-journée. Il ne modifie aucune demande. Le fichier reste en mémoire le temps du calcul."}
             form action=(PATH) method="post" enctype="multipart/form-data" target="_blank" rel="noopener"{
                 fieldset{legend{"Classeur"}

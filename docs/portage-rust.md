@@ -34,6 +34,6 @@ Ces commandes décrivent les points d’entrée de l’exécutable. Les opérati
 
 ## Différences à connaître
 
-Les écrans sont rendus côté serveur par Maud et enrichis par le client Rust. La sélection des demi-journées, la palette de commandes, les étapes de saisie et la reprise de pointage fonctionnent dans le navigateur. Les imports en deux temps redemandent le fichier à la confirmation et revalident son empreinte. Les documents PDF du calendrier utilisent des pages matricielles. Une identité partagée sans version vérifiable est refusée dès la connexion. Le jeu de démonstration demande un mot de passe explicite.
+Les écrans sont rendus côté serveur par Maud et enrichis par le client Rust. La sélection des demi-journées, la palette de commandes, les étapes de saisie et la reprise de pointage fonctionnent dans le navigateur. Les imports de personnel et de planning conservent le fichier sélectionné dans la page jusqu’à la confirmation. Le serveur vérifie son empreinte à chaque étape. Sans le client WebAssembly, il faut sélectionner le même fichier à chaque envoi. Les documents PDF du calendrier utilisent des pages matricielles. Une identité partagée sans version vérifiable est refusée dès la connexion. Le jeu de démonstration demande un mot de passe explicite.
 
 Le fonctionnement en conditions réelles de Docker, systemd, du proxy, du support hors ligne, des transferts hors site, du fournisseur SSO, du SMTP et des appels externes au catalogue scolaire doit être qualifié séparément. Ne pas déduire une autorisation de mise en production des seuls essais locaux.

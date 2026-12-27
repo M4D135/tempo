@@ -529,7 +529,8 @@ pub(super) async fn mine(State(app): State<App>, Extension(u): Extension<Option<
     Ok(pages::layout(
         "Corrections de solde",
         html! {
-         h1{"Corrections de solde"}
+         a href="/mes-conges"{"Mes congés"}
+            h1{"Corrections de solde"}
          @if enabled && !types.is_empty(){section{
            h2{"Demander une correction"}
            form method="post" action="/mes-conges/ajustements"{
@@ -579,7 +580,8 @@ pub(super) async fn review(
     Ok(pages::layout(
         "Correction de solde",
         html! {
-          h1{"Correction de solde"}
+          a href="/validations"{"Validations"}
+            h1{"Correction de solde"}
           section{h2{(r.try_get::<&str,_>("name")?)" · "(r.try_get::<&str,_>("label")?)}
             strong{(format_fr(r.try_get("quantity")?))" j"}
             p{"Date d’effet "(pages::date_fr(r.try_get("effectiveDate")?))}

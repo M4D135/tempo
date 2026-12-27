@@ -137,25 +137,46 @@ pub(in crate::web) async fn page(
         .filter(|item| team.manage || actor.as_ref().is_some_and(|p| covers(p, item.shift())))
         .collect::<Vec<_>>();
     let offered = visible.iter().find(|a| a.shift().user_id == u.id && a.shift().id == q.offre);
-    let selected = visible.iter().find(|a| a.shift().id == q.service);
     let dates = html! {input type="hidden" name="equipe" value=(id);input type="hidden" name="debut" value=(start);input type="hidden" name="fin" value=(end);};
     Ok(pages::layout(
         "Échanges et remplacements",
         html! {
-            a href=(route(id,start,end,"")){"Planning de l’équipe"}
-            h1{"Échanges et remplacements"}
-            form method="get" action=(PATH){
+            h1{"Remplacements et échanges"}
+            p{"Adaptez les créneaux publiés avec des disponibilités vérifiées et des accords explicites."}
+            a href=(route(id,start,end,"")){"Revenir au planning"}
+            form.period-filter method="get" action=(PATH){
                 label{"Équipe" select name="equipe"{@for t in &teams{option value=(&t.id) selected[t.id==id]{(&t.name)}}}}
                 label{"Du" input type="date" name="debut" required value=(start);}
                 label{"Au" input type="date" name="fin" required value=(end);}
                 button{"Afficher"}
             }
-            (list)
             @if !enabled{p{"Les nouvelles demandes d’échange sont désactivées."}}
-            @else if visible.is_empty(){p{"Aucun service publié à venir sur la période."}}
             @else{
+                @if team.manage{
+                    section{h2{"Préparer un remplacement"}
+                        p{"Vérifiez la disponibilité, les compétences et la charge avant de choisir la nouvelle affectation."}
+                        form id="replacement" method="post" action=(PATH){
+                            input type="hidden" name="teamId" value=(id);
+                            label{"Créneau à remplacer" select name="shiftId" required disabled[visible.is_empty()]{
+                                option value=""{"Choisir un créneau publié"}
+                                @for service in &visible{
+                                    @let shift=service.shift();
+                                    option value=(&shift.id) data-owner=(&shift.user_id) selected[q.service==shift.id]{(label(service))}
+                                }
+                            }}
+                            label{"Nouvelle personne" select name="candidateId" disabled[visible.is_empty()]{
+                                option value=""{"Choisir un collègue"}
+                                @for (key,name) in &members{option value=(key){(name)}}
+                            }}
+                            button.secondary name="action" value="suggest" disabled[visible.is_empty()]{"Comparer les remplaçants disponibles"}
+                            button name="action" value="preview" disabled[visible.is_empty()||members.is_empty()]{"Prévisualiser le remplacement"}
+                            @if visible.is_empty(){p role="status"{"Aucun service publié à venir sur la période."}}
+                        }
+                    }
+                }
                 @if visible.iter().any(|a|a.shift().user_id==u.id){
                     section{h2{"Proposer un échange"}
+                        p{"Votre collègue donne d’abord son accord. Un responsable valide ensuite l’échange."}
                         form method="get" action=(PATH){(dates)
                             label{"Mon service" select name="offre" required{@for a in &visible{@if a.shift().user_id==u.id{option value=(&a.shift().id) selected[a.shift().id==q.offre]{(label(a))}}}}}
                             button{"Choisir un service en échange"}
@@ -177,24 +198,9 @@ pub(in crate::web) async fn page(
                         }
                     }
                 }
-                @if team.manage{
-                    section{h2{"Organiser un remplacement"}
-                        form method="get" action=(PATH){(dates)
-                            label{"Service" select name="service"{@for a in &visible{option value=(&a.shift().id) selected[q.service==a.shift().id]{(label(a))}}}}
-                            button{"Choisir ce service"}
-                        }
-                        @if let Some(a)=selected{
-                            form method="post" action=(PATH){
-                                input type="hidden" name="teamId" value=(id);
-                                input type="hidden" name="shiftId" value=(&a.shift().id);
-                                label{"Remplaçant" select name="candidateId"{@for (key,name) in &members{@if *key!=a.shift().user_id{option value=(key){(name)}}}}}
-                                button name="action" value="preview"{"Simuler le remplacement"}
-                                button.secondary name="action" value="suggest"{"Comparer les remplaçants"}
-                            }
-                        }
-                    }
-                }
+                @else{section{h2{"Proposer un échange"} p{"Vous n’avez aucun service publié à échanger sur cette période."}}}
             }
+            (list)
         },
         true,
     ))

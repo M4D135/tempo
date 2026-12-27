@@ -161,6 +161,7 @@ impl Range {
 }
 pub(super) fn setup(doc: &Document) -> Result {
     let Some(calendar) = doc.get_element_by_id("calendrier-surface") else { return Ok(()) };
+    share_button(doc)?;
     listen(doc, "keydown", navigate)?;
     if let Some(row) = doc.get_element_by_id("range-row") {
         Range::setup(doc, row)?;
@@ -186,4 +187,69 @@ pub(super) fn setup(doc: &Document) -> Result {
         })?;
     }
     Ok(())
+}
+
+async fn share_ics(link: &HtmlElement) -> Result<&'static str> {
+    use wasm_bindgen_futures::JsFuture;
+    use web_sys::{File, FilePropertyBag, Response, ShareData};
+    let window = web_sys::window().ok_or(JsValue::NULL)?;
+    let nav = window.navigator();
+    let fallback = || {
+        link.click();
+        Ok("Ouvrez le fichier ICS téléchargé pour l’ajouter à votre calendrier.")
+    };
+    for method in ["share", "canShare"] {
+        if !js_sys::Reflect::get(&nav, &JsValue::from_str(method))?.is_function() {
+            return fallback();
+        }
+    }
+    let url = link.get_attribute("href").ok_or(JsValue::NULL)?;
+    let response = JsFuture::from(window.fetch_with_str(&url)).await?.dyn_into::<Response>()?;
+    if !response.ok() || !response.headers().get("content-type")?.is_some_and(|s| s.starts_with("text/calendar")) {
+        return Err(JsValue::NULL);
+    }
+    let parts = js_sys::Array::new();
+    parts.push(&JsFuture::from(response.blob()?).await?);
+    let options = FilePropertyBag::new();
+    options.set_type("text/calendar;charset=utf-8");
+    let file = File::new_with_blob_sequence_and_options(&parts, "tempo-absences.ics", &options)?;
+    let data = ShareData::new();
+    data.set_title("Calendrier Tempo");
+    data.set_text("Absences de l’équipe exportées depuis Tempo");
+    data.set_files(&js_sys::Array::of1(&file));
+    if !nav.can_share_with_data(&data) {
+        return fallback();
+    }
+    JsFuture::from(nav.share_with_data(&data)).await?;
+    Ok("Calendrier envoyé à votre appareil.")
+}
+
+fn share_button(doc: &Document) -> Result {
+    let Some(button) = doc.get_element_by_id("add-calendar") else { return Ok(()) };
+    let link = element(doc, "download-ics")?.dyn_into::<HtmlElement>()?;
+    let status = element(doc, "share-result")?;
+    let target = button.clone();
+    listen(&button, "click", move |_: Event| {
+        target.set_attribute("disabled", "")?;
+        let (target, link, status) = (target.clone(), link.clone(), status.clone());
+        wasm_bindgen_futures::spawn_local(async move {
+            let message = match share_ics(&link).await {
+                Ok(s) => s,
+                Err(e)
+                    if js_sys::Reflect::get(&e, &JsValue::from_str("name"))
+                        .ok()
+                        .and_then(|v| v.as_string())
+                        .as_deref()
+                        == Some("AbortError") =>
+                {
+                    ""
+                }
+                Err(_) => "Impossible d’ouvrir le calendrier de cet appareil. Utilisez l’export ICS.",
+            };
+            status.set_text_content(Some(message));
+            let _ = target.remove_attribute("disabled");
+        });
+        Ok(())
+    })?;
+    button.remove_attribute("hidden")
 }

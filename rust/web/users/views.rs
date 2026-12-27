@@ -139,6 +139,7 @@ pub(in crate::web) async fn page(
     Ok(pages::layout(
         "Utilisateurs",
         html! {
+            a href="/admin"{"Administration"}
             h1{"Utilisateurs"}
             @if list{
                 form method="get" action=(PATH){label{"Nom, adresse ou équipe" input type="search" name="q" value=(&q.q);}button{"Rechercher"}}

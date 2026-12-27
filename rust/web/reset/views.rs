@@ -80,12 +80,22 @@ pub(in crate::web) async fn page(
     Ok(pages::layout(
         "Remise à zéro de l’environnement",
         html! {
+            a.back href="/admin"{(icons::icon("ArrowLeft"))" Administration"}
             h1{"Remise à zéro de l’environnement"}
+            p{"Préparer une opération de maintenance exceptionnelle, en conservant un seul administrateur."}
             section{
-                h2{(v.target.organization_label)}
-                p{"Environnement "(v.target.environment.as_str())" · base "(v.target.database_name)}
-                p{"Compte conservé · "(v.retained_admin.display_name)" ("(v.retained_admin.login)")"}
-                p{(v.counts.users)" compte(s) · "(v.counts.activity)" enregistrement(s) · "(v.counts.identity_subjects)" identité(s) partagée(s)"}
+                p{"Cette préparation n’efface aucune donnée. Une commande d’exploitation distincte vérifiera la sauvegarde et sa restauration avant toute suppression."}
+                p.meta{"L’exécution rend temporairement cet environnement indisponible. Aucun effacement n’est déclenché à l’ouverture de cette page."}
+            }
+            section{
+                h2{"Cible de l’opération"}
+                dl.reset-target{
+                    dt{"Environnement"}dd{(v.target.environment.as_str())}
+                    dt{"Base concernée"}dd{(v.target.database_name)}
+                    dt{"Organisation"}dd{(v.target.organization_label)}
+                    dt{"Administrateur conservé"}dd{(v.retained_admin.display_name)" ("(v.retained_admin.login)")"}
+                }
+                p{(v.counts.users)" compte(s) · "(v.counts.activity)" enregistrement(s) d’activité · "(v.counts.identity_subjects)" identité(s) partagée(s)"}
                 p{"Les fichiers seront inventoriés et sauvegardés par l’opérateur."}
                 p{(match v.identity_effect{
                    ResetIdentityEffect::Host=>"Attention, les autres identités communes seraient également supprimées sur cet hôte.",
@@ -95,17 +105,17 @@ pub(in crate::web) async fn page(
             }
             @if let Some(reason)=v.disabled_reason{p role="status"{(reason)}}
             @else{
-                section{h2{"Préparer une autorisation de 15 minutes"}
+                section{h2{"Première confirmation"}
+                    p{"L’autorisation expire après 15 minutes."}
                     p{"La suppression des données et des fichiers exige une seconde confirmation, une sauvegarde restaurée et un opérateur distinct."}
                     form method="post" action=(PATH){
                         input type="hidden" name="planDigest" value=(v.plan_digest);
                         label{"Mot de passe actuel" input type="password" required name="password" maxlength="200" autocomplete="current-password";}
                         label{"Recopiez « "(v.first_confirmation)" »" input name="confirmation" required autocomplete="off" maxlength="300";}
-                        button name="action" value="prepare"{"Préparer l’autorisation"}
+                        button name="action" value="prepare"{"Préparer la remise à zéro"}
                     }
                 }
             }
-            p{a href="/admin"{"Administration"}}
         },
         true,
     ))

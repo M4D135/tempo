@@ -241,7 +241,7 @@ async fn balances(tx: &mut PgConnection, u: &User) -> Result<File> {
        JOIN "LeaveType" l ON l.id=a."leaveTypeId" AND l."organizationId"=$1
        LEFT JOIN "LeaveBalanceTransaction" t ON a.id=t."accountId"
        WHERE p.status='ACTIVE' AND l."requiresBalance" AND a."periodStart"=$2
-       GROUP BY a.id,p.id,l.id,t.type ORDER BY lower(p.email),a.id"#)
+       GROUP BY a.id,p.id,l.id,t.type ORDER BY lower(p.email),l.id,a.id"#)
        .bind(&u.org).bind(&start).fetch_all(tx).await?;
     let mut groups = indexmap::IndexMap::new();
     for row in &rows {

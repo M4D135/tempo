@@ -132,11 +132,15 @@ pub(super) async fn conversations(State(app): State<App>, Extension(u): Extensio
         "Messagerie",
         html! {
             h1{"Messagerie"}
+            @if u.messaging{p{"Échangez avec votre équipe et l’administration."}}
             @if allowed{p{a href="/messagerie/envoyer"{"Nouveau message"}}}
             @if !u.messaging{p{"La messagerie est désactivée. Vos conversations restent consultables."}}
             @if rows.iter().any(|r|r.4>0){form method="post" action="/messagerie"{button name="action" value="all"{"Tout marquer comme lu"}}}
             section{
-                @if rows.is_empty(){p{"Aucun message."}}
+                @if rows.is_empty(){h2{"Aucun message"}
+                    p{"Votre messagerie est vide. Les échanges avec votre équipe apparaîtront ici."}
+                    @if allowed{a href="/messagerie/envoyer"{"Premier message"}}
+                }
                 @for (other,name,preview,at,count) in rows{
                     article{div{a href=(thread(&other)){(name)} @if let Some(at)=at{small{(when(at.0,&u))}} p{(preview)}}
                     @if count>0{b{(count)" non lu(s)"}}}
@@ -161,15 +165,25 @@ pub(super) async fn compose(State(app): State<App>, Extension(u): Extension<Opti
         Err(r) => return Ok(r.into_response()),
     };
     let c = &app.config;
-    if !can_send(c, &u).await? {
+    if !u.messaging {
         return Ok(Redirect::to("/messagerie").into_response());
+    }
+    if !can_send(c, &u).await? {
+        return Ok(layout(
+            "Nouveau message",
+            html! {
+                h1{"Nouveau message"} a href="/messagerie"{"Retour"}
+                p role="alert"{"Votre compte ne permet pas l’envoi de messages."}
+            },
+            true,
+        ));
     }
     let users=sqlx::query_as::<_,(String,String,String)>(r#"SELECT id,coalesce("displayName","firstName"||' '||"lastName"),email FROM "User" WHERE "organizationId"=$1 AND id<>$2 AND status='ACTIVE' AND "deletedAt" IS NULL ORDER BY "firstName","lastName",id"#)
         .bind(&u.org).bind(&u.id).fetch_all(&c.pool).await?;
     Ok(layout(
         "Nouveau message",
         html! {
-            h1{"Nouveau message"}
+            h1{"Nouveau message"} a href="/messagerie"{"Retour"}
             section{(editor(html!{
                 label{"Destinataire" select name="recipientId" required{
                     option value=""{"Choisissez une personne"}

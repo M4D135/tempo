@@ -4,7 +4,15 @@ use maud::{DOCTYPE, Markup, html};
 pub(super) async fn style() -> impl IntoResponse {
     (
         [(header::CONTENT_TYPE, "text/css; charset=utf-8")],
-        concat!(include_str!("tempo.css"), "\n", include_str!("appearance.css")),
+        concat!(
+            include_str!("tempo.css"),
+            "\n",
+            include_str!("appearance.css"),
+            "\n",
+            include_str!("shell.css"),
+            "\n",
+            include_str!("home.css")
+        ),
     )
 }
 
@@ -16,6 +24,9 @@ pub(super) fn assets() -> Markup {
         link rel="stylesheet" href="/tempo.css";
         script type="module" src="/tempo_ui.js"{}
     }
+}
+pub(super) fn print_button() -> Markup {
+    html! {button.secondary id="print-page" type="button" aria-label="Imprimer ou exporter en PDF" hidden{(icons::icon("Printer")) span{"Imprimer ou exporter en PDF"}}}
 }
 pub(super) fn toggle() -> Markup {
     html! {button.scheme type="button" aria-label="Passer en mode clair" hidden{"☀"}}
@@ -35,7 +46,7 @@ pub(super) fn layout(title: &str, content: Markup, signed_in: bool) -> Response 
                 title{(title)" · Tempo"}
                 (assets())
             }
-            body{
+            body class=[panel.is_some().then_some("connected")]{
                 a.skip href="#contenu"{"Aller au contenu"}
                 header{nav aria-label="Navigation principale"{
                     a.brand href="/" {
@@ -49,16 +60,15 @@ pub(super) fn layout(title: &str, content: Markup, signed_in: bool) -> Response 
                         }
                         span{"Tempo" small{"Congés · Présences"}}
                     }
-                    (toggle())
+                    @if panel.is_none(){(toggle())}
                     @if let Some((_,top,_,_,_))=&panel{(top)}
                     @else if signed_in{a href="/accueil"{"Accueil"}}
                 }}
                 @if let Some((sidebar,_,footer,collapsed,mobile))=panel{
                     (mobile)
-                    div.shell{
-                        details.sidemenu open[!collapsed]{
-                            summary{"Menu"}
-                            nav aria-label="Rubriques"{(sidebar)}
+                    div.shell data-collapsed=[collapsed.then_some("true")]{
+                        aside.sidemenu id="sidebar"{
+                            (sidebar)
                         }
                         div.workspace{main id="contenu"{(content)} footer.legal{(footer)}}
                     }
@@ -72,7 +82,11 @@ pub(super) async fn root(State(app): State<App>, Extension(u): Extension<Option<
         return Redirect::to("/premiere-installation").into_response();
     }
     if app.config.public_landing {
-        return landing::page();
+        let org = match app.config.pool.acquire().await {
+            Ok(mut conn) => legal::organization(&mut conn, "").await.ok().flatten(),
+            Err(_) => None,
+        };
+        return landing::page(org.as_ref());
     }
     Redirect::to(if u.is_some() { "/accueil" } else { "/login" }).into_response()
 }
@@ -146,32 +160,130 @@ fn login_form(
     layout(
         "Connexion",
         html! {
-            section.form{
-                details.envpicker{
-                    summary{"Base · "(match env{"prod"=>"Production","staging"=>"Préproduction",_=>"Développement"})}
-                    form method="post" aria-label="Environnement Tempo"{
+            section.form.auth{
+                form.envpicker method="post" action=(format!("/__tempo/environment/{env}")){
+                    label hidden id="environment-control"{
+                        (icons::icon("Database")) "Base"
+                        select aria-label="Environnement Tempo" id="environment"{
+                            @for (id,title) in [("prod","Production"),("dev","Développement"),("staging","Préproduction")] {
+                                option value=(id) selected[id==env]{(title)}
+                            }
+                        }
+                    }
+                    details id="environment-fallback"{
+                        summary{"Base · "(match env{"prod"=>"Production","staging"=>"Préproduction",_=>"Développement"})}
                         @for (id,title) in [("prod","Production"),("dev","Développement"),("staging","Préproduction")] {
                             button.secondary type="submit" disabled[id==env] formaction=(format!("/__tempo/environment/{id}")){(title)}
                         }
                     }
                 }
-                @if env=="dev" {p{"Environnement DEV isolé. Les changements restent dans la base de développement."}}
-                @if env=="staging" {p{"Environnement STAGING réservé aux validations sur des données de test."}}
-                h1{"Se connecter"}
+                h1{"Bon retour parmi nous"}
+                p{"Connectez-vous pour gérer vos congés."}
+                @if env=="dev" {p.notice{"Environnement DEV isolé — les changements n’affectent pas la production."}}
+                @if env=="staging" {p.notice{"Environnement STAGING réservé aux validations sur des données de test."}}
                 @if !error.is_empty(){p.error role="alert"{(error)}}
                 form method="post" action="/login"{
                     @if let Some(path)=next {input type="hidden" name="next" value=(path);}
-                    label{"Adresse e-mail ou identifiant" input type="text" name="email" value=(email) aria-label="Adresse email ou identifiant" autocomplete="username" autocapitalize="none" maxlength="320" required;}
+                    label{"Adresse email ou identifiant" input type="text" placeholder="prenom.nom@entreprise.fr" name="email" value=(email) aria-label="Adresse email ou identifiant" autocomplete="username" autocapitalize="none" maxlength="320" required;}
                     label{"Mot de passe" input type="password" name="password" autocomplete="current-password" maxlength="200" required;}
-                    button type="submit"{"Se connecter"}
+                    button type="submit"{"Se connecter " (icons::icon("ArrowRight"))}
                 }
-                p{a href=(org.map_or_else(||"/demande-compte".to_owned(),legal::Organization::request_link)){"Demander un compte"}}
-                @if let Some(o)=org{ (legal::links(o)) }
                 @if sso {p{a href="/api/auth/oidc/start"{"Connexion avec le compte de l’entreprise (SSO)"}}}
             }
+            p{"Pas encore de compte ? " a href=(org.map_or_else(||"/demande-compte".to_owned(),legal::Organization::request_link)){"Demander un accès"}}
+            p.hint{"Mot de passe oublié ? Contactez votre administrateur — il peut vous générer un mot de passe provisoire en quelques secondes."}
+            @if let Some(o)=org{ (legal::links(o)) }
         },
         false,
     )
+}
+pub(super) fn document_response(route: &str, response: Response) -> Response {
+    use StatusCode as S;
+    if !matches!(response.status(), S::FORBIDDEN | S::NOT_FOUND) {
+        return response;
+    }
+    let admin = navigation::current(|p| admin::allowed(&p.home.permissions)).unwrap_or(false);
+    let redirect = |path| Redirect::temporary(path).into_response();
+    if (route == "/admin" || route.starts_with("/admin/")) && !admin {
+        return redirect("/accueil");
+    }
+    if response.status() == S::NOT_FOUND {
+        return not_found();
+    }
+    match route {
+        "/admin/fonctionnalites" | "/admin/rapprochement-excel" => redirect("/admin"),
+        "/mes-conges/ajustements" | "/validations/ajustements/{id}" => not_found(),
+        "/admin/equipes/{teamId}/configuration"
+        | "/admin/equipes/{teamId}/organisation"
+        | "/admin/equipes/{teamId}/rotations" => {
+            let mut denied = layout(
+                "Accès refusé",
+                html! {
+                    h1{"Cette page n’a pas pu s’afficher"}
+                    p{"Seul un responsable autorisé de cette équipe peut modifier son planning."}
+                    a href="/admin"{"Retour à l’administration"}
+                },
+                true,
+            );
+            *denied.status_mut() = S::FORBIDDEN;
+            denied
+        }
+        "/equipe-maintenant" => layout(
+            "Suivi d’équipe",
+            html! {
+                h1{"Suivi d’équipe"} p{"Situation constatée et planning de l’équipe."}
+                section{p role="alert"{"Cette vue est réservée aux responsables habilités d’une équipe."}
+                    a href="/pointage"{"Ouvrir le suivi par journée"}}
+            },
+            true,
+        ),
+        "/pointage/bilan" => layout(
+            "Bilan du pointage",
+            html! {
+                h1{"Bilan du pointage"}p{"Aucune équipe de pointage disponible."}
+            },
+            true,
+        ),
+        "/admin/badgeuses" => layout(
+            "Paramètres de la badgeuse",
+            html! {
+                a href="/admin"{"Administration"}h1{"Paramètres de la badgeuse"}
+                p{"Une règle par équipe, des changements datés et un historique conservé."}
+                div.calbar{a href="/pointage"{"Ma badgeuse"} a href="/equipe-maintenant"{"Suivi d’équipe"}}
+                section{"Vous ne gérez aucune équipe pour le pointage."}
+            },
+            true,
+        ),
+        "/poser" | "/pilotage" | "/projection-equipe" | "/equipe/absences" => redirect("/accueil"),
+        p if p.starts_with("/admin/") => redirect("/accueil"),
+        _ => response,
+    }
+}
+pub(super) fn not_found() -> Response {
+    let mut page = layout(
+        "Page introuvable",
+        html! {
+            div.missing{
+                h1{"Page introuvable"}
+                p{"Cette page n’existe pas ou ne vous est pas accessible. Si vous avez suivi un lien interne, il est peut-être périmé."}
+                a href="/accueil"{"Retour à l’accueil"}
+            }
+        },
+        false,
+    );
+    *page.status_mut() = StatusCode::NOT_FOUND;
+    page
+}
+pub(super) fn password_fields() -> Markup {
+    html! {
+                form method="post" action="/mot-de-passe-provisoire"{
+                    label{"Mot de passe actuel" input type="password" name="current" autocomplete="current-password" required;}
+                    label{"Nouveau mot de passe" input type="password" name="next" autocomplete="new-password" minlength="10" maxlength="200" required;}
+                    p{"Au moins 10 caractères."}
+                    label{"Confirmation" input type="password" name="confirm" autocomplete="new-password" required;}
+                    button type="submit"{"Enregistrer"}
+                }
+    }
 }
 pub(super) fn password_form(error: &str) -> Response {
     layout(
@@ -180,13 +292,7 @@ pub(super) fn password_form(error: &str) -> Response {
             section.form{
                 h1{"Changer mon mot de passe"}
                 @if !error.is_empty(){p.error role="alert"{(error)}}
-                form method="post" action="/mot-de-passe-provisoire"{
-                    label{"Mot de passe actuel" input type="password" name="current" autocomplete="current-password" required;}
-                    label{"Nouveau mot de passe" input type="password" name="next" autocomplete="new-password" minlength="10" maxlength="200" required;}
-                    p{"Au moins 10 caractères."}
-                    label{"Confirmation" input type="password" name="confirm" autocomplete="new-password" required;}
-                    button type="submit"{"Enregistrer"}
-                }
+                (password_fields())
                 form method="post" action="/logout" {button.secondary type="submit"{"Déconnexion"}}
             }
         },
@@ -194,10 +300,11 @@ pub(super) fn password_form(error: &str) -> Response {
     )
 }
 pub(super) async fn password(Extension(u): Extension<Option<User>>) -> Response {
-    if u.is_none() {
-        return Redirect::to("/login").into_response();
+    match u {
+        None => Redirect::temporary("/login").into_response(),
+        Some(user) if !user.must_change => Redirect::temporary("/accueil").into_response(),
+        Some(_) => password_form(""),
     }
-    password_form("")
 }
 pub(super) fn signed(u: Option<User>) -> std::result::Result<User, Redirect> {
     match u {

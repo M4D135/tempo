@@ -196,13 +196,25 @@ pub(super) fn form(
     skills: &[(String, String)],
 ) -> Markup {
     let data = json!(s);
-    let slots = s.slots.len() + usize::from(s.slots.len() < 8);
+    let slots = (s.slots.len() + 1).clamp(3, 8);
     let positions = s.positions.len() + usize::from(s.positions.len() < 20);
     let cycles = s.named_cycles.as_deref().unwrap_or_default();
     let rules = s.coverage_overrides.as_deref().unwrap_or_default();
     html! {form method="post" action=(route(team)){
         input type="hidden" name="expectedVersion" value=(head);
         input type="hidden" name="action" value="revision";
+        div.presets hidden{
+            h3{"Choisir un exemple d’organisation"}
+            button.secondary type="button" data-preset="office"{"Bureau"}
+            button.secondary type="button" data-preset="2x8"{"Exemple 2×8"}
+            button.secondary type="button" data-preset="3x8"{"Exemple 3×8"}
+            div.confirm-preset hidden{
+                p{}
+                button type="button" data-confirm="apply"{"Appliquer au formulaire"}
+                button.secondary type="button" data-confirm="cancel"{"Annuler"}
+            }
+            p.preset-result role="status"{}
+        }
         label{"Applicable à partir du" input type="date" name="effectiveFrom" value=(effective.to_string()) required;}
         label{"Organisation" select name="mode"{
             option value="OFFICE" selected[s.mode==PlanningMode::Office]{"Bureau"}
@@ -211,13 +223,13 @@ pub(super) fn form(
         label{"Fuseau horaire" input name="timezone" value=(&s.timezone) required;}
         label{input type="checkbox" name="respectHolidays" checked[s.respect_holidays];" Respecter les jours fériés"}
         p{"Pour ajouter une ligne, renseignez les champs vides en fin de liste. Les lignes vierges sont ignorées."}
-        details open{
+        details id="horaires" open{
             summary{"Créneaux et pauses"}
             p{"Indiquez les pauses en minutes ou détaillez-les, par exemple 10:30/15 puis 15:00/10, séparées par un espace. Le signe + indique le lendemain."}
             input type="hidden" name="slotCount" value=(slots);
             @for i in 0..slots{
                 @let slot=s.slots.get(i);
-                fieldset{legend{@if let Some(row)=slot{(&row.label)}@else{"Nouveau créneau"}}
+                fieldset data-slot=(i){legend{@if let Some(row)=slot{(&row.label)}@else{"Nouveau créneau"}}
                   label{"Code" input name=(format!("s{i}.code")) value=[slot.map(|s|&s.code)];}
                   label{"Libellé" input name=(format!("s{i}.label")) value=[slot.map(|s|&s.label)] maxlength="60";}
                   label{"Début" input type="time" name=(format!("s{i}.from")) value=[slot.map(|s|time(s.start_minute))];}
@@ -242,7 +254,7 @@ pub(super) fn form(
                 }
             }
         }
-        details{summary{"Postes et effectifs"}
+        details.position-settings{summary{"Postes et effectifs"}
             input type="hidden" name="positionCount" value=(positions);
             @for i in 0..positions{
                 @let p=s.positions.get(i);
@@ -251,7 +263,7 @@ pub(super) fn form(
                    label{"Nom du poste" input name=(format!("p{i}.label")) value=[p.map(|p|&p.label)];}
                    @for j in 0..slots{
                       @let slot=s.slots.get(j);
-                      label{"Minimum pour "(slot.map_or("le nouveau créneau",|s|&s.label)) input type="number" min="0" max="200" name=(format!("p{i}.min{j}")) value=[slot.and_then(|s|p?.minimum_by_slot.get(&s.code))];}
+                      label{"Minimum pour " span data-minimum=(format!("p{i}.min{j}")){(slot.map_or("le nouveau créneau",|s|&s.label))} input type="number" min="0" max="200" name=(format!("p{i}.min{j}")) value=[slot.and_then(|s|p?.minimum_by_slot.get(&s.code))];}
                    }
                    @if !skills.is_empty(){p{"Compétences requises"}}
                    @for (id,name) in skills{
@@ -261,7 +273,7 @@ pub(super) fn form(
                 }
             }
         }
-        details{summary{"Besoins de couverture"}
+        details id="besoins"{summary{"Besoins de couverture"}
            (days("coverageWeekdays",&s.coverage_weekdays))
            label{"Couverture insuffisante" select name="coverageMode"{
              option value="WARN" selected[s.coverage_mode==PlanningCoverageMode::Warn]{"Avertir"}

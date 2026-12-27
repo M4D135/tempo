@@ -98,6 +98,13 @@ pub(in crate::web) async fn page(
                     option value=(id) selected[Some(id)==q.u.as_ref()]{(name)@if let Some(team)=team{" · "(team)}}
                 }}}button{"Consulter"}
             }
+            nav.accounts aria-label="Comptes des collaborateurs"{
+                @for (id,name,team) in &users{
+                    a href=(format!("{PATH}?u={}",clocking::url_encode(id))) aria-current=[(Some(id)==q.u.as_ref()).then_some("page")]{
+                        (name) @if let Some(team)=team{small{(team)}}
+                    }
+                }
+            }
             @if let Some((id,name,_))=selected{
                 h2{(name)}
                 @if balances.is_empty(){p{"Aucun solde sur cet exercice."}}@else{

@@ -58,9 +58,9 @@ pub(super) async fn view(
         }
     }
     Ok(html! {
-        section aria-label="Mon planning et mon pointage"{
+        section.my-planning aria-label="Mon planning et mon pointage"{
             div.calbar{
-                h2{(if access.planning{"Mon planning"}else if access.attendance || clock.is_some(){"Ma badgeuse"}else{"Mes échanges en cours"})}
+                h2{(icon("CalendarClock"))" "(if access.planning{"Mon planning"}else if access.attendance || clock.is_some(){"Ma badgeuse"}else{"Mes échanges en cours"})}
                 @if access.planning{a href="/planning-equipe"{"Tous mes horaires"}}
                 @if access.attendance{a href="/pointage"{"Ouvrir ma badgeuse"}}
             }
@@ -78,7 +78,7 @@ pub(super) async fn view(
             }
             @if swaps>0{p{a href="/planning-equipe/echanges"{(swaps)" proposition(s) d’échange à examiner"}}}
             @if !shifts.is_empty(){div.cards{@for shift in shifts{(shift)}}}
-            @else if access.planning{p{"Vos prochains créneaux apparaîtront dès la publication du planning."}}
+            @else if access.planning{p{"Vos prochains créneaux apparaîtront ici dès la publication du planning par votre responsable."}}
         }
     })
 }

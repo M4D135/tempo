@@ -452,11 +452,13 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
     };
     let status = get_scheduled_tasks(&app.config.pool, &u).await?;
     Ok(pages::layout(
-        "Tâches planifiées",
+        "Tâches automatiques",
         html! {
             a href="/admin"{"Administration"}
-            h1{"Tâches planifiées"}
-            @if !status.available {p{"Le pilotage des tâches est disponible en production sur le VPS."}}
+            h1{"Tâches automatiques"}
+            p{"Sauvegardes, maintenance et traitements planifiés de toute la plateforme. Vous choisissez quand les activer. Une installation n’active aucune planification."}
+            a href="/admin/taches"{"Actualiser l’état"}
+            @if !status.available {p{"Le pilotage des tâches est disponible sur la production du VPS."}}
             @for t in status.tasks {
                 section{
                     h2{(jobs::schedule_for(t.job).label)}

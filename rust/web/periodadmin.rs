@@ -66,9 +66,10 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
         "Périodes sensibles",
         html! {
             a href="/admin"{"Administration"} h1{"Périodes sensibles"}
+            p{"Définissez les périodes où la couverture est renforcée."}
             @for p in &periods{
-                section{details{
-                    summary{@if p.id.is_empty(){"Nouvelle période"}@else{(&p.title)" · "(pages::date_fr(&p.start))" – "(pages::date_fr(&p.end))@if !p.active{" · Inactive"}}}
+                section{details open[p.id.is_empty()]{
+                    summary{@if p.id.is_empty(){"Nouvelle période sensible"}@else{(&p.title)" · "(pages::date_fr(&p.start))" – "(pages::date_fr(&p.end))@if !p.active{" · Inactive"}}}
                     form method="post" action="/admin/periodes"{
                         input type="hidden" name="id" value=(&p.id);
                         label{"Titre" input name="title" value=(&p.title) maxlength="120" required;}

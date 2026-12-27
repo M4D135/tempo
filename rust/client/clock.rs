@@ -99,6 +99,32 @@ fn refresh(doc: &Document, state: &Rc<State>) -> Result {
     });
     Ok(())
 }
+/// La durée affichée peut avancer entre deux lectures, pendant une minute
+/// au plus. Les envois s’appuient exclusivement sur le dernier état serveur.
+fn estimates(doc: &Document) -> Result {
+    let Some(stale) = doc.get_element_by_id("clock-stale") else { return Ok(()) };
+    let active = doc.query_selector("#clock [data-running-ms]")?.and_then(|el| {
+        let start = el.get_attribute("data-running-ms")?.parse::<u64>().ok()?;
+        Some((el, start))
+    });
+    let w = window()?;
+    let Some(performance) = w.performance() else { return Ok(()) };
+    let start = performance.now();
+    let timer = Closure::<dyn FnMut()>::new(move || {
+        let elapsed = (performance.now() - start) as u64;
+        if let Some((el, base)) = &active {
+            let minutes = base.saturating_add(elapsed.min(60_000)) / 60_000;
+            el.set_text_content(Some(&format!("{} h {:02} min", minutes / 60, minutes % 60)));
+        }
+        if elapsed >= 90_000 {
+            let _ = stale.remove_attribute("hidden");
+        }
+    });
+    w.set_interval_with_callback_and_timeout_and_arguments_0(timer.as_ref().unchecked_ref(), 15_000)?;
+    timer.forget();
+    Ok(())
+}
+
 pub(super) fn setup(doc: &Document) -> Result {
     if let Some(note) = doc.get_element_by_id("privacy-note")
         && let Some(button) = note.query_selector("button")?
@@ -127,6 +153,7 @@ pub(super) fn setup(doc: &Document) -> Result {
     if !board && doc.get_element_by_id("clock").is_none() {
         return Ok(());
     }
+    estimates(doc)?;
     let state = Rc::new(State::default());
     if let Some(form) = doc.get_element_by_id("punch") {
         let f = form.clone().dyn_into::<HtmlFormElement>()?;

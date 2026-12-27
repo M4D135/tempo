@@ -3,24 +3,32 @@ use crate::{blocks, duration::Part};
 use sqlx::PgConnection;
 
 pub(super) fn balances(items: &[api::Balance], allow: bool) -> Markup {
+    let required = items.iter().filter(|a| a.required).collect::<Vec<_>>();
+    let period = required
+        .first()
+        .filter(|a| required.iter().all(|b| a.period.start == b.period.start && a.period.end == b.period.end));
+    let format_date = |s: &str| NaiveDate::parse_from_str(s, "%Y-%m-%d").map(short_date).unwrap_or_default();
     html! {
+        a.widget-link href="/mes-conges"{"Voir mes congés"}
+        @if let Some(a)=period{
+            p.subtitle{"Soldes de l’exercice du "(format_date(&a.period.start))" au "(format_date(&a.period.end))". Montants indicatifs selon les règles paramétrées."}
+        }
         div.cards{
-        @for a in items.iter().filter(|a|a.required){
+        @for a in &required{
             @let s=&a.summary;
             @let total=s.consumed+s.reserved+s.available;
             article.amount{
                 h3{(a.leave_type.label)}
-                strong{(number(s.available))" "(if a.leave_type.unit=="DAYS"{"j"}else{"h"})}
-                small{"Réservés "(number(s.reserved))" · Pris "(number(s.consumed))}
-                @if total>0.0{meter min="0" max=(total) value=((s.consumed+s.reserved).clamp(0.0,total)) aria-label="Pris et réservés"{}}
-                small{"Du "(date_fr(&a.period.start))" au "(date_fr(&a.period.end))}
+                span.code{(a.leave_type.code.chars().take(2).collect::<String>())}
+                div{strong{(number(s.available))}" "(if a.leave_type.unit=="DAYS"{"j"}else{"h"})}
+                small{"Réservés " b{(number(s.reserved))} "Pris " b{(number(s.consumed))}}
+                @if total>0.0{progress max=(total) value=((s.consumed+s.reserved).clamp(0.0,total)) aria-label="Pris et réservés"{}}
+                @if period.is_none(){small{"Du "(format_date(&a.period.start))" au "(format_date(&a.period.end))}}
             }
         }
-        @if !items.iter().any(|a|a.required){p{"Aucun solde configuré pour la période en cours."}}
+        @if required.is_empty(){p{"Aucun solde configuré pour la période en cours."}}
         }
-        div.calbar{a href="/mes-conges"{"Voir mes congés"}
-            @if allow{a href="/mes-conges/ajustements"{"Corrections de solde"}}
-        }
+        @if allow{a.adjust-link href="/mes-conges/ajustements"{"Corrections de solde"}}
     }
 }
 
@@ -47,14 +55,19 @@ pub(super) async fn next(tx: &mut PgConnection, u: &User, today: NaiveDate, crea
     let block = blocks::merge(items, 4, |_, _| true).into_iter().next().ok_or_else(Problem::internal)?;
     let days = (block.start_date - today).num_days();
     Ok(Some(html! {
-        strong{(block.start_date.format("%d/%m/%Y").to_string())" – "(block.end_date.format("%d/%m/%Y").to_string())}
-        p{(label)" · "(number(block.charged_quantity))(if unit=="DAYS"{" j"}else{" h"})
-            @if block.request_ids.len()>1{" · "(block.request_ids.len())" demandes regroupées"}
+        a.widget-link href={"/demandes/"(id)}{"Détail"}
+        div.upcoming{
+            span{(icon("PartyPopper"))}
+            div{"Du "(short_date(block.start_date))" au "(short_date(block.end_date))
+                p{(label)" · "(number(block.charged_quantity))(match (unit.as_str(),block.charged_quantity==1.0){
+                    ("DAYS",true)=>" jour",("DAYS",false)=>" jours",(_,true)=>" heure",_=>" heures"})
+                    @if block.request_ids.len()>1{" · "(block.request_ids.len())" demandes regroupées"}
+                }
+            }
         }
-        p{ @match days{0=>"Aujourd’hui",1=>"Demain",2.. =>{"Dans "(days)" jours"},_=>"En cours"}
-            @if let Some(name)=backup{" · Relais assuré par "(name)}
-        }
-        div.calbar{a href={"/demandes/"(id)}{"Détail"} @if create{a href="/poser"{"Ajouter une absence"}}}
+        p{ @match days{0=>"Aujourd’hui",1=>"Demain",2.. =>{"Dans "(days)" jours."},_=>"En cours"} }
+        @if let Some(name)=backup{p{"Relais : "(name)}}
+        @if create{a.adjust-link href="/poser"{"Ajouter une absence"}}
     }))
 }
 
@@ -74,7 +87,7 @@ pub(super) async fn actions(
         @for (id,start,end,status,label,..) in items.iter().take(5){
             article{div{h3{a href={"/demandes/"(id)}{(label)}}(date_fr(start))" – "(date_fr(end))}b{(pages::status(status))}}
         }
-        a href="/mes-conges"{"Tout voir ("(first.5)")"}
+        a.widget-link href="/mes-conges" aria-label=(format!("Tout voir ({})",first.5)){"Tout voir"}
     });
     let changes = items.iter().filter(|i| i.3 == "CHANGES_REQUESTED").collect::<Vec<_>>();
     let relays=sqlx::query_as::<_,(String,String,String,String,i64)>(r#"SELECT h.id,h."startDate",h."endDate",coalesce(p."displayName",p."firstName"||' '||p."lastName"),count(*) OVER()

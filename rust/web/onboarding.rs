@@ -530,7 +530,7 @@ pub(super) async fn page(State(app): State<App>) -> Result<Response> {
     Ok(match state(&app.config).await? {
         FirstRunState::Pending => form(""),
         FirstRunState::Closed => Redirect::to("/login").into_response(),
-        FirstRunState::Absent => StatusCode::NOT_FOUND.into_response(),
+        FirstRunState::Absent => pages::not_found(),
     })
 }
 const BAD_CODE: &str =

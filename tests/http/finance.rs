@@ -194,10 +194,21 @@ async fn projections_only_count_days_and_use_active_manager_scope() {
     assert_eq!(page.status, 200);
     assert!(!page.body.contains("Hors périmètre"));
     assert!(page.body.contains("9,5 j à utiliser") && page.body.contains("11,5 j au"));
-    sqlx::query(r#"INSERT INTO "TeamMembership"(id,"userId","teamId","startDate","endDate") VALUES($1,$1,$2,current_date-2,current_date-1)"#).bind(&other).bind(&t.org).execute(&t.db).await.unwrap();
+    // Le service projette les soldes au jour civil de l’organisation, qui peut
+    // différer du CURRENT_DATE de PostgreSQL autour de minuit.
+    sqlx::query(
+        r#"INSERT INTO "TeamMembership"(id,"userId","teamId","startDate","endDate")
+        SELECT $1,$1,$2,(now() AT TIME ZONE timezone)::date-2,(now() AT TIME ZONE timezone)::date-1
+        FROM "Organization" WHERE id=$2"#,
+    )
+    .bind(&other)
+    .bind(&t.org)
+    .execute(&t.db)
+    .await
+    .unwrap();
     assert!(!get(&t.app, path, c).await.body.contains("Hors périmètre"));
-    sqlx::query(r#"UPDATE "TeamMembership" SET "endDate"=current_date WHERE id=$1"#)
-        .bind(&other)
+    sqlx::query(r#"UPDATE "TeamMembership" SET "endDate"=(SELECT (now() AT TIME ZONE timezone)::date FROM "Organization" WHERE id=$2) WHERE id=$1"#)
+        .bind(&other).bind(&t.org)
         .execute(&t.db)
         .await
         .unwrap();

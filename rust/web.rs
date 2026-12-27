@@ -15,6 +15,7 @@ mod civil;
 use civil::{CivilRow, PgCivil};
 mod accounts;
 mod commands;
+mod icons;
 mod navigation;
 mod personal;
 pub use commands::{check_school, command, project_database, standalone};
@@ -240,6 +241,7 @@ async fn inspect(app: &App, mut req: Request, next: Next) -> Result<Response> {
             | "/manifest.webmanifest"
             | "/tempo_ui.js"
             | "/tempo_ui_bg.wasm"
+            | "/emoji.tsv"
             | "/tempo.css"
     ) {
         return Ok(next.run(req).await);
@@ -277,6 +279,15 @@ async fn inspect(app: &App, mut req: Request, next: Next) -> Result<Response> {
         res.headers_mut().insert("x-robots-tag", "noindex, nofollow".parse().unwrap());
         return Ok(res);
     }
+    // Une navigation HTML conserve les destinations des pages historiques.
+    // Les appels de données et les écritures gardent les erreurs du domaine.
+    let avatar = matches!(route, "/avatars/{id}" | "/team-avatars/{id}");
+    let document = req.method() == Method::GET
+        && !avatar
+        && !route.starts_with("/api/")
+        && req.headers().get(header::ACCEPT).and_then(|v| v.to_str().ok()).is_some_and(|v| {
+            v.split(',').any(|t| t.split(';').next().unwrap_or("").trim().eq_ignore_ascii_case("text/html"))
+        });
     let ip_key = limit::key("api-ip", &limit::ip(req.headers()), route);
     let account = if app.limits.count(ip_key) >= app.config.limit {
         None
@@ -290,8 +301,7 @@ async fn inspect(app: &App, mut req: Request, next: Next) -> Result<Response> {
     if let Some(u) = account.as_ref()
         && !u.must_change
         && !route.starts_with("/api/")
-        && !route.starts_with("/avatars/")
-        && !route.starts_with("/team-avatars/")
+        && !avatar
         && !route.starts_with("/screenshots/")
         && !route.ends_with(".css")
         && !matches!(
@@ -306,16 +316,36 @@ async fn inspect(app: &App, mut req: Request, next: Next) -> Result<Response> {
         )
     {
         let panel = navigation::panel(&app.config, u, req.headers(), req.uri().path()).await?;
+        let route = document.then(|| route.to_owned());
         req.extensions_mut().insert(account);
-        return Ok(navigation::PANEL.scope(panel, next.run(req)).await);
+        return Ok(navigation::PANEL
+            .scope(panel, async move {
+                let response = next.run(req).await;
+                if let Some(route) = route { pages::document_response(&route, response) } else { response }
+            })
+            .await);
     }
     req.extensions_mut().insert(account);
-    Ok(next.run(req).await)
+    let mut response = next.run(req).await;
+    if document {
+        match response.status() {
+            StatusCode::UNAUTHORIZED => return Ok(axum::response::Redirect::temporary("/login").into_response()),
+            // En navigation GET, reproduire la redirection temporaire de connexion.
+            // Le retour après un envoi de formulaire reste en 303.
+            StatusCode::SEE_OTHER => *response.status_mut() = StatusCode::TEMPORARY_REDIRECT,
+            _ => (),
+        }
+    }
+    Ok(response)
 }
 async fn guard(State(app): State<App>, req: Request, next: Next) -> Response {
+    let path = req.uri().path();
+    let preview = req.method() == Method::GET
+        && (path == "/profil" || path.starts_with("/admin/equipes/") && path.ends_with("/avatar"));
     let style = appearance::Style::from(req.headers());
     let mut res =
         appearance::STYLE.scope(style, inspect(&app, req, next)).await.unwrap_or_else(IntoResponse::into_response);
+    let preview = preview && res.status().is_success();
     let h = res.headers_mut();
     h.insert("x-request-id", format!("{:024x}", rand::random::<u128>() >> 32).parse().expect("hex ASCII"));
     h.entry(header::CACHE_CONTROL).or_insert("no-store".parse().unwrap());
@@ -325,12 +355,13 @@ async fn guard(State(app): State<App>, req: Request, next: Next) -> Response {
         "referrer-policy",
         if h.contains_key("x-robots-tag") { "no-referrer" } else { "same-origin" }.parse().unwrap(),
     );
-    h.insert(
-        "content-security-policy",
-        "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
-            .parse()
-            .unwrap(),
-    );
+    const CSP: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+    let policy = if preview {
+        format!("{CSP}; img-src 'self' blob:").parse().unwrap()
+    } else {
+        axum::http::HeaderValue::from_static(CSP)
+    };
+    h.insert("content-security-policy", policy);
     res
 }
 
@@ -533,6 +564,7 @@ pub fn router(config: Config) -> Router {
             post(pictures::team).layer(axum::extract::DefaultBodyLimit::max(pictures::BODY_LIMIT)),
         )
         .route("/mot-de-passe-provisoire", get(pages::password).post(auth::change))
+        .route("/emoji.tsv", get(profile::catalog))
         .route("/tempo.css", get(pages::style))
         .route("/bandeaux.css", get(banner::style))
         .route("/ambiances.css", get(ambience::style))

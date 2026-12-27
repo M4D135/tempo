@@ -159,15 +159,6 @@ pub(super) fn hint(slug: &str, texts: &Value, h: &HeaderMap) -> Markup {
         }
     }
 }
-fn absent() -> Response {
-    let mut r = pages::layout(
-        "Page introuvable",
-        html! {h1{"Page introuvable"}p{"Ce texte n’est pas publié."}a href="/"{"Retour à Tempo"}},
-        false,
-    );
-    *r.status_mut() = StatusCode::NOT_FOUND;
-    r
-}
 pub(super) async fn public(
     State(app): State<App>,
     Extension(u): Extension<Option<User>>,
@@ -175,9 +166,9 @@ pub(super) async fn public(
     Query(q): Query<Space>,
 ) -> Result<Response> {
     let mut conn = app.config.pool.acquire().await?;
-    let Some(org) = organization(&mut conn, &q.espace).await? else { return Ok(absent()) };
+    let Some(org) = organization(&mut conn, &q.espace).await? else { return Ok(pages::not_found()) };
     let page = PAGES[usize::from(path.as_str() == "/accessibilite")];
-    let Some((body, at)) = page.read(&org.texts) else { return Ok(absent()) };
+    let Some((body, at)) = page.read(&org.texts) else { return Ok(pages::not_found()) };
     let mut response = pages::layout(
         page.title,
         html! {
@@ -225,18 +216,37 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
     .await?;
     tx.commit().await?;
     Ok(pages::layout(
-        "Textes publics",
+        "Confidentialité et accessibilité",
         html! {
-            a href="/admin"{"Administration"} h1{"Textes publics"}
-            p{"Utilisez # pour les titres, - pour les listes, **gras** pour les passages importants et [libellé](https://…) pour les liens."}
+            a.back href="/admin"{(icons::icon("ArrowLeft"))"Administration"} h1{"Confidentialité et accessibilité"}
+            p{"Les textes publics de votre organisation. Une page et ses liens n’apparaissent qu’une fois le texte enregistré."}
+            div.info-panel.public-copy{
+                div{strong{"Tempo ne fournit aucun texte par défaut"}
+                "Ces textes engagent votre organisation. Rédigez-les et faites-les valider par la personne responsable (direction, délégué à la protection des données, référent accessibilité). Tempo les affiche sans en vérifier le contenu."}
+            }
             @for page in PAGES{
                @let current=page.read(&texts);
-               section{h2{(page.title)}
-                 @if current.is_some(){p{a href=(page.link(&slug)){"Voir le texte publié"}}}
+               @let privacy=page.kind=="privacy";
+               @let example=if privacy{
+                   "## Responsable du traitement\nNom et coordonnées de l’organisation…\nContact pour les données personnelles…\n\n## Données traitées et finalités\n- …\n\n## Durées de conservation\n…\n\n## Vos droits\nComment contacter le référent…\n[Libellé du lien](https://adresse)"
+               }else{
+                   "## État de conformité\nÉtat fondé sur l’audit réalisé, ou absence d’audit…\n\n## Contenus non accessibles\n…\n\n## Retour d’information et contact\nOrganisation et contact pour signaler une difficulté…\n\n## Voies de recours\n…\n[Libellé du lien](https://adresse)"
+               };
+               section.public-text{h2{(page.title)}
+                 p{"Page "(page.path)", liée depuis la vitrine, le profil" @if privacy{", la badgeuse"} " et le formulaire de demande de compte."}
+                 @if let Some((_,date))=current{
+                    p{"Publié le "(date.with_timezone(&u.zone).format("%d/%m/%Y")) " · " a href=(page.link(&slug)){"Voir le texte publié"}}
+                 }@else{
+                    span.unpublished{"Non publié"} p{"Aucune page ni aucun lien n’est affiché pour ce texte."}
+                 }
                  form method="post" action="/admin/textes-publics"{
                     input type="hidden" name="kind" value=(page.kind);
-                    label{"Texte à publier" textarea name="body" rows="12" maxlength=(MAX){(current.map_or("",|t|t.0))}}
-                    button{"Publier"}
+                    label{@if privacy{"Information sur les données personnelles"}@else{"Déclaration d’accessibilité"} textarea name="body" placeholder=(example) rows="12" maxlength=(MAX) aria-describedby={"usage-"(page.kind)}{(current.map_or("",|t|t.0))}}
+                    p.meta id={"usage-"(page.kind)}{
+                        "Après publication, le texte est accessible sans connexion. N’y ajoutez aucune information confidentielle. 20 000 caractères au plus. Séparez les paragraphes par une ligne vide. Utilisez ## pour les titres, - pour les listes, **gras** pour les passages importants et [libellé](https://…) pour les liens. Les balises HTML s’affichent comme du texte."
+                        @if current.is_some(){" Videz le champ puis enregistrez pour retirer la page et ses liens."}
+                    }
+                    button{"Enregistrer"}
                  }
                  @if current.is_some(){form method="post" action="/admin/textes-publics"{
                      input type="hidden" name="kind" value=(page.kind);

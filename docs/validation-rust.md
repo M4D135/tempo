@@ -19,9 +19,18 @@ Les fichiers de `tests/fixtures` servent aux tests reproductibles. Les jeux JSON
 
 ## Limites de la recette locale
 
-Le navigateur communique par tubes avec la commande de captures. Le routeur est appelé en mémoire et seule la base temporaire écoute sur la boucle locale. Ces parcours couvrent notamment les thèmes, la navigation mobile et au clavier, le choix des demi-journées, le brouillon, le retour de focus et la perte d’une confirmation de pointage. Les autres contrôles HTTP traversent directement le routeur.
+Le navigateur communique par tubes avec la commande de captures. Le routeur est appelé en mémoire et seule la base temporaire écoute sur la boucle locale. Ces parcours couvrent notamment les thèmes, la navigation mobile et au clavier, le repli et la réouverture du menu, le choix d’un emoji, le choix des demi-journées, le brouillon, le retour de focus et la perte d’une confirmation de pointage. Le navigateur mobile ouvre aussi les 25 combinaisons des cinq affichages et cinq périodes du calendrier. Il contrôle la largeur de la page, la surface du calendrier et les deux options sélectionnées. Les autres contrôles HTTP traversent directement le routeur.
 
 Les tests du relais se font sur flux en mémoire, ceux du courrier et de la fédération utilisent des données et des fournisseurs simulés. Les contrôles des installations, des sauvegardes et du VPS exercent les formats, permissions, plans de commande, copies isolées et échecs simulés. Ils ne constituent pas une recette d’exploitation sur une machine Linux, un proxy réel, un annuaire ou un serveur de messagerie.
+
+### Lecture des résultats de comparaison
+
+Pour une comparaison d’écran, utiliser les mêmes données de démonstration, la même date civile, le même profil et le même thème. Vérifier séparément le chemin final, le statut HTTP, les éléments visibles et le résultat des actions. Les éléments situés sous la ligne de flottaison et les dialogues fermés nécessitent des contrôles complémentaires.
+
+- Sur les écrans de décision, vérifier que le solde de la catégorie ne s’affiche que pour un lecteur habilité. Une demande en attente affiche l’impact sur les équipes. La chronologie du nouveau titulaire masque les commentaires d’une demande réattribuée. Ces cas relèvent de `access_and_private_reason_audit` et de `successive_steps_and_browser_forms`.
+- Sur le suivi d’équipe, combiner une recherche sans accents et un état. Rétablir ensuite la liste complète. Le test `current_team_scope_clock_and_search` contrôle également le périmètre et les valeurs invalides.
+- Sur le dossier de droits, une seule décision est sélectionnable. La confirmation reste obligatoire et l’annulation possède sa propre action. Le test `splitting_concurrent_decisions_and_same_submission` vérifie le formulaire et le traitement des envois concurrents.
+- Pour une navigation HTML, une redirection temporaire peut remplacer une redirection du navigateur après le début du rendu. Une erreur d’accès ou une ressource absente peut renvoyer 403 ou 404 alors que la réponse historique était déjà engagée en 200. Comparer les destinations et vérifier les autorisations de l’API et des écritures indépendamment.
 
 ## Index par fonction
 
@@ -203,7 +212,7 @@ Les tests du relais se font sur flux en mémoire, ceux du courrier et de la féd
 
 - **Unité** · `avatar-actions-security`, `avatar-framing`, `avatar-route-access`, `birthdays`, `default-avatar`, `default-team-avatar`, `prefs-route`, `team-avatar-migration`, `team-avatar-route`, `team-avatar-service`
 - **Intégration** · `birthday-privacy`
-- **Contrôles Rust** · `private_picture_lifecycle`, `profile_birthday_and_notifications`
+- **Contrôles Rust** · `unauthenticated_images_return_empty_responses_without_changing_json_errors`, `shared_calendar_settings_and_palette_persist_for_the_signed_in_user`, `private_picture_lifecycle`, `profile_birthday_and_notifications`
 
 ## Textes publics et assistance
 
@@ -230,7 +239,7 @@ Les tests du relais se font sur flux en mémoire, ceux du courrier et de la féd
 - **Unité** · `accessibility-targets`, `animated-number`, `app-manifest`, `interface-divers`, `nav-order`, `navigation-loading-style`, `runtime-environment`, `theme-contrast`
 - **Intégration** · `shell-counters`
 - **Parcours** · `finition-interface`, `ui-resilience`
-- **Contrôles Rust** · `navigation_scopes_preferences_and_disabled_history`, `palette_sees_only_current_eligible_accounts_and_respects_revocation`, `dashboard_cards_honor_visibility_without_hiding_actions`, `historical_routes_and_methods`
+- **Contrôles Rust** · `browser_navigation_does_not_change_permissions_or_api_responses`, `navigation_scopes_preferences_and_disabled_history`, `palette_sees_only_current_eligible_accounts_and_respects_revocation`, `dashboard_cards_honor_visibility_without_hiding_actions`, `historical_routes_and_methods`
 
 ## Authentification, requêtes et périmètre des pages
 

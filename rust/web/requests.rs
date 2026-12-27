@@ -26,7 +26,7 @@ pub(super) async fn page(State(app): State<App>, Query(q): Query<legal::Space>) 
     Ok(pages::layout(
         "Demander un compte",
         html! {
-            section.form{
+            section.form.auth.signup{
                 h1{"Demander un compte"} p{"Une personne habilitée de votre organisation doit valider votre demande."}
                 form method="post" action="/demande-compte"{
                     label{"Code de votre espace" input name="workspace" maxlength="64" value=(space);}

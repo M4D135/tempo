@@ -237,6 +237,14 @@ pub(in crate::web) async fn page(
         "Planning d’équipe",
         html! {
             h1{"Planning · "(&team.name)}
+            nav aria-label="Accès associés"{
+                a href="/calendrier"{"Calendrier et absences"}
+                @if team.manage{a href=(format!("/admin/equipes/{id}/rotations")){"Groupes de rotation"}}
+                @if features.get("attendance")==Some(&true){
+                    a href=(format!("/pointage?teamId={id}")){"Badgeuse"}
+                    @if team.manage{a href=(format!("/equipe-maintenant?teamId={id}")){"Suivi d’équipe"}}
+                }
+            }
             @if invalid_range{p.error role="alert"{"Choisissez une période de 1 à 62 jours. Les deux prochaines semaines sont affichées."}}
             section{
                 form.calfilters method="get" action="/planning-equipe"{

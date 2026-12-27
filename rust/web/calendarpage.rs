@@ -170,41 +170,113 @@ pub(super) async fn page(
         "Calendrier",
         html! {
         h1{"Calendrier"}
-        div.calbar{
-        @if create{a href="/poser"{"Poser un congé"}}
-        @if record{a href="/equipe/absences"{"Saisir une absence"}}
-        @if manage{a href={"/calendrier/evenements?from="(w.start)"&to="(w.end)}{"Événements d’équipe"}}
-        @if enabled("exports"){a href="/api/v1/exports/calendrier" download{"Télécharger le calendrier ICS"} @if let Ok(year)=v.win.month[..4].parse::<i32>()&&(2000..=2100).contains(&year){a href={"/api/v1/exports/calendrier-sauge?annee="(year)} download{"Classeur SAUGE "(year)}}}
+        p{"Présences, moments d’équipe, jours fériés et vacances scolaires au même endroit."}
+        div.cal-actions{
+            @if enabled("team_planning"){
+                @let end=w.end.min(w.start+chrono::Days::new(61));
+                @let team=v.scope.selected.team_id.as_deref().map(|t|format!("&equipe={}",clocking::url_encode(t))).unwrap_or_default();
+                a href=(format!("/planning-equipe?debut={}&fin={end}{team}",w.start)){"Horaires & postes"}
+            }
+            @if enabled("exports"){
+                button id="add-calendar" type="button" aria-label="Ajouter à mon calendrier" hidden{(icons::icon("CalendarCheck"))"Ajouter" span{"à mon calendrier"}}
+                a id="download-ics" href="/api/v1/exports/calendrier" download{(icons::icon("Download")) span{"Exporter"}"ICS"}
+                (export_form(&v))
+            }
+            (pages::print_button())
         }
-        @if enabled("exports"){(export_form(&v))}
+        p id="share-result" role="status"{}
         (controls(&v))
         div id="calendrier-surface"{(body)}
-        @if enabled("calendar_subscriptions")||subscription.is_some(){
-        section{h2{"Agenda externe"}
-        p{"Les agendas externes reçoivent les absences approuvées et les titres des événements autorisés. Les descriptions et les anniversaires restent internes."}
-        form method="post" action="/calendrier/abonnement"{
-        @if let Some(s)=subscription{p{"Abonnement créé le "(s["createdAt"].as_str().unwrap_or_default())}
-        button name="action" value="stop"{"Révoquer le lien"}
-        @if enabled("calendar_subscriptions"){details{summary{"Remplacer le lien"}p{"Les agendas utilisant le lien actuel devront être reconfigurés."}button name="action" value="issue"{"Confirmer le remplacement"}}}
-        }@else{button name="action" value="issue"{"Créer un lien privé"}}
-        }}
+        div.related{
+            @if create{a href="/poser"{"Poser un congé"}}
+            @if record{a href="/equipe/absences"{"Saisir une absence"}}
+            @if manage{a href={"/calendrier/evenements?from="(w.start)"&to="(w.end)}{"Événements d’équipe"}}
         }
+        (feed(enabled("calendar_subscriptions"),subscription))
         },
         true,
     ))
 }
+fn feed(enabled: bool, subscription: Option<Value>) -> Markup {
+    html! {
+        @if enabled||subscription.is_some(){
+        section id="agenda-externe"{h2{"Agenda externe"}
+        p{"Les agendas externes reçoivent les absences approuvées et les titres des événements autorisés. Les descriptions et les anniversaires restent internes."}
+        form method="post" action="/calendrier/abonnement"{
+        @if let Some(s)=subscription{p{"Abonnement créé le "(s["createdAt"].as_str().unwrap_or_default())}
+        button name="action" value="stop"{"Révoquer le lien"}
+        @if enabled{details{summary{"Remplacer le lien"}p{"Les agendas utilisant le lien actuel devront être reconfigurés."}button name="action" value="issue"{"Confirmer le remplacement"}}}
+        }@else{button name="action" value="issue"{"Créer un lien privé"}}
+        }}
+        }
+    }
+}
+
+fn team_input(scope: &Scope) -> Markup {
+    let key = scope.key();
+    html! {
+    label.team-picker{span{"Équipe"} select name="equipe" aria-label="Équipe" disabled[scope.teams.is_empty()&&!scope.global()]{
+    @if scope.access==CalendarPageAccess::All{option value="toutes" selected[scope.global()]{"Toutes les équipes"}}
+    @if scope.access==CalendarPageAccess::Team&&scope.teams.len()>=2{option value=(CALENDAR_MY_TEAMS) selected[scope.selected.my_teams]{"Mes équipes"}}
+    @if scope.teams.is_empty()&&!scope.global(){option{"Moi uniquement"}}
+    @for team in &scope.teams{option value=(&team.id) selected[key.as_ref()==Some(&team.id)]{(&team.name)}}
+    }}
+    }
+}
+fn view_inputs(c: &CalendarChoice) -> Markup {
+    html! {
+    label.period-picker{span{"Période"} select name="periode" aria-label="Période"{@for p in [CalendarPeriod::Semaine,CalendarPeriod::Mois,CalendarPeriod::Trimestre,CalendarPeriod::Semestre,CalendarPeriod::Annee]{
+    option value=(period_to_str(p)) selected[p==c.period]{(period_option_label(p))}
+    }}}
+    label.display-picker{span{"Affichage"} select name="affichage" aria-label="Affichage"{@for d in [CalendarDisplay::Planning,CalendarDisplay::Compact,CalendarDisplay::Calendrier,CalendarDisplay::Liste,CalendarDisplay::Chaleur]{
+    option value=(display_to_str(d)) selected[d==c.display]{(calendar_display_label(d))}
+    }}}
+    }
+}
+
+pub(super) async fn preferences(
+    tx: &mut sqlx::PgConnection,
+    u: &User,
+    h: &HeaderMap,
+    account: Option<String>,
+    team: Option<String>,
+) -> Result<Markup> {
+    let today = Utc::now().with_timezone(&u.zone).date_naive();
+    let (choice, win) = window(&Fields::new(), h, today, account)?;
+    let w = Span { start: day(&win.start)?, end: day(&win.end)? };
+    let scope = match grid::scope(tx, u, w, None, pref(h, "cal:equipe"), team).await {
+        Ok(scope) => scope,
+        Err(Problem(StatusCode::FORBIDDEN, ..)) => return Ok(html! {}),
+        Err(e) => return Err(e),
+    };
+    let feature = store::personal_features(tx, u, false).await?;
+    let subscription = calendarfeeds::active(tx, u).await?;
+    Ok(html! {
+        section id="profil-calendrier"{
+            h2{"Calendrier"}
+            form method="post" action="/calendrier"{
+                input type="hidden" name="retour" value="profil";
+                div.calfilters{(team_input(&scope))(view_inputs(&choice))}
+                button{"Enregistrer la vue par défaut"}
+            }
+        }
+        (feed(feature.enabled.get("calendar_subscriptions")==Some(&true),subscription))
+    })
+}
+
 fn controls(v: &View) -> Markup {
     let b = &v.base;
     let c = &b.choice;
     let labels = calendar_period_nav_labels(c.period);
     html! {
-    section{
-    div.calbar{
-    a href=(&v.nav.previous){"← "(labels.previous)}
-    a href=(&v.nav.today){"Aujourd’hui"}
-    a href=(&v.nav.next){(labels.next)" →"}
+    form id="cal-options" method="get" action="/calendrier"{
+    section.calendar-controls{
+    div.period-nav{
+        a href=(&v.nav.previous) title=(labels.previous) aria-label=(labels.previous){(icons::icon("ChevronLeft"))}
+        h2 aria-label="Période affichée"{(calendar_period_label(&v.win))}
+        a href=(&v.nav.next) title=(labels.next) aria-label=(labels.next){(icons::icon("ChevronRight"))}
+        a href=(&v.nav.today) aria-label="Aujourd’hui"{"Auj."}
     }
-    h2 aria-label="Période affichée"{(calendar_period_label(&v.win))}
     @if c.display==CalendarDisplay::Chaleur{
         div.calbar role="tablist" aria-label="Détail du calendrier"{
             @for (value,label,selected) in [("equipe","Équipe",!v.by_member),("membres","Membres",v.by_member)]{
@@ -212,36 +284,30 @@ fn controls(v: &View) -> Markup {
             }
         }
     }
-    form id="cal-options" method="get" action="/calendrier"{
     div.calfilters{
-    label{"Équipe" select name="equipe" disabled[v.scope.teams.is_empty()&&!v.scope.global()]{
-    @if v.scope.access==CalendarPageAccess::All{option value="toutes" selected[v.scope.global()]{"Toutes les équipes"}}
-    @if v.scope.access==CalendarPageAccess::Team&&v.scope.teams.len()>=2{option value=(CALENDAR_MY_TEAMS) selected[v.scope.selected.my_teams]{"Mes équipes"}}
-    @if v.scope.teams.is_empty()&&!v.scope.global(){option{"Moi uniquement"}}
-    @for team in &v.scope.teams{option value=(&team.id) selected[b.team.as_ref()==Some(&team.id)]{(&team.name)}}
-    }}
-    label{"Mois" input name="mois" type="month" value=(&b.month) min=(CALENDAR_MONTH_BOUNDS_MIN) max=(CALENDAR_MONTH_BOUNDS_MAX);}
+    (view_inputs(c))
+    @if v.create&&supports_half_day_selection(c){label.select-dates{input type="checkbox" name="selection" value="1" checked[b.selection];" Sélectionner"}}
+    (team_input(&v.scope))
     @if let Some(anchor)=&b.anchor {input type="hidden" name="ancre" value=(anchor);}
-    label{"Période" select name="periode"{@for p in [CalendarPeriod::Semaine,CalendarPeriod::Mois,CalendarPeriod::Trimestre,CalendarPeriod::Semestre,CalendarPeriod::Annee]{
-    option value=(period_to_str(p)) selected[p==c.period]{(period_option_label(p))}
-    }}}
-    label{"Affichage" select name="affichage"{@for d in [CalendarDisplay::Planning,CalendarDisplay::Compact,CalendarDisplay::Calendrier,CalendarDisplay::Liste,CalendarDisplay::Chaleur]{
-    option value=(display_to_str(d)) selected[d==c.display]{(calendar_display_label(d))}
-    }}}
-    label{"Personne" input name="recherche" type="search" maxlength="120" value=(b.search.as_deref().unwrap_or_default());}
     @if c.display==CalendarDisplay::Chaleur{
     label{"Détail" select name="mode"{option value="equipe" selected[!v.by_member]{"Équipe"}option value="membres" selected[v.by_member]{"Par personne"}}}
     label{"Densité" select name="densite"{option value="confort" selected[!v.dense]{"Confort"}option value="compacte" selected[v.dense]{"Compacte"}}}
     }
     }
+    }
     div.calbar{
-    label{input type="checkbox" name="filtre_nv" value="1" checked[b.pending_only];" En attente uniquement"}
-    @if v.create&&supports_half_day_selection(c){label{input type="checkbox" name="selection" value="1" checked[b.selection];" Sélection par demi-journée"}}
-    button{"Afficher"}button formaction="/calendrier" formmethod="post"{"Mémoriser cette vue"}
+        label{"Rechercher un collaborateur" input name="recherche" type="search" maxlength="120" value=(b.search.as_deref().unwrap_or_default());}
+        label{input type="checkbox" name="filtre_nv" value="1" checked[b.pending_only];" Personnes avec demandes NV"}
+        button{"Filtrer"}
+        details.month-picker{
+            summary{"Aller à un mois ou mémoriser la vue"}
+            label{"Mois" input name="mois" type="month" value=(&b.month) min=(CALENDAR_MONTH_BOUNDS_MIN) max=(CALENDAR_MONTH_BOUNDS_MAX);}
+            button{"Afficher"}
+            button.secondary formaction="/calendrier" formmethod="post"{"Mémoriser cette vue"}
+        }
     }
     }
     p.meta{(v.visible.len())" personne(s) affichée(s) sur "(v.data.members.len())". Les effectifs restent ceux du périmètre complet."}
-    }
     }
 }
 
@@ -271,7 +337,9 @@ pub(super) async fn save(
         pending_only: f.contains_key("filtre_nv"),
         selection: f.contains_key("selection"),
     });
-    let mut r = Redirect::to(&path).into_response();
+    let mut r =
+        Redirect::to(if f.get("retour").is_some_and(|s| s == "profil") { "/profil#profil-calendrier" } else { &path })
+            .into_response();
     cookie(&mut r, &app.config, "cal:vue", &code)?;
     cookie(&mut r, &app.config, "cal:equipe", team.as_deref().unwrap_or(""))?;
     for (name, k, allowed) in
@@ -353,13 +421,15 @@ pub(super) async fn subscription(
 }
 
 fn export_form(v: &View) -> Markup {
-    html! {details{
-    summary{"Exporter en PDF ou PNG"}
+    html! {details.visual-export{
+    summary aria-label="Exporter PDF / PNG"{(icons::icon("Download"))"Export" span{"PDF / PNG"}}
+    div.export-options{
+    @if let Ok(year)=v.win.month[..4].parse::<i32>()&&(2000..=2100).contains(&year){a href={"/api/v1/exports/calendrier-sauge?annee="(year)} download{"Classeur SAUGE "(year)}}
     form method="get" action="/calendrier/export"{
     div.calfilters{
     label{"Du" input type="date" name="debut" required value=(&v.win.start);}
     label{"Au" input type="date" name="fin" required value=(&v.win.end);}
-    label{"Équipe" select name="equipe"{
+    label.team-picker{span{"Équipe"} select name="equipe" aria-label="Équipe"{
     @if v.scope.access==CalendarPageAccess::All{option value="toutes" selected[v.scope.global()]{"Toutes les équipes"}}
     @if v.scope.teams.is_empty()&&v.scope.access==CalendarPageAccess::Team{option value=""{"Mon calendrier"}}
     @for team in &v.scope.teams{option value=(&team.id) selected[v.scope.selected.team_id.as_ref()==Some(&team.id)]{(&team.name)}}
@@ -370,6 +440,7 @@ fn export_form(v: &View) -> Markup {
     label{"Personne" input name="recherche" value=(v.base.search.as_deref().unwrap_or_default());}
     }
     div.calbar{label{input type="checkbox" name="filtre_nv" value="1" checked[v.base.pending_only];" Personnes avec une demande en attente uniquement"}button{"Voir l’aperçu"}}
+    }
     }
     }}
 }

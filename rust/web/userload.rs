@@ -164,7 +164,7 @@ impl Batch {
     }
 }
 fn form(digest: Option<&str>) -> Markup {
-    html! {form.form method="post" action=(PATH) enctype="multipart/form-data"{
+    html! {form.form.import method="post" action=(PATH) enctype="multipart/form-data"{
         label{@if digest.is_some(){"Sélectionnez le même fichier pour confirmer"}@else{"Fichier de personnel"}
             input type="file" name="file" accept=".xlsx,.txt,.csv" required;}
         @if let Some(h)=digest{

@@ -226,7 +226,7 @@ pub(in crate::web) async fn save(
 }
 fn form(team: &str, people: &[(String, String)], g: Option<&Group>) -> Markup {
     html! {
-        form method="post" action=(path(team)){
+        form.rotation method="post" action=(path(team)){
             @if let Some(row)=g{
                 input type="hidden" name="id" value=(&row.id);
                 input type="hidden" name="expectedVersion" value=(row.version);
@@ -234,7 +234,12 @@ fn form(team: &str, people: &[(String, String)], g: Option<&Group>) -> Markup {
             label{"Nom" input name="name" required maxlength="60" value=(g.map_or("",|r|&r.name));}
             label{input type="checkbox" name="active" checked[g.is_none_or(|r|r.active)];" Groupe actif"}
             fieldset{legend{"Membres"}
-                @for (id,name) in people{label{input type="checkbox" name="userIds" value=(id) checked[g.is_some_and(|r|r.users.contains(id))];" "(name)}}
+                div.members-tools hidden{
+                    label{"Filtrer les personnes" input type="search" autocomplete="off";}
+                    button.secondary type="button" data-members="all"{"Sélectionner les résultats"}
+                    button.secondary type="button" data-members="clear"{"Vider la sélection"}
+                }
+                @for (id,name) in people{label.member{input type="checkbox" name="userIds" value=(id) checked[g.is_some_and(|r|r.users.contains(id))];" "(name)}}
                 @if let Some(row)=g{@for old in &row.users{@if !people.iter().any(|(id,_)|id==old){
                     label{input type="checkbox" name="userIds" value=(old) checked;" Ancien membre à conserver lors de l’archivage"}
                 }}}
@@ -315,6 +320,7 @@ pub(in crate::web) async fn content(app: &App, u: User, team: String, standalone
     Ok(html! {
         @if standalone{a href=(route(&team)){"Organisation de l’équipe"}}
         @if standalone{h1{"Groupes de rotation · "(&t.name)}}
+            @if standalone{nav{a href=(format!("/admin/equipes/{team}/configuration")){"Configuration guidée"} a href=(format!("/planning-equipe?equipe={team}")){"Ouvrir le planning"}}}
         @if enabled{section{details open[list.is_empty()]{summary{"Créer un groupe"}(form(&team,&people,None))}}}
         @else{p{"Les modifications des groupes de rotation sont désactivées."}}
         @for g in &list{

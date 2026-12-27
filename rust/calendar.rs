@@ -891,7 +891,7 @@ pub struct PeriodNavLabels {
     pub previous: &'static str,
     pub next: &'static str,
 }
-const MONTH_NAMES: [&str; 12] = [
+pub(crate) const MONTH_NAMES: [&str; 12] = [
     "janvier",
     "février",
     "mars",

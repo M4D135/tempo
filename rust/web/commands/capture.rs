@@ -267,6 +267,36 @@ impl Demo {
                     json!({"type":"keyDown","key":"Escape","code":"Escape","windowsVirtualKeyCode":27}),
                 )?;
                 chrome.wait_for("button.find:focus")?;
+                chrome.click(".mobilebar button")?;
+                chrome.wait_for("#more-nav[open]")?;
+                chrome.click("#more-nav form button")?;
+                chrome.viewport(1280, 720, false)?;
+                chrome.open("/profil", None)?;
+                chrome.wait_for("html[data-tempo=ready] #profil-apparence .library:not([hidden])")?;
+                chrome.click("#account-menu")?;
+                chrome.wait_for("#account-panel:popover-open a[href='/profil']")?;
+                chrome.click("#account-menu")?;
+                chrome.click("#fold-nav")?;
+                chrome.wait_for(".shell[data-collapsed] #fold-nav:enabled")?;
+                chrome.click("#fold-nav")?;
+                chrome.wait_for(".shell:not([data-collapsed]) #fold-nav:enabled")?;
+                chrome.click("#profil-apparence [data-group='animals-nature']")?;
+                chrome.click("#profil-apparence .results [data-emoji]")?;
+                chrome.wait_for("#profil-apparence .results [data-emoji][aria-pressed=true]")?;
+                // Rejouer les 25 liens profonds de calendar-display, y compris les
+                // périodes longues sur le petit écran.
+                chrome.viewport(390, 844, false)?;
+                for display in ["planning", "compact", "calendrier", "liste", "chaleur"] {
+                    for period in ["semaine", "mois", "trimestre", "semestre", "annee"] {
+                        let path = format!("/calendrier?mois={month}&affichage={display}&periode={period}");
+                        chrome.open(&path, None)?;
+                        chrome.frame("html[data-tempo=ready] #calendrier-surface", None)?;
+                        for (name, value) in [("affichage", display), ("periode", period)] {
+                            chrome
+                                .wait_for(&format!("#cal-options select[name={name}] option[value={value}]:checked"))?;
+                        }
+                    }
+                }
                 chrome.viewport(1280, 720, false)?;
                 chrome.open("/calendrier?mois=2031-02&affichage=chaleur&periode=annee", None)?;
                 chrome.wait_for("html[data-tempo=ready] a[role=tab]")?;

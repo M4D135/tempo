@@ -114,6 +114,7 @@ pub(super) fn body(
 ) -> Markup {
     html! {
         h1{"Pilotage"}
+            a href="/calendrier"{"Calendrier équipe"}
         @if b.teams.is_empty(){
             @if n>0{(inbox)}
             h2{"Aucune équipe dans votre périmètre"}

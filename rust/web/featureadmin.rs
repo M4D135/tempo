@@ -312,6 +312,17 @@ pub(in crate::web) async fn content(
             @for t in &teams{a href=(path(Some(&t.id))){(&t.name)}}
         }
         h2{(name)}
+            nav aria-label="Réglages associés"{
+            @if let Some(team)=team{
+                a href=(format!("/admin/equipes/{team}/organisation")){"Horaires, cycles et postes"}
+            }@else if permissions.contains("team.manage"){a href="/admin/equipes"{"Horaires, cycles et postes"}}
+            @if !teams.is_empty(){a href=(team.map_or_else(||"/admin/badgeuses".to_string(),|t|format!("/admin/badgeuses?teamId={t}"))){"Règles datées de la badgeuse"}}
+            @if permissions.contains("holiday.manage"){a href="/admin/feries"{"Zone et calendrier scolaires"}}
+            @if permissions.contains("daily-message.manage.all")||permissions.contains("daily-message.manage.team"){
+                a href="/admin/messages-du-jour"{"Contenu et apparence des messages"}
+            }
+            @if company{a href="/admin/ambiances"{"Célébrations et confidentialité"}}
+        }
         p{"La désactivation bloque les nouvelles utilisations. Les présences ouvertes et les dossiers en cours restent accessibles pour être terminés."}
         form.calfilters method="get"{
             @if standalone{
@@ -332,6 +343,16 @@ pub(in crate::web) async fn content(
             @if let Some(team)=team{input type="hidden" name="teamId" value=(team);}
             input type="hidden" name="expectedVersion" value=(resolved.state.version);
             input type="hidden" name="expectedOrganizationVersion" value=(resolved.state.organization_version);
+            @if group.is_none(){
+                div.presets hidden{
+                    h3{"Modèles de configuration"}
+                    p{"Ces choix préparent les réglages du formulaire. Vous pouvez les modifier avant enregistrement."}
+                    @for (id,label) in [("leave","Congés et relais"),("office","Bureau et planning"),("cycles","Cycles sans badgeuse"),("complete","Cycles et badgeuse"),("attendance","Pointage uniquement")]{
+                        button.secondary type="button" data-feature=(id){(label)}
+                    }
+                    p.profile-result role="status"{}
+                }
+            }@else{p{a href=(path(team)){"Afficher tous les réglages et les modèles"}}}
             @for row in resolved.features.into_iter().filter(|row|group.is_none_or(|g|g==row.feature.group)){
                 @let item=row.feature;
                 section data-group=(item.group){

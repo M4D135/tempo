@@ -8,7 +8,10 @@ async fn one_owner_after_competing_transfers_and_claims() {
     let (b, cb) = t.other_manager().await;
     let other = LeaveCase::new().await;
     let path = "/mes-equipes";
-    assert_eq!(get(&t.app, path, &t.cookie).await.status, 403);
+    let restricted = get(&t.app, path, &t.cookie).await;
+    assert_eq!(restricted.status, 307);
+    assert_eq!(restricted.headers[header::LOCATION], "/accueil");
+    assert_eq!(post(&t.app, path, &t.cookie, format!("action=claim&teamId={}", t.org)).await.status, 403);
     let list = get(&t.app, path, &t.manager_cookie).await;
     assert!(list.body.contains("Exploitation") && list.body.contains(&a) && !list.body.contains(&other.manager));
     let propose = |who: &str| {
@@ -387,7 +390,11 @@ async fn swap_requires_peer_and_independent_manager_and_is_atomic() {
     let t = &p.t;
     let page = get(&t.app, &p.view(), &t.cookie).await;
     assert_eq!(page.status, 200);
-    assert!(page.body.contains("Proposer cet échange") && !page.body.contains("Organiser un remplacement"));
+    assert!(
+        page.body.contains("Proposer cet échange")
+            && !page.body.contains("Préparer un remplacement")
+            && !page.body.contains("id=\"replacement\"")
+    );
     let (a, b) = tokio::join!(p.propose(), p.propose());
     let mut codes = [a.status, b.status];
     codes.sort();
@@ -465,6 +472,11 @@ async fn swap_replacement_rechecks_membership_and_expires_related_requests() {
     assert_eq!(p.propose().await.status, 303);
     let observer = get(&t.app, &p.view(), &third_cookie).await;
     assert!(!observer.body.contains("Vendredi libre"));
+    let form = get(&t.app, &p.view(), &t.manager_cookie).await;
+    assert!(form.body.contains("Préparer un remplacement"));
+    for field in ["shiftId", "teamId", "candidateId"] {
+        assert!(form.body.contains(&format!("name=\"{field}\"")))
+    }
     let details = format!("shiftId={}&candidateId={third}&version=1", p.first);
     let suggestion = p.call(&t.manager_cookie, &format!("action=suggest&{details}")).await;
     assert_eq!(suggestion.status, 200);

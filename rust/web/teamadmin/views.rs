@@ -81,6 +81,7 @@ pub(in crate::web) async fn index(
         "Équipes",
         html! {
             a href="/admin"{"Administration"}h1{"Équipes"}
+            @if navigation::current(|p|p.home.permissions.contains("user.manage")&&p.home.permissions.contains("role.manage")).unwrap_or(false){a href="/admin/utilisateurs"{"Attribuer le grade Manager"}}
             section{details open[teams.is_empty()||edit.is_some()]{
                 summary{@if let Some(t)=edit{"Modifier "(&t.name)}@else{"Nouvelle équipe"}}
                 (form(edit,&people))
@@ -99,7 +100,8 @@ pub(in crate::web) async fn index(
                         a href=(format!("{BASE}?modifier={}",t.id)){"Modifier"}
                         a href=(&path){"Gérer les membres"}
                         a href=(format!("{path}/avatar")){"Avatar"}
-                        @if t.active{a href=(format!("{path}/configuration")){"Configurer"}a href=(format!("{path}/organisation")){"Horaires"}}
+                        @if t.active{a href=(format!("{path}/configuration")){"Configurer"}a href=(format!("{path}/organisation")){"Horaires"}
+            a href=(format!("{path}/rotations")){"Groupes de rotation"}}
                     }
                 }
             }
@@ -135,6 +137,7 @@ pub(in crate::web) async fn members(
         "Membres de l’équipe",
         html! {
             a href=(BASE){"Équipes"}h1{(badge(&t))(&t.name)}
+            a href=(format!("{path}/avatar")){"Avatar de l’équipe"}
             p{(t.count)" membres actifs aujourd’hui"}
             form method="get" action=(&path){
                 label{"Nom, adresse ou équipe" input name="q" value=(&search);}
@@ -183,9 +186,13 @@ pub(in crate::web) async fn avatar(
     Ok(pages::layout(
         "Avatar de l’équipe",
         html! {
-            @if scope.all{a href=(BASE){"Équipes"}}@else{a href="/profil"{"Mon profil"}}
-            h1{"Avatar de l’équipe · "(row.try_get::<&str,_>("name")?)}
-            (profile::avatar(&row,true)?)
+            div.team-avatar{
+                @if scope.all{a.back href=(format!("{BASE}/{id}")){(icons::icon("ArrowLeft"))"Équipe "(row.try_get::<&str,_>("name")?)}}@else{a.back href="/profil"{(icons::icon("ArrowLeft"))"Mon profil"}}
+                h1{"Avatar · "(row.try_get::<&str,_>("name")?)}
+                p{"Un repère commun, visible dans les vues d’équipe. Emoji, image et cadrage restent modifiables."}
+                section{(profile::avatar(&row,true,true)?)}
+                @if scope.all{a href=(BASE){"Équipes"}}
+            }
         },
         true,
     ))

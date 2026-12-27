@@ -4,7 +4,74 @@ use maud::{Markup, html};
 use serde::Deserialize;
 use sqlx::{Row, postgres::PgRow};
 
-pub(super) fn avatar(row: &PgRow, team: bool) -> Result<Markup> {
+pub(super) fn portrait(row: &PgRow, team: bool) -> Result<Markup> {
+    let id: String = row.try_get("id")?;
+    let image = row.try_get::<String, _>("kind")? == "IMAGE";
+    let name: String = row.try_get("name")?;
+    let color = row
+        .try_get::<Option<String>, _>("color")?
+        .filter(|s| s.strip_prefix('#').is_some_and(|s| s.len() == 6 && s.bytes().all(|b| b.is_ascii_hexdigit())))
+        .unwrap_or_else(|| "#5B5BD6".into());
+    let emoji = row.try_get::<Option<String>, _>("value")?.filter(|_| !image).unwrap_or_default();
+    let zoom: f64 = row.try_get("avatarZoom")?;
+    let x: i32 = row.try_get("avatarOffsetX")?;
+    let y: i32 = row.try_get("avatarOffsetY")?;
+    let picture = if team { format!("/team-avatars/{id}") } else { format!("/avatars/{id}") };
+    let transform = format!("translate({} {}) scale({zoom}) translate(-50 -50)", 50 + x, 50 + y);
+    Ok(html! {
+                svg width="60" height="60" viewBox="0 0 100 100" aria-hidden="true"{
+                    rect width="100" height="100" fill=(color){}
+                    g transform=(transform){
+                        @if image {image width="100" height="100" preserveAspectRatio="xMidYMid slice" href=(picture){}}
+                        text x="50" y="52" text-anchor="middle" dominant-baseline="central" font-size="72" display=[image.then_some("none")] fill="white" {
+                          @if emoji.is_empty(){(name.chars().next().unwrap_or('T'))}@else{(&emoji)}
+                        }
+                    }
+                }
+    })
+}
+
+// Données du catalogue Unicode Emoji 17 de TEMPO, extraites de unicode-emoji 2.8.0.
+// La licence des données se trouve dans emoji/LICENSE.
+pub(super) async fn catalog() -> impl IntoResponse {
+    (
+        [
+            (header::CONTENT_TYPE, "text/tab-separated-values; charset=utf-8"),
+            (header::CACHE_CONTROL, "public, max-age=86400"),
+        ],
+        include_str!("emoji/catalog.tsv"),
+    )
+}
+fn library() -> Markup {
+    html! {
+        div.library hidden{
+            h3{"Choisir un emoji"}
+            label{"Rechercher" input type="search" placeholder="Nom, mot-clé ou emoji" maxlength="80";}
+            div.groups{
+                button.secondary type="button" data-group="" aria-pressed="true"{"✨ Sélection"}
+                @for (id,name) in include_str!("emoji/groups.tsv").lines().filter_map(|line|line.split_once('\t')){
+                    button.secondary type="button" data-group=(id) aria-pressed="false"{(name)}
+                }
+            }
+            div.selection{
+                @for line in include_str!("emoji/selection.tsv").lines(){
+                    @let mut fields=line.split('\t');
+                    h3{(fields.next().unwrap_or_default())}
+                    p{(fields.next().unwrap_or_default())}
+                    div.faces{@for glyph in fields{
+                        button.secondary type="button" data-emoji=(glyph){(glyph)}
+                    }}
+                }
+            }
+            p.results-count role="status"{}
+            div.results.faces{}
+            button.secondary.more type="button" hidden{"Afficher plus"}
+        }
+    }
+}
+
+pub(super) fn avatar(row: &PgRow, team: bool, expanded: bool) -> Result<Markup> {
+    let avatar = portrait(row, team)?;
     let id: String = row.try_get("id")?;
     let image = row.try_get::<String, _>("kind")? == "IMAGE";
     let name: String = row.try_get("name")?;
@@ -17,50 +84,66 @@ pub(super) fn avatar(row: &PgRow, team: bool) -> Result<Markup> {
     let x: i32 = row.try_get("avatarOffsetX")?;
     let y: i32 = row.try_get("avatarOffsetY")?;
     let action = if team { format!("/profil/equipes/{id}/avatar") } else { "/profil/avatar".into() };
-    let picture = if team { format!("/team-avatars/{id}") } else { format!("/avatars/{id}") };
-    let transform =
-        format!("translate({} {}) scale({zoom}) translate(-50 -50)", 50.0 + x as f64 / 2., 50.0 + y as f64 / 2.);
     Ok(html! {
-        details.avatar{
+        details.avatar open[expanded]{
             summary{
-                svg width="60" height="60" viewBox="0 0 100 100" aria-hidden="true"{
-                    rect width="100" height="100" fill=(color){}
-                    g transform=(transform){
-                        @if image {image width="100" height="100" preserveAspectRatio="xMidYMid slice" href=(picture){}}
-                        @else {text x="50" y="52" text-anchor="middle" dominant-baseline="central" font-size="54" fill="white" {
-                          @if emoji.is_empty(){(name.chars().next().unwrap_or('T'))}@else{(&emoji)}
-                        }}
-                    }
-                }
+                (avatar)
                 (name)
             }
             form method="post" action=(action) enctype="multipart/form-data"{
-                label{"Emoji" input name="emojiValue" maxlength="64" value=(emoji);}
-                button name="action" value="emoji"{"Utiliser cet emoji"}
-                label{"Image · PNG, JPEG, WebP ou GIF, 5 Mo maximum" input type="file" name="avatar" accept="image/png,image/jpeg,image/webp,image/gif";}
-                button name="action" value="image"{"Envoyer l’image"}
-                fieldset{
-                    legend{"Apparence"}
-                    label{"Couleur" input name="color" type="color" value=(color);}
-                    label{"Zoom" input type="range" min="0.7" max="2.5" step="0.01" value=(zoom) name="zoom";}
-                    label{"Position horizontale" input type="range" min="-100" max="100" value=(x) name="offsetX";}
-                    label{"Position verticale" input type="range" min="-100" max="100" value=(y) name="offsetY";}
+                div.studio{
+                    div{
+                        div.preview aria-label="Aperçu de l’avatar. Faites glisser pour le repositionner."{(avatar)}
+                        p{"Glissez pour cadrer"}
+                    }
+                    div.frame-controls{
+                        label{"Zoom " output{((zoom*100.).round() as i32)" %"} input type="range" min="0.7" max="2.5" step="0.01" value=(zoom) name="zoom";}
+                        label{"Horizontal" input type="range" min="-100" max="100" value=(x) name="offsetX";}
+                        label{"Vertical" input type="range" min="-100" max="100" value=(y) name="offsetY";}
+                        button.secondary.recenter type="button" hidden{"Recentrer"}
+                    }
+                }
+                fieldset{legend{"Couleur"}
+                    div.colors hidden{
+                        @for shade in include_str!("emoji/colors.txt").lines(){
+                            button.secondary type="button" data-color=(shade) title=(shade) aria-label=(format!("Couleur {shade}")){
+                                svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"{circle cx="15" cy="15" r="14" fill=(shade){}}
+                            }
+                        }
+                    }
+                    label{"Libre" input name="color" type="color" value=(color);}
                 }
                 button name="action" value="frame"{"Enregistrer le cadrage"}
-                button.secondary name="action" value="reset"{@if team{"Choisir un nouvel emoji au hasard"}@else{"Réinitialiser mon avatar"}}
+                label{"Importer une image · PNG, JPEG, WebP ou GIF animé, 5 Mo maximum" input type="file" name="avatar" accept="image/png,image/jpeg,image/webp,image/gif";}
+                p.image-status role="status"{}
+                button name="action" value="image"{"Envoyer l’image"}
+                button.secondary name="action" value="reset"{@if team{"Réattribuer un emoji"}@else{"Réinitialiser mon avatar"}}
+                label{"Emoji" input name="emojiValue" maxlength="32" value=(emoji);}
+                button name="action" value="emoji"{"Utiliser cet emoji"}
+                (library())
             }
         }
     })
 }
 
-pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<User>>) -> Result<Response> {
+pub(super) async fn page(
+    State(app): State<App>,
+    Extension(u): Extension<Option<User>>,
+    h: HeaderMap,
+) -> Result<Response> {
     let u = match pages::signed(u) {
         Ok(u) => u,
         Err(r) => return Ok(r.into_response()),
     };
     let mut tx = app.config.pool.begin().await?;
     let row=sqlx::query(r#"SELECT id,"identitySource","identitySubjectId","isSuperAdmin",'Mon avatar' AS name,"avatarColor" as color,CASE WHEN "avatarImage" IS NULL THEN 'EMOJI' ELSE 'IMAGE' END AS kind,"avatarEmoji" AS value,
-        "avatarZoom","avatarOffsetX","avatarOffsetY","notifyDecisions","notifyApprovals","notifyReminders" FROM "User" WHERE id=$1 AND "organizationId"=$2"#).bind(&u.id).bind(&u.org).fetch_one(&mut *tx).await?;
+        "avatarZoom","avatarOffsetX","avatarOffsetY","notifyDecisions","notifyApprovals","notifyReminders","calendarView","calendarTeamId",
+        (SELECT name FROM "Team" t WHERE t.id=u."primaryTeamId" AND t."organizationId"=u."organizationId") AS team,
+        (SELECT name FROM "Site" s WHERE s.id=u."siteId" AND s."organizationId"=u."organizationId") AS site,
+        (SELECT name FROM "WorkSchedule" s WHERE s.id=u."workScheduleId" AND s."organizationId"=u."organizationId") AS schedule,
+        (SELECT concat_ws(' ',m."firstName",m."lastName") FROM "User" m WHERE m.id=u."managerId" AND m."organizationId"=u."organizationId" AND m."deletedAt" IS NULL) AS manager,
+        (SELECT string_agg(r.name,', ' ORDER BY a."createdAt",a.id) FROM "UserAclRole" a JOIN "AclRole" r ON r.id=a."roleId" WHERE a."userId"=u.id AND r."organizationId"=u."organizationId") AS roles
+        FROM "User" u WHERE u.id=$1 AND u."organizationId"=$2"#).bind(&u.id).bind(&u.org).fetch_one(&mut *tx).await?;
     let client = app.config.environment == "dev" && app.config.authority == Authority::Client;
     let shared = client
         && row.try_get::<&str, _>("identitySource")? == "shared"
@@ -71,6 +154,16 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
         && !row.try_get::<bool, _>("isSuperAdmin")?;
     let scope = pictures::Scope::load(&mut tx, &u).await?;
     let teams = scope.teams(&mut tx, &u, None).await?;
+    let calendar =
+        calendarpage::preferences(&mut tx, &u, &h, row.try_get("calendarView")?, row.try_get("calendarTeamId")?)
+            .await?;
+    let role = match u.role.as_str() {
+        "ADMIN" => "Administrateur",
+        "MANAGER" => "Manager",
+        "AUDITOR" => "Auditeur",
+        _ => "Employé",
+    };
+    let field = |key: &str| row.try_get::<Option<&str>, _>(key);
     let delegations = delegations::panel(&mut tx, &u, &Default::default(), "").await?;
     tx.commit().await?;
     let notify = [
@@ -81,38 +174,49 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
     Ok(pages::layout(
         "Mon profil",
         html! {
-            h1{"Mon profil"}
-            p{a href="/api/v1/me/export" download{"Télécharger mes données personnelles (.json)"}}
-            section{h2{(&u.first)" "(&u.last)} p{(&u.email)} @if shared{
-                    p{"Votre mot de passe se change dans l’environnement principal."}
-                    form action="/__tempo/environment/prod" method="post"{button{"Aller dans l’environnement principal"}}
-                }@else{a href="/mot-de-passe-provisoire"{"Changer mon mot de passe"}}
-                @if local{
-                    h3{"Rattacher mon identité de l’environnement principal"}
-                    form action="/profil/identite" method="post"{
-                        label{"Identifiant" input type="text" name="login" maxlength="320" minlength="3" required autocomplete="username";}
-                        label{"Mot de passe" input type="password" name="password" maxlength="200" required autocomplete="current-password";}
-                        button{"Rattacher mon compte"}
-                    }
-                }
-                (avatar(&row,false)?)
+            h1{"Profil et préférences"}
+            p{"Personnalisez votre affichage et gardez vos informations à jour."}
+            nav.profile-sections aria-label="Sections du profil"{
+                a href="#profil-apparence"{"Apparence"} a href="#profil-theme"{"Thème et police"}
+                @if !calendar.0.is_empty(){a href="#profil-calendrier"{"Calendrier"}}
+                a href="#profil-informations"{"Informations"} a href="#profil-notifications"{"Notifications"}
+                a href="#profil-donnees"{"Vos données"}
+                @if !delegations.0.is_empty(){a href="#profil-delegations"{"Délégations"}}
+                a href="#profil-securite"{"Sécurité"}
             }
-            (appearance::picker())
-            section{
-                h2{"Anniversaire"}
+            section.profile-card{
+                div.identity{(portrait(&row,false)?) div{h2{(&u.first)" "(&u.last)} p{(&u.email)}} b{(field("roles")?.unwrap_or(role))}}
+                dl{
+                    div{dt{"Équipe"}dd{(field("team")?.unwrap_or("—"))}}
+                    div{dt{"Responsable hiérarchique"}dd{(field("manager")?.unwrap_or("—"))}}
+                    div{dt{"Rythme de travail"}dd{(field("schedule")?.unwrap_or("Temps plein (par défaut)"))}}
+                    div{dt{"Site"}dd{a href="/agences"{(field("site")?.unwrap_or("Sites et agences"))}}}
+                }
+            }
+            section id="profil-apparence"{
+                h2{"Avatar et couleur"}
+                p{"Vos repères dans le calendrier et sur l’accueil."}
+                (avatar(&row,false,true)?)
+            }
+            div id="profil-theme"{(appearance::picker())}
+            (calendar)
+            section id="profil-informations"{
+                h2{"Informations personnelles"}
                 form method="post" action="/profil"{
                     label{"Date de naissance" input type="date" name="birthDate" max=(chrono::Utc::now().with_timezone(&u.zone).date_naive()) value=(u.birth.as_deref().unwrap_or(""));}
                     label{input type="checkbox" name="birthdayVisible" value="true" checked[u.birthday_visible];" Montrer le jour et le mois à mon équipe"}
                     button name="action" value="birthday"{"Enregistrer la date"}
                 }
             }
-            section{h2{"Notifications"}
+            section id="profil-notifications"{h2{"Notifications"}
                 form method="post" action="/profil"{
                     @for (key,label) in notify{label{input type="checkbox" name=(key) value="true" checked[row.try_get::<bool,_>(key)?];" "(label)}}
                     button name="action" value="notifications"{"Enregistrer mes préférences"}
                 }
             }
-            section{
+            section id="profil-donnees"{
+            h2{"Vos données"}
+            p{a href="/api/v1/me/export" download{"Télécharger mes données personnelles (.json)"}}
             h2{"Mon décompte de pointage"}
             form method="get" action="/api/v1/me/attendance-statement"{
                 label{"Du" input type="date" name="from" required;}
@@ -121,7 +225,22 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
             }
         }
         (delegations)
-        @if !teams.is_empty(){section{h2{"Avatars des équipes"} @for team in teams{(avatar(&team,true)?)}}}
+        section id="profil-securite"{
+            h2{"Sécurité"}
+            @if shared{
+                    p{"Votre mot de passe se change dans l’environnement principal."}
+                    form action="/__tempo/environment/prod" method="post"{button{"Aller dans l’environnement principal"}}
+                }@else{h2{"Changer mon mot de passe"} (pages::password_fields())}
+                @if local{
+                    h3{"Rattacher mon identité de l’environnement principal"}
+                    form action="/profil/identite" method="post"{
+                        label{"Identifiant" input type="text" name="login" maxlength="320" minlength="3" required autocomplete="username";}
+                        label{"Mot de passe" input type="password" name="password" maxlength="200" required autocomplete="current-password";}
+                        button{"Rattacher mon compte"}
+                    }
+                }
+        }
+        @if !teams.is_empty(){section{h2{"Avatars des équipes"} @for team in teams{(avatar(&team,true,false)?)}}}
         },
         true,
     ))
@@ -180,4 +299,28 @@ pub(super) async fn save(
     }
     tx.commit().await?;
     Ok(Redirect::to("/profil"))
+}
+
+#[test]
+fn catalog_matches_the_avatar_editor_and_server_validation() {
+    use std::collections::HashSet;
+    let groups =
+        include_str!("emoji/groups.tsv").lines().map(|line| line.split_once('\t').unwrap().0).collect::<HashSet<_>>();
+    let mut glyphs = HashSet::new();
+    for line in include_str!("emoji/catalog.tsv").lines() {
+        let mut fields = line.split('\t');
+        assert!(groups.contains(fields.next().unwrap()));
+        let glyph = fields.next().unwrap();
+        assert!(glyphs.insert(glyph));
+        assert_eq!(crate::people::normalize_avatar_emoji(glyph).unwrap(), glyph);
+        assert!(fields.next().is_some_and(|s| !s.is_empty()));
+        assert!(fields.next().is_some_and(|s| s.contains(&glyph.to_lowercase())));
+        assert_eq!(fields.next(), None);
+    }
+    assert_eq!(glyphs.len(), 3944);
+    for line in include_str!("emoji/selection.tsv").lines() {
+        for glyph in line.split('\t').skip(2) {
+            assert_eq!(crate::people::normalize_avatar_emoji(glyph).unwrap(), glyph);
+        }
+    }
 }

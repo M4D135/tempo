@@ -53,6 +53,16 @@ pub(super) async fn balances_in(
     subject: &str,
     start: chrono::NaiveDate,
 ) -> Result<Vec<Balance>> {
+    balances_of_type(tx, u, subject, start, None).await
+}
+
+pub(super) async fn balances_of_type(
+    tx: &mut sqlx::PgConnection,
+    u: &User,
+    subject: &str,
+    start: chrono::NaiveDate,
+    leave_type: Option<&str>,
+) -> Result<Vec<Balance>> {
     let accounts=sqlx::query_as::<_,(String,String,String,String,String,String,bool,Value)>(r#"
         SELECT t.id,t.code,t.label,t.unit::text,a."periodStart",a."periodEnd",t."requiresBalance",
         COALESCE((SELECT jsonb_agg(entries) FROM (
@@ -61,8 +71,8 @@ pub(super) async fn balances_in(
         FROM "LeaveBalanceAccount" a
         JOIN "User" u ON u.id=a."userId" AND u."organizationId"=$2
         JOIN "LeaveType" t ON t.id=a."leaveTypeId" AND t."organizationId"=$2
-        WHERE u.id=$1 AND t.active AND a."periodStart"=$3 ORDER BY t."sortOrder",t.id"#)
-        .bind(subject).bind(&u.org).bind(start.to_string()).fetch_all(tx).await?;
+        WHERE u.id=$1 AND t.active AND a."periodStart"=$3 AND ($4::text IS NULL OR t.id=$4) ORDER BY t."sortOrder",t.id"#)
+        .bind(subject).bind(&u.org).bind(start.to_string()).bind(leave_type).fetch_all(tx).await?;
     accounts
         .into_iter()
         .map(|(id, code, label, unit, start, end, required, entries)| {

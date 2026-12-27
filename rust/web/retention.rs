@@ -396,6 +396,7 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
     Ok(pages::layout(
         "Rétention",
         html! {
+            a href="/admin"{"Administration"}
             h1{"Conservation des données"}
             section{
                 h2{"Durées en jours"}

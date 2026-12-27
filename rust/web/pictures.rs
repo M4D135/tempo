@@ -27,7 +27,10 @@ pub(super) async fn image(
     path: MatchedPath,
     Path(id): Path<String>,
 ) -> Result<Response> {
-    let u = User::require(u)?;
+    let u = match User::require(u) {
+        Ok(user) => user,
+        Err(Problem(status, ..)) => return Ok(status.into_response()),
+    };
     let (folder, q) = if path.as_str() == "/avatars/{id}" {
         (Folder::Users, r#"SELECT "avatarImage" FROM "User" WHERE id=$1 AND "organizationId"=$2"#)
     } else {

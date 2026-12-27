@@ -588,6 +588,7 @@ pub(super) async fn page(
         "Absences de l’équipe",
         html! {
             h1{"Enregistrer une absence"}
+            a href="/calendrier"{"Calendrier"}
             section{
                 @if people.is_empty(){p{"Aucune personne dans votre périmètre."}}
                 @else if types.is_empty(){p{"Aucun type d’absence disponible."}}

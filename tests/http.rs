@@ -119,6 +119,8 @@ async fn postgres_http() {
     let home = get(&app, "/accueil", &cookie).await;
     assert_eq!(home.status, 200);
     assert!(home.body.contains("&lt;script&gt;") && !home.body.contains("<script>"));
+    assert_eq!(get(&app, "/mot-de-passe-provisoire", &cookie).await.headers[header::LOCATION], "/accueil");
+    assert!(get(&app, "/profil", &cookie).await.body.contains("action=\"/mot-de-passe-provisoire\""));
     let other = login().await.cookie();
     sqlx::query(r#"UPDATE "User" SET "mustChangePassword"=true WHERE id=$1"#).bind(&a).execute(&db).await.unwrap();
     assert_eq!(get(&app, "/api/v1/me", &cookie).await.status, 403);
@@ -329,6 +331,10 @@ async fn access_and_private_reason_audit() {
     let page = format!("/demandes/{a}");
     assert_eq!(get(&app, &endpoint, &other).await.status, 404);
     assert_eq!(get(&app, &endpoint, &third).await.status, 403);
+    let review = format!("/validations/{a}");
+    let card = get(&app, &review, &owner).await;
+    assert!(card.body.contains("Solde disponible") && card.body.contains("Dont réservé"));
+    assert!(card.body.contains("11,5 j") && !card.body.contains("Impact sur l’équipe"));
     let detail = get(&app, &endpoint, &owner).await;
     assert_eq!(detail.status, 200);
     assert_eq!(detail.json()["privateReason"], "raison confidentielle");
@@ -346,6 +352,9 @@ async fn access_and_private_reason_audit() {
     assert_eq!(detail.status, 200);
     assert!(detail.json()["privateReason"].is_null());
     assert_eq!(detail.json()["approvalSteps"][0]["approver"]["id"], reader);
+    let limited = get(&app, &review, &third).await;
+    assert_eq!(limited.status, 200);
+    assert!(!limited.body.contains("Solde disponible") && !limited.body.contains("confidentielle"));
     sqlx::query(r#"UPDATE "ApprovalStep" SET status='OBSOLETE' WHERE id=$1"#).bind(&a).execute(&db).await.unwrap();
     assert_eq!(get(&app, &endpoint, &third).await.status, 403);
     sqlx::query(r#"INSERT INTO "UserPermissionOverride"(id,"userId",permission,effect,"updatedAt") VALUES($1,$1,'request.view.all','ALLOW',now())"#).bind(&reader).execute(&db).await.unwrap();
@@ -353,6 +362,7 @@ async fn access_and_private_reason_audit() {
     let (api, html) = tokio::join!(get(&app, &endpoint, &third), get(&app, &page, &third));
     assert_eq!(api.json()["privateReason"], "raison confidentielle");
     assert!(html.body.contains("raison confidentielle"));
+    assert!(!get(&app, &review, &third).await.body.contains("Solde disponible"));
     let audits=sqlx::query_scalar::<_,Value>(r#"SELECT data FROM "AuditEvent" WHERE "organizationId"=$1 AND action='leave_request.private_reason_read' AND "subjectId"=$2"#)
         .bind(&org).bind(&a).fetch_all(&db).await.unwrap();
     assert_eq!(audits.len(), 1);
@@ -361,6 +371,12 @@ async fn access_and_private_reason_audit() {
     sqlx::query(r#"INSERT INTO "LeaveRequestEvent"(id,"requestId",type,data) VALUES ($1,$1,'transferred_on_offboard','{"fromUserId":"ancien"}')"#)
         .bind(&a).execute(&db).await.unwrap();
     assert!(get(&app, &endpoint, &owner).await.json()["privateReason"].is_null());
+    sqlx::query(r#"INSERT INTO "LeaveRequestEvent"(id,"requestId",type,data) VALUES ($1,$2,'submitted','{"comment":"note de l’ancien titulaire"}')"#)
+        .bind(id()).bind(&a).execute(&db).await.unwrap();
+    let history = get(&app, &page, &owner).await;
+    assert!(history.body.contains("Chronologie") && history.body.contains("Envoyée en pré-validation"));
+    assert!(!history.body.contains("note de l’ancien titulaire"));
+    assert!(!get(&app, &endpoint, &owner).await.body.contains("note de l’ancien titulaire"));
 }
 
 #[tokio::test]
@@ -792,7 +808,10 @@ async fn successive_steps_and_browser_forms() {
     assert!(!list.body.contains("confidentielle"));
     assert!(!get(&t.app, "/validations", &cookie).await.body.contains(&href));
     assert!(!get(&t.app, "/validations", &t.cookie).await.body.contains(&href));
-    assert!(get(&t.app, &href, &t.manager_cookie).await.body.contains(&approval_path));
+    let review = get(&t.app, &href, &t.manager_cookie).await;
+    assert!(review.body.contains(&approval_path));
+    assert!(review.body.contains("Impact sur l’équipe") && review.body.contains("Voir la chronologie complète"));
+    assert!(!review.body.contains("confidentielle"));
     assert_eq!(post(&t.app, &approval_path, &cookie, "action=approve&version=2".into()).await.status, 403);
     assert_eq!(post(&t.app, &approval_path, &t.manager_cookie, "action=approve&version=2".into()).await.status, 303);
     assert_eq!(t.balance().await, (3., -1., 0.));
@@ -1484,6 +1503,7 @@ async fn clock_replay_stale_snapshot_and_historical_access() {
     t.clock_policy().await;
     let path = "/pointage";
     let p = get(&t.app, path, &t.cookie).await;
+    assert!(p.body.contains("Hors service") && p.body.contains("Temps travaillé") && p.body.contains("Durée prévue"));
     let original = hidden(&p, "snapshotToken");
     let form = |kind: &str, event: &str, snapshot: &str| {
         format!("operation=clock&kind={kind}&teamId={}&eventId={event}&snapshotToken={snapshot}", t.org)
@@ -1491,6 +1511,8 @@ async fn clock_replay_stale_snapshot_and_historical_access() {
     let initial = || post(&t.app, path, &t.cookie, form("IN", "a", original));
     let (a, b) = tokio::join!(initial(), initial());
     assert_eq!((a.status, b.status), (303, 303));
+    let active = get(&t.app, path, &t.cookie).await;
+    assert!(active.body.contains("En service") && active.body.matches("data-running-ms").count() == 1);
     let targets = [a.headers[header::LOCATION].to_str().unwrap(), b.headers[header::LOCATION].to_str().unwrap()];
     for label in ["attendance_replayed", "attendance_recorded"] {
         assert_eq!(targets.iter().filter(|v| v.contains(label)).count(), 1);
@@ -1919,6 +1941,10 @@ async fn current_team_scope_clock_and_search() {
     let first = get(&t.app, path, &t.manager_cookie).await;
     assert_eq!(first.status, 200);
     assert!(first.body.contains("Hélène Test"));
+    assert!(first.body.contains("Tous les états") && first.body.contains("Sessions ouvertes ici"));
+    let all = get(&t.app, "/equipe-maintenant?filter=&query=helene", &t.manager_cookie).await;
+    assert!(all.body.contains("Hélène Test"));
+    assert_eq!(get(&t.app, "/equipe-maintenant?filter=inconnu", &t.manager_cookie).await.status, 400);
     let p = get(&t.app, "/pointage", &t.cookie).await;
     let form =
         format!("operation=clock&kind=IN&teamId={}&eventId=a&snapshotToken={}", t.org, hidden(&p, "snapshotToken"));
@@ -2640,6 +2666,8 @@ async fn splitting_concurrent_decisions_and_same_submission() {
     let preview = get(&t.app, url, &t.manager_cookie).await;
     assert_eq!(preview.status, 200);
     assert!(preview.body.contains("Créditer le compte"));
+    assert!(preview.body.contains("Enregistrer la décision"));
+    assert_eq!(preview.body.matches(r#"type="radio" name="decision""#).count(), 2);
     let (a, b) = tokio::join!(t.case_change(url, "CREDIT"), t.case_change(url, "CREDIT"));
     let mut codes = [a.status, b.status];
     codes.sort();
@@ -3392,6 +3420,35 @@ async fn wizard_resumes_draft_without_side_effects_and_rejects_stale_assistance(
 /// Laisser Axum répondre à OPTIONS vérifie les verbes réellement montés,
 /// y compris les routes paramétrées. Aucune connexion à une base ou au réseau.
 #[tokio::test]
+async fn unauthenticated_images_return_empty_responses_without_changing_json_errors() {
+    use axum::{
+        body::{Body, to_bytes},
+        http::Request,
+    };
+    use tower::ServiceExt;
+    let c = config("postgres://127.0.0.1/tempo_rust_test", "10");
+    c.pool.close().await;
+    let app = router(c);
+    for path in ["/avatars/example-123", "/team-avatars/example-123"] {
+        for accept in ["image/*", "text/html", "*/*"] {
+            let req = Request::builder()
+                .uri(path)
+                .header(header::HOST, "localhost:3000")
+                .header(header::ACCEPT, accept)
+                .body(Body::empty())
+                .unwrap();
+            let response = app.clone().oneshot(req).await.unwrap();
+            assert_eq!(response.status(), 401, "{path} {accept}");
+            assert!(!response.headers().contains_key(header::CONTENT_TYPE));
+            assert!(to_bytes(response.into_body(), 0).await.unwrap().is_empty());
+        }
+    }
+    let me = get(&app, "/api/v1/me", "").await;
+    assert_eq!(me.status, 401);
+    assert_eq!(me.headers[header::CONTENT_TYPE], "application/problem+json; charset=utf-8");
+}
+
+#[tokio::test]
 async fn historical_routes_and_methods() {
     use axum::{body::Body, http::Request};
     use tower::ServiceExt;
@@ -3412,4 +3469,64 @@ async fn historical_routes_and_methods() {
             }
         }
     }
+}
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn browser_navigation_does_not_change_permissions_or_api_responses() {
+    use axum::{body::Body, http::Request};
+    use tower::ServiceExt;
+    let t = LeaveCase::new().await;
+    let visit = |path: &str, cookie: &str| {
+        let req = Request::builder()
+            .uri(path)
+            .header(header::COOKIE, cookie)
+            .header(header::ACCEPT, "text/html,application/xhtml+xml")
+            .body(Body::empty())
+            .unwrap();
+        t.app.clone().oneshot(req)
+    };
+    let restricted = visit("/admin/utilisateurs", &t.cookie).await.unwrap();
+    assert_eq!(restricted.status(), 307);
+    assert_eq!(restricted.headers()[header::LOCATION], "/accueil");
+    let anonymous = visit("/admin/droits", "").await.unwrap();
+    assert_eq!(anonymous.status(), 307);
+    assert_eq!(anonymous.headers()[header::LOCATION], "/login");
+    let connected = visit("/login", &t.cookie).await.unwrap();
+    assert_eq!(connected.status(), 307);
+    assert_eq!(connected.headers()[header::LOCATION], "/accueil");
+    assert_eq!(visit("/api/v1/me", "").await.unwrap().status(), 401);
+    assert_eq!(get(&t.app, "/admin/utilisateurs", &t.cookie).await.status, 403);
+    let response = post(&t.app, "/profil/navigation", &t.cookie, "action=fold&sidebar=collapsed".into()).await;
+    assert_eq!(response.status, 200);
+    assert_eq!(response.headers.get_all(header::SET_COOKIE).iter().count(), 1);
+    let folded = format!("{}; {}", t.cookie, response.cookie());
+    let home = get(&t.app, "/accueil", &folded).await;
+    assert!(home.body.contains("data-collapsed=\"true\""));
+    assert!(home.body.contains("id=\"account-panel\"") && home.body.contains("id=\"fullscreen\""));
+    assert_eq!(post(&t.app, "/profil/navigation", &t.cookie, "action=fold&sidebar=other".into()).await.status, 422);
+}
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn shared_calendar_settings_and_palette_persist_for_the_signed_in_user() {
+    let t = LeaveCase::new().await;
+    let r = get(&t.app, "/profil", &t.cookie).await;
+    assert!(r.body.contains("id=\"profil-calendrier\"") && r.body.contains("id=\"profil-securite\""));
+    assert_eq!(r.body.matches("class=\"swatch\" data-theme=").count(), 35);
+    assert_eq!(r.body.matches("class=\"swatch\" data-font=").count(), 8);
+    let r = post(&t.app, "/profil/apparence", &t.cookie, "theme=ocean&police=mono".into()).await;
+    assert_eq!(r.status, 303);
+    assert_eq!(r.headers.get_all(header::SET_COOKIE).iter().count(), 2);
+    let r = post(
+        &t.app,
+        "/calendrier",
+        &t.cookie,
+        format!("retour=profil&affichage=compact&periode=semaine&equipe={}", t.org),
+    )
+    .await;
+    assert_eq!(r.status, 303);
+    assert_eq!(r.headers[header::LOCATION], "/profil#profil-calendrier");
+    let r = get(&t.app, "/profil", &t.cookie).await;
+    assert!(r.body.contains("value=\"compact\" selected") && r.body.contains("value=\"semaine\" selected"));
 }

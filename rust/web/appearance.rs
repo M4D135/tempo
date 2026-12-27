@@ -77,19 +77,21 @@ pub(super) fn picker() -> Markup {
     let style = current();
     html! {
         section id="apparence"{
-            h2{"Apparence"}
-            form method="post" action="/profil/apparence"{
-                @for (id,title,items,selected) in [("theme","Thème de couleur",COLORS,style.color),("police","Police de l’interface",FONTS,style.font)]{
-                    label{(title)
-                        select name=(id){
-                            @for (key,label) in items{
-                                option value=(key) selected[*key==selected]{(label)}
-                            }
+            h2{"Thème et police"}
+            p{"Les réglages s’appliquent à ce navigateur. Utilisez le bouton dans l’en-tête pour passer du mode clair au mode sombre."}
+            @for (id,title,items,selected) in [("theme","Couleurs",COLORS,style.color),("police","Police",FONTS,style.font)]{
+                h3{(title)}
+                form.palettes method="post" action="/profil/apparence"{
+                    @if id=="theme"{input type="hidden" name="police" value=(style.font);}
+                    @else{input type="hidden" name="theme" value=(style.color);}
+                    @for (key,label) in items{
+                        button.secondary name=(id) value=(key) aria-pressed=(*key==selected){
+                            @if id=="theme"{span.swatch data-theme=(key) aria-hidden="true"{}}
+                            @else{span.swatch data-font=(key) aria-hidden="true"{"Aa"}}
+                            (label) @if *key==selected{small{"Actif"}}
                         }
                     }
                 }
-                p{"Les réglages s’appliquent à ce navigateur. Utilisez le bouton dans l’en-tête pour passer du mode clair au mode sombre."}
-                button{"Enregistrer l’apparence"}
             }
         }
     }

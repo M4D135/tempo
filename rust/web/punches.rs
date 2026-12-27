@@ -236,16 +236,35 @@ pub(super) fn duration(millis: i64) -> String {
     let m = millis / 60000;
     format!("{} h {:02}", m / 60, m % 60)
 }
-fn clock_panel(c: &CurrentClock, result: Option<&str>) -> Markup {
+fn clock_panel(c: &CurrentClock, result: Option<&str>, viewed: &str) -> Markup {
     use crate::attendance::AttendanceState::*;
+    let local_time = |s: &str| {
+        DateTime::parse_from_rfc3339(s)
+            .map(|d| local(d.timestamp_millis(), &c.time_zone, "%d/%m/%Y à %H h %M"))
+            .unwrap_or_default()
+    };
+    let day = c.work_date.parse().map(home::long_date).unwrap_or_else(|_| pages::date_fr(&c.work_date));
+    let url = format!("/pointage?teamId={}", url_encode(&c.team_id));
+    let (label, hint) = match c.state {
+        Working => ("En service", "Vous pouvez commencer une pause ou terminer votre service."),
+        Break => ("En pause", "Reprenez votre service ou enregistrez votre sortie."),
+        Outside => ("Hors service", "Votre prochaine entrée démarrera un service."),
+    };
     html! {section.clock aria-label="Ma badgeuse" id="clock"{
+        a.refresh-clock href=(&url) aria-label="Actualiser" title="Actualiser"{(icons::icon("RefreshCw"))}
+        small{(icons::icon("Clock3"))" Pointer maintenant"}
+        h2{(c.team_name)}
         p role="status" id="clock-status"{@if result==Some("attendance_replayed"){"Confirmé par le serveur. Pointage déjà reçu, aucun doublon."}@else if result==Some("attendance_recorded"){"Confirmé par le serveur."}}
-        strong class=(match c.state{Working=>"present",Break=>"tentative",Outside=>"outside"}){
-          (match c.state{Working=>"En service",Break=>"En pause",Outside if c.last_point.is_some()=>"Service terminé",Outside=>"Pas encore d’entrée"})
+        strong class=(match c.state{Working=>"present",Break=>"tentative",Outside=>"outside"}){(label)}
+        p{"Journée de service du " strong{(day)}"."}
+        @if c.disabled_reason.is_none(){p{(hint)}}
+        @if let Some(point)=&c.last_point{
+            p.meta{"Dernière action · "(kind_label(text(point,"kind")))" le "(local_time(text(point,"at")))}
+        }@else{p.meta{"Aucune action enregistrée pour cette journée."}}
+        @if viewed!=c.work_date{
+            p.clock-info{"Vous consultez la journée du "(pages::date_fr(viewed))" plus bas. Les boutons de pointage enregistrent l’heure actuelle sur la journée de service du "(pages::date_fr(&c.work_date))"."}
         }
-        h2{(c.team_name)" · "(pages::date_fr(&c.work_date))}
-        p{(duration(c.worked_milliseconds))" travaillées · "(duration(c.break_milliseconds))" de pause"}
-        @if let Some(reason)=&c.disabled_reason {p{(reason)}}
+        @if let Some(reason)=&c.disabled_reason {p.clock-info{(reason)}}
         @if let Some(other)=&c.open_in_other_team{a href=(format!("/pointage?teamId={}",url_encode(text(other,"id")))){(text(other,"name"))}}
         @if c.stale_session.is_some(){p role="alert"{"Une journée précédente reste ouverte. Vérifiez votre heure de sortie."}}
         @if !c.allowed_kinds.is_empty(){
@@ -261,6 +280,27 @@ fn clock_panel(c: &CurrentClock, result: Option<&str>) -> Markup {
             }
             button type="button" id="replay" hidden{"Vérifier et réessayer la même action"}
             a id="reload-clock" href={"/pointage?teamId="(url_encode(&c.team_id))} hidden{"Actualiser ma badgeuse"}
+        }
+        div.clock-stats{
+            div{span{"Temps travaillé"}
+                strong data-running-ms=[(c.state==Working).then_some(c.worked_milliseconds)]{(duration(c.worked_milliseconds))" min"}
+                span{(if c.state==Outside{"Enregistré pour la journée"}else{"Provisoire · service en cours"})}
+            }
+            div{span{"Pauses"}
+                strong data-running-ms=[(c.state==Break).then_some(c.break_milliseconds)]{(duration(c.break_milliseconds))" min"}
+                span{(if c.state==Break{"Provisoire · pause en cours"}else{"Pauses enregistrées"})}
+            }
+            div{span{"Durée prévue"}
+                strong{@if let Some(m)=c.expected["expectedMinutes"].as_f64(){(duration((m*60000.) as i64))" min"}@else{"Non publiée"}}
+                span{"Planning publié, absences déduites"}
+            }
+        }
+        p id="clock-stale" role="status" hidden{"La dernière lecture date de plus d’une minute. Les estimations sont arrêtées. Actualisez pour vérifier votre état."}
+        @if let (Some(a),Some(b))=(c.expected["plannedStartAt"].as_str(),c.expected["plannedEndAt"].as_str()){
+            p{"Service prévu du "(local_time(a))" au "(local_time(b))}
+        }
+        div.calbar{p.meta{"Heure du serveur · fuseau "(c.time_zone)" · lecture le " time datetime=(&c.server_now){(local_time(&c.server_now))}}
+            a href={(&url)"&date="(c.work_date)"#journee"}{"Voir cette journée"}
         }
     }}
 }
@@ -385,25 +425,28 @@ pub(super) async fn page(
         "Pointage",
         html! {
             h1 tabindex="-1"{"Badgeuse"}
+            p{"Votre service, vos pauses et votre journée. Chaque action est confirmée avec l’heure du serveur."}
             @if let Some(note)=navigation::current(|p|p.privacy.clone()){(note)}
             @if let Some(message)=match q.result.as_deref(){Some("attendance_recorded")=>Some("Pointage enregistré."),Some("attendance_replayed")=>Some("Ce pointage a déjà été enregistré."),Some("saved")=>Some("Modification enregistrée."),_=>None}{
                 p role="status"{(message)}
             }
             @if team.is_empty(){p{"Aucune équipe disponible."}}@else{
-                form.calfilters aria-label="Choisir mon équipe" method="get" action="/pointage"{
+                @let personal=clock.is_some() && !manage && list(&s,"people").is_empty();
+                form.calfilters.clock-filter aria-label="Choisir mon équipe" method="get" action="/pointage"{
                     label{"Équipe" select name="teamId"{@for t in list(&s,"teams"){option value=(text(t,"id")) selected[t["id"]==team]{(text(t,"name"))}}}}
-                    label{"Jour" input type="date" name="date" value=(date) required;}
+                    @if !personal{label{"Jour" input type="date" name="date" value=(date) required;}}
                     @if !team_view && !list(&s,"people").is_empty(){
                         label{"Personne" select name="userId"{
                             option value=(u.id) selected[own]{"Moi"}
                             @for p in list(&s,"people"){@if p["id"]!=u.id{option value=(text(p,"id")) selected[p["id"]==s["userId"]]{(text(p,"firstName"))" "(text(p,"lastName"))}}}
                         }}
                     }
-                    button{"Afficher"}
+                    button.secondary{(if personal{"Choisir"}else{"Afficher"})}
                     @if manage{button.secondary name="vue" value="equipe"{"Vue équipe"}}
                 }
-                div.calbar{
-                    a href=(format!("/pointage/bilan?teamId={}&date={}",url_encode(team),date)){"Bilan du pointage"}
+                div.calbar.clock-links{
+                    @if clock.is_none(){a href=(person_link(team,date,text(&s,"userId"))){"Voir cette journée"}}
+                    a href=(format!("/pointage/bilan?teamId={}&date={}",url_encode(team),date)){"Bilan par semaine ou par mois"}
                     @if manage {
                         a href=(format!("/equipe-maintenant?teamId={}",url_encode(team))){"Suivi d’équipe"}
                         a href=(format!("/admin/badgeuses?teamId={}",url_encode(team))){"Régler la badgeuse"}
@@ -421,8 +464,17 @@ pub(super) async fn page(
                         }}
                     }
                 }@else{
-                    @if let Some(c)=clock{(clock_panel(&c,q.result.as_deref()))}
-                    (day_panel(&s,own))
+                    @if let Some(c)=clock{(clock_panel(&c,q.result.as_deref(),date))}
+                    div id="journee"{
+                        @if personal{
+                            form.calfilters.clock-filter method="get" action="/pointage"{
+                                input type="hidden" name="teamId" value=(team);
+                                label{"Journée à consulter" input type="date" name="date" value=(date) required;}
+                                button.secondary{"Afficher"}
+                            }
+                        }
+                        (day_panel(&s,own))
+                    }
                 }
             }
         },
@@ -510,7 +562,10 @@ pub(in crate::web) async fn content(
         history.push((r, label));
     }
     Ok(html! {
-        @if standalone{h1{"Badgeuses"}}
+        @if standalone{
+            a href="/admin"{"Administration"}h1{"Paramètres de la badgeuse"}
+            a href=(format!("/equipe-maintenant?teamId={}",url_encode(&team.id))){"Suivi d’équipe"}
+        }
         @if result.as_deref()==Some("policy"){p role="status"{"Paramètres enregistrés."}}
         form method="get" action="/admin/badgeuses"{
             label{"Équipe" select name="teamId"{@for t in &teams{option value=(t.id) selected[t.id==team.id]{(t.name)}}}}

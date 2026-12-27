@@ -218,8 +218,16 @@ async fn editor(
         return Err(Problem::denied("Vous ne pouvez pas créer de demande."));
     }
     let (assist, panel) = prepare::panel(c, u, d, edit.map(|e| e.0)).await?;
-    let types = sqlx::query_as::<_, (String, String)>(
-        r#"SELECT id,label FROM "LeaveType" WHERE "organizationId"=$1 AND active ORDER BY label,id"#,
+    let today = chrono::Utc::now().with_timezone(&u.zone).date_naive();
+    let period = crate::period::Period::parse(&u.settings);
+    let (begin, end) = period.bounds(period.year(today)).map_err(|_| Problem::internal())?;
+    let balances = if acl::permissions(c, u).await?.contains("balance.view.self") && !edit.is_some_and(|e| e.2) {
+        api::balances_for(c, u, &u.id, begin).await?
+    } else {
+        Vec::new()
+    };
+    let types = sqlx::query_as::<_, (String, String,String,String)>(
+        r#"SELECT id,label,code,color FROM "LeaveType" WHERE "organizationId"=$1 AND active ORDER BY "sortOrder",label,id"#,
     )
     .bind(&u.org)
     .fetch_all(&c.pool)
@@ -246,8 +254,9 @@ async fn editor(
     Ok(pages::layout(
         title,
         html! {
-            a href="/mes-conges"{"Retour à mes congés"}
             h1{(title)}
+            p{"Tempo prépare le planning d’équipe. La décision définitive reste enregistrée dans l’outil officiel RH."}
+            @if !balances.is_empty(){p.wizard-period{"Soldes de l’exercice du "(home::short_date(begin))" au "(home::short_date(end))". Montants indicatifs selon les règles paramétrées."}}
             @if let Some(detail)=error{p.error role="alert"{(detail)}}
             @if types.is_empty(){p{"Aucun type d’absence actif."}}@else{
                 form id="wizard" data-exclude=(edit.map(|e|e.0).unwrap_or_default()) data-initial=(if error.is_some(){2}else if d.command.is_some(){3}else{1}) method="post" action=(action){
@@ -256,14 +265,27 @@ async fn editor(
                      @if transferred{p{"Demande transférée. Les textes de l’auteur restent masqués. Les champs laissés vides seront conservés."}}
                     }
                     div id="steps" hidden aria-label="Progression de la demande"{
-                        @for (i,label) in ["Type","Dates","Équipe","Détails","Envoi"].into_iter().enumerate(){
+                        @for (i,label) in ["Type","Dates","Équipe","Détails","Récapitulatif"].into_iter().enumerate(){
                             button.secondary type="button" data-go=(i+1){(label)}
                         }
                     }
                     section data-step="1"{
-                        h2 tabindex="-1"{"Étape 1 sur 5 · Type d’absence"}
+                        h2 tabindex="-1"{"Étape 1 sur 5 : Type"}
                         div.cards{
-                            @for (id,name) in types{label.choice{input type="radio" name="leaveTypeId" value=(id) checked[id==d.leave_type_id] required;span{(name)}}}
+                            @for (id,name,code,color) in types{
+                                @let tint=if color.len()==7 && color.starts_with('#') && color[1..].bytes().all(|c|c.is_ascii_hexdigit()){color.as_str()}else{"#5457d6"};
+                                label.choice{
+                                    input type="radio" name="leaveTypeId" value=(id) checked[id==d.leave_type_id] required;
+                                    span{(name)}
+                                    svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true"{
+                                        rect width="36" height="36" rx="10" fill=(tint) fill-opacity=".16"{}
+                                        text x="18" y="23" text-anchor="middle" fill=(tint){(code.chars().take(2).collect::<String>())}
+                                    }
+                                    @if let Some(b)=balances.iter().find(|b|b.required&&b.leave_type.id==id){
+                                        small{(b.summary.available.to_string().replace('.',",")) (if b.leave_type.unit=="DAYS"{" j"}else{" h"})" disponibles"}
+                                    }
+                                }
+                            }
                         }
                     }
                     section data-step="2"{
@@ -310,6 +332,7 @@ async fn editor(
                     div.actions{
                         button.secondary type="button" id="prev" hidden{"Retour"}
                         button type="button" id="next" hidden{"Continuer"}
+                        a href="/mes-conges"{"Retour à mes congés"}
                         button.secondary type="submit" name="command" value="save" id="save-later"{"Enregistrer et reprendre plus tard"}
                     }
                 }

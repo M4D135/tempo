@@ -220,9 +220,11 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
     Ok(pages::layout(
         "Types et politiques",
         html! {
-            a href="/admin"{"Administration"}h1{"Types d’absence et politiques"}
+            a href="/admin"{"Administration"}h1{"Types d’absence & politiques"}
+            p{"Chaque règle est configurable. Vérifiez les paramètres de chaque type d’absence avant de les utiliser."}
             @if edit{
-                details{summary{"Nouveau type"}(form(&Value::Null,&Value::Null,true))}
+                p{"Le catalogue des congés familiaux ajoute les types manquants avec leur durée maximale, sans modifier les types existants."}
+                details open{summary{"Nouveau type"}(form(&Value::Null,&Value::Null,true))}
                 details{summary{"Catalogue des congés familiaux"}p{"Référence du "(FAMILY_LEAVE_VERIFIED_ON)". Les types manquants seront ajoutés et les plafonds inférieurs relevés."}
                     ul{@for e in FAMILY_LEAVE_CATALOG{li{(e.code)" · "(e.label)" · "(e.max_days)" j"}}}
                     form method="post" action=(PATH){button name="action" value="family"{"Charger le catalogue"}}

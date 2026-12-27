@@ -22,7 +22,9 @@ fn scheme(document: &Document, button: &Element, dark: bool) -> Result {
     let color = if dark { "dark" } else { "light" };
     root.set_attribute("data-scheme", color)?;
     button.set_attribute("aria-label", if dark { "Passer en mode clair" } else { "Passer en mode sombre" })?;
-    button.set_text_content(Some(if dark { "☀" } else { "☾" }));
+    if button.query_selector("svg")?.is_none() {
+        button.set_text_content(Some(if dark { "☀" } else { "☾" }));
+    }
     button.remove_attribute("hidden")?;
     let images = document.query_selector_all("img[data-capture]")?;
     for n in 0..images.length() {
@@ -59,18 +61,21 @@ pub fn start() -> Result {
             Ok(())
         })?;
     }
-    for (name, attribute) in [("theme", "data-theme"), ("police", "data-font")] {
-        if let Some(select) = document.query_selector(&format!("#apparence select[name={name}]"))? {
-            let html = root.clone();
-            let input = select.clone().dyn_into::<web_sys::HtmlSelectElement>()?;
-            listen(&select, "change", move |_: Event| html.set_attribute(attribute, &input.value()))?;
-        }
-    }
     if let Some(trigger) = document.query_selector(".mobilebar button")? {
         let more = element(&document, "more-nav")?.dyn_into::<web_sys::HtmlDialogElement>()?;
-        listen(&trigger, "click", move |_: Event| more.show_modal())?;
+        let expanded = trigger.clone();
+        let collapsed = trigger.clone();
+        listen(&more, "close", move |_: Event| collapsed.set_attribute("aria-expanded", "false"))?;
+        listen(&trigger, "click", move |_: Event| {
+            more.show_modal()?;
+            expanded.set_attribute("aria-expanded", "true")
+        })?;
     }
+    shell::setup(&document)?;
     forms::setup(&document)?;
+    imports::setup(&document)?;
+    settings::setup(&document)?;
+    studio::setup(&document)?;
     shorten::setup(&document)?;
     clock::setup(&document)?;
     wizard::setup(&document)?;
@@ -81,8 +86,12 @@ pub fn start() -> Result {
 mod calendar;
 mod clock;
 mod forms;
+mod imports;
 mod palette;
+mod settings;
+mod shell;
 mod shorten;
+mod studio;
 mod wizard;
 fn element(doc: &Document, id: &str) -> Result<Element> {
     doc.get_element_by_id(id).ok_or(JsValue::NULL)
