@@ -345,8 +345,8 @@ main>.auth.signup h1{margin-top:0}
 #wizard #steps button{min-height:1.75rem;background:none;color:var(--muted);font-size:.75rem;line-height:1rem;margin:0;padding:.375rem .625rem;border:0;white-space:nowrap;flex:none;font-weight:500}
 #wizard #steps [aria-current=step]{background:var(--soft);color:var(--accent);border-radius:2rem}
 #wizard #steps button:disabled{opacity:1}
-.presets:not([hidden]),.members-tools:not([hidden]){margin:1rem 0;padding:1rem;background:var(--soft);border:1px solid var(--edge);border-radius:1rem}
-.presets button,.members-tools button{margin:.25rem .4rem .25rem 0}
+.presets:not([hidden]){margin:1rem 0;padding:1rem;background:var(--soft);border:1px solid var(--edge);border-radius:1rem}
+.presets button{margin:.25rem .4rem .25rem 0}
 .presets p:empty{display:none}
 .rotation .member[hidden]{display:none}
 .position-settings input[type=number]:required:invalid{border:2px solid var(--warning)}
@@ -631,6 +631,8 @@ a.back,.leave-impact h2{display:inline-flex;align-items:center;gap:.45rem;color:
 .connected main .public-text>.text-heading+p,.connected main .public-text form label{margin:1rem 0 0;line-height:1.25rem}
 .connected main .public-text textarea{display:block;font:400 .875rem/1.625 ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;padding:.625rem .875rem;margin:.75rem 0 0}
 .public-text textarea::placeholder{color:var(--faint)}
+.connected main .public-text p.meta{font-size:.75rem;line-height:1rem;margin:1.1875rem 0 .75rem;color:var(--muted)}
+.connected main .public-text button:not(.secondary){margin:0;min-height:2.5rem;padding:0 1rem;font-weight:600;line-height:1.25rem}
 .team-avatar section{margin-bottom:1.25rem}
 .team-avatar details.avatar>summary{display:none}
 .team-avatar details.avatar,.team-avatar details.avatar>form{margin:0}
@@ -684,8 +686,8 @@ a.back,.leave-impact h2{display:inline-flex;align-items:center;gap:.45rem;color:
 .school-holidays .info-panel strong{font-weight:600}
 .connected .school-holidays .info-panel p{margin:.25rem 0 0;line-height:1.425rem;color:inherit}
 .connected .school-add{display:flex;align-items:center;gap:.625rem;flex-wrap:wrap;margin:0 0 1rem}
-.connected .school-add input{flex:1 0 9rem;min-width:0;width:10.45rem;max-width:100%;margin:0;height:2.5rem;padding:0 .75rem;font-size:1rem}
-.connected .school-add input[type=date]{flex:0 1 10.45rem}
+.connected .school-add input{flex:1 0 9rem;min-width:0;width:10.4375rem;max-width:100%;margin:0;height:2.5rem;padding:0 .75rem;font-size:1rem}
+.connected .school-add input[type=date]{flex:0 1 10.4375rem}
 .connected .school-add:invalid button{opacity:.55}
 .connected .school-periods{margin:0;list-style:none;padding:0;border:1px solid var(--edge);border-radius:11px}
 .school-periods li{display:flex;align-items:center;gap:.75rem;min-height:3.25rem;box-sizing:content-box;margin:0;padding:0 .875rem}
@@ -693,14 +695,16 @@ a.back,.leave-impact h2{display:inline-flex;align-items:center;gap:.45rem;color:
 .school-periods li .glyph,.school-years .glyph,.school-add .glyph{width:1rem;height:1rem}
 .school-periods li .glyph,.school-periods p span{color:var(--muted)}
 .connected main .school-periods li p{margin:0 auto 0 0;color:var(--ink);min-width:0;overflow-wrap:anywhere;line-height:1.25rem}
-.school-periods li small{font-size:.625rem;letter-spacing:normal;text-transform:none;color:var(--muted);font-weight:400}
+.school-periods p{font-weight:500}
+.school-periods p span{font-weight:400}
+.school-periods li small{font-size:.65rem;line-height:1.5;letter-spacing:normal;text-transform:none;color:var(--muted);font-weight:400}
 .connected .school-periods form,.connected .school-periods button{margin:0}
-.connected .school-periods button.secondary{border:0;background:transparent;box-shadow:none;padding:.25rem;min-height:2rem;width:2rem}
+.connected .school-periods button.secondary{display:inline-flex;align-items:center;justify-content:center;border:0;background:transparent;box-shadow:none;padding:.25rem;min-height:2rem;width:2rem}
 .connected .school-periods button:hover .glyph{color:var(--danger)}
 @media(max-width:40rem){.connected .school-add input,.connected .school-add input[type=date]{flex:1 1 100%}}
 .school-years{display:flex;flex-wrap:wrap;align-items:end;gap:.625rem;margin-block:1rem}
 .connected .school-years :is(form,label){margin:0}
-.connected .school-years label{font-size:.75rem;font-weight:400;color:var(--muted);line-height:1rem}
+.connected .school-years label{font-size:.75rem;font-weight:500;color:var(--muted);line-height:1rem}
 .connected .school-years select{font-size:1rem;min-width:100%;width:auto;color:var(--ink);font-weight:400;padding:0 .75rem;margin:.25rem 0 0;height:2.5rem}
 .connected :is(.school-years,.school-add,.scope,.identity-state,.profile-buttons) button.secondary{display:inline-flex;justify-content:center;align-items:center;gap:.5rem;margin:0;padding:.5rem 1rem;min-height:2.5rem;color:var(--ink);font-weight:600;font-size:.875rem;line-height:1.25rem;border-color:color-mix(in srgb,var(--ink) 12%,var(--edge))}
 .connected :is(.school-years,.school-add,.scope,.identity-state,.profile-buttons) button.secondary:hover{border-color:var(--faint)}
@@ -926,7 +930,7 @@ main:has(>.missing){width:min(100%,28rem)}
 .rotation-links a,.rotation-summary a[href="#rotation-create"]{display:inline-flex;align-items:center;gap:.5rem;border-radius:.75rem;min-height:2.5rem;padding:.5rem 1rem;background:var(--paper);border:1px solid var(--edge);color:var(--ink)}
 .rotation-links a:first-child{background:var(--soft);color:var(--accent);border-color:color-mix(in oklab,var(--button) 25%,transparent)}
 .rotation-links a{font-size:.875rem;line-height:1.25rem}
-.rotation-links a:not(:first-child){padding-inline:.9375rem}
+.rotation-links:not(:has(+.rotation-summary)) a:not(:first-child){padding-inline:.9375rem}
 .rotation-summary a[href="#rotation-create"]{margin:.75rem 0 1.75rem;font-weight:600;line-height:1.25rem;box-shadow:0 1px 2px rgb(22 24 29/.1)}
 .rotation-summary a[href="#rotation-create"] svg{width:1rem;height:1rem}
 .connected main :is(.rotation-summary,#rotation-create) h2{display:flex;align-items:center;gap:.5rem;font-size:1.125rem;line-height:1.75rem;margin:0}
@@ -935,8 +939,7 @@ main:has(>.missing){width:min(100%,28rem)}
 #rotation-create{margin-top:1.5rem}
 #rotation-create h2 svg{color:var(--accent);width:1.25rem;height:1.25rem}
 #rotation-create .rotation>label:first-child,#rotation-create .members-tools label{line-height:1.25rem;font-weight:400;margin:0;min-width:0}
-#rotation-create :is(input[name=name],input[type=search]){height:2.75rem;margin-top:.375rem;padding:0 .75rem}
-#rotation-create .members-tools label{flex:1 1 43%}
+#rotation-create :is(input[name=name],input[type=search]){height:2.75rem;margin-top:.375rem;padding:0 .75rem;font-size:.875rem}
 #rotation-create form{margin-top:1.25rem}
 .rotation fieldset{margin:0;border:none;padding:0;min-width:0}
 .connected main section.banner-switch{padding:1.25rem 1.25rem 2rem}
@@ -1709,9 +1712,9 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 @media(max-width:39.99rem){.role-calendar{flex-direction:column;align-items:start}.role-calendar button{margin:0}}
 .permission-account svg rect{fill-opacity:.3}
 .connected main .tasks-explanation{line-height:1.25rem;margin:0 0 1.25rem}
-.connected main .task-refresh{display:inline-block;text-decoration:underline;color:var(--ink);font-weight:400}
-.connected main .tasks-warning{display:flex;gap:.75rem;align-items:start;margin:1.25rem 0;padding:1rem;background:var(--warning-soft);border-radius:.875rem;line-height:1.25rem;color:var(--ink);border:1px solid color-mix(in srgb,var(--warning) 20%,transparent)}
-.tasks-warning .glyph{color:var(--warning)}
+.connected main .task-refresh{display:block;width:fit-content;padding-top:.125rem;line-height:1.25rem;text-decoration:underline;color:var(--ink);font-weight:400}
+.connected main .tasks-warning{display:flex;gap:.75rem;align-items:start;margin:1.25rem 0;padding:1rem;background:var(--warning-soft);border-radius:11px;line-height:1.625;color:var(--ink);border:1px solid color-mix(in oklab,var(--warning) 20%,transparent)}
+.tasks-warning .glyph{flex:none;margin-top:.125rem;width:1.25rem;height:1.25rem;color:var(--warning)}
 
 /* Navigation du pilotage et du calendrier */
 @media(min-width:64rem){
@@ -1941,10 +1944,22 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 .calendar-days .day .birthday{color:light-dark(#9a6200,#ffc35c)}
 .calendar-blocks{display:grid;gap:1.25rem;padding:.75rem}
 .calendar-blocks>div{min-width:0}
-.calendar-blocks.year .day{min-height:3rem}
+.calendar-month-title{display:flex;align-items:center;justify-content:space-between;margin-bottom:.5rem}
+.connected main .calendar-month-title h3{margin:0;font-size:.875rem;line-height:1.25rem;font-weight:600;letter-spacing:normal}
+.calendar-month-title h3::first-letter{text-transform:uppercase}
+.calendar-month-title h3 span{color:var(--muted);font-weight:400}
+.calendar-month-title>span{font-size:.65rem;color:var(--faint)}
+.fullmonth .calendar-blocks:not(.year) .calendar-days .day{min-height:7rem}
+.calendar-blocks.year{gap:1rem}
+.calendar-blocks.year .calendar-days{gap:1px;background:var(--edge)}
+.calendar-blocks.year .calendar-days .blank{min-height:2.25rem;border:none}
+.connected main .calendar-blocks.year .calendar-days a.day{width:auto;height:2.25rem;min-height:0;gap:.125rem;align-items:center;justify-content:center;border:1px solid transparent;border-radius:3px;padding:0;background:var(--paper);font-size:.6rem;line-height:1;font-weight:400;font-variant-numeric:tabular-nums;color:var(--ink)}
+.connected main .calendar-blocks.year a.day:is(.weekend,.holiday){background:color-mix(in oklab,var(--sunken) 60%,transparent)}
+.connected main .calendar-blocks.year a.day.with-absences{font-weight:600;color:var(--danger);background:color-mix(in oklab,var(--danger) 10%,var(--paper));border-color:color-mix(in oklab,var(--danger) 25%,transparent)}
+.calendar-blocks.year .day-news{position:absolute;top:.125rem;right:.125rem;font-size:.5rem;color:var(--warning)}
 @media(min-width:40rem){
  .calendar-days.week-only,.calendar-blocks.year{grid-template-columns:repeat(2,minmax(0,1fr))}
- .fullmonth .calendar-days:is(.week-only,.month-only) .day{min-height:8rem}
+ .fullmonth .calendar-days:is(.week-only,.month-only) .day,.fullmonth .calendar-blocks:not(.year) .calendar-days .day{min-height:8rem}
  .calendar-blocks{padding:1rem}
 }
 @media(min-width:64rem){.calendar-days.week-only{grid-template-columns:repeat(7,minmax(0,1fr))}}
@@ -1975,8 +1990,9 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 .months .day:is(.today,:hover){outline:2px solid var(--button);outline-offset:1px}
 .months .day.pending span{display:block;position:absolute;bottom:0;right:0;width:.375rem;height:.375rem;border-radius:50%;background:var(--warning);box-shadow:0 0 0 1px var(--paper)}
 .member-months .day.pending span{display:grid;place-items:center;inset:0;width:auto;height:auto;font-size:.5rem;font-weight:700;color:var(--ink);background:none;box-shadow:inset 0 0 0 1px color-mix(in oklab,var(--warning) 40%,transparent);border-radius:inherit}
-.heat-scale{display:flex;flex-wrap:wrap;gap:.5rem .75rem;margin:1rem 0;font-size:.75rem;color:var(--muted);line-height:1rem}
-.heat-scale span::before{display:inline-block;width:.625rem;height:.625rem;margin-right:.5rem;border-radius:.125rem;content:"";background:var(--tone)}
+.connected main .heat-scale+.heat-help{margin-top:1rem}
+.heat-scale{display:flex;flex-wrap:wrap;gap:.25rem .75rem;margin:1rem 0;font-size:.75rem;color:var(--muted);line-height:1rem}
+.heat-scale span::before{display:inline-block;width:.625rem;height:.625rem;margin-right:.4375rem;border-radius:.125rem;content:"";background:var(--tone)}
 .heat-scale span.rest::before{background:var(--sunken)}
 .heat-scale span.pending::before{background:var(--warning);border-radius:50%;width:.375rem;height:.375rem}
 
@@ -2479,7 +2495,7 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 #calendrier-surface .calendar-list>.list-day:has(+.list-day){border-bottom:1px solid var(--edge)}
 .calendar-list>h4{border-top:0;border-bottom:1px solid var(--edge)}
 .connected main .calendar-list .list-key{padding:.5rem 1rem;gap:.375rem 1rem}
-.connected main .calendar-list+p.meta{margin:1.25rem 0 0;color:var(--faint);line-height:1rem;font-size:.75rem}
+.connected main .heat-help,#calendrier-surface>p.meta:last-child{margin:1.25rem 0 0;color:var(--faint);line-height:1rem;font-size:.75rem}
 
 .connected main section.account-request{display:block;position:relative;padding:1.25rem;margin:2rem 0 0}
 .account-request>div{flex:1 1 24rem;min-width:0;overflow-wrap:anywhere}
@@ -2502,18 +2518,29 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 .account-request form select{margin:0;width:auto;min-width:0;flex:1}
 .account-request form .secondary{background:none;border:1px solid transparent;color:var(--muted);padding-inline:.75rem}
 .account-request summary{color:var(--muted);font-size:.75rem}
-.connected .rotation .members-tools:not([hidden]){display:flex;align-items:end;gap:.625rem;flex-wrap:wrap;margin:1rem 0;padding:0;background:transparent;border:0}
-.rotation .members-tools label{flex:1 1 65%;margin:0}
-.rotation .members-tools output{font-size:.75rem;line-height:2.5rem;color:var(--muted)}
-.rotation .members-tools button{margin:0;font-size:.75rem;min-height:2rem;padding:.375rem .625rem}
-.rotation .group-members{padding:.75rem;border-radius:.75rem;border:1px solid var(--edge);display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,23rem),1fr));gap:.75rem}
-.connected main .rotation .group-members p{grid-column:1/-1;color:var(--muted);font-size:.75rem;margin:0}
-.rotation .group-members label{margin:0;padding:.5rem}
+.rotation .members-tools:not([hidden]){display:flex;flex-wrap:wrap;gap:1rem .5rem;margin:1rem 0}
+.rotation .member-search{display:flex;flex:0 0 100%;min-width:0;align-items:end;gap:.75rem;flex-wrap:wrap}
+.rotation .member-search label{flex:1;min-width:0;margin:0}
+.rotation .member-search output{font-size:.875rem;font-weight:500;line-height:1.25rem;padding-bottom:.75rem}
+.connected main .rotation .members-tools button{margin:0;font-size:.875rem;font-weight:600;line-height:1.25rem;min-height:2.25rem;padding:0 .75rem}
+.rotation .members-tools button[data-members=clear]{background:transparent;box-shadow:none;border-color:transparent}
+.rotation .members-tools button:disabled{opacity:.5}
+.rotation .members-tools button[data-members=clear]:enabled:hover,.rotation .member:hover{background:var(--sunken)}
+.rotation .member-picker{padding:.75rem;border-radius:11px;border:1px solid var(--edge);margin-bottom:1rem}
+.rotation .member-picker legend{padding:0 .5rem;font-size:.75rem;line-height:1rem;font-weight:500;color:var(--muted)}
+.rotation .group-members{display:grid;gap:.25rem}
+@media(min-width:40rem){.rotation .group-members{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.connected main .rotation .member:not([hidden]){display:flex;align-items:center;gap:.75rem;border-radius:11px;min-height:2.75rem;padding:.5rem .75rem;margin:0;font-weight:400;line-height:1.25rem;cursor:pointer;overflow-wrap:anywhere}
+.rotation .member input[type=checkbox]{width:1rem;height:1rem;flex:none;margin:0}
+.rotation .member:has(:checked){background:var(--soft);color:var(--accent)}
+.rotation .group-members:has(.member:not([hidden]))+.no-members{display:none}
+.rotation .no-members{margin:0;padding:.5rem;color:var(--muted)}
 @media(min-width:75rem){
  .connected main .rotation-links{margin:-4.5rem 0 2rem;justify-content:end}
  .connected main h1+p:has(+.rotation-links){max-width:calc(100% - 24rem)}
+ .connected main .rotation-links:has(+.rotation-summary){margin:-4.75rem 0 2.25rem}
  .rotation-summary{position:relative}
- .rotation-summary a[href="#rotation-create"]{position:absolute;top:1.25rem;right:1.25rem;margin:0}
+ .rotation-summary a[href="#rotation-create"]{position:absolute;top:1.875rem;right:1.5rem;margin:0}
  .rotation-summary h2,.rotation-summary h2+p{padding-right:13rem}
  .rotation-summary a+p{margin-top:2rem}
 }

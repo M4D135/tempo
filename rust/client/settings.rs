@@ -209,28 +209,38 @@ fn preset(root: &Element, which: &str) -> Result {
     Ok(())
 }
 
+fn search_name(name: &str) -> String {
+    let text = String::from(js_sys::JsString::from(name.trim()).normalize("NFD")).to_lowercase();
+    text.replace(|c: char| ('\u{300}'..='\u{36f}').contains(&c), "")
+}
+
 fn groups(form: Element) -> Result {
     let tools = get(&form, ".members-tools")?;
     let search = get(&tools, "input")?.dyn_into::<HtmlInputElement>()?;
     let list = form.clone();
     let count = get(&tools, "output")?;
+    let clear = get(&tools, "[data-members=clear]")?;
+    let select_all = get(&tools, "[data-members=all]")?;
     let owner = form.clone();
     let update = move |_: Event| {
         let n = owner.query_selector_all(".member input:checked")?.length();
         let text =
             if n > 1 { format!("{n} personnes sélectionnées") } else { format!("{n} personne sélectionnée") };
         count.set_text_content(Some(&text));
+        clear.toggle_attribute_with_force("disabled", n == 0)?;
+        select_all.toggle_attribute_with_force("disabled", owner.query_selector(".member:not([hidden])")?.is_none())?;
         Ok(())
     };
     listen(&form, "change", update)?;
     let filter = search.clone();
     listen(&search, "input", move |_: Event| {
-        let q = filter.value().to_lowercase();
+        let q = search_name(&filter.value());
         each(&list, ".member", |label| {
-            let visible = label.text_content().unwrap_or_default().to_lowercase().contains(&q);
+            let visible = search_name(&label.text_content().unwrap_or_default()).contains(&q);
             label.toggle_attribute_with_force("hidden", !visible)?;
             Ok(())
-        })
+        })?;
+        changed(&list)
     })?;
     let list = form.clone();
     listen(&tools, "click", move |e: Event| {
@@ -351,8 +361,7 @@ fn current_team(doc: &Document, form: Element) -> Result {
     }
     let board = element(doc, "team-now")?;
     let apply = move |_: Event| {
-        let text = String::from(js_sys::JsString::from(query.value().trim()).normalize("NFD")).to_lowercase();
-        let needle = text.replace(|c: char| ('\u{300}'..='\u{36f}').contains(&c), "");
+        let needle = search_name(&query.value());
         let value = state.value();
         let mut counts = std::collections::BTreeMap::<String, usize>::new();
         let (mut visible, mut pending) = (0usize, 0usize);

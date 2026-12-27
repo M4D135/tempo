@@ -229,9 +229,9 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
                @let current=page.read(&texts);
                @let privacy=page.kind=="privacy";
                @let example=if privacy{
-                   "## Responsable du traitement\nNom et coordonnées de l’organisation…\nContact pour les données personnelles…\n\n## Données traitées et finalités\n- …\n\n## Durées de conservation\n…\n\n## Vos droits\nComment contacter le référent…\n[Libellé du lien](https://adresse)"
+                   "## Responsable du traitement\nNom et coordonnées de l’organisation : …\nContact pour les données personnelles : …\n\n## Données traitées et finalités\n- …\n\n## Durées de conservation\n…\n\n## Vos droits\nComment contacter le référent : …\n[Libellé du lien](https://adresse)"
                }else{
-                   "## État de conformité\nÉtat fondé sur l’audit réalisé, ou absence d’audit…\n\n## Contenus non accessibles\n…\n\n## Retour d’information et contact\nOrganisation et contact pour signaler une difficulté…\n\n## Voies de recours\n…\n[Libellé du lien](https://adresse)"
+                   "## État de conformité\nÉtat fondé sur l’audit réalisé, ou absence d’audit : …\n\n## Contenus non accessibles\n…\n\n## Retour d’information et contact\nOrganisation et contact pour signaler une difficulté : …\n\n## Voies de recours\n…\n[Libellé du lien](https://adresse)"
                };
                section.public-text{
                  div.text-heading{
@@ -248,8 +248,7 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
                     input type="hidden" name="kind" value=(page.kind);
                     label{@if privacy{"Information sur les données personnelles"}@else{"Déclaration d’accessibilité"} textarea name="body" placeholder=(example) rows="14" maxlength=(MAX) aria-describedby={"usage-"(page.kind)}{(current.map_or("",|t|t.0))}}
                     p.meta id={"usage-"(page.kind)}{
-                        "Après publication, le texte est accessible sans connexion. N’y ajoutez aucune information confidentielle. 20 000 caractères au plus. Séparez les paragraphes par une ligne vide. Utilisez ## pour les titres, - pour les listes, **gras** pour les passages importants et [libellé](https://…) pour les liens. Les balises HTML s’affichent comme du texte."
-                        @if current.is_some(){" Videz le champ puis enregistrez pour retirer la page et ses liens."}
+                        "20 000 caractères au plus. Une ligne vide sépare les paragraphes ; « ## » en début de ligne crée un intertitre, « - » un élément de liste ; **gras** met en valeur et [libellé](https://adresse) crée un lien (une adresse seule reste du texte). Les balises HTML s’affichent comme du texte. Videz le champ puis enregistrez pour retirer la page et ses liens."
                     }
                     button{"Enregistrer"}
                  }

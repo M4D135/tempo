@@ -245,14 +245,19 @@ fn form(team: &str, people: &[(String, String)], g: Option<&Group>, name: &str) 
             label{"Nom du groupe" input name="name" required maxlength="60" value=(name);}
             fieldset aria-label="Membres"{
                 div.members-tools hidden{
+                    div.member-search{
                     label{"Rechercher dans les membres" input type="search" placeholder="Nom ou prénom" autocomplete="off";}
                     output aria-live="polite"{}
+                    }
                     button.secondary type="button" data-members="all"{"Sélectionner les résultats"}
                     button.secondary type="button" data-members="clear"{"Vider la sélection"}
                 }
-                div.group-members{
-                    p{"Membres du groupe"}
-                    @for (id,name) in people{label.member{input type="checkbox" name="userIds" value=(id) checked[g.is_some_and(|r|r.users.contains(id))];" "(name)}}
+                fieldset.member-picker{
+                    legend{"Membres du groupe"}
+                    div.group-members{
+                    @for (id,name) in people{label.member{input type="checkbox" name="userIds" value=(id) checked[g.is_some_and(|r|r.users.contains(id))];span{(name)}}}
+                    }
+                    p.no-members{(if people.is_empty(){"Aucun membre actif disponible dans cette équipe."}else{"Aucune personne ne correspond à cette recherche."})}
                 }
                 @if let Some(row)=g{@for old in &row.users{@if !people.iter().any(|(id,_)|id==old){
                     label{input type="checkbox" name="userIds" value=(old) checked;" Ancien membre à conserver lors de l’archivage"}
@@ -300,7 +305,7 @@ pub(in crate::web) async fn content(app: &App, u: User, team: String, standalone
     let t = db::require(&mut tx, &u, &team, true).await?;
     let enabled = store::team_features(&mut tx, &u.org, &team).await?.enabled.get(KEY) == Some(&true);
     let list = groups(&mut tx, &u.org, &team, None).await?;
-    let people = db::people(&mut tx, &u.org, &team).await?;
+    let people = db::group_members(&mut tx, &u.org, &team).await?;
     let revs = db::revisions(&mut tx, &u.org, &team).await?;
     if people.len() > 500 || revs.len() > 1000 {
         return Err(limit());
@@ -351,7 +356,7 @@ pub(in crate::web) async fn content(app: &App, u: User, team: String, standalone
         }
         @if enabled{
             section id="rotation-create" tabindex="-1"{
-                h2{(crate::web::icons::icon("Users"))"Créer un groupe"}
+                h2{(crate::web::icons::icon("UsersRound"))"Créer un groupe"}
                 p{"Les personnes choisies recevront le même jour de cycle et le même poste lors d’une application."}
                 (form(&team,&people,None,&next_group_name(list.iter().map(|g|g.name.as_str()))))
             }

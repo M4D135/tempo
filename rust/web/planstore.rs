@@ -133,9 +133,22 @@ pub(super) fn head(revs: &[Revision]) -> i32 {
     revs.last().map_or(0, |r| r.version)
 }
 pub(super) async fn people(tx: &mut PgConnection, org: &str, id: &str) -> Result<Vec<(String, String)>> {
+    ordered_people(tx, org, id, false).await
+}
+
+pub(super) async fn group_members(tx: &mut PgConnection, org: &str, id: &str) -> Result<Vec<(String, String)>> {
+    ordered_people(tx, org, id, true).await
+}
+
+async fn ordered_people(
+    tx: &mut PgConnection,
+    org: &str,
+    id: &str,
+    surname_first: bool,
+) -> Result<Vec<(String, String)>> {
     Ok(sqlx::query_as(r#"SELECT u.id,coalesce(u."displayName",concat_ws(' ',u."firstName",u."lastName")) FROM "User" u WHERE u."organizationId"=$1 AND u.status='ACTIVE' AND u."deletedAt" IS NULL
-      AND (u."primaryTeamId"=$2 OR EXISTS(SELECT FROM "TeamMembership" m WHERE m."teamId"=$2 AND m."userId"=u.id)) ORDER BY u."firstName",u."lastName",u.id"#)
-      .bind(org).bind(id).fetch_all(tx).await?)
+      AND (u."primaryTeamId"=$2 OR EXISTS(SELECT FROM "TeamMembership" m WHERE m."teamId"=$2 AND m."userId"=u.id)) ORDER BY CASE WHEN $3 THEN u."lastName" END, u."firstName",u."lastName",u.id"#)
+      .bind(org).bind(id).bind(surname_first).fetch_all(tx).await?)
 }
 #[derive(serde::Deserialize, serde::Serialize)]
 pub(super) struct RowAssignment {

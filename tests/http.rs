@@ -3134,7 +3134,15 @@ async fn calendar_displays_markers_and_privacy() {
             let r = get(&t.app, &path, &viewer).await;
             assert_eq!(r.status, 200, "{display}");
             assert!(r.body.contains(r#"id="calendrier-surface""#));
+            assert!(
+                r.body.contains("NV = demande en attente de pré-validation, y compris renvoyée pour modification.")
+            );
+            if display == "calendrier" {
+                assert_eq!(r.body.matches("chiffre = absents").count(), if period == "annee" { 12 } else { 0 });
+                assert!(r.body.contains(r#"data-date="2031-02-11""#));
+            }
             if display == "chaleur" {
+                assert!(r.body.contains("Une case = une journée."));
                 assert!(r.body.contains(r#"role="tablist""#));
                 assert!(r.body.contains(r#"aria-selected="true" aria-label="Membres""#));
                 assert!(r.body.contains("Densité de la grille"));

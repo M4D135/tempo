@@ -584,6 +584,26 @@ fn calendar_day(v: &View, i: usize, link: &str) -> Markup {
     let holiday = markers.clone().any(|m| m.kind == "Férié");
     let vacation = markers.clone().any(|m| m.kind == "Vacances scolaires");
     let shortage = v.data.totals[i].iter().any(|c| c.short());
+    let entries = day_absences(v, i);
+    if v.base.choice.period == CalendarPeriod::Annee {
+        let pending = entries.iter().any(|(_, a)| crate::calendar::is_pending_leave_status(&a.request.status));
+        let birthday = markers.clone().any(|m| m.kind == "Anniversaire");
+        let event = markers.clone().any(|m| m.kind == "Événement");
+        let mut summary = format!("{} · {}", home::long_date(date), heat(v, i, None).1);
+        for m in markers {
+            summary.push_str(&format!(" · {} {}", m.kind, m.label));
+        }
+        return html! {
+            a.day.weekend[date.weekday().number_from_monday()>=6].holiday[holiday].vacation[vacation].today[date==v.today].shortage[shortage].with-absences[!entries.is_empty()]
+                data-date=(&v.win.days[i]) href=(link) aria-label=(&summary) title=(&summary){
+                span{(date.day())}
+                @if !entries.is_empty(){span.day-count{(entries.len())}}
+                @if pending || event || birthday{
+                    span.day-news aria-hidden="true"{@if pending{"NV"} @if event{"📅"} @if birthday{"🎂"}}
+                }
+            }
+        };
+    }
     html! {
         div.day.weekend[date.weekday().number_from_monday()>=6].holiday[holiday].vacation[vacation].today[date==v.today].shortage[shortage]{
             a data-date=(&v.win.days[i]) href=(link) aria-label={(home::long_date(date))" · "(heat(v,i,None).1)}{(date.day())}
@@ -591,7 +611,7 @@ fn calendar_day(v: &View, i: usize, link: &str) -> Markup {
                 @if m.kind=="Anniversaire"{a.birthday href=(link) title={"Anniversaire de "(&m.label)}{"🎂 "(m.label.split_whitespace().next().unwrap_or_default())}}
                 @else if m.kind!="Vacances scolaires"{div.marker title=[m.text.as_deref()]{(&m.label)}}
             }
-            (absences(&day_absences(v,i)))
+            (absences(&entries))
         }
     }
 }
@@ -603,7 +623,10 @@ fn detailed_calendar(v: &View, links: &[String]) -> Result<Markup> {
         section.fullmonth.calendar-list{
             div.grid-heading{div{
                 h2{"Calendrier"(period_title(v))}
-                p{"Une case par jour : moments d’équipe, anniversaires, absences confirmées et demandes en attente. Cliquez un jour pour le détail."}
+                p{
+                    @if year{"Douze mois muraux : le chiffre indique le nombre d’absents, la pastille NV une demande en attente. Cliquez un jour pour le détail."}
+                    @else{"Une case par jour : moments d’équipe, anniversaires, absences confirmées et demandes en attente. Cliquez un jour pour le détail."}
+                }
             }}
             @if week||month{
                 div.calendar-days.week-only[week].month-only[month]{
@@ -617,7 +640,10 @@ fn detailed_calendar(v: &View, links: &[String]) -> Result<Markup> {
                 div.calendar-blocks.year[year]{
                     @for layout in period_heatmap_layout(&v.win.start,&v.win.end).map_err(|_|invalid())?{
                         div{
-                            h3{(month_name(&layout.month))" "(&layout.month[..4])}
+                            div.calendar-month-title{
+                                h3{(month_name(&layout.month))" "span{(&layout.month[..4])}}
+                                @if year{span{"chiffre = absents"}}
+                            }
                             div.calendar-days{
                                 @for name in WEEKDAYS{strong{(name.to_lowercase())"."}}
                                 @for key in layout.weeks.iter().flatten(){
@@ -679,7 +705,7 @@ fn months(v: &View, links: &[String]) -> Result<Markup> {
             @if v.by_member{span{"Présent"}span{"NV · demande en attente de pré-validation"}span{"Absent (absence confirmée)"}span.rest{"Non travaillé"}}
             @else{span{"Tout le monde"}span{"1–49 % d’absents"}span{"50–79 % d’absents"}span{"80 %+ d’absents"}span.pending{"NV · demandes en attente de pré-validation"}}
         }
-        p.meta{"La couleur indique la part des demi-journées d’absence confirmées. Choisissez un jour pour en voir le détail."}
+        p.heat-help{"Une case = une journée. Survolez une case pour le détail (effectif planifié, absents, demandes en attente de pré-validation, fériés, vacances scolaires). Cliquez une case pour ouvrir le détail du jour."}
     })
 }
 // Ne regrouper que des repères identiques sur des jours consécutifs de la fenêtre.
@@ -762,8 +788,6 @@ pub(super) fn body(v: &View, actions: &Markup) -> Result<Markup> {
     }
     @if v.base.choice.display==CalendarDisplay::Chaleur{(heat_options(v))}
     (content)
-    @if matches!(v.base.choice.display,CalendarDisplay::Calendrier|CalendarDisplay::Liste){
-        p.meta{"NV = demande en attente de pré-validation, y compris renvoyée pour modification. Une absence confirmée prime sur une demande en attente. Les absences non publiques s’affichent simplement « Absent ». Les anniversaires n’affichent jamais l’année de naissance ni l’âge."}
-    }
+    p.meta{"NV = demande en attente de pré-validation, y compris renvoyée pour modification. Une absence confirmée prime sur une demande en attente. Les absences non publiques s’affichent simplement « Absent » ; les anniversaires n’affichent jamais l’année de naissance ni l’âge."}
     })
 }
