@@ -1286,7 +1286,9 @@ async fn manager_recording_preview_privacy_and_cancellation() {
     let base = "/equipe/absences";
     let manager = &t.manager_cookie;
     assert_eq!(get(&t.app, base, &t.cookie).await.status, 403);
-    assert_eq!(get(&t.app, base, manager).await.status, 200);
+    let empty = get(&t.app, base, manager).await;
+    assert_eq!(empty.status, 200);
+    assert!(empty.body.contains("Vos dernières saisies") && empty.body.contains("Aucune saisie ces 90 derniers jours"));
     let form = format!(
         "targetUserId={}&leaveTypeId={}&startDate=2031-02-12&endDate=2031-02-12&dayPart=MORNING",
         t.owner, t.org
@@ -1316,6 +1318,8 @@ async fn manager_recording_preview_privacy_and_cancellation() {
     let view = get(&t.app, &format!("/demandes/{record}"), manager).await;
     assert!(view.body.contains("Annuler cette absence pour la personne"));
     let recent = get(&t.app, base, manager).await;
+    assert!(recent.body.contains(&format!("/demandes/{record}")));
+    assert!(!recent.body.contains("Aucune saisie ces 90 derniers jours"));
     assert!(recent.body.contains(record));
     let path = format!("{base}/{record}/annuler");
     let cancel = |v| post(&t.app, &path, manager, format!("version={v}&reason=Erreur"));

@@ -601,7 +601,7 @@ pub(super) async fn page(
                             @for (id,name) in people{option value=(id){(name)}}
                         }}
                         label{"Type de congé ou d’absence" select name="leaveTypeId" required{
-                            option value=""{"Choisir le type"}
+                            option value=""{"Choisir un type"}
                             @for (id,label,debit) in types{option value=(id){(label)(if debit{" · Avec décompte"}else{" · Sans décompte"})}}
                         }}
                         label{"Du" input type="date" name="startDate" required value=(date);}
@@ -613,23 +613,29 @@ pub(super) async fn page(
                             label{"Premier jour" select name="startBoundary"{option value="FULL"{"Journée entière"}option value="AFTERNOON"{"Après-midi"}}}
                             label{"Dernier jour" select name="endBoundary"{option value="FULL"{"Journée entière"}option value="MORNING"{"Matin"}}}
                         }
-                        p.meta{"La saisie est directement validée après confirmation. La personne reçoit une notification."}
-                        button name="intent" value="preview"{"Vérifier cette absence"}
+                        div.info-panel{
+                            strong{"Avant de valider"}
+                            p{"Un congé avec décompte réduit le solde de la personne. Après confirmation, l’absence est enregistrée sans pré-validation et la personne reçoit une notification."}
+                        }
+                        button name="intent" value="preview"{"Vérifier avant d’enregistrer"}
                     }
                 }
             }
-            @if !recent.is_empty(){
-                section{h2{"Mes dernières saisies"}
-                    @for r in recent{
-                        article id=(r.try_get::<&str,_>("id")?){
-                            div{
-                                a href={"/demandes/"(r.try_get::<&str,_>("id")?)}{(r.try_get::<&str,_>("name")?)" · "(r.try_get::<&str,_>("label")?)}
-                                p{(actions::range(r.try_get("startDate")?,r.try_get("endDate")?)?)" · "(recording::format_days_fr(r.try_get("chargedQuantity")?))}
-                            }
-                            b{(pages::status(r.try_get("status")?))}
+            section.recent-records aria-labelledby="recent-recordings"{
+                h2 id="recent-recordings"{"Vos dernières saisies"}
+                @if recent.is_empty(){
+                    p{"Aucune saisie ces 90 derniers jours. Les absences que vous enregistrez apparaîtront ici pour les retrouver ou les annuler."}
+                }
+                @for r in recent{
+                    article id=(r.try_get::<&str,_>("id")?){
+                        div{
+                            a href={"/demandes/"(r.try_get::<&str,_>("id")?)}{(r.try_get::<&str,_>("name")?)" · "(r.try_get::<&str,_>("label")?)}
+                            p{(actions::range(r.try_get("startDate")?,r.try_get("endDate")?)?)" · "(recording::format_days_fr(r.try_get("chargedQuantity")?))}
                         }
+                        b{(pages::status(r.try_get("status")?))}
                     }
                 }
+                p.meta{"Ouvrez une saisie pour voir sa chronologie ou l’annuler en indiquant un motif."}
             }
         },
         true,

@@ -179,7 +179,13 @@ pub(super) fn body(
                 }
             }
             @match tab{
-                "decisions"=>{h2.pilot-inbox{"Décisions en attente"}(inbox.panel)(coverage(b,true))}
+                "decisions"=>{
+                    div.pilot-decisions{
+                        h2.pilot-inbox{"Décisions en attente"}
+                        (inbox.panel)
+                    }
+                    (coverage(b,true))
+                }
                 "absences"=>{(absences(b))}
                 "gerer"=>{(manage(b,p,daily))}
                 _=>{(presence(b,p))}
