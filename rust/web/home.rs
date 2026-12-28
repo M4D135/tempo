@@ -31,12 +31,13 @@ mod rest;
 
 const ORDER: &str = "accueil:ordre";
 const HIDDEN: &str = "accueil:masques";
-const CARDS: [(&str, &str); 5] = [
+const CARDS: [(&str, &str); 6] = [
     ("soldes", "Mes soldes"),
     ("prochaine-absence", "Prochaine absence"),
     ("demandes", "Demandes en cours"),
     ("mes-pauses", "Mes pauses"),
     ("presence-equipe", "L’équipe aujourd’hui"),
+    ("equilibre-equipe", "Équilibre des pauses"),
 ];
 
 fn number(value: f64) -> String {
@@ -76,13 +77,15 @@ pub(super) async fn save(
     Ok(res)
 }
 
-fn cards(h: &HeaderMap, contents: [Option<Markup>; 5]) -> Markup {
+fn cards(h: &HeaderMap, contents: [Option<Markup>; CARDS.len()], pilot: bool) -> Markup {
     let order = pref(h, ORDER).unwrap_or_default();
     let hidden = pref(h, HIDDEN).unwrap_or_default();
     let mut cards = CARDS
         .into_iter()
         .zip(contents)
-        .filter_map(|((id, label), content)| content.map(|m| (id, label, m, hidden.split(',').any(|k| k == id))))
+        // La préférence existe aussi quand la carte d’équipe n’a aucune donnée autorisée.
+        .filter(|((id, _), content)| content.is_some() || (*id == "equilibre-equipe" && !pilot))
+        .map(|((id, label), content)| (id, label, content, hidden.split(',').any(|k| k == id)))
         .collect::<Vec<_>>();
     cards.sort_by_key(|r| order.split(',').position(|k| k == r.0).unwrap_or(usize::MAX));
     html! {
@@ -91,9 +94,9 @@ fn cards(h: &HeaderMap, contents: [Option<Markup>; 5]) -> Markup {
 
             form method="post" action="/accueil"{
                 p{"Cochez les cartes à afficher et indiquez leur position sur cet appareil."}
-                @for (i,(id,label,_,hidden)) in cards.iter().enumerate(){
+                @for (i,(id,label,content,hidden)) in cards.iter().enumerate(){
                     div.menuline{
-                        label.inlinecheck{input type="checkbox" name="visible" value=(id) checked[!*hidden];(label)}
+                        label.inlinecheck{input type="checkbox" name="visible" value=(id) checked[!*hidden];(label) @if content.is_none(){" · Aucune donnée disponible pour ce profil"}}
                         label{"Position " input name=(id) type="number" min="1" max=(cards.len()) value=(i+1) required;}
                     }
                 }
@@ -106,7 +109,7 @@ fn cards(h: &HeaderMap, contents: [Option<Markup>; 5]) -> Markup {
         div.personal-heading{span{"👤 Mon espace perso"}}
         div.homegrid{
             @for (id,label,body,hidden) in cards{
-                @if !hidden{section id={"carte-"(id)} aria-label=(label){@if !matches!(id,"mes-pauses"|"presence-equipe"){h2{(label)}}(body)}}
+                @if let Some(body)=body.filter(|_|!hidden){section id={"carte-"(id)} aria-label=(label){@if !matches!(id,"mes-pauses"|"presence-equipe"){h2{(label)}}(body)}}
             }
         }
     }
@@ -165,7 +168,11 @@ pub(super) async fn page(
             }),
             rest,
             (!pilot && !presence.0.is_empty()).then_some(presence),
+            // La permission de projection d’équipe implique déjà le mode pilotage,
+            // qui réserve la consultation à la page dédiée.
+            None,
         ],
+        pilot,
     );
     Ok(pages::layout(
         "Accueil",

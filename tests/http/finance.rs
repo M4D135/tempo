@@ -338,7 +338,9 @@ async fn dashboard_cards_honor_visibility_without_hiding_actions() {
     ] {
         assert!(r.body.contains(label), "{label}");
     }
-    let f = "action=save&soldes=1&demandes=2&prochaine-absence=3&visible=demandes&visible=prochaine-absence";
+    assert!(r.body.contains(r#"name="equilibre-equipe""#));
+    assert!(!r.body.contains(r#"id="carte-equilibre-equipe""#));
+    let f = "action=save&soldes=1&demandes=2&prochaine-absence=3&equilibre-equipe=6&visible=demandes&visible=prochaine-absence";
     let r = post(&t.app, path, &t.cookie, f.into()).await;
     assert_eq!(r.status, 303);
     let mut cookie = t.cookie.clone();
@@ -348,6 +350,8 @@ async fn dashboard_cards_honor_visibility_without_hiding_actions() {
     }
     let r = get(&t.app, path, &cookie).await;
     assert_eq!(r.status, 200);
+    assert!(r.body.contains(r#"value="equilibre-equipe">"#));
+    assert!(!r.body.contains(r#"id="carte-equilibre-equipe""#));
     assert!(!r.body.contains("carte-soldes"));
     assert!(r.body.find("carte-demandes").unwrap() < r.body.find("carte-prochaine-absence").unwrap());
     let r = get(&t.app, path, &format!("{}; tempo:pref:accueil:masques=demandes,mes-pauses", t.cookie)).await;
@@ -355,6 +359,7 @@ async fn dashboard_cards_honor_visibility_without_hiding_actions() {
     assert!(r.body.contains("Corriger la demande"));
     assert_eq!(post(&t.app, path, &t.cookie, "action=save&soldes=0".into()).await.status, 422);
     let r = get(&t.app, path, &t.manager_cookie).await;
+    assert!(!r.body.contains(r#"name="equilibre-equipe""#));
     assert!(!r.body.contains("carte-presence-equipe") && r.body.contains("Ouvrir le pilotage"));
     assert!(!r.body.contains("2 demandes regroupées"));
 }
