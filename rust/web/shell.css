@@ -34,7 +34,7 @@ body:not(.connected,.landing):not(:has(main>:is(.auth,.missing))){
 .topactions>:is(a,button):hover,.sidemenu .navtools button:hover{background:var(--sunken);color:var(--ink)}
 html[data-scheme=light] .scheme .glyph:first-child,html:not([data-scheme=light]) .scheme .glyph:last-child,#fullscreen[aria-pressed=true] .glyph:first-child,#fullscreen:not([aria-pressed=true]) .glyph:last-child{display:none}
 .topactions>:is(.phoneonly,.bell) .glyph{width:1.15rem;height:1.15rem}
-.topactions>:is(.scheme,#fullscreen):not([hidden]){min-width:2.25rem;width:2.25rem;height:2.25rem}
+.topactions>:is(.scheme,#fullscreen):not([hidden]){position:static;min-width:2.25rem;width:2.25rem;height:2.25rem}
 .bell .count{display:grid;place-items:center;position:absolute;top:-.125rem;right:-.125rem;border-radius:1rem;min-width:1.125rem;height:1.125rem;padding:0 .25rem;background:var(--coral);color:var(--on-coral);font-size:.65rem;font-weight:600;line-height:1.5}
 .topactions #account-menu{font-size:.875rem;height:2.5rem;line-height:1.25rem;border-radius:2rem;gap:.375rem;font-weight:500;color:var(--ink);padding:0 .5rem 0 .25rem}
 #account-menu span{max-width:7rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -527,10 +527,25 @@ main .permission-account{display:flex;align-items:center;gap:.75rem;padding:.75r
   #cal-options .select-dates{grid-column:1/-1;border:1px solid var(--edge);border-radius:.7rem;padding-inline:.75rem;justify-content:start;min-height:2.25rem;gap:.5rem;color:var(--muted);order:0}
   #cal-options .calfilters label:not(.period-picker,.display-picker,.select-dates,.team-picker){grid-column:1/-1}
   #cal-options .calbar{border-top:0;padding-top:0;row-gap:.625rem}
-  #cal-options .calbar label:first-child input{width:100%}
+  #cal-options .calbar label:first-child input[type=search]{width:auto;max-width:100%}
   .period-totals{grid-template-columns:1fr;gap:.75rem}
   .connected form[action="/pointage/bilan"]{display:grid;grid-template-columns:1fr;gap:.75rem;padding:1.25rem;margin:1.25rem 0}
   .connected main .period-totals section{padding:1.25rem}
+}
+/* Laisser le navigateur mesurer les libellés, puis renvoyer les commandes à la ligne si nécessaire. */
+@supports(field-sizing:content){
+  @media(width>23rem) and (max-width:44rem){
+    #cal-options .quick .calfilters:has(.select-dates){display:flex;flex-wrap:wrap;gap:.5rem .375rem}
+    #cal-options .quick .calfilters:has(.select-dates) :is(.display-picker,.period-picker,.select-dates){flex:1 0 auto;justify-content:center}
+    #cal-options .quick .calfilters:has(.select-dates) :is(.display-picker,.period-picker) select{field-sizing:content;flex:1 0 auto;width:auto}
+    #cal-options .quick .calfilters:has(.select-dates) .display-picker select{min-width:7.5rem}
+    #cal-options .quick .calfilters:has(.select-dates) .period-picker select{min-width:5.125rem}
+    #cal-options .quick .calfilters:has(.select-dates) .team-picker{flex:1 0 100%}
+  }
+  @media(width>23rem) and (max-width:30rem){
+    #cal-options .quick .calfilters:has(.select-dates) :is(.display-picker,.period-picker,.select-dates) svg{display:none}
+    #cal-options .quick .calfilters:has(.select-dates) label:is(.display-picker,.period-picker,.select-dates){padding-inline:.1875rem}
+  }
 }
 @media(max-width:23rem){#cal-options .calfilters{grid-template-columns:minmax(0,1fr)}}
 .avatar .preview g:has(image[data-local]) > :not([data-local]){visibility:hidden}
@@ -990,7 +1005,7 @@ main:has(>.missing){width:min(100%,28rem)}
 .connected main .banner-switch button{border-color:transparent;box-shadow:var(--primary-shadow);font-weight:600;font-size:.875rem;line-height:1.25rem;display:inline-flex;align-items:center;justify-content:center;gap:.5rem;min-height:2.5rem;padding:.5rem 1rem;margin:0}
 .banner-switch button .glyph{height:1rem;width:1rem}
 .connected .banner-heading{letter-spacing:normal;display:flex;align-items:center;gap:.5rem;font-size:1.125rem;margin:2rem 0 0}
-.banner-heading svg{color:var(--accent)}
+.banner-heading svg{color:var(--accent);width:1.25rem;height:1.25rem}
 .connected .banner-heading+p{margin:0 0 .75rem;line-height:1.25rem}
 .connected label[for=banner-scope]{font-size:.75rem;font-weight:600;line-height:1rem;color:var(--muted);margin:0}
 #banner-scope{padding-block:0;width:100%;margin:.25rem 0 0;max-width:22.5rem;height:2.5rem}
@@ -1141,7 +1156,7 @@ main>.mail-decision h1{margin-top:1.25rem;margin-bottom:.5rem}
 .setup-heading{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:start;gap:.75rem}
 .connected .setup-card label{display:grid;gap:.25rem;font-weight:400;line-height:1.25rem}
 .connected .setup-card input[type=date]{margin:0;width:auto;height:2.5rem;padding-block:0}
-.connected .setup-card button.secondary,.connected .recharge-actions button.secondary{color:var(--ink);border-color:var(--control-border);background:var(--paper)}
+.connected .setup-card button.secondary{color:var(--ink);border-color:var(--control-border);background:var(--paper)}
 .connected .setup-card button.secondary{font-weight:600;font-size:.875rem;line-height:1.25rem;min-height:2.5rem;padding:0 1rem;border-color:var(--secondary-edge);box-shadow:var(--secondary-shadow)}
 @media(min-width:48rem){
   .connected main section.setup-card,.connected main section.scope,.connected main section.identity-state,.connected main section.feature-intro,.connected main section.record.ambience-intro{padding:1.5rem}
@@ -1455,6 +1470,8 @@ main>.mail-decision h1{margin-top:1.25rem;margin-bottom:.5rem}
 .planning-frame .cal thead th:not(:first-child){height:4.25rem;min-width:3.5rem;border-top:3px solid transparent;background:var(--paper)}
 .planning-frame .cal thead th small{display:block;font-weight:400;font-size:.6rem;line-height:.8rem;color:inherit}
 .planning-frame .cal tbody .halves{gap:0}
+.planning-frame .cal:not(.compact,.wide) tbody tr .halves,
+.planning-frame .cal:not(.compact,.wide) .half-labels{isolation:isolate}
 .planning-frame .cal .halves span{display:block;flex:1 1 50%;min-width:1.6875rem;text-align:center;padding:.5rem .125rem;border-radius:0;font-size:.6875rem;line-height:1rem}
 .planning-frame .cal :is(thead,tfoot) :is(.daily-totals,.half-labels) :is(span,th){font-size:.6875rem;line-height:1rem;padding-block:.25rem;color:var(--muted)}
 .planning-frame .cal .halves span+span{border-left:1px solid color-mix(in srgb,var(--edge) 60%,transparent)}
@@ -1555,10 +1572,21 @@ main>.mail-decision h1{margin-top:1.25rem;margin-bottom:.5rem}
 @media(min-width:82rem){
   .cal-heading{display:flex;flex-wrap:wrap;align-items:end;gap:1.25rem;margin-bottom:2rem}
   .connected .cal-heading .cal-actions,.cal-heading p{margin:0}
-  .cal-heading .cal-title{flex:1 1 36rem;min-width:0}
+  /* Le titre garde assez de place pour deux lignes de description avant le retour des actions. */
+  .cal-heading .cal-title{flex:1 1 17rem;min-width:0}
+  .cal-heading:not(:has(.add-event)){margin-bottom:2.25rem}
   .cal-heading .cal-actions{max-width:100%}
   .cal-actions #print-page span{display:inline}
   .cal-actions>:is(a,button:not([hidden])),.visual-export summary{font-size:.875rem;padding-inline:.8125rem;line-height:1.25rem;font-weight:600;min-height:2.25rem}
+}
+/* Sur grand écran, la barre à six actions occupe sa propre ligne.
+   Garder le titre au centre et conserver la hauteur du bandeau de référence. */
+@media screen and (min-width:82rem) and (max-width:100rem) and (min-height:56rem){
+  .cal-heading:has(.add-event):has(#add-calendar:not([hidden])):has(a[href^="/planning-equipe"]){
+    justify-content:end;row-gap:.5rem;margin-bottom:2.25rem;
+    & .cal-title{flex-basis:100%;padding-block:4rem;text-align:center}
+    & .cal-title p{margin-inline:auto;line-height:calc(5 / 3)}
+  }
 }
 @media(min-width:76rem){
   #cal-options .quick{display:flex;align-items:center;flex-wrap:wrap;gap:.75rem .5rem}
@@ -1570,9 +1598,10 @@ main>.mail-decision h1{margin-top:1.25rem;margin-bottom:.5rem}
   #cal-options .quick .period-picker{order:2}
   #cal-options .quick .select-dates{order:3}
   #cal-options .quick :is(.display-picker,.period-picker,.select-dates){display:flex;align-items:center;gap:.5rem;border:1px solid var(--edge);border-radius:.7rem;padding:0 .625rem;font-size:.8125rem}
-  #cal-options .quick :is(.display-picker,.period-picker) select{width:auto;border:none;max-width:9rem;background:none;margin:0;min-height:2.125rem;padding:.25rem}
-  #cal-options .quick .display-picker select{min-width:8.5rem}
-  #cal-options .quick .period-picker select{min-width:5.75rem}
+  #cal-options .quick :is(.display-picker,.period-picker) select{width:auto;border:none;max-width:9rem;background:none;margin:0;min-height:1.25rem;height:1.25rem;padding:0}
+  /* Largeur du libellé le plus long et de la flèche native. */
+  #cal-options .quick .display-picker select{min-width:8.0625rem}
+  #cal-options .quick .period-picker select{min-width:5.125rem}
   #cal-options .quick .team-picker{order:4;width:100%}
   #cal-options .quick:has(.team-choices:not([hidden])) .team-picker{display:none}
   #cal-options .team-choices:not([hidden]){order:4;width:100%;display:flex;justify-content:end;align-items:center;flex-wrap:wrap;gap:.375rem;border-top:1px solid var(--edge);padding-top:.75rem}
@@ -1589,7 +1618,7 @@ main>.mail-decision h1{margin-top:1.25rem;margin-bottom:.5rem}
   .period-range{flex:1}
   .period-range .month-picker{min-width:0}
   .period-range summary{padding-inline:.25rem}
-  #cal-options .period-nav h2{line-height:1rem;white-space:normal;text-wrap:balance;padding-block:.25rem}
+  #cal-options .period-nav h2{line-height:1rem;white-space:normal;text-wrap:balance;padding-block:.125rem}
   #cal-options .calfilters .team-picker{position:relative}
   #cal-options .calfilters .team-picker:before{content:"";pointer-events:none;position:absolute;inset:.75rem 0 0;border-radius:11px;border:1px solid var(--edge)}
   .planning-frame .cal:is(.compact,.wide) th:first-child{width:8rem;min-width:8rem;max-width:8rem}
@@ -1905,7 +1934,10 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 .recharge-form:has(select[name=cadence] option[value=YEARLY]:checked) .year-day{display:inline}
 .recharge-form:has(select[name=cadence] option[value=YEARLY]:checked) .month-day{display:none}
 .recharge-actions{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.25rem}
-.connected .recharge-actions button:disabled,.connected .feature-tools button:disabled{opacity:.5;cursor:default}
+.connected .feature-tools button:disabled{opacity:.5;cursor:default}
+.connected .recharge-actions button:disabled{opacity:calc(128 / 255);cursor:default}
+.connected .recharge-actions button.secondary{color:var(--ink);background:var(--paper);font-size:.875rem;border-color:var(--secondary-edge);box-shadow:var(--secondary-shadow)}
+.connected .recharge-actions button,.connected main .allocation-actions button{display:inline-flex;align-items:center;justify-content:center;gap:.5rem}
 .connected .recharge-actions button{min-height:2.5rem;padding:0 1rem;font-weight:600;border-radius:11px;line-height:1.25rem}
 .connected .recharge-actions button:not(.secondary){border-color:transparent;box-shadow:var(--primary-shadow)}
 .connected main .recharge-actions p{margin:0;width:100%;font-size:.75rem;line-height:1rem}
@@ -2173,7 +2205,7 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 }
 @media(min-width:76rem){
   #cal-options .quick :is(.display-picker,.period-picker,.select-dates){min-height:2.25rem;height:auto;padding:.0625rem .75rem}
-  #cal-options .quick :is(.display-picker,.period-picker) select{min-height:2rem;height:2rem}
+  #cal-options .quick :is(.display-picker,.period-picker){padding-inline-end:.6875rem}
   #cal-options .quick .calfilters :is(.period-picker,.display-picker,.select-dates){font-size:.875rem;line-height:1.25rem;font-weight:500}
   #cal-options .quick .calfilters select{font-size:.875rem;font-weight:600;padding-inline:0}
   #cal-options .quick .calfilters .select-dates{padding-inline:.75rem;color:var(--muted)}
@@ -2421,8 +2453,9 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 .banner-title small{margin-top:.375rem}
 .connected .banner-panels .banner-ink>div{display:flex;align-items:center;gap:.5rem;border:1px solid var(--edge);border-radius:.7rem;background:var(--paper);margin-top:.375rem;padding:0 .5rem;min-height:2.5rem}
 .connected .banner-ink input{margin:0;min-width:0;border:0;padding:0;min-height:0;height:2rem}
-.connected .banner-ink input[type=color]{width:2.25rem;height:1.75rem;flex:none}
-.connected .banner-ink button.secondary{margin:0;font-size:.75rem;color:var(--muted);padding:0;min-height:2rem;border:0;background:transparent;flex:none;width:auto}
+.connected .banner-ink input[type=color]{width:2.25rem;height:1.75rem;flex:none;border-radius:.25rem;background:transparent}
+.connected .banner-ink input:not([type=color]){height:2.375rem;flex:1;background:transparent;border-radius:0}
+.connected .banner-ink button.secondary{margin:0;font-size:.75rem;line-height:1rem;font-weight:500;color:var(--muted);padding:0;min-height:2rem;border:0;background:transparent;flex:none;width:auto}
 .connected .banner-ink [hidden]{display:none}
 .connected .banner-scale output{float:right;color:var(--muted);font-weight:400}
 .connected .banner-scale input[type=range]{accent-color:var(--button);padding:0;margin:.4375rem 0;min-height:1rem;height:1rem;display:block;width:100%}
@@ -2866,7 +2899,7 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 .allocation-actions>div{display:flex;gap:.5rem;align-items:center}
 .connected main .allocation-actions button{margin:0;line-height:1.25rem;font-size:.875rem;min-height:2.5rem;padding:0 1rem;font-weight:600;box-shadow:var(--primary-shadow);border:1px solid transparent}
 .connected main .allocation-actions button.secondary{background:var(--paper);color:var(--ink);border:1px solid var(--secondary-edge);box-shadow:var(--secondary-shadow)}
-.allocation-actions button:disabled,.allocation-bulk form:has(:invalid) button[value=preview]{opacity:.5}
+.allocation-actions button:disabled,.allocation-bulk form:has(:invalid) button[value=preview]{opacity:calc(128 / 255)}
 #allocation-users{min-width:0;border:1px solid var(--edge);border-radius:11px;padding:.75rem}
 #allocation-users>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));max-height:15rem;overflow:auto;gap:.25rem}
 #allocation-users [hidden],#allocation-users:not([data-ready])>:is(label,button),.allocation-bulk form:not(:has(option[value=selection]:checked)) #allocation-users{display:none}
