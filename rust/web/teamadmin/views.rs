@@ -261,6 +261,7 @@ pub(in crate::web) async fn avatar(
                 h1{"Avatar · "(row.try_get::<&str,_>("name")?)}
                 p{"Un repère commun, visible dans les vues d’équipe. Emoji, image et cadrage restent modifiables."}
                 section{(profile::avatar(&row,true,true)?)}
+                p.avatar-privacy{"Les images sont privées à l’organisation et servies sans cache persistant. Le fichier original est conservé pour préserver les GIF et WebP animés."}
                 @if scope.all{a href=(BASE){"Équipes"}}
             }
         },

@@ -123,7 +123,7 @@ pub(super) fn avatar(row: &PgRow, team: bool, expanded: bool) -> Result<Markup> 
             form method="post" action=(action) enctype="multipart/form-data"{
                 div.studio{
                     div{
-                        div.preview role="group" data-color=(&color) aria-label="Aperçu de l’avatar. Faites glisser pour le repositionner."{
+                        div.preview role="group" tabindex="-1" data-color=(&color) aria-label="Aperçu de l’avatar. Faites glisser pour le repositionner."{
                             svg.aura aria-hidden="true" width="128" height="128" viewBox="0 0 128 128"{circle cx="64" cy="64" r="64" fill=(&color){}}
                             div.preview-crop.personal[!team] aria-hidden="true" data-emoji=(&emoji) data-x={(x)"%"} data-y={(y)"%"} data-zoom=(zoom){(avatar)}
                         }
@@ -159,8 +159,11 @@ pub(super) fn avatar(row: &PgRow, team: bool, expanded: bool) -> Result<Markup> 
                 p.image-status role="status"{}
                 (library())
                 div.avatar-apply{
-                    label{"Emoji" input name="emojiValue" maxlength="32" value=(emoji);}
-                    button name="action" value="emoji"{"Utiliser cet emoji"}
+                    div.custom-emoji{
+                        input name="emojiValue" aria-label="Emoji personnalisé" placeholder="Ou collez directement un emoji" maxlength="32" value=(emoji);
+                        button.secondary.preview-emoji type="button" hidden disabled{"Aperçu"}
+                    }
+                    button name="action" value="emoji"{(icons::icon("Check"))"Utiliser cet emoji"}
                 }
             }
         }

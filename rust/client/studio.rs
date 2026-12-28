@@ -157,6 +157,8 @@ impl Studio {
     fn mark_emoji(&self) -> Result {
         let local = self.preview.query_selector("image[data-local]")?.is_some();
         let glyph = if local { String::new() } else { self.emoji.value() };
+        find(&self.root, ".preview-emoji")?
+            .toggle_attribute_with_force("disabled", self.emoji.value().trim().is_empty())?;
         pressed(&self.root, "button[data-emoji]", "data-emoji", &glyph)
     }
     fn filter(&self) -> Result {
@@ -217,7 +219,7 @@ impl Studio {
         let ui = self.clone();
         self.upload(&file)?;
         listen(&file, "change", move |_: Event| ui.upload(&selected))?;
-        for s in [".library", ".colors", ".recenter"] {
+        for s in [".library", ".colors", ".recenter", ".preview-emoji"] {
             find(&self.root, s)?.remove_attribute("hidden")?;
         }
         let ui = self.clone();
@@ -238,6 +240,12 @@ impl Studio {
         listen(&self.root, "click", move |e: Event| {
             let Some(el) = e.target().and_then(|t| t.dyn_into::<Element>().ok()) else { return Ok(()) };
             let Some(b) = el.closest("button[type=button]")? else { return Ok(()) };
+            if b.class_list().contains("preview-emoji") {
+                ui.choose(ui.emoji.value().trim().to_owned())?;
+                ui.preview.dyn_ref::<web_sys::HtmlElement>().ok_or(JsValue::NULL)?.focus()?;
+                ui.preview.scroll_into_view();
+                return Ok(());
+            }
             if let Some(s) = b.get_attribute("data-emoji") {
                 return ui.choose(s);
             }
