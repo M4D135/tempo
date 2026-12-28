@@ -1110,13 +1110,12 @@ main>.mail-decision.confirm form+p{font-size:.75rem;line-height:1rem;margin-top:
 .workbook input::file-selector-button{border:0;background:transparent;color:inherit;padding:0 1rem 0 0;font:inherit;cursor:pointer}
 .workbook details{margin-top:1rem;color:var(--muted)}
 .connected .ranking{margin-top:1rem}
-.connected .ranking article{display:grid;grid-template-columns:minmax(0,1fr);gap:.75rem;background:var(--sunken);border:1px solid var(--edge);border-radius:11px;margin:0 0 1rem;padding:.75rem}
+.connected .ranking article{display:grid;grid-template-columns:minmax(0,1fr);align-items:stretch;gap:.75rem;background:var(--sunken);border:1px solid var(--edge);border-radius:11px;margin:0 0 1rem;padding:.75rem}
 @media(min-width:40rem){.connected .ranking article{grid-template-columns:minmax(0,1fr) auto;padding-inline-end:1.5rem}}
 .connected .ranking article:has(+article){margin-bottom:.75rem}
 .connected .ranking article label{display:flex;gap:.5rem;margin:0;color:var(--ink);font-weight:400;line-height:1.25rem;align-items:flex-start}
 .connected .ranking article input[type=checkbox]{width:.8125rem;height:.8125rem;min-height:0;margin:0;padding:0}
 .connected .ranking article label span{color:var(--muted)}
-.connected .ranking article label span strong{font-weight:600}
 .connected main .order-summary strong,.connected main .ranking strong{font-weight:700}
 .connected main .order-action form{margin:1rem 0 0}
 .connected main .order-action label{display:flex;align-items:flex-start;gap:.5rem;color:var(--muted);font-weight:400;line-height:1.25rem;margin:0 0 1rem}
