@@ -756,7 +756,7 @@ fn holiday_row(key: &str, date: NaiveDate, name: &str, source: &str) -> maud::Ma
                 (long)" — "span{(name)}span.visually-hidden{" · "(detail)}
             }
             small aria-hidden="true"{(label)}
-            button.holiday-remove type="button" popovertarget=(panel) aria-label={"Retirer "(name)" du "(long)} title="Retirer"{(icons::icon("Trash2"))}
+            button.secondary.holiday-remove type="button" popovertarget=(panel) aria-label={"Retirer "(name)" du "(long)} title="Retirer"{(icons::icon("Trash2"))}
             div.holiday-confirm popover id=(panel) role="dialog" aria-label={"Retirer "(name)" ?"}{
                 p{(long)" — "(name)}
                 form method="post"{

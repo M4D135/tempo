@@ -715,15 +715,15 @@ a.back,.leave-impact h2{display:inline-flex;align-items:center;gap:.45rem;color:
 .connected .school-add input[type=date]{flex:0 1 10.4375rem}
 .connected .school-add:invalid button{opacity:.55}
 .connected .school-periods{margin:0;list-style:none;padding:0;border:1px solid var(--edge);border-radius:11px}
-.school-periods li{display:flex;align-items:center;gap:.75rem;min-height:3.25rem;box-sizing:content-box;margin:0;padding:0 .875rem}
+.school-periods li{display:flex;align-items:center;gap:.75rem;min-height:2rem;box-sizing:content-box;margin:0;padding:.625rem .875rem}
 .school-periods li+li{border-top:1px solid var(--edge)}
-.school-periods li .glyph,.school-years .glyph,.school-add .glyph{width:1rem;height:1rem}
+.school-periods li .glyph,.school-years .glyph,.school-add .glyph{flex:none;width:1rem;height:1rem}
 .school-periods li .glyph,.school-periods p span{color:var(--muted)}
 .connected main .school-periods li p{margin:0 auto 0 0;color:var(--ink);min-width:0;overflow-wrap:anywhere;line-height:1.25rem}
 .school-periods p{font-weight:500}
 .school-periods p span{font-weight:400}
-.school-periods li small{font-size:.65rem;line-height:1.5;letter-spacing:normal;text-transform:none;color:var(--muted);font-weight:400}
-.connected .school-periods form,.connected .school-periods button{margin:0}
+.school-periods li small{flex:none;font-size:.65rem;line-height:1.5;letter-spacing:normal;text-transform:none;color:var(--muted);font-weight:400}
+.connected .school-periods form,.connected .school-periods button{flex:none;margin:0}
 .connected .school-periods button.secondary{display:inline-flex;align-items:center;justify-content:center;border:0;background:transparent;box-shadow:none;padding:.25rem;min-height:2rem;width:2rem}
 .connected .school-periods button:hover .glyph{color:var(--danger)}
 @media(max-width:40rem){.connected .school-add input,.connected .school-add input[type=date]{flex:1 1 100%}}
@@ -3005,8 +3005,10 @@ body:has(main>.auth)>header .brand small{display:block;color:var(--faint);letter
 .connected .holiday-tools form{display:grid;align-items:end;gap:.5rem;margin:0;min-width:0;grid-template-columns:minmax(0,1fr)}
 .connected .holiday-tools label{min-width:0;display:block;margin:0;color:var(--ink);font-weight:500;line-height:1.25rem;font-size:.875rem}
 .connected .holiday-tools :is(select,input){display:block;width:100%;min-width:0;height:2.5rem;font-size:.875rem;font-weight:400;margin:.375rem 0 0;padding:0 .75rem}
-.connected .holiday-tools button.secondary{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;font-size:.875rem;height:2.5rem;margin:0;padding:0 1rem}
+.connected main .holiday-tools button.secondary{color:var(--ink);background:var(--paper);border-color:var(--secondary-edge);box-shadow:var(--secondary-shadow);font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:.5rem;font-size:.875rem;height:2.5rem;margin:0;padding:0 1rem}
 .holiday-tools :disabled{opacity:.6}
+.connected main .holiday-tools label{line-height:1.25rem}
+.connected main .holiday-tools label :is(input,select){margin-top:.375rem}
 .holiday-tools .glyph,.holiday-remove .glyph{width:1rem;height:1rem}
 .holiday-years{gap:1rem}
 .holiday-year{border:1px solid var(--edge);background:color-mix(in srgb,var(--sunken) 40%,transparent);border-radius:1rem;padding:1rem;font-variant-numeric:tabular-nums}
@@ -3017,8 +3019,8 @@ body:has(main>.auth)>header .brand small{display:block;color:var(--faint);letter
 .holiday-name::first-letter{text-transform:uppercase}
 .holiday-name span,.holiday-year li small{color:var(--muted)}
 .holiday-year li small{font-size:.65rem;line-height:1.5;font-weight:400;text-transform:none;letter-spacing:normal}
-.connected button.holiday-remove{display:grid;place-items:center;flex:none;margin:0;padding:0;width:2rem;height:2rem;min-height:0;border:0;background:transparent;box-shadow:none;color:var(--muted)}
-.connected button.holiday-remove:hover{color:var(--danger);background:var(--soft)}
+.connected main .holiday-year button.secondary.holiday-remove{display:grid;place-items:center;flex:none;margin:0;padding:0;width:2rem;height:2rem;min-height:0;border:0;background:transparent;box-shadow:none;color:var(--muted)}
+.connected main .holiday-year button.secondary.holiday-remove:hover{color:var(--danger);background:var(--soft)}
 .holiday-confirm{margin:auto;inset:0;padding:1rem;max-width:calc(100vw - 2rem);background:var(--paper);color:var(--ink);border:1px solid var(--edge);border-radius:1rem;box-shadow:var(--pop-shadow);overflow-wrap:anywhere}
 .connected .holiday-confirm form{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;margin:.75rem 0 0}
 .connected .holiday-confirm button{margin:0}
@@ -3033,7 +3035,7 @@ body:has(main>.auth)>header .brand small{display:block;color:var(--faint);letter
 }
 @media(pointer:coarse){
  .connected .holiday-tools :is(input,select){font-size:1rem}
- .connected button.holiday-remove{width:2.75rem;height:2.75rem}
+ .connected main .holiday-year button.secondary.holiday-remove{width:2.75rem;height:2.75rem}
  .holiday-name{white-space:normal;overflow-wrap:anywhere}
 }
 
@@ -3050,3 +3052,9 @@ body:has(main>.auth)>header .brand small{display:block;color:var(--faint);letter
 .period-status[data-mode=WARN]{color:var(--warning);background:var(--warning-soft)}
 .period-status[data-mode=BLOCK]{color:var(--danger);background:color-mix(in srgb,var(--danger) 12%,transparent)}
 .period-summary.empty{text-align:center}
+.connected main section.holiday-card,.connected main .sensitive-periods+section.period-summary{margin-top:1.25rem}
+.connected .workspace>main:has(>.school-holidays,>.sensitive-periods){padding-bottom:3rem}
+@media(max-width:63.99rem){
+ html[data-tempo=ready] .workspace>main:has(>.school-holidays,>.sensitive-periods){padding-bottom:1.5rem}
+ .connected main .sensitive-periods+section.period-summary{margin-top:1rem}
+}
