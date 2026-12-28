@@ -3081,7 +3081,7 @@ async fn holiday_catalogs_preserve_manual_days_and_switch_school_zone() {
     let updated = get(&t.app, path, &t.manager_cookie).await;
     assert!(updated.body.contains(r#"id="school-zone""#));
     assert!(updated.body.contains("Générer <time>2026</time>-<time>2027</time>"));
-    assert!(updated.body.contains(r#"<time datetime="2028-07-14">14/07/2028</time>"#));
+    assert!(!updated.body.contains("Exception"));
     assert!(updated.body.contains(r#"aria-label="Nom de la période""#));
     assert!(updated.body.contains(r#"aria-label="Premier jour""#));
     assert!(updated.body.contains(r#"aria-label="Dernier jour""#));
@@ -3108,6 +3108,8 @@ async fn holiday_catalogs_preserve_manual_days_and_switch_school_zone() {
     let r = get(&t.app, path, &t.manager_cookie).await;
     assert_eq!(r.status, 200);
     assert!(r.body.contains("Exception"));
+    assert!(r.body.contains(r#"<time datetime="2028-07-14">14/07/2028</time>"#));
+    assert!(r.body.contains(r#"<time datetime="2028-07-16">16/07/2028</time>"#));
 }
 
 #[tokio::test]
