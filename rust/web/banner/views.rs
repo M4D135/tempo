@@ -36,13 +36,19 @@ pub(super) fn style(t: &Team, a: &DailyMessageAppearance) -> String {
     )
 }
 fn input(label: &str, name: &str, v: Option<&str>) -> Markup {
-    html! {label{(label)input name=(name) value=(v.unwrap_or_default());}}
+    let limit = match name {
+        "theme" | "tone" => 80,
+        "source" => 240,
+        "author" => 120,
+        _ => 100,
+    };
+    html! {label{(label)input name=(name) value=(v.unwrap_or_default()) required[matches!(name,"theme"|"tone")] maxlength=(limit);}}
 }
 fn item(d: &Library, m: Option<&Entry>) -> Markup {
     html! {form.form method="post" action=(PATH){
         @if let Some(m)=m{input type="hidden" name="id" value=(&m.id);}
-        label{"Destinataires" select name="teamId"{
-            @if d.all{option value=""{"Toutes les équipes"}}
+        label{"Portée" select name="teamId"{
+            @if d.all{option value=""{"Catalogue commun"}}
             @for t in &d.teams{option value=(&t.id) selected[m.and_then(|m|m.team_id.as_ref())==Some(&t.id)]{(&t.name)}}
         }}
         label{"Message" textarea name="text" required maxlength="500"{(m.map_or("",|m|&m.text))}}
@@ -55,7 +61,7 @@ fn item(d: &Library, m: Option<&Entry>) -> Markup {
         (input("Source","source",m.and_then(|m|m.source.as_deref())))
         label{input type="checkbox" name="active" checked[m.is_none_or(|m|m.active)];"Actif"}
         @if m.is_some(){button name="action" value="update"{"Enregistrer les modifications"}
-            details{summary{"Supprimer ce message"}p{"Les équipes qui l’affichent repasseront au tirage quotidien."}button name="action" value="delete" formnovalidate{"Confirmer la suppression"}}}
+        }
         @else{button name="action" value="create"{"Ajouter au catalogue"}}
     }}
 }
@@ -80,6 +86,11 @@ fn form(d: &Library, t: Option<&Team>) -> Markup {
     let fallback = empty(team.unwrap_or("__shared__"));
     let p = current.unwrap_or(&fallback);
     let a = &p.appearance;
+    let available = d
+        .messages
+        .iter()
+        .filter(|m| m.active && (m.team_id.is_none() || m.team_id.as_deref() == team))
+        .collect::<Vec<_>>();
     let preview_message = if team.is_none() {
         "Aperçu en direct du bandeau partagé — celui de toutes les équipes."
     } else {
@@ -101,15 +112,12 @@ fn form(d: &Library, t: Option<&Team>) -> Markup {
                 option value="MANUAL" selected[p.mode==DailyMessageMode::Manual]{"Choix manuel"}
             }}
             label{"Affichage" span{input type="checkbox" name="enabled" checked[p.enabled];"Afficher"}}
-            label{"Message fixe" select name="manualMessageId"{
-                option value=""{"Choisir"}
-                @for m in &d.messages{@if m.active && (m.team_id.is_none() || m.team_id.as_deref()==team){
-                    option value=(&m.id) data-tags=(json!([m.theme,m.tone,m.origin,m.culture,m.country])) selected[p.manual_message_id.as_ref()==Some(&m.id)]{(&m.text)}
-                }}
-            }}
-            details.draw-filter{summary{"Filtres du tirage"}p{"Séparez les valeurs par des virgules ou des retours à la ligne."}
+            @if team.is_some(){p.selection-count role="status"{(available.len())" messages disponibles"}}
+            details.draw-filter{summary{"Filtres du tirage " span.draw-total{}}p.draw-help{"Séparez les valeurs par des virgules ou des retours à la ligne."}
                 @for (label,k,values) in [("Thèmes","filterThemes",&p.filter_themes),("Tons","filterTones",&p.filter_tones),("Origines","filterOrigins",&p.filter_origins),("Cultures","filterCultures",&p.filter_cultures),("Pays","filterCountries",&p.filter_countries)]{
-                    label{(label)textarea name=(k){(values.join("\n"))}}
+                    div.draw-values data-selected=(json!(values)){
+                        label{(label)textarea name=(k){(values.join("\n"))}}
+                    }
                 }}
             fieldset.appearance{legend{"Apparence du bandeau"}
                 div.banner-colors{
@@ -136,6 +144,16 @@ fn form(d: &Library, t: Option<&Team>) -> Markup {
                     }
                 }
             }
+            div.manual-choice{
+            label{"Message manuel" select name="manualMessageId"{
+                option value=""{"Choisir dans le catalogue…"}
+                @for m in &available{
+                    option value=(&m.id) data-tags=(json!([m.theme,m.tone,m.origin,m.culture,m.country])) selected[p.manual_message_id.as_ref()==Some(&m.id)]{(&m.text)}
+                }
+            }}
+                button.secondary type="button" data-surprise="" hidden{"Une idée au hasard"}
+                p.meta role="alert" hidden{"Aucun message ne correspond aux filtres."}
+            }
             @if team.is_some(){button name="action" value="config"{"Enregistrer ce bandeau"}}
             @else{@if !d.enabled{p{"Activez le module pour enregistrer un bandeau commun."}}
                 button name="action" value="shared" disabled[!d.enabled]{"Remplacer les réglages de toutes les équipes actives"}}
@@ -146,8 +164,79 @@ fn form(d: &Library, t: Option<&Team>) -> Markup {
     }
 }
 fn action(k: &str, id: &str, label: &str) -> Markup {
-    html! {form method="post" action=(PATH){input type="hidden" name="id" value=(id);button name="action" value=(k){(label)}}}
+    html! {details.banner-confirm{
+        summary{(label)}
+        p.meta{"Cette action remplace le réglage de chaque bandeau concerné."}
+        form method="post" action=(PATH){input type="hidden" name="id" value=(id);button name="action" value=(k){"Confirmer"}}
+    }}
 }
+fn catalog_card(d: &Library, m: &Entry) -> Markup {
+    let team = m.team_id.as_deref().and_then(|id| d.team(id).ok());
+    let fields = json!([m.text, m.theme, m.tone, m.origin, m.culture, m.country, m.author]);
+    html! {
+        div.catalog-card role="article" data-owner=(m.team_id.as_deref().unwrap_or("shared")) data-fields=(fields){
+            div.catalog-copy{
+                span.catalog-icon aria-hidden="true"{(icons::icon(if m.country.is_some(){"Globe"}else{"BookOpenText"}))}
+                div{
+                    p{"« "(&m.text)" »"}
+                    div.catalog-tags{
+                        span{(&m.theme)}span{(&m.tone)}
+                        @if let Some(country)=&m.country{span{(country)}}
+                        @if !m.active{span.inactive{"Inactif"}}
+                    }
+                    p.meta{(team.map_or("Catalogue commun",|t|t.name.as_str())) @if let Some(author)=&m.author{" · "(author)}}
+                }
+            }
+            @if d.all || team.is_some(){
+                div.catalog-actions{
+                    details{summary{(icons::icon("Pencil"))"Modifier"}(item(d,Some(m)))}
+                    details{summary{(icons::icon("Trash2"))"Supprimer"}
+                        p{"Les équipes qui l’affichent repasseront au tirage quotidien."}
+                        form method="post" action=(PATH){
+                            input type="hidden" name="id" value=(&m.id);
+                            button name="action" value="delete"{"Confirmer la suppression"}
+                        }
+                    }
+                }
+            }
+            @if m.team_id.is_none() && m.active && d.enabled && d.teams.iter().any(|t|t.enabled){
+                (action("broadcast",&m.id,"Afficher ce message sur tous mes bandeaux actifs"))
+            }
+        }
+    }
+}
+
+fn catalog(d: &Library) -> Markup {
+    html! {
+        section id="daily-catalog" aria-labelledby="daily-message-catalog-title"{
+            div.catalog-heading{
+                div{
+                    h2 id="daily-message-catalog-title"{"Catalogue"}
+                    p role="status"{span id="catalog-count"{(d.messages.len())}" sur "(d.messages.len())" messages"}
+                    p.meta{"Recherchez, classez et modifiez les contenus proposés dans les bandeaux."}
+                }
+            }
+            @if d.all || !d.teams.is_empty(){details.catalog-add{summary{(icons::icon("Plus"))"Ajouter"}(item(d,None))}}
+            div.catalog-filters hidden{
+                label{(icons::icon("Search"))input type="search" aria-label="Rechercher" placeholder="Rechercher un texte, une culture…";}
+                select aria-label="Filtrer par portée"{
+                    option value=""{"Toutes les portées"}
+                    option value="shared"{"Catalogue commun"}
+                    @for team in &d.teams{option value=(&team.id){(&team.name)}}
+                }
+                @for (label,all) in [("thème","Tous les thèmes"),("ton","Tous les tons"),("pays","Tous les pays")]{
+                    select aria-label={"Filtrer par "(label)}{option value=""{(all)}}
+                }
+            }
+            div.catalog-grid{@for message in &d.messages{(catalog_card(d,message))}}
+            div.catalog-empty hidden[!d.messages.is_empty()]{
+                p{"Aucun message ne correspond aux filtres."}
+                p.meta{"Élargissez la recherche ou ajoutez un contenu."}
+            }
+        }
+    }
+}
+
 pub(super) fn management(d: &Library) -> Markup {
     html! {
         (crate::web::pages::back_to_admin())h1{"Messages du jour"}
@@ -196,14 +285,6 @@ pub(super) fn management(d: &Library) -> Markup {
             }
             @for t in &d.teams{details name="banner-scope" data-team=(&t.id){summary{(&t.name) @if !t.enabled{" · module désactivé"}}(form(d,Some(t)))}}
         }
-        h2{"Catalogue"}
-        @if d.all || !d.teams.is_empty(){details{summary{"Nouveau message"}(item(d,None))}}
-        @for m in &d.messages{details{
-            summary{@if !m.active{"Inactif · "}(&m.theme)" · "(&m.text)}
-            @if d.all || m.team_id.is_some(){(item(d,Some(m)))}
-            @if m.team_id.is_none() && m.active && d.enabled && d.teams.iter().any(|t|t.enabled){
-                (action("broadcast",&m.id,"Afficher ce message sur tous mes bandeaux actifs"))
-            }
-        }}
+        (catalog(d))
     }
 }

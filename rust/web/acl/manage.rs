@@ -421,7 +421,13 @@ fn role_card(role: &Value, people: &[RoleMember], founder: bool) -> Markup {
             div.role-counts{
                 @for group in PERMISSIONS.chunk_by(|x,y|permission_group(x.0)==permission_group(y.0)){
                     @let count=group.iter().filter(|(k,_)|grants.iter().any(|v|v==*k)).count();
-                    @if count>0{span{(permission_group(group[0].0))" ("(count)"/"(group.len())")"}}
+                    @if count>0{
+                        @let domain=permission_group(group[0].0);
+                        @let total=group.len();
+                        span title={(domain)" · "(count)" sur "(total)" permissions accordées"}{
+                            span{(domain)}" (" data value=(count){(count)}"/" data value=(total){(total)}")"
+                        }
+                    }
                 }
             }
             @if system{

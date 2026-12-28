@@ -107,11 +107,24 @@ Voir [le détail des fonctions et des règles de désactivation](fonctionnalites
 
 ## 5. Message du jour et bandeau LED
 
-- **Catalogue** : messages communs (toutes équipes) ou réservés à une équipe,
-  avec thème, ton, origine, registre mature.
-- **Par équipe** : titre facultatif, mode tirage quotidien (stable toute la
-  journée) ou choix manuel, filtres, registre mature.
-- **Diffusion** : affecte un message commun à toutes vos équipes d'un coup.
+Dans **Messages du jour**, choisissez une équipe ou le bandeau commun.
+Le compteur indique le nombre de messages actifs disponibles dans cette
+portée. Le bandeau commun utilise uniquement des messages communs.
+
+- Pour le **tirage quotidien**, ouvrez **Filtres du tirage**. Sélectionnez
+  les thèmes, tons, origines, cultures ou pays. Deux thèmes élargissent le choix.
+  Un pays ajouté aux thèmes restreint le résultat. Si le compteur tombe à
+  zéro, retirez un critère.
+- Cliquez sur **Une idée au hasard** pour proposer un message parmi les
+  résultats. Le mode passe en **Choix manuel**. Vérifiez le message puis
+  enregistrez pour le conserver.
+- Dans **Catalogue**, recherchez un texte, une culture ou un auteur.
+  Croisez la recherche avec les filtres de portée, thème, ton et pays.
+  Le compteur du catalogue inclut aussi les messages inactifs.
+- La diffusion d’un message commun remplace le choix de tous vos bandeaux
+  actifs. Ouvrez l’action et confirmez. Pour supprimer un message, vérifiez
+  les équipes concernées. Les bandeaux qui l’utilisaient en mode manuel
+  repasseront au tirage quotidien.
 - **Apparence** (par équipe) : couleur de fond et de texte (une paire
   illisible est automatiquement remplacée par l'encre calculée — le contraste
   est vérifié au rendu), police (application, serif, monospace, arrondie),

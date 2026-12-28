@@ -4,7 +4,12 @@ fn opt(f: &Fields, k: &str) -> Option<String> {
     (!s.is_empty()).then(|| s.into())
 }
 fn parse(f: &Fields, shared: bool) -> Result<Panel> {
-    let list = |k| f.get(k).split(['\n', ',']).map(str::trim).filter(|s| !s.is_empty()).map(String::from).collect();
+    let list = |k| {
+        if f.enabled("filterChoices") {
+            return f.all(k).into_iter().map(String::from).collect();
+        }
+        f.get(k).split(['\n', ',']).map(str::trim).filter(|s| !s.is_empty()).map(String::from).collect()
+    };
     let appearance: DailyMessageAppearanceInput = serde_json::from_value(json!({
         "bgColor":opt(f,"bgColor"),"textColor":opt(f,"textColor"),"fontFamily":opt(f,"fontFamily"),
         "fontScale":if f.get("fontScale").is_empty(){100}else{f.number("fontScale",70,160)?},"height":opt(f,"height")

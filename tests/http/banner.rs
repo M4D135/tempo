@@ -129,3 +129,60 @@ async fn birthdays_are_private_by_default_and_seasonal_styles_are_validated() {
     assert_eq!(save("action=reset").await.status, 303);
     assert!(!get(&t.app, "/ambiances.css", &t.cookie).await.body.contains("#aabbcc"));
 }
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn daily_catalog_scopes_newest_first_and_preserves_filter_values() {
+    let a = LeaveCase::new().await;
+    let b = LeaveCase::new().await;
+    a.promote().await;
+    b.promote().await;
+    let path = "/admin/messages-du-jour";
+    let save = |s: &str| post(&a.app, path, &a.manager_cookie, s.to_owned());
+    let read = || get(&a.app, path, &a.manager_cookie);
+    let common = "action=create&active=1&theme=Nature&tone=Positif";
+    for message in ["Avant", "Zeste"] {
+        assert_eq!(save(&format!("{common}&text={message}")).await.status, 303);
+    }
+    assert_eq!(post(&b.app, path, &b.manager_cookie, format!("{common}&text=Confidentiel")).await.status, 303);
+    let foreign: String =
+        sqlx::query_scalar(r#"SELECT id FROM "DailyMessage" WHERE "organizationId"=$1 AND text='Confidentiel'"#)
+            .bind(&b.org)
+            .fetch_one(&a.db)
+            .await
+            .unwrap();
+    let result = read().await;
+    assert_eq!(result.status, 200);
+    let catalog = result.body.split_once("id=\"daily-catalog\"").unwrap().1;
+    assert!(catalog.find("« Zeste »").unwrap() < catalog.find("« Avant »").unwrap());
+    assert!(!result.body.contains("Confidentiel"));
+    assert!(catalog.contains("Filtrer par pays") && catalog.contains("Filtrer par portée"));
+    for action in ["delete", "update"] {
+        assert_eq!(save(&format!("action={action}&id={foreign}&text=X&theme=X&tone=X")).await.status, 403);
+    }
+    let before = || {
+        sqlx::query_scalar::<_,i64>(r#"SELECT count(*) FROM "AuditEvent" WHERE "organizationId"=$1 AND action='daily_message_config.shared_update'"#)
+        .bind(&a.org).fetch_one(&a.db)
+    };
+    let count = before().await.unwrap();
+    let base = "action=shared&filterChoices=1&enabled=1&mode=DAILY_RANDOM";
+    assert_eq!(save(base).await.status, 403);
+    assert_eq!(save("action=toggle&enabled=1&version=0").await.status, 303);
+    assert_eq!(
+        save(&format!("{base}&filterThemes=Nature&filterThemes=nature&filterThemes=Air%2C+eau")).await.status,
+        303
+    );
+    let saved = || {
+        sqlx::query_scalar::<_, Vec<String>>(
+            r#"SELECT "filterThemes" FROM "DailyMessageConfig" WHERE "organizationId"=$1"#,
+        )
+        .bind(&a.org)
+        .fetch_one(&a.db)
+    };
+    assert_eq!(saved().await.unwrap(), ["Nature", "Air, eau"]);
+    let too_many = (1..=31).map(|i| format!("&filterThemes=x{i}")).collect::<String>();
+    assert_eq!(save(&format!("{base}{too_many}")).await.status, 422);
+    assert_eq!(saved().await.unwrap(), ["Nature", "Air, eau"]);
+    assert_eq!(before().await.unwrap(), count + 1);
+    assert!(get(&b.app, path, &b.manager_cookie).await.body.contains("Confidentiel"));
+}

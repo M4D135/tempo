@@ -505,40 +505,154 @@ fn banner_preview(form: Element) -> Result {
         tags.push(
             serde_json::from_str::<[Option<String>; 5]>(&value)
                 .map_err(|_| JsValue::NULL)?
-                .map(|s| s.unwrap_or_default().trim().to_lowercase()),
+                .map(|s| s.unwrap_or_default().trim().to_owned()),
         );
         Ok(())
     })?;
-    let mut fields = Vec::new();
-    each(&form, ".draw-filter textarea", |field| {
-        fields.push(field.dyn_into::<web_sys::HtmlTextAreaElement>()?);
+    let doc = form.owner_document().ok_or(JsValue::NULL)?;
+    let total = get(&form, ".draw-total")?;
+    let mut groups = Vec::new();
+    each(&form, ".draw-values", |host| {
+        let i = groups.len();
+        let fallback = get(&host, "textarea")?.dyn_into::<web_sys::HtmlTextAreaElement>()?;
+        let initial = host.get_attribute("data-selected").ok_or(JsValue::NULL)?;
+        let selected = serde_json::from_str::<Vec<String>>(&initial).map_err(|_| JsValue::NULL)?;
+        // Conserver les anciens critères même si le dernier message correspondant a disparu.
+        let mut options =
+            tags.iter().map(|row| row[i].clone()).filter(|v| !v.is_empty()).chain(selected.iter().cloned()).collect();
+        french_order(&mut options);
+        let list = doc.create_element("fieldset")?;
+        let legend = doc.create_element("legend")?;
+        legend.set_text_content(get(&host, "label")?.first_child().and_then(|n| n.text_content()).as_deref());
+        list.append_child(&legend)?;
+        let mut checks = Vec::new();
+        for v in options {
+            let label = doc.create_element("label")?;
+            let check = doc.create_element("input")?.dyn_into::<HtmlInputElement>()?;
+            check.set_type("checkbox");
+            check.set_name(&fallback.name());
+            check.set_value(&v);
+            check.set_checked(selected.contains(&v));
+            let caption = doc.create_element("span")?;
+            caption.set_text_content(Some(&v));
+            label.append_child(&check)?;
+            label.append_child(&caption)?;
+            list.append_child(&label)?;
+            checks.push((check, v.to_lowercase()));
+        }
+        groups.push(checks);
+        get(&host, "label")?.remove();
+        host.append_child(&list)?;
         Ok(())
     })?;
-    let recount = move |_: Event| {
-        let filters = fields
+    let flag = doc.create_element("input")?.dyn_into::<HtmlInputElement>()?;
+    flag.set_type("hidden");
+    flag.set_name("filterChoices");
+    flag.set_value("1");
+    form.append_child(&flag)?;
+    get(&form, ".draw-help")?.remove();
+    let tags: Vec<_> = tags.into_iter().map(|row| row.map(|s| s.to_lowercase())).collect();
+    let manual = get(&form, "[name=manualMessageId]")?.dyn_into::<HtmlSelectElement>()?;
+    let mode = get(&form, "[name=mode]")?.dyn_into::<HtmlSelectElement>()?;
+    let no_match = get(&form, ".manual-choice [role=alert]")?;
+    let surprise = get(&form, "[data-surprise]")?;
+    surprise.remove_attribute("hidden")?;
+    let recount = move |event: Event| {
+        let filters = groups
             .iter()
-            .map(|field| {
-                field
-                    .value()
-                    .split([',', '\n'])
-                    .map(|s| s.trim().to_lowercase())
-                    .filter(|s| !s.is_empty())
-                    .collect::<Vec<_>>()
+            .map(|group| {
+                group.iter().filter(|(check, _)| check.checked()).map(|(_, value)| value.as_str()).collect::<Vec<_>>()
             })
             .collect::<Vec<_>>();
-        let n = tags
+        let amount = filters.iter().map(Vec::len).sum::<usize>();
+        total.set_text_content(Some(&if amount == 0 { "aucun".into() } else { amount.to_string() }));
+        let eligible = tags
             .iter()
-            .filter(|row| {
-                row.iter().zip(&filters).all(|(value, allowed)| allowed.is_empty() || allowed.contains(value))
+            .enumerate()
+            .filter(|(_, row)| {
+                row.iter().zip(&filters).all(|(value, allowed)| allowed.is_empty() || allowed.contains(&value.as_str()))
             })
-            .count();
+            .map(|(i, _)| i + 1)
+            .collect::<Vec<_>>();
+        let n = eligible.len();
+        let choose = event.type_() == "click";
+        no_match.toggle_attribute_with_force("hidden", !choose || n > 0)?;
+        if choose && n > 0 {
+            let i = (js_sys::Math::random() * n as f64) as usize;
+            mode.set_value("MANUAL");
+            manual.set_selected_index(eligible[i] as i32);
+        }
+        let fixed = mode.value() == "MANUAL";
+        manual.set_disabled(!fixed);
+        manual.set_required(fixed);
         let plural = if n > 1 { "s" } else { "" };
         count.set_text_content(Some(&format!("{n} message{plural} disponible{plural} avec ces critères")));
         Ok(())
     };
     recount(Event::new("input")?)?;
-    let filters = get(&form, ".draw-filter")?;
-    listen(&filters, "input", recount)
+    listen(&form, "input", recount.clone())?;
+    listen(&surprise, "click", recount)
+}
+
+fn french_order(values: &mut Vec<String>) {
+    let locales = js_sys::Array::of1(&"fr".into());
+    let options = js_sys::Object::new();
+    values.sort_by(|a, b| {
+        js_sys::JsString::from(a.as_str()).locale_compare(b, &locales, &options).cmp(&0).then(a.cmp(b))
+    });
+    values.dedup();
+}
+fn catalog(doc: &Document, root: Element) -> Result {
+    let bar = get(&root, ".catalog-filters")?;
+    let search = get(&bar, "input")?.dyn_into::<HtmlInputElement>()?;
+    let mut selectors = Vec::new();
+    each(&bar, "select", |node| {
+        selectors.push(node.dyn_into::<HtmlSelectElement>()?);
+        Ok(())
+    })?;
+    let [owner, theme, tone, country]: [HtmlSelectElement; 4] = selectors.try_into().map_err(|_| JsValue::NULL)?;
+    let mut cards = Vec::new();
+    each(&root, ".catalog-card", |card| {
+        let fields = card.get_attribute("data-fields").ok_or(JsValue::NULL)?;
+        let data = serde_json::from_str::<[Option<String>; 7]>(&fields)
+            .map_err(|_| JsValue::NULL)?
+            .map(Option::unwrap_or_default);
+        let scope = card.get_attribute("data-owner").ok_or(JsValue::NULL)?;
+        let text = data.each_ref().map(|s| s.trim().to_lowercase());
+        cards.push((card, scope, data, text));
+        Ok(())
+    })?;
+    for (select, i) in [(&theme, 1), (&tone, 2), (&country, 5)] {
+        let mut values = cards.iter().map(|(_, _, data, _)| data[i].clone()).filter(|v| !v.is_empty()).collect();
+        french_order(&mut values);
+        for value in values {
+            let option = doc.create_element("option")?;
+            option.set_attribute("value", &value)?;
+            option.set_text_content(Some(&value));
+            select.append_child(&option)?;
+        }
+    }
+    let count = get(&root, "#catalog-count")?;
+    let empty = get(&root, ".catalog-empty")?;
+    let apply = move |_: Event| {
+        let query = search.value().trim().to_lowercase();
+        let scope = owner.value();
+        let filters = [(theme.value(), 1), (tone.value(), 2), (country.value(), 5)];
+        let mut total = 0;
+        for (card, team, data, text) in &cards {
+            let show = (scope.is_empty() || &scope == team)
+                && filters.iter().all(|(value, i)| value.is_empty() || value == &data[*i])
+                && (query.is_empty() || text.iter().any(|field| field.contains(&query)));
+            card.toggle_attribute_with_force("hidden", !show)?;
+            total += usize::from(show);
+        }
+        count.set_text_content(Some(&total.to_string()));
+        empty.toggle_attribute_with_force("hidden", total != 0)?;
+        Ok(())
+    };
+    apply(Event::new("input")?)?;
+    listen(&bar, "input", apply)?;
+    bar.remove_attribute("hidden")
 }
 
 fn banner_scope(doc: &Document, scope: Element) -> Result {
@@ -954,6 +1068,9 @@ pub(super) fn setup(doc: &Document) -> Result {
     }
     if let Some(form) = doc.get_element_by_id("member-search") {
         member_search(doc, form)?
+    }
+    if let Some(root) = doc.get_element_by_id("daily-catalog") {
+        catalog(doc, root)?;
     }
     if let Some(scope) = doc.get_element_by_id("banner-scope") {
         banner_scope(doc, scope)?

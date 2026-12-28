@@ -112,8 +112,15 @@ impl Library {
         }
         if manage || !result.teams.is_empty() {
             let ids = result.teams.iter().map(|t| &t.id).collect::<Vec<_>>();
-            let messages=sqlx::query_scalar::<_,Value>(r#"SELECT to_jsonb(d) FROM "DailyMessage" d WHERE "organizationId"=$1 AND ($2 OR active) AND ("teamId" IS NULL OR "teamId"=ANY($3)) ORDER BY active DESC,theme,tone,text,id"#)
-              .bind(&u.org).bind(manage).bind(ids).fetch_all(tx).await?;
+            // Le catalogue suit l'ordre éditorial. Le tirage du tableau de bord reste indépendant.
+            let order =
+                if manage { r#"active DESC,theme,tone,"createdAt" DESC"# } else { "active DESC,theme,tone,text,id" };
+            let query = format!(
+                r#"SELECT to_jsonb(d) FROM "DailyMessage" d WHERE "organizationId"=$1
+              AND ($2 OR active) AND ("teamId" IS NULL OR "teamId"=ANY($3)) ORDER BY {order}"#
+            );
+            let messages =
+                sqlx::query_scalar::<_, Value>(&query).bind(&u.org).bind(manage).bind(ids).fetch_all(tx).await?;
             result.messages = messages
                 .into_iter()
                 .map(|v| serde_json::from_value(v).map_err(|_| Problem::internal()))
