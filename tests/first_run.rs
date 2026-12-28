@@ -67,10 +67,13 @@ async fn single_first_admin_and_configuration() {
     let profile = get(&app, "/api/v1/me", &login.cookie()).await;
     assert_eq!(profile.status, 200);
     assert!(!profile.json().is_null());
-    for _ in 0..7 {
+    // Trois vérifications du code, un formulaire invalide et deux envois concurrents
+    // ont consommé six des dix essais communs aux deux routes.
+    for _ in 6..10 {
         assert_eq!(attempt().await.status, 303);
     }
     assert_eq!(attempt().await.status, 429);
+    assert_eq!(check(&code).await.status, 429);
     sqlx::query(
         r#"UPDATE "LeavePolicy" p SET "accrualRate"=1.5 FROM "LeaveType" l WHERE l.id=p."leaveTypeId" AND l.code='CP'"#,
     )
