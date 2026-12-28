@@ -31,6 +31,23 @@ async fn permission_grades_protect_management_and_overrides_are_tenant_local() {
     assert!(editor.contains(r#"name="level" value="10""#));
     assert!(editor.contains("<legend>Demandes</legend>") && editor.contains("<legend>Soldes</legend>"));
     assert!(editor.contains(r#"name="permissions" value="request.approve.team""#));
+    let balances = editor.split_once("<legend>Soldes</legend>").unwrap().1.split_once("</fieldset>").unwrap().0;
+    let choices = balances
+        .split("name=\"permissions\" value=\"")
+        .skip(1)
+        .map(|t| t.split_once('"').unwrap().0)
+        .collect::<Vec<_>>();
+    assert_eq!(
+        choices,
+        [
+            "balance.view.self",
+            "balance.view.team",
+            "balance.adjustment.request.self",
+            "balance.adjustment.approve.team",
+            "balance.adjust",
+            "balance.allocate"
+        ]
+    );
     assert!(roles.body.contains("Grade · niveau 10"));
     assert!(roles.body.contains("3 permissions · 1 assignation"));
     assert!(roles.body.contains("Calendriers de toutes les équipes"));
