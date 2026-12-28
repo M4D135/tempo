@@ -33,3 +33,17 @@ Les contrôles de clôture et de cohérence passent par `tempo check-closed-acco
 ## À protéger
 
 Ne pas modifier une migration déployée, partager des secrets entre environnements, désactiver une garde d’organisation, transmettre un journal privé ou restaurer directement sur une base en service. Les opérations de remise à zéro requièrent la demande contrôlée, l’environnement exact et le journal opérateur.
+
+## Vérifier un exercice qui commence le 1er avril
+
+Sur une organisation fictive neuve, régler le début d’exercice avant de créer les comptes de congés. Le gestionnaire habilité peut alors enregistrer le 1er avril. Un compte existant ou une clôture suffit ensuite à bloquer le changement de période.
+
+Avec quatre jours crédités sur chacun des deux exercices, soumettre une demande du 31 mars 2027 après-midi au 1er avril 2027 matin. Prévoir deux jours travaillés au calendrier.
+
+| Étape | Exercice 2026 | Exercice 2027 |
+| --- | --- | --- |
+| Soumission | 0,5 j réservé | 0,5 j réservé |
+| Approbation | 0,5 j consommé, réservation levée | 0,5 j consommé, réservation levée |
+| Annulation approuvée | 4 j disponibles | 4 j disponibles |
+
+L’historique civil 2027 présente une seule demande d’un jour. Vérifier les dates des exports, les écritures de chaque exercice et le journal des décisions. Les deux tests HTTP PostgreSQL de préfixe `april_period_` dans `tests/http.rs` reproduisent ce scénario et le verrouillage par clôture seule.

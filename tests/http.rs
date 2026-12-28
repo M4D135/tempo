@@ -34,7 +34,7 @@ async fn readiness_csrf_and_anonymous_budgets() {
     assert_eq!(page.body.matches("<script").count(), 1);
     assert!(page.body.contains(r#"<script type="module" src="/tempo_ui.js"></script>"#));
 }
-async fn fixture(db: &PgPool, user: &str, org: &str, password: &str) {
+async fn fresh_organization(db: &PgPool, user: &str, org: &str, password: &str) {
     let hash = bcrypt::hash(password, 4).unwrap();
     sqlx::query(r#"INSERT INTO "Organization"(id,slug,name,"updatedAt") VALUES($1,$1,'Équipe',now())"#)
         .bind(org)
@@ -48,6 +48,10 @@ async fn fixture(db: &PgPool, user: &str, org: &str, password: &str) {
         .execute(db)
         .await
         .unwrap();
+}
+
+async fn fixture(db: &PgPool, user: &str, org: &str, password: &str) {
+    fresh_organization(db, user, org, password).await;
     let period = chrono::Utc::now().with_timezone(&chrono_tz::Europe::Paris).format("%Y").to_string();
     sqlx::query(r#"INSERT INTO "LeaveBalanceAccount"(id,"userId","leaveTypeId","periodStart","periodEnd") VALUES($1,$1,$2,$3,$4)"#)
         .bind(user).bind(org).bind(format!("{period}-01-01")).bind(format!("{period}-12-31")).execute(db).await.unwrap();
@@ -574,11 +578,18 @@ struct LeaveCase {
 }
 impl LeaveCase {
     async fn new() -> Self {
+        Self::with_history(true).await
+    }
+    async fn with_history(history: bool) -> Self {
         let c = config(&test_url(), "300");
         let db = c.pool.clone();
         let app = router(c);
         let (owner, org, pw, manager, account) = (id(), id(), id(), id(), id());
-        fixture(&db, &owner, &org, &pw).await;
+        if history {
+            fixture(&db, &owner, &org, &pw).await;
+        } else {
+            fresh_organization(&db, &owner, &org, &pw).await;
+        }
         sqlx::query(
             r#"INSERT INTO "User"(id,"organizationId",email,"firstName","lastName","passwordHash",role,"updatedAt")
       SELECT $1,"organizationId",$1,'Marie','Test',"passwordHash",'MANAGER',now() FROM "User" WHERE id=$2"#,
@@ -620,8 +631,10 @@ impl LeaveCase {
         .execute(&db)
         .await
         .unwrap();
-        sqlx::query(r#"INSERT INTO "LeaveBalanceAccount"(id,"userId","leaveTypeId","periodStart","periodEnd") VALUES($1,$2,$3,'2031-01-01','2031-12-31')"#)
+        if history {
+            sqlx::query(r#"INSERT INTO "LeaveBalanceAccount"(id,"userId","leaveTypeId","periodStart","periodEnd") VALUES($1,$2,$3,'2031-01-01','2031-12-31')"#)
      .bind(&account).bind(&owner).bind(&org).execute(&db).await.unwrap();
+        }
         let cookie = post(&app, "/login", "", format!("email={owner}&password={pw}")).await.cookie();
         let manager_cookie = post(&app, "/login", "", format!("email={manager}&password={pw}")).await.cookie();
         Self { db, app, owner, org, manager, account, cookie, manager_cookie }
@@ -4311,4 +4324,122 @@ async fn calendar_scroll_control_is_reserved_for_long_views_containing_today() {
             assert!(!grid.body.contains("Couverture minimale :"), "{path}");
         }
     }
+}
+
+const PERIOD_ADMIN: &str = "/admin/periode-conges";
+async fn set_first_day(t: &LeaveCase, month: u8) -> Reply {
+    post(
+        &t.app,
+        PERIOD_ADMIN,
+        &t.manager_cookie,
+        format!("startDay=1&startMonth={month}&inactivityProjectionMonths=6&confirmPeriodChange=on"),
+    )
+    .await
+}
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn april_period_locked_by_closeout_even_without_accounts() {
+    let t = LeaveCase::with_history(false).await;
+    t.promote().await;
+    assert_eq!(set_first_day(&t, 4).await.status, 303);
+    sqlx::query(r#"INSERT INTO "CloseoutRun"(id,"organizationId",year,status,"completedAt") VALUES($1,$2,2025,'COMPLETED',now())"#)
+        .bind(id()).bind(&t.org).execute(&t.db).await.unwrap();
+    let r = set_first_day(&t, 5).await;
+    assert_eq!(r.status, 409);
+    assert_eq!(r.json()["code"], "period_has_history");
+}
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn april_period_split_keeps_civil_history_and_reverses_both_halves() {
+    use chrono::Datelike;
+    let t = LeaveCase::with_history(false).await;
+    assert_eq!(set_first_day(&t, 4).await.status, 403);
+    t.promote().await;
+    assert_eq!(set_first_day(&t, 4).await.status, 303);
+    sqlx::query(r#"INSERT INTO "Holiday"(id,"holidayCalendarId",date,name) VALUES($1,$2,'2027-01-01','Jour de test')"#)
+        .bind(id())
+        .bind(&t.org)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    let today = chrono::Utc::now().with_timezone(&chrono_tz::Europe::Paris);
+    let current = today.year() - i32::from(today.month() < 4);
+    // L’export des soldes porte toujours sur l’exercice courant.
+    for year in std::collections::BTreeSet::from([2026, 2027, current]) {
+        let account = id();
+        let start = format!("{year}-04-01");
+        sqlx::query(r#"INSERT INTO "LeaveBalanceAccount"(id,"userId","leaveTypeId","periodStart","periodEnd") VALUES($1,$2,$3,$4,$5)"#)
+            .bind(&account).bind(&t.owner).bind(&t.org).bind(&start).bind(format!("{}-03-31",year+1)).execute(&t.db).await.unwrap();
+        sqlx::query(r#"INSERT INTO "LeaveBalanceTransaction"(id,"accountId",type,quantity,"effectiveDate") VALUES($1,$1,'ALLOCATION',4,$2)"#)
+            .bind(account).bind(start).execute(&t.db).await.unwrap();
+    }
+    let refused = set_first_day(&t, 5).await;
+    assert_eq!(refused.status, 409);
+    assert_eq!(refused.json()["code"], "period_has_history");
+    let created = post(
+        &t.app,
+        "/api/v1/leave-requests",
+        &t.cookie,
+        serde_json::json!({
+            "leaveTypeId": t.org, "startDate":"2027-03-31","startPart":"AFTERNOON",
+            "endDate":"2027-04-01","endPart":"MORNING"
+        })
+        .to_string(),
+    )
+    .await;
+    assert_eq!(created.status, 201);
+    let request = created.json()["id"].as_str().unwrap().to_owned();
+    let url = format!("/api/v1/leave-requests/{request}/actions");
+    async fn verify_accounts(t: &LeaveCase, expected: (f64, f64, f64, f64, f64)) {
+        let rows: Vec<(String, f64, f64, f64, f64, f64)> = sqlx::query_as(
+            r#"SELECT a."periodStart",
+        coalesce(sum(b.quantity) FILTER (WHERE b.type='RESERVATION'),0)::float8,
+        coalesce(sum(b.quantity) FILTER (WHERE b.type='RESERVATION_RELEASE'),0)::float8,
+        coalesce(sum(b.quantity) FILTER (WHERE b.type='CONSUMPTION'),0)::float8,
+        coalesce(sum(b.quantity) FILTER (WHERE b.type='RESTITUTION'),0)::float8, sum(b.quantity)::float8
+        FROM "LeaveBalanceAccount" a JOIN "LeaveBalanceTransaction" b ON b."accountId"=a.id
+        WHERE a."userId"=$1 AND a."periodStart" IN ('2026-04-01','2027-04-01') GROUP BY 1 ORDER BY 1"#,
+        )
+        .bind(&t.owner)
+        .fetch_all(&t.db)
+        .await
+        .unwrap();
+        let (r, l, c, s, total) = expected;
+        assert_eq!(rows, ["2026-04-01", "2027-04-01"].map(|d| (d.to_owned(), r, l, c, s, total)));
+    }
+    for (action, version, manager, status, expected) in [
+        ("submit", 1, false, "PENDING", (-0.5, 0., 0., 0., 3.5)),
+        ("approve", 2, true, "APPROVED", (-0.5, 0.5, -0.5, 0., 3.5)),
+        ("request-cancellation", 3, false, "CANCELLATION_PENDING", (-0.5, 0.5, -0.5, 0., 3.5)),
+        ("approve-cancellation", 4, true, "CANCELLED", (-0.5, 0.5, -0.5, 0.5, 4.)),
+    ] {
+        let r = post(
+            &t.app,
+            &url,
+            if manager { &t.manager_cookie } else { &t.cookie },
+            serde_json::json!({"action":action,"version":version,"comment":"Contrôle"}).to_string(),
+        )
+        .await;
+        assert_eq!(r.status, 200, "{action}");
+        assert_eq!(r.json()["status"], status);
+        verify_accounts(&t, expected).await;
+        if status == "APPROVED" {
+            let civil = get(&t.app, "/mes-conges?annee=2027", &t.cookie).await;
+            assert_eq!(civil.status, 200);
+            assert_eq!(civil.body.matches(&format!(r#"href="/demandes/{request}""#)).count(), 1);
+            assert!(civil.body.contains("Congés payés · 1 jour"));
+            let export = get(&t.app, "/api/v1/exports/soldes", &t.manager_cookie).await;
+            assert_eq!(export.status, 200);
+            assert!(export.body.contains(&format!(";{current};{current}-04-01;{}-03-31;", current + 1)));
+            let csv =
+                get(&t.app, "/api/v1/exports/demandes?format=interop-v1&du=2027-03-31&au=2027-04-01", &t.cookie).await;
+            assert_eq!(csv.status, 200);
+            assert!(csv.body.contains(";2027-03-31;AFTERNOON;2027-04-01;MORNING;1;APPROVED;"));
+        }
+    }
+    let count:i64=sqlx::query_scalar(r#"SELECT count(*) FROM "AuditEvent" WHERE "organizationId"=$1 AND "subjectId"=$2 AND action IN ('leave_request.submit','leave_request.approve','leave_request.request_cancellation','leave_request.cancellation_approve')"#)
+        .bind(&t.org).bind(&request).fetch_one(&t.db).await.unwrap();
+    assert_eq!(count, 4);
 }
