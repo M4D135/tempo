@@ -499,12 +499,12 @@ pub(in crate::web) async fn page(State(app): State<App>, Extension(u): Extension
         "Grades & responsabilités",
         html! {
             h1{"Grades & responsabilités"}
-            p{"Le grade le plus élevé définit les droits hiérarchiques. Les responsabilités application se cumulent."}
+            p{"Le grade le plus élevé définit les droits hiérarchiques ; les responsabilités application se cumulent."}
             a.return-link href="/admin"{(crate::web::icons::icon("ArrowLeft"))"Administration"}
             section.role-guide{
-                div{h2{(icon("Users"))"Grades hiérarchiques"}
+                div{h2{(icon("GraduationCap"))"Grades hiérarchiques"}
                     p{"Une personne peut recevoir plusieurs grades, mais seul le niveau le plus élevé s’applique. Les grades ex æquo se cumulent."}}
-                div{h2{(icon("KeyRound"))"Responsabilités application"}
+                div{h2{(icon("BriefcaseBusiness"))"Responsabilités application"}
                     p{"Elles ajoutent des capacités précises et se cumulent toujours au grade effectif, sans modifier la position hiérarchique."}}
             }
             div.role-intro{div{h2.role-config{"Configuration des accès"}

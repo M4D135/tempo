@@ -158,8 +158,12 @@ pub(super) async fn inbox(c: &Config, u: &User, filters: Filters) -> Result<Inbo
                                 (actions::range(&x.timing.date,x.timing.end_date.as_deref().unwrap_or(&x.timing.date))?)
                             }
                             " · "(x.label)" · "
-                            @if x.timing.kind==DecisionKind::Balance && x.quantity>0.0{"+"}
-                            (x.quantity.to_string().replace('.',","))" j"
+                            @if x.timing.kind==DecisionKind::Balance{
+                                @if x.quantity>0.0{"+"}
+                                (x.quantity.to_string().replace('.',","))" j"
+                            }@else{
+                                (crate::recording::format_days_fr(x.quantity))
+                            }
                             @if x.delegated {" · Par délégation"}
                         }
                     }

@@ -74,7 +74,7 @@ pub(in crate::web) async fn page(State(app): State<App>, Extension(u): Extension
                     label{"Scopes" input name="scopes" value=(scopes(field(&v,"scopes")));}
                     div{"URL de retour à déclarer chez le fournisseur" code{(redirect(c))}}
                     div.sso-save{button{"Enregistrer la configuration"}
-                    p.meta{"L’appariement se fait par adresse email du compte Tempo, unique et vérifiée par le fournisseur. Sans activation, la connexion reste locale."}}
+                    p.meta{"L’appariement se fait par adresse email du compte Tempo (unique, vérifiée par le fournisseur). Sans activation : connexion 100 % locale."}}
                 }
             }
         },

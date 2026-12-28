@@ -97,8 +97,8 @@ fn editor(o: &Options, old: Option<&Program>) -> Markup {
             }}
             div.recharge-actions{
                 button.secondary name="action" value=(if old.is_some(){"edit"}else{"create"}){"Prévisualiser"}
-                button type="button" disabled { @if old.is_some(){"Enregistrer"}@else{"Créer (en pause)"} }
-                p{"Lancez ou relancez l’aperçu pour confirmer la saisie exacte."}
+                button type="button" disabled { @if old.is_some(){"Enregistrer les modifications"}@else{"Créer (en pause)"} }
+                p{"Lancez ou relancez l’aperçu : la confirmation est verrouillée sur la saisie exacte."}
             }
         }
     }
@@ -160,6 +160,13 @@ pub(in crate::web) async fn page(State(app): State<App>, Extension(u): Extension
             h2.recharge-heading{"Nouveau programme"}
             section.recharge-editor{(editor(&options,None))}
             h2.recharge-heading{"Programmes"}
+            @if programs.is_empty(){
+                div.empty-mail{
+                    (crate::web::icons::icon("EmptyTray"))
+                    h2{"Aucun programme"}
+                    p{"Créez un premier programme ci-dessus, vérifiez l’aperçu serveur, puis activez-le."}
+                }
+            }
             @for (p,label) in &programs{
                 @let active=p.status=="ACTIVE";
                 section{

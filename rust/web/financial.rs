@@ -196,8 +196,8 @@ async fn period_forms(c: &Config, u: &User) -> Result<Markup> {
                     }
                     @if locked{input type="hidden" name="startMonth" value=(period.start_month);}
                     label{"Jour de début commun" input type="number" min="1" max="31" name="startDay" value=(period.start_day) readonly[locked] required;}
-                    @if locked{p.meta{"Des comptes ou clôtures existent. La période est verrouillée. Un changement demande une migration contrôlée des droits."}}
-                    @else{label{input type="checkbox" name="confirmPeriodChange";"Je confirme cette période pour tous les types de congés."}}
+                    @if locked{p.meta{"Des comptes ou clôtures existent : la période est conservée. Un changement demande une migration contrôlée des droits."}}
+                    @else{label{input type="checkbox" name="confirmPeriodChange";"Je confirme ce début commun à tous les types de congés (CP, RTT et autres), selon les règles applicables à mon organisation. Le 29 février n’est pas possible."}}
                     label{"Alerte sans congé (mois)" input type="number" min="1" max="12" name="inactivityProjectionMonths" value=(data["inactivityProjectionMonths"].as_u64().unwrap_or(3)) required;}
                     button{"Enregistrer"}
                 }
@@ -206,7 +206,7 @@ async fn period_forms(c: &Config, u: &User) -> Result<Markup> {
         @if credit{
             section.record.acquisition{
                 h2{"Acquisition mensuelle"}
-                p{"La période de validité s’applique à toute la politique du type (prévenance, durée maximale, découvert, plafond de report). Une absence hors de cette période sera refusée."}
+                p{"La période de validité s’applique à toute la politique du type (prévenance, durée maximale, découvert, plafond de report) : une absence hors de cette période sera refusée."}
                 @for form in policies{(form)}
             }
             section{

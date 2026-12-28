@@ -331,7 +331,7 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
                                 @if visible && group==title {
                                     a href=(path){
                                         span{(icons::icon(icon))}
-                                        div{(label) @if path=="/admin/comptes"&&requests>0{b{(requests)}} p{(desc)}}
+                                        div{div.admin-label{(label) @if path=="/admin/comptes"&&requests>0{b{(requests)}}} p{(desc)}}
                                         (icons::icon("ArrowRight"))
                                     }
                                 }

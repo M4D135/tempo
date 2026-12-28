@@ -613,9 +613,9 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
                             p{
                                 @if status.target_available{"L’année "(status.target_school_year)"-"(status.target_school_year+1)" est disponible."}
                                 @else{"Année scolaire actuelle absente du catalogue. Renseignez les dates manuellement."}
-                                @if let Some(year)=status.latest_available_year{" Dernière année embarquée · "(year)"-"(year+1)"."}
+                                @if let Some(year)=status.latest_available_year{" Dernière année embarquée : "(year)"-"(year+1)"."}
                             }
-                            @if let Some(src)=status.source{p{"Source vérifiée le "(pages::date_fr(&src.checked_on.to_string()))" · " a href=(src.url){(src.label)}}}
+                            @if let Some(src)=status.source{p{"Source vérifiée le "(pages::date_fr(&src.checked_on.to_string()))" : " a href=(src.url){(src.label)}}}
                             @if status.provisional_summer_end{p{"La date de fin des vacances d’été est provisoire."}}
                         }
                     }
