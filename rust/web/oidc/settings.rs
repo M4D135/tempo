@@ -103,17 +103,25 @@ pub(in crate::web) async fn save(
         let client=input.client_id.trim();
         let enabled=matches!(input.enabled.as_str(),"on"|"true"|"1");
         let scopes=scopes(&input.scopes);
-        if !issuer.is_empty() && transport::external(issuer).ok().is_none_or(|u|u.query().is_some()){
-            return Err(err("invalid_issuer","L’émetteur doit être une adresse HTTPS publique."))
+        if !issuer.is_empty() {
+            if !issuer.get(..8).is_some_and(|s|s.eq_ignore_ascii_case("https://")){
+                return Err(err("invalid_issuer","L’URL de l’émetteur doit commencer par https://"))
+            }
+            if transport::external(issuer).ok().is_none_or(|u|u.query().is_some()){
+                return Err(err("invalid_issuer","L’émetteur doit être une adresse https publique : aucune adresse interne, locale ou privée."))
+            }
         }
-        if !scopes.split_whitespace().any(|s|s=="openid"){return Err(err("invalid_scopes","Les autorisations doivent inclure openid."))}
+        if enabled && (client.is_empty() || issuer.is_empty()){
+            return Err(err("incomplete_sso","Pour activer le SSO, renseignez au moins l’émetteur et l’identifiant client."))
+        }
+        if !scopes.split_whitespace().any(|s|s=="openid"){return Err(err("invalid_scopes","Les scopes doivent contenir « openid »."))}
         let previous:String=sqlx::query_scalar(r#"SELECT coalesce(settings->'sso'->>'clientSecret','') FROM "Organization" WHERE id=$1 FOR NO KEY UPDATE"#)
             .bind(&u.org).fetch_one(&mut *tx).await?;
         let replacement=input.client_secret.trim();
         let changed=!replacement.is_empty();
         let secret=if changed{replacement}else{previous.as_str()};
-        if enabled && (client.is_empty() || issuer.is_empty() || secret.is_empty()){
-            return Err(err("incomplete_sso","Renseignez l’émetteur, l’identifiant et le secret client."))
+        if enabled && secret.is_empty(){
+            return Err(err("incomplete_sso","Pour activer le SSO, renseignez aussi le secret client."))
         }
         let stored=if !changed && secret.starts_with("enc:v1:"){previous}else{
             c.oidc.sealing.seal(secret,c.environment=="dev").ok_or_else(||Problem::rule(StatusCode::CONFLICT,"sso_secret_key_missing","La clé de chiffrement SSO est absente ou invalide."))?

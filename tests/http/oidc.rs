@@ -128,8 +128,19 @@ async fn single_tenant_scoping_settings_and_signed_login() {
             format!("enabled=on&issuer={ISSUER}/&clientId={client}&clientSecret={secret}"),
         )
     };
-    assert_eq!(save("tempo", "").await.status, 422);
-    assert_eq!(post(&app, ADMIN, &t.manager_cookie, "issuer=https://localhost".into()).await.status, 422);
+    for (fields, detail) in [
+        ("enabled=on&scopes=profile", "Pour activer le SSO, renseignez au moins l’émetteur et l’identifiant client."),
+        ("scopes=profile", "Les scopes doivent contenir « openid »."),
+        ("issuer=http://example.invalid", "L’URL de l’émetteur doit commencer par https://"),
+        ("issuer=https://localhost", "L’émetteur doit être une adresse https publique"),
+    ] {
+        let rejected = post(&app, ADMIN, &t.manager_cookie, fields.into()).await;
+        assert_eq!(rejected.status, 422);
+        assert!(rejected.body.contains(detail));
+    }
+    let missing = save("tempo", "").await;
+    assert_eq!(missing.status, 422);
+    assert!(missing.body.contains("Pour activer le SSO, renseignez aussi le secret client."));
     assert_eq!(save("tempo", &provider.secret).await.status, 303);
     let sealed = || {
         sqlx::query_scalar::<_, String>(r#"SELECT settings->'sso'->>'clientSecret' FROM "Organization" WHERE id=$1"#)
