@@ -180,17 +180,21 @@ fn delta(minutes: f64) -> String {
     format!("{sign}{} min", whole_minutes(minutes.abs()))
 }
 
+fn day_count(days: i64) -> Markup {
+    html! { data value=(days) { (days) } }
+}
+
 fn period_row(team: &str, person: &Person) -> Markup {
     let t = &person.total;
     html! {
         tr{
             th scope="row"{(&person.name)}
-            td{(whole_minutes(t.expected_minutes))" min" small{(t.unpublished_days)" non publié(s)"}}
+            td{(whole_minutes(t.expected_minutes))" min" small{(day_count(t.unpublished_days))" non publié(s)"}}
             td{(duration(t.worked_milliseconds))" min" small{(duration(t.approved_milliseconds))" min validées"}}
             td{(duration(t.break_milliseconds))" min"}
-            td{(delta(t.delta_minutes)) small{(t.comparable_days)" jour(s)"}}
+            td{(delta(t.delta_minutes)) small{(day_count(t.comparable_days))" jour(s)"}}
             td{details{
-                summary{(t.approved_days)" validée(s) · "(t.open_days)" ouverte(s) · "(t.unknown_days)" inconnue(s)"}
+                summary{data value=(t.approved_days){(t.approved_days)" validée(s)"}" · "(day_count(t.open_days))" ouverte(s) · "(day_count(t.unknown_days))" inconnue(s)"}
                 ul{
                     @for (date,day) in &person.days{
                         li{
@@ -312,15 +316,17 @@ async fn render(app: &App, u: &User, f: &Filters) -> Result<Response> {
             div.rules-notice.period-notice{
                 (icons::icon("Info"))
                 span{
-                    (t.open_days)" journée(s) ouverte(s) : "(duration(t.provisional_milliseconds))" min supplémentaires estimées à la dernière lecture, exclues du temps enregistré. "
-                    (t.unknown_days)" journée(s) échue(s) sans temps réalisé connu, dont "(t.missing_days)" service(s) terminé(s) sans aucun pointage ; elles "
+                    (day_count(t.open_days))" journée(s) ouverte(s) : "
+                    time datetime={"PT"(t.provisional_milliseconds / 60_000)"M"}{(duration(t.provisional_milliseconds))" min"}
+                    " supplémentaires estimées à la dernière lecture, exclues du temps enregistré. "
+                    (day_count(t.unknown_days))" journée(s) échue(s) sans temps réalisé connu, dont "(day_count(t.missing_days))" service(s) terminé(s) sans aucun pointage ; elles "
                     "ne sont ni des zéros validés ni des absences. Repos et jours à venir n’y figurent pas. Les écarts excluent les journées incomplètes ou sans prévu."
                 }
             }
             section.period-report{
                 h2{@if r.team{(r.people)" personnes · total de toute l’équipe"}@else{"Ma période"}}
                 p.meta{"Les totaux portent sur toutes les personnes de la sélection, quelle que soit la page affichée. "
-                    (t.pending_days)" journée(s) avec correction en attente · "(t.incomplete_days)" chronologie(s) incohérente(s)."}
+                    (day_count(t.pending_days))" journée(s) avec correction en attente · "(day_count(t.incomplete_days))" chronologie(s) incohérente(s)."}
                 @if r.rows.is_empty(){p{"Aucune personne ni trace sur cette période."}}
                 @else{div.scroll{table{
                     thead{tr{
@@ -334,7 +340,8 @@ async fn render(app: &App, u: &User, f: &Filters) -> Result<Response> {
                 @if r.page<r.pages{a href=(href(r.page+1)){"Suivante"}}@else{span{}}
             }}
             }
-            p.meta{"Lecture du "(now.with_timezone(&u.zone).format("%d/%m/%Y %H:%M"))". Les journées suivent le fuseau de leurs sources ; les services de nuit restent rattachés à leur date de début. Les soldes de congés et la paie ne sont pas modifiés."}
+            @let local=now.with_timezone(&u.zone);
+            p.meta{"Lecture du " time datetime=(local.format("%Y-%m-%dT%H:%M%:z")){(local.format("%d/%m/%Y %H:%M"))}". Les journées suivent le fuseau de leurs sources ; les services de nuit restent rattachés à leur date de début. Les soldes de congés et la paie ne sont pas modifiés."}
         },
         true,
     ))

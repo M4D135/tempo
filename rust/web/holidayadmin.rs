@@ -3,10 +3,15 @@ use super::*;
 use crate::{holidays, school};
 use axum::{Form, response::Redirect};
 use chrono::{Datelike, NaiveDate, Utc};
-use maud::html;
+use maud::{Markup, html};
 use serde::Serialize;
 use sqlx::{PgConnection, Row};
 use std::collections::BTreeMap;
+
+fn school_year(start: i32) -> Markup {
+    html! { time { (start) } "-" time { (start + 1) } }
+}
+
 const ZONES: &[(&str, &str)] = &[
     ("metropole", "Métropole"),
     ("alsace-moselle", "Alsace-Moselle"),
@@ -620,17 +625,17 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
                         div{
                             strong{(if status.target_available{"Catalogue officiel contrôlé"}else{"Mise à jour du catalogue requise"})}
                             p{
-                                "L’année "(status.target_school_year)"-"(status.target_school_year+1)
+                                "L’année "(school_year(status.target_school_year))
                                 @if status.target_available{
                                     " est disponible."
-                                    @if let Some(year)=status.latest_available_year{" Dernière année embarquée : "(year)"-"(year+1)"."}
+                                    @if let Some(year)=status.latest_available_year{" Dernière année embarquée : "(school_year(year))"."}
                                 } @else{
                                     " n’est pas encore embarquée. Ajoutez ses périodes manuellement en attendant la prochaine mise à jour officielle."
                                 }
                             }
                             @if status.provisional_summer_end{p{"La fin des grandes vacances reste provisoirement fixée au 31 août, jusqu’à la publication de la rentrée suivante."}}
                             @if !status.next_available{p{"L’année suivante n’est pas encore embarquée ; le contrôle de maintenance la signalera dès son apparition dans les données du ministère."}}
-                            @if let Some(src)=status.source{p{"Source vérifiée le "(pages::date_fr(&src.checked_on.to_string()))" : " a href=(src.url) target="_blank" rel="noreferrer"{(src.label)}}}
+                            @if let Some(src)=status.source{p{"Source vérifiée le " time datetime=(src.checked_on){(pages::date_fr(&src.checked_on.to_string()))}" : " a href=(src.url) target="_blank" rel="noreferrer"{(src.label)}}}
                         }
                     }
                 }
@@ -647,7 +652,7 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
                         @for year in school::available_school_holiday_years(z){
                             form method="post"{
                                 input type="hidden" name="schoolYear" value=(year);
-                                button.secondary name="operation" value="school-generate"{(icons::icon("Sparkles"))"Générer "(year)"-"(year+1)}
+                                button.secondary name="operation" value="school-generate"{(icons::icon("Sparkles")) span{"Générer "(school_year(year))}}
                             }
                         }
                     }
@@ -664,7 +669,7 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
                             @for (id,name,start,end,source) in periods{
                                 li{
                                     (icons::icon("CalendarOff"))
-                                    p{(name) span{" · du "(pages::date_fr(&start))" au "(pages::date_fr(&end))}}
+                                    p{(name) span{" · du " time datetime=(&start){(pages::date_fr(&start))}" au " time datetime=(&end){(pages::date_fr(&end))}}}
                                     small{(if source=="manual"{"Manuel"}else{"Officiel"})}
                                     form method="post"{
                                         input type="hidden" name="id" value=(id);

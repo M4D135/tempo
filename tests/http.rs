@@ -2006,6 +2006,9 @@ async fn clock_correction_decision_and_approved_time() {
     let period = get(&t.app, &format!("/pointage/bilan?teamId={}&date={date}", t.org), &t.cookie).await;
     assert_eq!(period.status, 200);
     assert!(period.body.contains("1 validée(s)") && period.body.contains(" · Validée"));
+    assert!(period.body.contains(r#"<data value="1">1 validée(s)</data>"#));
+    assert!(period.body.contains(r#"Lecture du <time datetime=""#));
+    assert!(period.body.contains(r#"<time datetime="PT0M">0 h 00 min</time>"#));
     assert_eq!(period.body.matches("#journee").count(), 7);
     assert!(period.body.matches("7 h 45").count() >= 4);
 }
@@ -3077,6 +3080,8 @@ async fn holiday_catalogs_preserve_manual_days_and_switch_school_zone() {
     assert_eq!(save("operation=school-zone&zone=B").await.status, 303);
     let updated = get(&t.app, path, &t.manager_cookie).await;
     assert!(updated.body.contains(r#"id="school-zone""#));
+    assert!(updated.body.contains("Générer <time>2026</time>-<time>2027</time>"));
+    assert!(updated.body.contains(r#"<time datetime="2028-07-14">14/07/2028</time>"#));
     assert!(updated.body.contains(r#"aria-label="Nom de la période""#));
     assert!(updated.body.contains(r#"aria-label="Premier jour""#));
     assert!(updated.body.contains(r#"aria-label="Dernier jour""#));
