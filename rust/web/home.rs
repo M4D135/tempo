@@ -106,7 +106,7 @@ fn cards(h: &HeaderMap, contents: [Option<Markup>; 5]) -> Markup {
         div.personal-heading{span{"👤 Mon espace perso"}}
         div.homegrid{
             @for (id,label,body,hidden) in cards{
-                @if !hidden{section id={"carte-"(id)} aria-label=(label){h2{(label)}(body)}}
+                @if !hidden{section id={"carte-"(id)} aria-label=(label){@if id!="mes-pauses"{h2{(label)}}(body)}}
             }
         }
     }
@@ -161,7 +161,7 @@ pub(super) async fn page(
             }),
             waiting.or_else(|| {
                 a.personal["leave_requests"]
-                    .then(|| html! {p{"Aucune demande en attente."} a href="/mes-conges"{"Toutes mes demandes"}})
+                    .then(|| html! {a.widget-link href="/mes-conges"{"Tout voir"} p.no-requests{(icon("CheckCircle2"))"Aucune demande en attente."}})
             }),
             rest,
             (!pilot && !presence.0.is_empty()).then_some(presence),

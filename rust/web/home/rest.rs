@@ -65,22 +65,74 @@ async fn load(tx: &mut PgConnection, u: &User, date: NaiveDate) -> Result<RestPl
     })
     .map_err(planstore::domain)
 }
+fn pending_hint(p: &RestPending) -> String {
+    let mut hints = vec![];
+    if p.new_request_count_90 > 0 {
+        hints.push(format!("{} demandés", leaves::duration_label(p.requested_days_90, "DAYS")));
+    }
+    let changes = p.modification_count_90;
+    if changes > 0 {
+        hints.push(format!("{changes} modification{}", if changes > 1 { "s" } else { "" }));
+    }
+    if hints.is_empty() { "Aucune demande en attente".to_owned() } else { format!("{}, à part", hints.join(" · ")) }
+}
+
 pub(super) async fn view(tx: &mut PgConnection, u: &User, date: NaiveDate) -> Result<Markup> {
     let r = load(tx, u, date).await?;
-    let title = match r.state {
-        RestPlanningState::DataInsufficient => "Historique insuffisant",
-        RestPlanningState::NoApprovedBreak => "Aucune pause approuvée à venir",
-        RestPlanningState::ShortBreaksOnly => "Pauses courtes uniquement",
-        RestPlanningState::ContinuousBreakPlanned => "Pause continue prévue",
-        RestPlanningState::Planned => "Pauses planifiées",
+    let (symbol, title) = match r.state {
+        RestPlanningState::DataInsufficient => ("🌱", "Données à compléter"),
+        RestPlanningState::NoApprovedBreak => ("🗓️", "Rien d’approuvé à 90 j"),
+        RestPlanningState::ShortBreaksOnly => ("🧩", "Pauses courtes planifiées"),
+        RestPlanningState::ContinuousBreakPlanned => ("🏕️", "Coupure continue planifiée"),
+        RestPlanningState::Planned => ("☕", "Planning renseigné"),
     };
+    let confidence = match r.confidence {
+        RestPlanningConfidence::Insufficient => "Données insuffisantes",
+        RestPlanningConfidence::Limited => "Lecture partielle",
+        RestPlanningConfidence::Good => "Données complètes",
+    };
+    let date_label = |s: &str| s.parse::<NaiveDate>().map(short_date).unwrap_or_else(|_| date_fr(s));
+    let days = |value| leaves::duration_label(value, "DAYS");
     Ok(html! {
-        p{strong{(title)}" · "(r.data_quality.observed_days)" jours observés"}
-        @if let Some(b)=r.last_significant_break{p{"Dernière pause longue du "(date_fr(&b.brk.calendar_start))" au "(date_fr(&b.brk.calendar_end))}}
-        @if let Some(b)=r.next_approved_break{p{(if b.ongoing{"Pause en cours"}else{"Prochaine pause"})" du "(date_fr(&b.brk.calendar_start))" au "(date_fr(&b.brk.calendar_end))" · "(b.brk.calendar_days)" jours calendaires"}}
-        div.cards{@for h in r.horizons{div{strong{(number(h.approved_days))" j approuvés"}p{"Sur "(h.days)" jours · "(h.break_count)" pause(s)"}}}}
-        @if r.pending.request_count_90>0{p{(r.pending.request_count_90)" demande(s) en attente sur 90 jours, dont "(r.pending.cancellation_count_90)" annulation(s) et "(r.pending.shortening_count_90)" réduction(s)."}}
-        details{summary{"Comment lire ces repères"}
+        div.rest-heading{
+            span aria-hidden="true"{(symbol)}
+            div{
+                h2{"Mes pauses, en un coup d’œil"}
+                div{span{(title)}(confidence)}
+            }
+        }
+        dl.rest-facts{
+            div{
+                dt{"Dernière coupure"}
+                @if let Some(b)=&r.last_significant_break{
+                    dd{(date_label(&b.brk.leave_end))}dd{(days(b.brk.leave_days))" posés"}
+                }@else{dd{"Non retrouvée"}dd{(r.data_quality.observed_days)" j d’historique"}}
+            }
+            div{
+                dt{"Prochaine pause"}
+                @if let Some(b)=&r.next_approved_break{
+                    dd{(date_label(&b.brk.leave_start))}dd{@if b.ongoing{"En cours"}@else{"dans "(b.days_until_start)" j"}}
+                }@else{dd{"Non planifiée"}dd{"Congés approuvés"}}
+            }
+            @if let Some(h)=r.horizons.iter().find(|h|h.days==90){
+                div{
+                    dt{"À 90 jours"}
+                    dd{(days(h.approved_days))}
+                    dd{(h.break_count) (if h.break_count>1{" coupures approuvées"}else{" coupure approuvée"})}
+                }
+            }
+            div{
+                dt{"Disponible"}
+                dd{@if let Some(b)=&r.balance{(days(b.available))}@else{"Non disponible"}}
+                dd{(pending_hint(&r.pending))}
+            }
+        }
+        details{summary{"Comprendre ces repères"}
+            p{(r.data_quality.observed_days)" jours observés"}
+            @if let Some(b)=r.last_significant_break{p{"Dernière pause longue du "(date_fr(&b.brk.calendar_start))" au "(date_fr(&b.brk.calendar_end))}}
+            @if let Some(b)=r.next_approved_break{p{(if b.ongoing{"Pause en cours"}else{"Prochaine pause"})" du "(date_fr(&b.brk.calendar_start))" au "(date_fr(&b.brk.calendar_end))" · "(b.brk.calendar_days)" jours calendaires"}}
+            div.cards{@for h in r.horizons{div{strong{(number(h.approved_days))" j approuvés"}p{"Sur "(h.days)" jours · "(h.break_count)" pause(s)"}}}}
+            @if r.pending.request_count_90>0{p{(r.pending.request_count_90)" demande(s) en attente sur 90 jours, dont "(r.pending.cancellation_count_90)" annulation(s) et "(r.pending.shortening_count_90)" réduction(s)."}}
             p{"Seules les absences publiques comptant comme repos sont incluses. Ces indications ne constituent pas une évaluation médicale."}
             @if let Some(b)=r.balance{p{"Solde disponible pour le repos · "(number(b.available))" j"}}
             @for rule in r.rules{p{strong{(rule.title)}" "(rule.detail)}}

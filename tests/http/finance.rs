@@ -305,13 +305,28 @@ async fn dashboard_cards_honor_visibility_without_hiding_actions() {
         .execute(&t.db)
         .await
         .unwrap();
+    sqlx::query(r#"INSERT INTO "LeaveRequest"(id,"organizationId","userId","leaveTypeId","startDate","endDate","chargedQuantity",status,"updatedAt")
+        VALUES($1,$2,$3,$2,'2027-01-11','2027-01-12',1.5,'PENDING',now())"#)
+        .bind(id()).bind(&t.org).bind(&t.owner).execute(&t.db).await.unwrap();
     let path = "/accueil";
     let r = get(&t.app, path, &t.cookie).await;
     assert_eq!(r.status, 200);
+    let pending = r.body.split_once(r#"class="dashboard-requests""#).unwrap().1.split_once("</ul>").unwrap().0;
+    for label in ["Du 11 janv. 2027 au 12 janv. 2027", "1,5 jour", "En pré-validation", "Modifications demandées"] {
+        assert!(pending.contains(label), "{label}");
+    }
     assert!(r.body.contains("2 demandes regroupées"));
     assert!(r.body.contains("carte-presence-equipe"));
     assert!(r.body.contains("carte-mes-pauses"));
-    assert!(r.body.contains("Solde disponible pour le repos"));
+    for label in [
+        "Mes pauses, en un coup d’œil",
+        "Dernière coupure",
+        "À 90 jours",
+        "Comprendre ces repères",
+        "Solde disponible pour le repos",
+    ] {
+        assert!(r.body.contains(label), "{label}");
+    }
     let f = "action=save&soldes=1&demandes=2&prochaine-absence=3&visible=demandes&visible=prochaine-absence";
     let r = post(&t.app, path, &t.cookie, f.into()).await;
     assert_eq!(r.status, 303);

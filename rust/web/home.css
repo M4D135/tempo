@@ -107,3 +107,30 @@
   .connected .homegrid>section{padding:1rem}
   .homegrid .widget-link{top:1rem;right:1rem}
 }
+
+#carte-prochaine-absence .backup{display:flex;align-items:center;gap:.5rem}
+#carte-prochaine-absence .backup .portrait{width:1.5rem;height:1.5rem;flex:none}
+#carte-demandes .dashboard-requests{margin:.75rem 0 0;padding:0;list-style:none}
+.dashboard-requests li+li{border-top:1px solid var(--edge)}
+#carte-demandes li>a{display:flex;align-items:center;gap:.75rem;color:var(--ink);padding:.625rem 0}
+#carte-demandes li>a>div{flex:1;min-width:0;overflow-wrap:anywhere}
+#carte-demandes li>a>svg{flex:none}
+#carte-demandes li>a p{margin:0;color:var(--ink);font-weight:500;line-height:1.375}
+#carte-demandes li>a p+p{font-size:.75rem;color:var(--muted);font-weight:400;line-height:1rem}
+#carte-demandes li>a:hover p:first-child{color:var(--accent)}
+#carte-demandes [data-status]{font-size:.75rem;text-align:center;padding:.25rem .625rem;border-radius:1rem;color:var(--warning);background:var(--warning-soft);line-height:1.375;max-width:48%}
+#carte-demandes .no-requests{display:flex;align-items:center;gap:.75rem;border-radius:.6875rem;background:light-dark(#f3faf6,#14332780);padding:.875rem;margin:1rem 0 0}
+#carte-demandes .no-requests .glyph{color:light-dark(#217446,#6cc490);width:1.25rem;height:1.25rem;flex:none}
+
+#carte-mes-pauses{grid-column:1/-1}
+.rest-heading,.rest-heading>div>div{display:flex;align-items:center;gap:.75rem}
+.rest-heading>span{display:grid;place-items:center;flex:none;width:2.5rem;height:2.5rem;border-radius:.9rem;background:var(--soft);font-size:1.25rem}
+.connected main .rest-heading h2{margin:0;line-height:1.25rem;font-size:.875rem;letter-spacing:normal}
+.rest-heading>div>div{gap:.5rem;flex-wrap:wrap;font-size:.68rem;color:var(--muted);margin-top:.25rem}
+.rest-heading>div span{color:var(--info);background:color-mix(in srgb,var(--info) 12%,transparent);font-size:.75rem;font-weight:500;border-radius:1rem;padding:.25rem .625rem}
+.rest-facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.75rem;margin:1rem 0}
+.rest-facts dt{color:var(--faint);font-size:.65rem;letter-spacing:.025em;font-weight:600;text-transform:uppercase}
+.rest-facts dd{margin:.125rem 0 0;color:var(--muted);font-size:.68rem;overflow-wrap:anywhere}
+.rest-facts dt+dd{font-size:.875rem;line-height:1.25rem;font-weight:600;font-variant-numeric:tabular-nums;color:var(--ink)}
+#carte-mes-pauses summary{font-size:.75rem;font-weight:500;color:var(--accent);cursor:pointer}
+@media(max-width:44rem){.rest-facts{grid-template-columns:repeat(2,minmax(0,1fr))}}

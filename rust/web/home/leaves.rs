@@ -20,12 +20,12 @@ pub(super) fn balances(items: &[api::Balance]) -> Markup {
             @let color=a.color.as_deref().unwrap_or("#5457d6");
             article.amount{
                 h3{(a.leave_type.label)}
+                div{strong{(number(s.available))}" "(if a.leave_type.unit=="DAYS"{"j"}else{"h"})}
                 svg.code width="32" height="32" aria-hidden="true" fill=(color){
                     rect width="32" height="32" rx="11" fill-opacity="0.15"{}
                     text x="16" y="16" text-anchor="middle" dominant-baseline="central"{(a.leave_type.code.chars().take(2).collect::<String>())}
                 }
-                div{strong{(number(s.available))}" "(if a.leave_type.unit=="DAYS"{"j"}else{"h"})}
-                small{"Réservés " b{(number(s.reserved))} "Pris " b{(number(s.consumed))}}
+                small{"Réservés " b{(number(s.reserved))} " Pris " b{(number(s.consumed))}}
                 @if total>0.0{
                     @let used=s.consumed.clamp(0.0,total);
                     @let reserved=s.reserved.clamp(0.0,total-used);
@@ -43,12 +43,33 @@ pub(super) fn balances(items: &[api::Balance]) -> Markup {
     }
 }
 
+fn request_range(start: &str, end: &str) -> String {
+    let date = |value: &str| value.parse::<NaiveDate>().map(short_date).unwrap_or_else(|_| date_fr(value));
+    if start == end { format!("Le {}", date(start)) } else { format!("Du {} au {}", date(start), date(end)) }
+}
+
+pub(super) fn duration_label(quantity: f64, unit: &str) -> String {
+    let noun = match (unit, quantity >= 2.0) {
+        ("DAYS", false) => "jour",
+        ("DAYS", true) => "jours",
+        (_, false) => "heure",
+        (_, true) => "heures",
+    };
+    format!("{} {noun}", number(quantity))
+}
+
 pub(super) async fn next(tx: &mut PgConnection, u: &User, today: NaiveDate) -> Result<Option<Markup>> {
-    let rows=sqlx::query_as::<_,(String,String,String,f64,String,String,Option<String>)>(r#"SELECT r.id,r."startDate",r."endDate",r."chargedQuantity"::float8,l.label,l.unit::text,
-        coalesce(b."displayName",b."firstName") FROM "LeaveRequest" r JOIN "LeaveType" l ON l.id=r."leaveTypeId" AND l."organizationId"=$1
-        LEFT JOIN "User" b ON b.id=r."backupUserId" AND b."organizationId"=$1
+    let rows = sqlx::query_as::<_, (String, String, String, f64, String, String, Option<String>)>(
+        r#"SELECT r.id,r."startDate",r."endDate",r."chargedQuantity"::float8,l.label,l.unit::text,
+        r."backupUserId" FROM "LeaveRequest" r JOIN "LeaveType" l ON l.id=r."leaveTypeId" AND l."organizationId"=$1
         WHERE r."organizationId"=$1 AND r."userId"=$2 AND r.status='APPROVED' AND r."endDate">=$3
-        ORDER BY r."startDate",r."endDate",r.id"#).bind(&u.org).bind(&u.id).bind(today.to_string()).fetch_all(tx).await?;
+        ORDER BY r."startDate",r."endDate",r.id"#,
+    )
+    .bind(&u.org)
+    .bind(&u.id)
+    .bind(today.to_string())
+    .fetch_all(&mut *tx)
+    .await?;
     let Some((id, _, _, _, label, unit, backup)) = rows.first() else { return Ok(None) };
     let items = rows
         .iter()
@@ -64,20 +85,41 @@ pub(super) async fn next(tx: &mut PgConnection, u: &User, today: NaiveDate) -> R
         })
         .collect::<Result<Vec<_>>>()?;
     let block = blocks::merge(items, 4, |_, _| true).into_iter().next().ok_or_else(Problem::internal)?;
+    let relay = if let Some(person) = backup {
+        use sqlx::Row;
+        let face = sqlx::query(
+            r#"SELECT id,coalesce("displayName","firstName") AS name,
+            "avatarColor" AS color,CASE WHEN "avatarImage" IS NULL THEN 'EMOJI' ELSE 'IMAGE' END AS kind,
+            "avatarEmoji" AS value,"avatarZoom","avatarOffsetX","avatarOffsetY"
+            FROM "User" WHERE id=$1 AND "organizationId"=$2"#,
+        )
+        .bind(person)
+        .bind(&u.org)
+        .fetch_optional(&mut *tx)
+        .await?;
+        if let Some(row) = face {
+            Some((profile::portrait(&row, false)?, row.try_get::<String, _>("name")?))
+        } else {
+            None
+        }
+    } else {
+        None
+    };
     let days = (block.start_date - today).num_days();
     Ok(Some(html! {
         a.widget-link href={"/demandes/"(id)}{"Détail"}
         div.upcoming{
             span{(icon("PartyPopper"))}
-            div{"Du "(short_date(block.start_date))" au "(short_date(block.end_date))
-                p{(label)" · "(number(block.charged_quantity))(match (unit.as_str(),block.charged_quantity==1.0){
-                    ("DAYS",true)=>" jour",("DAYS",false)=>" jours",(_,true)=>" heure",_=>" heures"})
+            div{
+                @if block.start_date==block.end_date{"Le "(short_date(block.start_date))}
+                @else{"Du "(short_date(block.start_date))" au "(short_date(block.end_date))}
+                p{(label)" · "(duration_label(block.charged_quantity,unit))
                     @if block.request_ids.len()>1{" · "(block.request_ids.len())" demandes regroupées"}
                 }
             }
         }
-        p{ @match days{0=>"Aujourd’hui",1=>"Demain",2.. =>{"Dans "(days)" jours."},_=>"En cours"} }
-        @if let Some(name)=backup{p.backup{"Relais : "(name)}}
+        p{ @match days{0=>"C’est aujourd’hui — profitez-en bien ! 🎉",1=>"C’est demain.",2.. =>{"Dans "(days)" jours."},_=>"En cours"} }
+        @if let Some((avatar,name))=relay{p.backup{(avatar)"Relais : "(name)}}
     }))
 }
 
@@ -87,17 +129,32 @@ pub(super) async fn actions(
     today: NaiveDate,
     edit: bool,
 ) -> Result<(Markup, Option<Markup>)> {
-    let items=sqlx::query_as::<_,(String,String,String,String,String,i64,i64)>(r#"WITH pending AS (
-        SELECT r.id,r."startDate",r."endDate",r.status::text,l.label,count(*) OVER() AS total,row_number() OVER(ORDER BY r."startDate",r.id) AS n
+    let items=sqlx::query_as::<_,(String,String,String,String,String,i64,i64,f64,String,Option<String>)>(r#"WITH pending AS (
+        SELECT r.id,r."startDate",r."endDate",r.status::text,l.label,count(*) OVER() AS total,row_number() OVER(ORDER BY r."startDate",r.id) AS n,
+          r."chargedQuantity"::float8,l.unit::text,l.color
         FROM "LeaveRequest" r JOIN "LeaveType" l ON l.id=r."leaveTypeId" AND l."organizationId"=$1
         WHERE r."organizationId"=$1 AND r."userId"=$2 AND r.status IN ('PENDING','CHANGES_REQUESTED','CANCELLATION_PENDING','SHORTEN_PENDING')
         ) SELECT * FROM pending WHERE n<=5 OR status='CHANGES_REQUESTED' ORDER BY n"#)
         .bind(&u.org).bind(&u.id).fetch_all(&mut *tx).await?;
     let pending=items.first().map(|first|html!{
-        @for (id,start,end,status,label,..) in items.iter().take(5){
-            article{div{h3{a href={"/demandes/"(id)}{(label)}}(date_fr(start))" – "(date_fr(end))}b{(pages::status(status))}}
+        a.widget-link href="/mes-conges" aria-label=(format!("Tout voir ({})",first.5)){"Tout voir" @if first.5>5{" ("(first.5)")"}}
+        ul.dashboard-requests{
+            @for (id,start,end,status,label,_,_,quantity,unit,color) in items.iter().take(5){
+                @let tint=color.as_deref().and_then(|c| crate::daily::normalize_hex_color(Some(c)).ok().flatten());
+                li{
+                    a href={"/demandes/"(id)}{
+                        svg width="10" height="10" fill=(tint.as_deref().unwrap_or("#5457d6")) aria-hidden="true"{
+                            circle cx="5" cy="5" r="5"{}
+                        }
+                        div{
+                            p{(request_range(start,end))}
+                            p{(label)" · "(duration_label(*quantity,unit))}
+                        }
+                        span data-status=(status){(pages::leave_status(status))}
+                    }
+                }
+            }
         }
-        a.widget-link href="/mes-conges" aria-label=(format!("Tout voir ({})",first.5)){"Tout voir"}
     });
     let changes = items.iter().filter(|i| i.3 == "CHANGES_REQUESTED").collect::<Vec<_>>();
     let relays=sqlx::query_as::<_,(String,String,String,String,i64)>(r#"SELECT h.id,h."startDate",h."endDate",coalesce(p."displayName",p."firstName"||' '||p."lastName"),count(*) OVER()
@@ -144,4 +201,13 @@ fn balance_card_preserves_leave_color_and_separates_consumed_and_reserved() {
     assert!(card.contains(r##"fill="#935abc""##));
     assert!(card.contains(r#"aria-valuenow="4""#) && card.contains(r#"aria-valuemax="10""#));
     assert!(card.contains(r#"x="30%" width="10%""#));
+}
+
+#[test]
+fn dashboard_formats_single_days_ranges_and_fractional_units() {
+    assert_eq!(request_range("2027-01-11", "2027-01-11"), "Le 11 janv. 2027");
+    assert_eq!(request_range("2027-01-11", "2027-01-12"), "Du 11 janv. 2027 au 12 janv. 2027");
+    assert_eq!(duration_label(0.5, "DAYS"), "0,5 jour");
+    assert_eq!(duration_label(1.5, "HOURS"), "1,5 heure");
+    assert_eq!(duration_label(2.0, "DAYS"), "2 jours");
 }
