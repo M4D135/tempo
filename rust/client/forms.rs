@@ -71,7 +71,46 @@ fn allocation(doc: &Document) -> Result {
     panel.set_attribute("data-ready", "")
 }
 
+fn installation(doc: &Document) -> Result {
+    let Some(button) = doc.get_element_by_id("verify-installation") else { return Ok(()) };
+    let code = element(doc, "installation-code")?.dyn_into::<web_sys::HtmlInputElement>()?;
+    let status = element(doc, "installation-status")?;
+    let stale = status.clone();
+    listen(&code, "input", move |_: Event| {
+        stale.set_text_content(None);
+        Ok(())
+    })?;
+    let control = button.clone();
+    listen(&button, "click", move |_: Event| {
+        let data = web_sys::UrlSearchParams::new()?;
+        let sent = code.value();
+        data.append("code", &sent);
+        let (control, field, status) = (control.clone(), code.clone(), status.clone());
+        control.set_attribute("disabled", "")?;
+        status.set_text_content(Some("Vérification en cours…"));
+        wasm_bindgen_futures::spawn_local(async move {
+            let answer = post("/premiere-installation/verifier", &data).await;
+            let _ = control.remove_attribute("disabled");
+            if sent != field.value() {
+                return;
+            }
+            let message = match &answer {
+                Ok((200, body)) if body["ok"] == true => "Code vérifié. Renseignez votre organisation et votre compte.",
+                Ok((_, body)) => body["error"]
+                    .as_str()
+                    .or_else(|| body["detail"].as_str())
+                    .unwrap_or("Vérification impossible. Réessayez."),
+                Err(_) => "Vérification impossible. Vérifiez la connexion et réessayez.",
+            };
+            status.set_text_content(Some(message));
+        });
+        Ok(())
+    })?;
+    button.remove_attribute("hidden")
+}
+
 pub(super) fn setup(doc: &Document) -> Result {
+    installation(doc)?;
     allocation(doc)?;
     if let Some(board) = doc.get_element_by_id("draft-grid") {
         let button = element(doc, "compact-grid")?;

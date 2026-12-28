@@ -28,6 +28,14 @@ async fn single_first_admin_and_configuration() {
     let code = generate_setup_code();
     let hash = hash_setup_code(&code);
     assert_eq!(arm_installation(&conf, &hash, "premier").await.unwrap(), ArmOutcome::Rearmed);
+    let verify = "/premiere-installation/verifier";
+    let check = |value: &str| post(&app, verify, "", format!("code={value}"));
+    assert_eq!(check("").await.json()["ok"], false);
+    let valid = check(&code).await;
+    assert_eq!(valid.status, 200);
+    assert_eq!(valid.json(), serde_json::json!({"ok": true}));
+    assert!(!valid.body.contains(&code));
+    assert!(get(&app, path, "").await.body.contains("verify-installation"));
     let pw = id();
     let form = |code: &str| {
         format!(
@@ -45,6 +53,7 @@ async fn single_first_admin_and_configuration() {
     assert_eq!(targets, ["/login", "/login?installation=terminee"]);
     assert_eq!(arm_installation(&conf, &initial, "autre").await.unwrap(), ArmOutcome::AlreadyCompleted);
     assert_eq!(get(&app, path, "").await.headers[LOCATION], "/login");
+    assert_eq!(check(&code).await.json()["ok"], false);
     let counts=sqlx::query_as::<_,(i64,i64,i64,i64,i64,i64,i64,i64,i64,i64)>(r#"SELECT
     (SELECT count(*) FROM "Organization" WHERE "schoolHolidaysZone"='A'),
     (SELECT count(*) FROM "User" WHERE role='ADMIN' AND NOT "isSuperAdmin"),

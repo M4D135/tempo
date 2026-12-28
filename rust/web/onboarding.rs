@@ -500,7 +500,9 @@ fn form(msg: &str) -> Response {
             form action="/premiere-installation" method="post"{
                 section{
                     h2{"Confirmer l’installation"}
-                    label{"Code d’installation" input name="code" type="password" maxlength="64" required autocomplete="one-time-code";}
+                    label{"Code d’installation" input id="installation-code" name="code" type="password" maxlength="64" required autocomplete="one-time-code";}
+                    button.secondary id="verify-installation" type="button" hidden{"Vérifier le code"}
+                    p id="installation-status" role="status" {}
                 }
                 section{
                     h2{"Votre organisation"}
@@ -538,19 +540,49 @@ const BAD_CODE: &str =
 fn refused() -> Response {
     (StatusCode::UNPROCESSABLE_ENTITY, form(BAD_CODE)).into_response()
 }
+#[derive(serde::Deserialize)]
+pub(super) struct SetupCode {
+    code: String,
+}
+
+// La prévalidation et la création partagent le même quota. La création revérifie
+// le code sous verrou même si le navigateur a déjà reçu une réponse positive.
+fn attempt(app: &App, headers: &HeaderMap) -> Result<Option<Response>> {
+    let key = limit::key("first-run", &limit::ip(headers), "");
+    if let Err(delay) = app.limits.take(key, 10, std::time::Duration::from_secs(900)) {
+        return Ok(Some(limited(delay)));
+    }
+    if app.config.authority == Authority::Client {
+        return Err(Problem::unavailable());
+    }
+    Ok(None)
+}
+pub(super) async fn verify(
+    State(app): State<App>,
+    headers: HeaderMap,
+    Form(input): Form<SetupCode>,
+) -> Result<Response> {
+    if let Some(response) = attempt(&app, &headers)? {
+        return Ok(response);
+    }
+    let body = if !crate::setup::is_well_formed_setup_code(&input.code) {
+        json!({"ok":false,"error":"Le code d’installation compte 8 lettres et chiffres, par exemple ABCD-EFGH."})
+    } else if verify_first_run_code(&mut *app.config.pool.acquire().await?, &input.code).await? {
+        json!({"ok":true})
+    } else {
+        json!({"ok":false,"error":BAD_CODE})
+    };
+    Ok(Json(body).into_response())
+}
 pub(super) async fn complete(
     State(app): State<App>,
     headers: HeaderMap,
     Form(raw): Form<FirstRunSetupInput>,
 ) -> Result<Response> {
-    let key = limit::key("first-run", &limit::ip(&headers), "");
-    if let Err(delay) = app.limits.take(key, 10, std::time::Duration::from_secs(900)) {
-        return Ok(limited(delay));
+    if let Some(response) = attempt(&app, &headers)? {
+        return Ok(response);
     }
     let c = &app.config;
-    if c.authority == Authority::Client {
-        return Err(Problem::unavailable());
-    }
     let input = match parse_first_run_setup(&raw) {
         Ok(v) => v,
         Err(e) => return Ok((StatusCode::UNPROCESSABLE_ENTITY, form(&e.message)).into_response()),

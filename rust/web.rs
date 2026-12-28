@@ -322,6 +322,7 @@ async fn inspect(app: &App, mut req: Request, next: Next) -> Result<Response> {
                 | "/logout"
                 | "/mot-de-passe-provisoire"
                 | "/premiere-installation"
+                | "/premiere-installation/verifier"
                 | "/demande-compte"
                 | "/confidentialite"
                 | "/accessibilite"
@@ -491,6 +492,7 @@ pub fn router_started_at(config: Config, start: Instant) -> Router {
         .route("/api/v1/leave-assistance", post(drafts::help))
         .route("/poser", get(drafts::form).post(drafts::create_form))
         .route("/premiere-installation", get(onboarding::page).post(onboarding::complete))
+        .route("/premiere-installation/verifier", post(onboarding::verify))
         .route("/admin/periode-conges", get(financial::page).post(financial::save_period))
         .route("/admin/periode-conges/taux", post(financial::save_rate))
         .route("/admin/periode-conges/rattrapage", post(financial::catchup))
