@@ -106,7 +106,7 @@ async fn permission_grades_protect_management_and_overrides_are_tenant_local() {
         .fetch_all(&t.db)
         .await
         .unwrap();
-    assert_eq!(granted, [t.manager.clone()]);
+    assert_eq!(granted.as_slice(), std::slice::from_ref(&t.manager));
     assert_eq!(save(&format!("action=update&roleId={role}&{base}")).await.status, 409);
     assert_eq!(save(&format!("action=delete&roleId={role}")).await.status, 409);
     assert_eq!(save(&grant.replace("action=assign", "action=unassign")).await.status, 303);
