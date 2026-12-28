@@ -89,6 +89,7 @@ async fn postgres_http() {
     let login = || post(&app, "/login", "", format!("email={a}&password={pw}"));
     let first = login().await;
     assert_eq!(first.status, 303);
+    assert_eq!(first.headers[header::LOCATION], "/accueil");
     let value = first.headers[header::SET_COOKIE].to_str().unwrap();
     assert!(value.contains("HttpOnly") && value.contains("SameSite=Lax") && !value.contains("; Secure"));
     let cookie = first.cookie();

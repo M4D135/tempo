@@ -246,7 +246,7 @@ pub(super) async fn login(State(app): State<App>, h: HeaderMap, Form(form): Form
         (session, fresh.try_get::<bool, _>("mustChangePassword")?)
     };
     app.limits.clear(account);
-    let next = if must_change { "/mot-de-passe-provisoire" } else { target.unwrap_or("/") };
+    let next = if must_change { "/mot-de-passe-provisoire" } else { target.unwrap_or("/accueil") };
     Ok(([(header::SET_COOKIE, session)], Redirect::to(next)).into_response())
 }
 
