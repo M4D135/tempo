@@ -233,6 +233,11 @@ section>h2:first-child,.simulation h2{margin-top:0}
 #palette input{margin:.25rem 0 1rem}#results{max-height:45dvh;overflow:auto;overscroll-behavior:contain}
 #results [role=option]{color:inherit;border:0;border-radius:.6rem;background:transparent;text-align:left;width:100%;padding:.75rem;font-weight:550;overflow-wrap:anywhere;line-height:1.35}
 #results [role=option]:not([hidden]){display:flex;gap:.7rem;align-items:center}#results [role=option][aria-selected=true]{background:var(--accent);color:var(--paper)}
+#people .portrait{display:inline-flex;align-items:center;justify-content:center;flex:none;width:1.5rem;height:1.5rem;overflow:hidden;font-size:.6rem;font-weight:600;background:var(--sunken)}
+#people .portrait.initials{background:color-mix(in srgb,var(--face,hsl(var(--hue) 70% 55%)) 22%,var(--paper));color:color-mix(in srgb,var(--face,hsl(var(--hue) 70% 45%)) 80%,var(--ink))}
+#people .portrait.with-emoji{background:color-mix(in srgb,var(--face,var(--sunken)) 30%,var(--sunken));font-size:1.2rem;font-weight:400}
+#people .portrait>*{display:inline-flex;align-items:center;justify-content:center;flex:none;width:100%;height:100%;line-height:1}
+#people .portrait img{border-radius:0}
 #results img{border-radius:50%;object-fit:cover}#matches{color:var(--muted);margin:.5rem 0;float:left;max-width:68%;font-size:.85rem}
 #palette form{text-align:right;margin-top:.7rem}#palette form button{padding:.5rem .85rem}
 html[data-theme] :is(button:not(.scheme,.find,.secondary),a.tempo-primary,a.newleave){background-color:var(--button);color:var(--on-button)}

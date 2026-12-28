@@ -573,10 +573,14 @@ pub(super) async fn search(
     sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY").execute(&mut *tx).await?;
     let permissions = acl::effective(&mut tx, &u).await?;
     let today = chrono::Utc::now().with_timezone(&u.zone).date_naive();
-    let rows = sqlx::query_as::<_, (String, Option<String>, Option<String>, Option<String>, Option<String>)>(
+    let rows = sqlx::query_as::<
+        _,
+        (String, Option<String>, Option<String>, Option<String>, Option<String>, Option<String>, f64, i32, i32),
+    >(
         r#"
        SELECT coalesce(nullif(p."displayName",''),p."firstName"||' '||p."lastName"), t.id,t.name,
-          p."avatarEmoji", CASE WHEN p."avatarImage" IS NOT NULL THEN p.id END
+          p."avatarEmoji", CASE WHEN p."avatarImage" IS NOT NULL THEN p.id END,
+          p."avatarColor", p."avatarZoom", p."avatarOffsetX", p."avatarOffsetY"
        FROM "User" p
        JOIN "User" me ON me."organizationId"=p."organizationId" AND me.id=$2
        LEFT JOIN "Team" t ON t.id=p."primaryTeamId" AND t."organizationId"=p."organizationId"
@@ -603,9 +607,10 @@ pub(super) async fn search(
     tx.commit().await?;
     Ok(Json(Value::Array(
         rows.into_iter()
-            .map(|(name, team, label, emoji, img)| {
+            .map(|(name, team, label, emoji, img, color, zoom, x, y)| {
                 let team = team.as_deref().map(clocking::url_encode).unwrap_or_else(|| "toutes".into());
                 json!({"name":name,"team":label,"url":format!("/calendrier?equipe={team}"),"emoji":emoji,
+          "color":color,"zoom":zoom,"offsetX":x,"offsetY":y,
           "image":img.map(|v|format!("/avatars/{}",clocking::url_encode(&v)))})
             })
             .collect(),

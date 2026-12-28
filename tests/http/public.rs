@@ -368,7 +368,7 @@ async fn palette_sees_only_current_eligible_accounts_and_respects_revocation() {
     let other = LeaveCase::new().await;
     let path = "/api/v1/me/search";
     for (id, label) in [(&t.owner, "Fleur Interne"), (&other.owner, "Fleur Externe")] {
-        sqlx::query(r#"UPDATE "User" SET "displayName"=$2 WHERE id=$1"#)
+        sqlx::query(r#"UPDATE "User" SET "displayName"=$2,"avatarColor"='#123456',"avatarZoom"=1.5,"avatarOffsetX"=4,"avatarOffsetY"=-6 WHERE id=$1"#)
             .bind(id)
             .bind(label)
             .execute(&t.db)
@@ -381,6 +381,10 @@ async fn palette_sees_only_current_eligible_accounts_and_respects_revocation() {
     assert_eq!(response.status, 200);
     let items = response.json();
     assert_eq!(items.as_array().unwrap().len(), 1);
+    assert_eq!(items[0]["color"], "#123456");
+    assert_eq!(items[0]["zoom"], 1.5);
+    assert_eq!(items[0]["offsetX"], 4);
+    assert_eq!(items[0]["offsetY"], -6);
     assert_eq!(items[0]["name"], "Fleur Interne");
     assert_eq!(items[0]["url"], format!("/calendrier?equipe={}", t.org));
     assert_eq!(search("%25%25").await.body, "[]");
