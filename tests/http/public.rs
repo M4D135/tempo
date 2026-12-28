@@ -190,11 +190,20 @@ async fn sensitive_period_scoping_in_submission() {
         )
     };
     assert_eq!(save("").await.status, 403);
+    assert_eq!(get(&t.app, path, &t.manager_cookie).await.status, 403);
     t.promote().await;
+    assert!(get(&t.app, path, &t.manager_cookie).await.body.contains("Aucune période sensible"));
     t.fund().await;
     assert_eq!(save(&format!("teamIds={}", other.org)).await.status, 403);
     assert_eq!(save(&format!("active=on&teamIds={0}&teamIds={0}", t.org)).await.status, 303);
-    assert!(get(&t.app, path, &t.manager_cookie).await.body.contains("Inventaire"));
+    let view = get(&t.app, path, &t.manager_cookie).await;
+    let summary = view.body.split_once(r#"<section class="period-summary">"#).unwrap().1;
+    for label in ["Inventaire", "11/02/2031 — 11/02/2031", "Bloquer", "Exploitation"] {
+        assert!(summary.contains(label));
+    }
+    assert!(!summary.contains("Inactive"));
+    other.promote().await;
+    assert!(!get(&other.app, path, &other.manager_cookie).await.body.contains("Inventaire"));
     let id = sqlx::query_scalar::<_, String>(r#"SELECT id FROM "SensitivePeriod" WHERE "organizationId"=$1"#)
         .bind(&t.org)
         .fetch_one(&t.db)
@@ -203,6 +212,9 @@ async fn sensitive_period_scoping_in_submission() {
     let denied = t.act(false, "submit", 1).await;
     assert!(matches!(denied.status, 409 | 422));
     assert_eq!(save(&format!("id={id}")).await.status, 303);
+    let updated = get(&t.app, path, &t.manager_cookie).await;
+    assert!(updated.body.contains("Inactive"));
+    assert!(updated.body.contains("<em>Toutes</em>"));
     assert_eq!(t.act(false, "submit", 1).await.status, 200);
 }
 

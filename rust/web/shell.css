@@ -3036,3 +3036,17 @@ body:has(main>.auth)>header .brand small{display:block;color:var(--faint);letter
  .connected button.holiday-remove{width:2.75rem;height:2.75rem}
  .holiday-name{white-space:normal;overflow-wrap:anywhere}
 }
+
+/* Le récapitulatif reste visible pendant la modification d’une période. */
+.connected main section.period-summary{display:grid;grid-template-columns:minmax(0,1fr);gap:.75rem;padding:1.5rem;margin-top:1rem;font-size:.875rem;line-height:1.25rem;overflow-wrap:anywhere}
+.period-title,.period-scope,.period-scope>div{display:flex;flex-wrap:wrap;align-items:center;gap:.75rem;color:var(--faint)}
+.connected .period-summary h3{font-size:1.125rem;line-height:1.75rem;color:var(--ink);font-weight:600;margin:0}
+.period-title>span:last-child{margin-inline-start:auto}
+.connected .period-summary p{margin:0;color:var(--muted)}
+.period-scope>div{gap:.5rem}
+.period-scope>div+div{padding-inline-start:.75rem;border-inline-start:1px solid var(--edge)}
+.period-scope span{color:var(--ink)}
+.period-summary .period-status{padding:.25rem .625rem;border-radius:1rem;font-size:.75rem;line-height:1.375;font-weight:500;background:var(--sunken);color:var(--muted)}
+.period-status[data-mode=WARN]{color:var(--warning);background:var(--warning-soft)}
+.period-status[data-mode=BLOCK]{color:var(--danger);background:color-mix(in srgb,var(--danger) 12%,transparent)}
+.period-summary.empty{text-align:center}

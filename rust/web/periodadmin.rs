@@ -4,9 +4,10 @@ use axum::{Form, response::Redirect};
 use maud::{Markup, html};
 use sqlx::{PgConnection, Row};
 
+const MODES: [(&str, &str); 3] = [("OFF", "Désactivé"), ("WARN", "Avertir"), ("BLOCK", "Bloquer")];
 pub(super) fn modes(mode: &str) -> Markup {
     html! {label{"Mode de couverture" select name="mode"{
-        @for (key,label) in [("OFF","Désactivé"),("WARN","Avertir"),("BLOCK","Bloquer")]{
+        @for (key,label) in MODES{
             option value=(key) selected[mode==key]{(label)}
         }
     }}}
@@ -33,6 +34,28 @@ struct Period {
     mode: String,
     active: bool,
     teams: Vec<String>,
+}
+fn summary(p: &Period, teams: &[(String, String, bool)]) -> Markup {
+    let names =
+        teams.iter().filter(|(id, _, _)| p.teams.contains(id)).map(|(_, name, _)| name.as_str()).collect::<Vec<_>>();
+    let mode = MODES.iter().find(|(code, _)| p.mode == *code).map_or(p.mode.as_str(), |(_, label)| *label);
+    html! {
+        section.period-summary {
+            div.period-title{
+                h3{(&p.title)}
+                @if !p.active{span.period-status{"Inactive"}}
+                span{(pages::date_fr(&p.start))" — "(pages::date_fr(&p.end))}
+            }
+            @if !p.description.is_empty(){p{(&p.description)}}
+            div.period-scope {
+                div{"Couverture : " span.period-status data-mode=(&p.mode){(mode)}}
+                div{"Équipes : "
+                    @if names.is_empty(){em{"Toutes"}}
+                    @else{span{(names[..names.len().min(3)].join(", "))@if names.len()>3{" +"(names.len()-3)}}}
+                }
+            }
+        }
+    }
 }
 pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<User>>) -> Result<Response> {
     let u = match pages::signed(u) {
@@ -94,6 +117,14 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
                         }
                     }
                 }}
+            }
+            @if periods.len()==1{
+                section.period-summary.empty{
+                    h3{"Aucune période sensible"}
+                    p{"Ajoutez vos premières périodes ci-dessus : mise en production, gel des changements, clôture…"}
+                }
+            } @else{
+                @for period in &periods[1..]{(summary(period,&teams))}
             }
         },
         true,
