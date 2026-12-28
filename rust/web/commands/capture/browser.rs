@@ -337,11 +337,21 @@ impl Browser {
             std::thread::sleep(Duration::from_millis(25));
         }
     }
-    pub(super) fn element_size(&mut self, selector: &str) -> Result<(u64, u64)> {
+    fn box_model(&mut self, selector: &str) -> Result<Value> {
         let id = self.wait_for(selector)?;
-        let geometry = self.call("DOM.getBoxModel", json!({"nodeId":id}))?;
+        self.call("DOM.getBoxModel", json!({"nodeId":id}))
+    }
+    pub(super) fn element_size(&mut self, selector: &str) -> Result<(u64, u64)> {
+        let geometry = self.box_model(selector)?;
         let size = |key: &str| geometry["model"][key].as_u64().filter(|n| *n > 0).ok_or_else(failure);
         Ok((size("width")?, size("height")?))
+    }
+    pub(super) fn vertical_span(&mut self, selector: &str) -> Result<(f64, f64)> {
+        let geometry = self.box_model(selector)?;
+        let border = &geometry["model"]["border"];
+        let top = border[1].as_f64().ok_or_else(failure)?;
+        let bottom = border[5].as_f64().filter(|y| *y > top).ok_or_else(failure)?;
+        Ok((top, bottom))
     }
     pub(super) fn click(&mut self, selector: &str) -> Result<()> {
         let id = self.wait_for(selector)?;

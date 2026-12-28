@@ -284,6 +284,15 @@ impl Demo {
                 chrome.viewport(1280, 720, false)?;
                 chrome.open("/profil", None)?;
                 chrome.wait_for("html[data-tempo=ready] #profil-apparence .library:not([hidden])")?;
+                for width in [390, 1024, 1440, 1280] {
+                    chrome.viewport(width, 720, false)?;
+                    let (_, badge_end) = chrome.vertical_span("#apparence button[aria-pressed=true] small")?;
+                    let (label_start, _) = chrome.vertical_span("#apparence button[aria-pressed=true] .theme-label")?;
+                    if badge_end > label_start {
+                        eprintln!("Le badge du thème actif recouvre le libellé à {width} px.");
+                        return Err(invalid());
+                    }
+                }
                 chrome.click("#account-menu")?;
                 chrome.wait_for("#account-panel:popover-open a[href='/profil']")?;
                 chrome.click("#account-menu")?;
