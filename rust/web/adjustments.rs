@@ -578,7 +578,10 @@ pub(super) async fn mine(State(app): State<App>, Extension(u): Extension<Option<
                 }
             }
             label{"Quantité en jours" input required type="number" step="0.5" min="0.5" name="quantity" placeholder="Ex. 1,5";}}
-            output hidden{"Aperçu sur le solde courant" strong{}}
+            output hidden{
+                span{"Aperçu sur le solde courant"}
+                strong{span.current{} span.arrow{"→"} span.projected{}}
+            }
             div.adjust-reason{
                 label for="adjust-reason"{"Pourquoi ce solde doit-il être corrigé ?"}
                 textarea id="adjust-reason" required name="reason" minlength="3" maxlength="500" rows="3" aria-describedby="reason-help" placeholder="Ex. une journée acquise n’apparaît pas, une déduction a été comptée deux fois…" {}

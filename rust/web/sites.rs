@@ -231,7 +231,7 @@ pub(super) async fn page(
                                     (icons::icon("Building2"))
                                     div{h2{(&s.name)@if !s.active{small{" (désactivé)"}}}
                                         p{
-                                          (address)" · "(s.users)" compte"@if s.users>1{"s"}
+                                          span{(address)}" · "(s.users)" compte"@if s.users>1{"s"}
                                           @if s.latitude.is_none()||s.longitude.is_none(){" · hors carte"}}
                                     }
                                     span.inactive[!s.active]{(if s.active{"Actif"}else{"Inactif"})}

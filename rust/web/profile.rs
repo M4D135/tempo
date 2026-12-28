@@ -81,19 +81,21 @@ fn library() -> Markup {
                     button.secondary type="button" data-group=(id) aria-pressed="false"{(name)}
                 }
             }
-            div.selection{
-                @for line in include_str!("emoji/selection.tsv").lines(){
-                    @let mut fields=line.split('\t');
-                    h3{(fields.next().unwrap_or_default())}
-                    p{(fields.next().unwrap_or_default())}
-                    div.faces{@for glyph in fields{
-                        button.secondary type="button" data-emoji=(glyph){(glyph)}
-                    }}
+            div.emoji-panel{
+                div.selection{
+                    @for line in include_str!("emoji/selection.tsv").lines(){
+                        @let mut fields=line.split('\t');
+                        h3{(fields.next().unwrap_or_default())}
+                        p{(fields.next().unwrap_or_default())}
+                        div.faces{@for glyph in fields{
+                            button.secondary type="button" data-emoji=(glyph) aria-label=(format!("Choisir {glyph}")){(glyph)}
+                        }}
+                    }
                 }
+                p.results-count role="status"{}
+                div.results.faces{}
+                button.secondary.more type="button" hidden{"Afficher plus"}
             }
-            p.results-count role="status"{}
-            div.results.faces{}
-            button.secondary.more type="button" hidden{"Afficher plus"}
         }
     }
 }

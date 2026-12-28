@@ -741,7 +741,8 @@ fn adjustment(form: Element) -> Result {
     let submit = get(&form, "button")?.dyn_into::<web_sys::HtmlButtonElement>()?;
     let subtract = get(&form, "input[value=remove]")?.dyn_into::<HtmlInputElement>()?;
     let output = get(&form, "output")?;
-    let preview = get(&output, "strong")?;
+    let current = get(&output, ".current")?;
+    let preview = get(&output, ".projected")?;
     let fields = form.clone();
     let update = move |_: Event| {
         let balance = get(&fields, "option:checked")?
@@ -753,7 +754,9 @@ fn adjustment(form: Element) -> Result {
         submit.set_disabled(!valid || !date.validity().valid() || reason.value().trim().chars().count() < 3);
         let delta = if valid { amount } else { 0.0 };
         let projected = if subtract.checked() { balance - delta } else { balance + delta };
-        preview.set_text_content(Some(&format!("{balance} j → {projected} j").replace('.', ",")));
+        current.set_text_content(Some(&format!("{balance} j").replace('.', ",")));
+        preview.set_text_content(Some(&format!("{projected} j").replace('.', ",")));
+        preview.class_list().toggle_with_force("negative", projected < 0.0)?;
         output.remove_attribute("hidden")
     };
     listen(&form, "input", update.clone())?;

@@ -189,7 +189,7 @@ section>h2:first-child,.simulation h2{margin-top:0}
 .landing h1{font-size:clamp(3.25rem,6.5vw,5.5rem);line-height:.98;letter-spacing:-.06em;font-weight:700;margin:1rem 0 0;text-wrap:balance}
 .landing h1 span,.landing small{color:var(--accent)}
 .landing small{display:flex;align-items:center;gap:.5rem;text-transform:none;font-size:.875rem;line-height:1.25rem;letter-spacing:normal;font-weight:600}
-.landing small::before{content:"";width:1.5rem;border-top:1px solid}
+.landing small::before{content:"";width:1.5rem;height:1px;background:var(--button)}
 .landing p{color:var(--muted);max-width:54ch;font-size:1rem;line-height:1.625}
 .landing .intro p{font-size:1.25rem;margin:0}
 .landing h2{font-size:clamp(1.95rem,3.8vw,3rem);line-height:1.12;letter-spacing:-.042em;margin:.75rem 0 1.5rem;text-wrap:balance}

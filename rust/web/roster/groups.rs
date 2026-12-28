@@ -263,8 +263,9 @@ fn form(team: &str, people: &[(String, String)], g: Option<&Group>, name: &str) 
                     label{input type="checkbox" name="userIds" value=(old) checked;" Ancien membre à conserver lors de l’archivage"}
                 }}}
             }
+            p.group-help{"La composition peut être préparée vide. Une personne peut appartenir à plusieurs groupes. Les affectations qui se chevauchent seront refusées lors de l’application."}
             label{input type="checkbox" name="active" checked[g.is_none_or(|r|r.active)];" Groupe actif"}
-            button name="action" value="save"{"Enregistrer le groupe"}
+            button name="action" value="save"{(if g.is_some(){"Enregistrer la composition"}else{"Créer le groupe"})}
         }
     }
 }
@@ -386,8 +387,12 @@ pub(in crate::web) async fn content(app: &App, u: User, team: String, standalone
                 }
             }
         }
-        section{h2{"Historique des affectations"}
-            @if history.is_empty(){p{"Aucune affectation de groupe."}}
+        section{h2{"Historique des applications"}
+            p{"La composition et le décalage retenus à chaque application restent conservés, même si le groupe change ensuite."}
+            @if history.is_empty(){
+                h3{"Aucune application enregistrée"}
+                p{(if enabled{"Appliquez un groupe à une période pour préparer les affectations de ses membres."}else{"Aucune période n’a été appliquée à un groupe de cette équipe."})}
+            }
             @if truncated{p{"Les 50 dernières opérations sont affichées."}}
             @for h in history{
 

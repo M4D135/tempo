@@ -151,7 +151,7 @@ main>.auth .notice{color:light-dark(#9a6200,#ffc35c);font-weight:600;margin-top:
 main>.auth~p,main>.auth~.hint{margin:1.5rem 0 0}
 main>.auth~p a{font-weight:500;text-decoration:none}
 .auth .envpicker{margin:0;display:block}
-.auth .envpicker label:not([hidden]){display:inline-flex;align-items:center;gap:.5rem;font-size:.75rem;line-height:1rem;font-weight:500;background:var(--bg);color:var(--muted);border:1px solid var(--edge);padding:.25rem .25rem .25rem .625rem;border-radius:2rem;margin:0}
+.auth .envpicker label:not([hidden]){display:inline-flex;align-items:center;gap:.5rem;font-size:.75rem;line-height:1rem;font-weight:500;background:color-mix(in oklab,var(--sunken) 70%,transparent);color:var(--muted);border:1px solid var(--edge);padding:.25rem .25rem .25rem .625rem;border-radius:2rem;margin:0}
 .auth .envpicker .glyph{width:.875rem;height:.875rem;color:var(--accent)}
 .auth .envpicker select{font-size:.75rem;margin:0;background:none;color:var(--ink);border:0;padding:0 .5rem 0 0;width:auto;min-height:2rem;font-weight:600}
 .auth form:not(.envpicker){text-align:left;margin:1.5rem 0 0;display:grid;gap:1rem}
@@ -167,13 +167,14 @@ body:has(main>.auth)>header nav{padding-bottom:1.5rem}
 body:has(main>.auth) .brand{min-height:3.1875rem}
 main:has(>section.auth){width:min(100%,28rem)}
 main>.auth.signup h1{margin-top:0}
-.signup small{font-size:.75rem;line-height:1rem;color:var(--muted);font-weight:400;text-transform:none;letter-spacing:normal}
+.signup small{font-size:.75rem;line-height:1rem;color:var(--faint);font-weight:400;text-transform:none;letter-spacing:normal}
 .signup form>small{text-align:center}
+.signup textarea::placeholder{color:var(--faint);opacity:1}
 .auth.signup form:not(.envpicker) button{margin-top:.4375rem}
-.signup label span span{color:var(--muted);font-weight:400}
+.signup label span span{color:var(--faint);font-weight:400}
 .signup .request-name{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}
 .signup .request-name label{min-width:0}
-.signup label textarea{margin:0;padding:.625rem .875rem;font-size:1rem;border-radius:.65rem;line-height:1.5rem;font-weight:400;background:transparent;color:inherit;border:1px solid var(--faint)}
+.signup label textarea{margin:0;padding:.625rem .875rem;font-size:1rem;border-radius:11px;line-height:1.5rem;font-weight:400;background:var(--paper);color:inherit;border:1px solid var(--control-border)}
 @media(max-width:40rem){.signup .request-name{grid-template-columns:minmax(0,1fr)}}
 .accounts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:.5rem;max-height:24rem;overflow:auto;padding:1rem 0}
 .accounts a{padding:.75rem;border-radius:.75rem;border:1px solid var(--edge);background:var(--paper)}
@@ -299,14 +300,20 @@ main>.auth.signup h1{margin-top:0}
 .emoji-search input[type=search]{height:2.5rem;margin:0;padding-left:2.25rem}
 .avatar .groups{flex-wrap:nowrap;overflow:auto;scrollbar-width:thin;gap:.375rem;margin:1rem 0;padding-bottom:.25rem}
 .connected main .avatar .groups button{flex:none;margin:0;padding:.375rem .75rem;font-size:.75rem;line-height:1rem;min-height:1.875rem;border-radius:1rem}
-.avatar .selection{padding:.875rem;background:color-mix(in oklab,var(--sunken) 35%,transparent);border-radius:1.125rem;border:1px solid var(--edge);max-height:32rem;overflow:auto}
-.connected main .avatar .selection h3{margin:0;font-size:.75rem;text-transform:uppercase;letter-spacing:.025em;line-height:1rem;font-weight:600}
+.avatar .emoji-panel{padding:.875rem;background:color-mix(in oklab,var(--sunken) 35%,transparent);border-radius:1.125rem;border:1px solid var(--edge);max-height:32rem;overflow:auto}
+.connected main .avatar .selection h3{color:var(--muted);margin:0;font-size:.75rem;text-transform:uppercase;letter-spacing:.025em;line-height:1rem;font-weight:600}
 .connected main .avatar .selection .faces+h3{margin-top:1rem}
-.connected main .avatar .selection h3+p{margin:0;font-size:.7rem;line-height:1.5}
+.connected main .avatar .selection h3+p{color:var(--faint);margin:0;font-size:.7rem;line-height:1.5}
+.connected main .avatar .groups button{color:var(--muted);background:var(--paper);border-color:var(--edge)}
+.connected main .avatar .groups button[aria-pressed=true]{color:var(--accent);background:var(--soft);border-color:var(--button)}
+.connected main .avatar .groups button:hover{color:var(--ink)}
 .avatar .faces{display:grid;grid-template-columns:repeat(auto-fill,minmax(2.6rem,1fr));gap:.25rem;margin-top:.5rem}
-.connected main .avatar .faces button{font-weight:400;font-size:1.7rem;border-radius:.6875rem;background:transparent;border-color:transparent;min-width:2.75rem;margin:0}
+.avatar .results:empty,.avatar .results-count:empty{display:none}
+.connected main .avatar .results-count{margin:0;color:var(--faint);font-size:.75rem;line-height:1rem}
+.connected main .avatar .faces button{position:relative;width:100%;font-weight:400;font-size:1.7rem;border-radius:.6875rem;background:transparent;border-color:transparent;min-width:2.75rem;margin:0}
 .connected main .avatar .faces button:is(:hover,[aria-pressed=true]){background:var(--paper)}
 .connected main .avatar .faces button[aria-pressed=true]{box-shadow:0 0 0 2px var(--button)}
+.connected main .avatar .faces button[aria-pressed=true]::after{content:"✓";position:absolute;top:-2px;right:-2px;display:grid;place-items:center;width:1rem;height:1rem;border-radius:50%;background:var(--button);color:var(--on-button);font-size:.625rem;font-weight:700}
 .connected main>a+a{margin-left:.9rem}
 .avatar .preview{border-radius:100%;border:0}
 .admin-stats,.admin-groups{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1rem;margin-top:1.5rem}
@@ -329,6 +336,7 @@ main>.auth.signup h1{margin-top:0}
 .admin-groups a{display:flex;align-items:center;color:var(--ink);gap:.875rem;background:var(--paper);border:1px solid var(--edge);margin-top:.625rem;border-radius:1.125rem;padding:.875rem;min-height:4.625rem;box-shadow:var(--card-shadow)}
 .admin-groups a:hover{border-color:var(--button);text-decoration:none}
 .admin-groups a span{display:grid;place-items:center;background:var(--soft);color:var(--accent);border-radius:11px;width:2.5rem;height:2.5rem;flex:none}
+.admin-groups a>span>.glyph{width:1.25rem;height:1.25rem}
 .admin-groups a .admin-label{display:flex;align-items:center}
 .admin-groups a>div{min-width:0;flex:1;font-size:1rem;line-height:1.5rem}
 .admin-groups a p{margin:0;font-weight:400;line-height:1.25rem;overflow-wrap:anywhere}
@@ -786,11 +794,11 @@ a.back,.leave-impact h2{display:inline-flex;align-items:center;gap:.45rem;color:
 .sso-settings label.sso-switch{margin:0;display:flex;align-items:center;gap:.75rem;cursor:pointer}
 .sso-switch svg{border-radius:11px;width:2.5rem;height:2.5rem;padding:.625rem}
 .sso-switch span span{display:block;color:var(--muted);font-size:.75rem;font-weight:400;margin-top:.25rem}
-.sso-switch small{display:inline-flex;align-items:center;letter-spacing:normal;line-height:1.375;background:var(--sunken);color:var(--muted);border-radius:1rem;padding:.25rem .625rem;text-transform:none;font-weight:500;font-size:.75rem}
+.sso-switch small{display:inline-flex;align-items:center;letter-spacing:normal;line-height:1.375;background:var(--sunken);color:var(--muted);border-radius:1rem;padding:.25rem .625rem;text-transform:none;font-weight:500;font-size:.75rem;box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 12%,transparent)}
 .sso-switch small.active{background:light-dark(#e4f6ee,#12392b);color:light-dark(#11633d,#75dfac)}
 .sso-switch small.incomplete{background:light-dark(#fdf3e2,#38290f);color:light-dark(#9a6200,#ffc35c)}
 .sso-switch input[type=checkbox]{appearance:none;flex:none;margin:0 0 0 auto;width:2.75rem;min-height:1.5rem;height:1.5rem;border-radius:1rem;border:none;background:var(--edge);padding:.125rem;cursor:pointer}
-.sso-switch input:before{content:"";display:block;width:1.25rem;height:1.25rem;border-radius:50%;background:white}
+.sso-switch input:before{content:"";display:block;width:1.25rem;height:1.25rem;border-radius:50%;background:white;box-shadow:0 1px 3px #0000001a,0 1px 2px -1px #0000001a}
 .sso-switch input:checked{background:var(--button)}
 .sso-switch input:checked:before{transform:translateX(1.25rem)}
 .sso-settings label:first-child{margin-top:0}
@@ -979,7 +987,7 @@ main:has(>.missing){width:min(100%,28rem)}
 .connected main .banner-switch p{margin-top:.25rem;line-height:1.25rem}
 .banner-switch h2{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
 .banner-switch h2 span{font-size:.75rem;line-height:1.375;letter-spacing:normal;font-weight:500;border-radius:9999px;background:var(--sunken);color:var(--muted);padding:.25rem .625rem}
-.connected main .banner-switch button{box-shadow:var(--primary-shadow);font-weight:600;font-size:.875rem;line-height:1.25rem;display:inline-flex;align-items:center;justify-content:center;gap:.5rem;min-height:2.5rem;padding:.5rem 1rem;margin:0}
+.connected main .banner-switch button{border-color:transparent;box-shadow:var(--primary-shadow);font-weight:600;font-size:.875rem;line-height:1.25rem;display:inline-flex;align-items:center;justify-content:center;gap:.5rem;min-height:2.5rem;padding:.5rem 1rem;margin:0}
 .banner-switch button .glyph{height:1rem;width:1rem}
 .connected .banner-heading{letter-spacing:normal;display:flex;align-items:center;gap:.5rem;font-size:1.125rem;margin:2rem 0 0}
 .banner-heading svg{color:var(--accent)}
@@ -1146,12 +1154,12 @@ main>.mail-decision h1{margin-top:1.25rem;margin-bottom:.5rem}
 .connected .setup-card :is(label,button){margin:0}
 .connected #setup-steps{display:grid;grid-template-columns:minmax(0,1fr);gap:.5rem;padding:0;margin:0}
 @media(min-width:40rem){.connected #setup-steps{grid-template-columns:repeat(5,minmax(0,1fr))}}
-#setup-steps a{min-height:3rem;padding:.75rem;display:flex;align-items:center;gap:.5rem;font-size:.875rem;border:1px solid var(--edge);border-radius:.6875rem;padding-block:.5rem;font-weight:400;color:var(--ink)}
+#setup-steps a{min-height:3rem;padding:.75rem;display:flex;align-items:center;gap:.5rem;font-size:.875rem;border:1px solid var(--edge);border-radius:.6875rem;padding-block:.5rem;font-weight:400;line-height:1.25rem;background:var(--paper);color:var(--ink)}
 #setup-steps [aria-current=step]{font-weight:600;background:var(--soft);border-color:var(--button);color:var(--accent)}
 #setup-steps .step-number{font-variant-numeric:tabular-nums;font-size:.75rem;line-height:1rem}
 #setup-steps .step-status{display:flex;margin-left:auto}
 #setup-steps .step-status svg:has(>circle:only-child){width:.75rem;height:.75rem;color:var(--warning)}
-#setup-steps svg{width:1rem;height:1rem;color:light-dark(#196548,#71c6a9)}
+#setup-steps svg{width:1rem;height:1rem;color:light-dark(#157a4a,#4cc98a)}
 .connected nav.roster-steps{padding:0;margin:0 0 1.5rem;gap:.5rem}
 .roster-steps a,.rotation-links a[href$="/rotations"]{background:var(--soft);color:var(--accent)}
 .rotation-links:has(+.roster-steps) a:not(:last-child){border:1px solid color-mix(in oklab,var(--button) 25%,transparent)}
@@ -1740,8 +1748,9 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 .rest-forecasts .portrait{width:2.5rem;height:2.5rem;border-radius:50%}
 .forecast-heading{display:flex;gap:.5rem;align-items:center;justify-content:space-between;flex-wrap:wrap}
 .connected main .forecast-heading h2{margin:0;line-height:1.375;letter-spacing:normal}
-.forecast-heading span{color:light-dark(#157a4a,#4cc98a);background:color-mix(in srgb,currentColor 12%,var(--paper));border-radius:1rem;padding:.25rem .625rem;font-size:.75rem;line-height:1.375;font-weight:500;box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 12%,transparent)}
+.forecast-heading span{color:light-dark(#157a4a,#4cc98a);background:light-dark(#e6f6ee,#143327);border-radius:1rem;padding:.25rem .625rem;font-size:.75rem;line-height:1.375;font-weight:500;box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 12%,transparent)}
 .forecast-heading .inactive{color:var(--warning);background:var(--warning-soft)}
+.forecast-heading span.loss{background:light-dark(#fdecea,#3b1a17)}
 .rest-forecasts .loss{color:var(--danger)}
 .rest-forecasts dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem;margin:1rem 0 0}
 .rest-forecasts dl div{background:var(--sunken);border-radius:.6875rem;padding:.75rem}
@@ -1763,7 +1772,7 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 .sso-credentials code{font-weight:400}
 .sso-credentials code{margin:.375rem 0 0;padding:0 .75rem;line-height:2.5rem;height:2.5rem;font-size:.875rem;white-space:nowrap;overflow:auto;border:1px solid var(--edge);border-radius:11px;color:var(--muted)}
 .sso-save{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap;margin-top:.25rem}
-.connected main .sso-save button{min-height:2.5rem;margin:0;padding:0 1rem;font-weight:600;line-height:1.25rem;box-shadow:var(--primary-shadow)}
+.connected main .sso-save button{min-height:2.5rem;margin:0;padding:0 1rem;font-weight:600;line-height:1.25rem;border-color:transparent;box-shadow:var(--primary-shadow)}
 .sso-save .meta{flex:1 1 24rem}
 @media(max-width:47.99rem){
   .connected main .sso-credentials{grid-template-columns:minmax(0,1fr)}
@@ -2210,7 +2219,7 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 .no-schedule{display:grid;justify-items:center;text-align:center;padding:2.5rem 1rem}
 @media(min-width:40rem){.no-schedule{padding-block:3rem}}
 .no-schedule .glyph{width:3rem;height:3rem;background:var(--soft);color:var(--accent);padding:.75rem;border-radius:1rem}
-.connected main .no-schedule h3{margin:1rem 0 .5rem;font-size:1rem;font-weight:600;letter-spacing:-.015em;line-height:1.5rem}
+.connected main .no-schedule h3{margin:1rem 0 .5rem;font-size:1rem;font-weight:600;letter-spacing:-.015em;line-height:1.5rem;text-wrap:balance}
 .connected main .no-schedule p{margin:0;font-size:.875rem;line-height:1.625;max-width:28rem}
 .connected main :is(.prepare-schedule,.scenario-search){margin-top:1.25rem;scroll-margin-top:6rem}
 .connected main .prepare-schedule .info-panel a{font-weight:inherit}
@@ -2610,13 +2619,17 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 #adjust-request label:not(:has([type=radio])) :is(select,input,textarea){margin:0;padding:.5rem .875rem;min-height:2.75rem;font-size:1rem;line-height:1.5rem}
 #adjust-request fieldset>div{display:flex;background:var(--sunken);width:fit-content;padding:.25rem;border:1px solid var(--edge);border-radius:.6875rem}
 #adjust-request fieldset .glyph{width:1rem;height:1rem}
-#adjust-request fieldset label{display:flex;align-items:center;gap:.375rem;height:2.125rem;line-height:1.25rem;position:relative;margin:0;padding:0 .75rem;border-radius:.5rem;cursor:pointer}
-#adjust-request fieldset label:has(:checked){color:var(--accent);background:var(--paper)}
+#adjust-request fieldset label{display:flex;align-items:center;gap:.375rem;height:2.125rem;line-height:1.25rem;position:relative;margin:0;padding:0 .75rem;color:var(--muted);border-radius:7px;cursor:pointer}
+#adjust-request fieldset label:has(:checked){color:light-dark(#157a4a,#4cc98a);background:var(--paper);box-shadow:var(--card-shadow)}
+#adjust-request fieldset label:has([value=remove]:checked){color:var(--danger)}
 #adjust-request fieldset label:focus-within{outline:2px solid var(--accent)}
 #adjust-request fieldset input{position:absolute;opacity:0;inset:0}
 #adjust-request legend{margin-bottom:.375rem;padding:0;font-weight:500;font-size:.875rem;line-height:1.25rem}
-#adjust-request output{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.5rem;background:var(--sunken);padding:1rem;border-radius:.6875rem;color:var(--muted)}
-#adjust-request output strong{color:var(--ink);font-variant-numeric:tabular-nums}
+#adjust-request output{display:flex;align-items:center;font-size:.875rem;flex-wrap:wrap;justify-content:space-between;gap:.5rem;background:var(--sunken);padding:1rem;border-radius:.6875rem;color:var(--muted)}
+#adjust-request output strong{color:var(--ink);font-variant-numeric:tabular-nums;font-weight:500}
+#adjust-request .arrow{color:var(--faint);margin:0 .5rem}
+#adjust-request .projected{color:light-dark(#157a4a,#4cc98a)}
+#adjust-request .projected.negative{color:var(--danger)}
 
 /* Réglages des outils et des règles d’absence */
 .connected main .feature-intro .profile-buttons{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:.5rem}
@@ -2796,6 +2809,7 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 .rotation .members-tools button[data-members=clear]:enabled:hover,.rotation .member:hover{background:var(--sunken)}
 .rotation .member-picker{padding:.75rem;border-radius:11px;border:1px solid var(--edge);margin-bottom:1rem}
 .rotation .member-picker legend{padding:0 .5rem;font-size:.75rem;line-height:1rem;font-weight:500;color:var(--muted)}
+.connected main .rotation .group-help{font-size:.75rem;line-height:1rem;margin:0;color:var(--muted)}
 .rotation .group-members{display:grid;gap:.25rem}
 @media(min-width:40rem){.rotation .group-members{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .connected main .rotation .member:not([hidden]){display:flex;align-items:center;gap:.75rem;border-radius:11px;min-height:2.75rem;padding:.5rem .75rem;margin:0;font-weight:400;line-height:1.25rem;cursor:pointer;overflow-wrap:anywhere}
@@ -2862,6 +2876,7 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 @media(max-width:39.99rem){.allocation-actions{flex-direction:column;align-items:stretch}.allocation-actions>div{flex-wrap:wrap}}
 .ledger-picker,.ledger-content{min-width:0}
 .ledger-content{overflow:auto}
+.ledger-content:has(>p:only-child){overflow:visible}
 .connected main .ledger-content>p:only-child{text-align:center;border:1px solid var(--edge);border-radius:1.125rem;line-height:1.25rem;box-shadow:var(--card-shadow);background:var(--paper);margin:0;padding:2rem;color:var(--muted)}
 .connected .ledger-picker form{display:flex;align-items:end;gap:.5rem;margin:0 0 .75rem}
 .ledger-picker form label{flex:1;min-width:0;margin:0}
@@ -2884,8 +2899,9 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 .adjust-arrow[data-color]{color:attr(data-color type(<color>),var(--accent));background:color-mix(in srgb,currentColor 15%,transparent)}
 .adjust-arrow .glyph{width:1.25rem;height:1.25rem}
 .connected main .adjust-summary h3{margin:0;display:flex;align-items:center;flex-wrap:wrap;gap:.5rem;font-size:1rem;font-weight:600;line-height:1.5rem;letter-spacing:normal}
-.adjust-summary h3 span{color:var(--danger);font-variant-numeric:tabular-nums}
-.adjust-summary h3 span.credit{color:light-dark(#16855a,#4cc98a)}
+.connected main .adjust-summary .leave-status{font-size:.75rem}
+.connected main .adjust-summary h3 span{font-size:inherit;color:var(--danger);font-variant-numeric:tabular-nums}
+.connected main .adjust-summary h3 span.credit{color:light-dark(#157a4a,#4cc98a)}
 .adjust-note{padding:.75rem .875rem;border-radius:11px;background:color-mix(in oklab,var(--sunken) 60%,transparent);overflow-wrap:anywhere}
 .adjust-note.reply{border:1px solid var(--edge);background:none}
 .adjust-note span,.adjust-by{font-size:.75rem;line-height:1rem;color:var(--muted)}
@@ -2894,10 +2910,10 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 .adjust-by{display:flex;align-items:center;gap:.5rem;overflow-wrap:anywhere}
 .adjust-by .portrait{font-size:1.2rem;width:1.5rem;height:1.5rem;flex:none}
 #adjust-request :is(output,button,.adjust-reason){grid-column:1/-1}
-#adjust-request .meta{margin:0;font-size:.75rem;line-height:1rem}
+#adjust-request .meta{margin:0;font-size:.75rem;line-height:1rem;color:var(--faint)}
 #adjust-request button,.recharge-form button,.editor-card>form[action="/admin/periodes"] button{display:inline-flex;align-items:center;gap:.5rem;width:fit-content;justify-self:start;margin:0}
 #adjust-request button .glyph{height:1rem;width:1rem}
-.connected main #adjust-request button{min-height:2.5rem;line-height:1.25rem;padding:0 1rem;font-weight:600;border:1px solid transparent;border-radius:11px}
+.connected main #adjust-request button{min-height:2.5rem;line-height:1.25rem;padding:0 1rem;font-weight:600;border:1px solid transparent;border-radius:11px;box-shadow:var(--primary-shadow)}
 #adjust-request button:disabled{opacity:.5;cursor:not-allowed}
 #adjust-request :is(input,textarea)::placeholder{color:var(--faint)}
 #adjust-request output{background:color-mix(in oklab,var(--sunken) 60%,transparent);padding:.75rem 1rem;line-height:1.25rem;border:1px solid var(--edge)}
@@ -2934,8 +2950,9 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 .connected main .feature-section{grid-column:1/-1;color:var(--ink);font-size:.875rem;line-height:1.25rem;letter-spacing:normal;margin:.75rem 0 0}
 .feature-section:has(+section[hidden]){display:none}
 .connected .features section[data-group]{padding:1rem}
-.connected .features section[data-group] h3{display:flex;align-items:start;justify-content:space-between;font-size:.875rem;line-height:1.25rem;font-weight:600;letter-spacing:normal;margin:0;gap:.75rem}
-.connected .features section[data-group] h3 span{border-radius:1rem;font-size:.75rem;font-weight:500;line-height:1.375;padding:.25rem .625rem;background:var(--sunken);color:var(--muted)}
+.connected .features section[data-group] h3{display:flex;align-items:start;justify-content:space-between;font-size:.875rem;line-height:1.25rem;font-weight:600;letter-spacing:-.015em;margin:0;gap:.75rem}
+.connected .features section[data-group] h3 span{border-radius:1rem;font-size:.75rem;font-weight:500;line-height:1.375;padding:.25rem .625rem;background:var(--sunken);color:var(--muted);letter-spacing:normal}
+.connected .features section[data-group] h3 span,.feature-count{box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 12%,transparent)}
 .event-editor h3 b.active,.connected .features section[data-group] h3 span.active{background:light-dark(#e6f6ee,#143327);color:light-dark(#157a4a,#4cc98a);box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 12%,transparent)}
 .connected main .features section[data-group] p{font-size:.75rem;line-height:1.625;margin:.75rem 0}
 .feature-choice{display:flex;flex-wrap:wrap;align-items:center;gap:.75rem;font-size:.75rem;line-height:1rem;color:var(--muted)}

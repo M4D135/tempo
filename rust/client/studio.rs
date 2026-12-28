@@ -112,6 +112,7 @@ impl Studio {
     }
     fn upload(&self, field: &HtmlInputElement) -> Result {
         self.clear_upload()?;
+        self.mark_emoji()?;
         let Some(file) = field.files().and_then(|files| files.get(0)) else { return Ok(()) };
         let message = find(&self.root, ".image-status")?;
         if file.size() == 0.
@@ -134,7 +135,7 @@ impl Studio {
         find(&self.root, "button[value=frame]")?.set_attribute("disabled", "")?;
         find(&self.root, "button[value=image]")?.remove_attribute("disabled")?;
         message.set_text_content(Some("Aperçu local. Ajustez le cadrage puis envoyez l’image."));
-        Ok(())
+        self.mark_emoji()
     }
     fn choose(&self, glyph: String) -> Result {
         self.clear_upload()?;
@@ -150,8 +151,13 @@ impl Studio {
         if let Some(img) = self.preview.query_selector("image")? {
             img.set_attribute("display", "none")?;
         }
-        pressed(&self.root, "button[data-emoji]", "data-emoji", &glyph)?;
+        self.mark_emoji()?;
         self.frame_action()
+    }
+    fn mark_emoji(&self) -> Result {
+        let local = self.preview.query_selector("image[data-local]")?.is_some();
+        let glyph = if local { String::new() } else { self.emoji.value() };
+        pressed(&self.root, "button[data-emoji]", "data-emoji", &glyph)
     }
     fn filter(&self) -> Result {
         let query = String::from(js_sys::JsString::from(self.search.value()).normalize("NFD"))
@@ -186,12 +192,13 @@ impl Studio {
                 b.set_attribute("type", "button")?;
                 b.set_class_name("secondary");
                 b.set_attribute("title", name)?;
+                b.set_attribute("aria-label", &format!("Choisir {name}"))?;
                 b.set_attribute("data-emoji", glyph)?;
                 b.set_text_content(Some(glyph));
                 results.append_child(&b)?;
             }
         }
-        let label = format!("{count} résultat(s)");
+        let label = format!("{count} emoji{}", if count > 1 { "s" } else { "" });
         let status = find(&self.root, ".results-count")?;
         status.set_text_content(if initial {
             None
@@ -201,7 +208,7 @@ impl Studio {
             Some(&label)
         });
         find(&self.root, ".more")?.toggle_attribute_with_force("hidden", count <= self.limit.get())?;
-        Ok(())
+        self.mark_emoji()
     }
     fn bind(self: &Rc<Self>) -> Result {
         self.recolor()?;
