@@ -2867,6 +2867,38 @@ async fn holiday_catalogs_preserve_manual_days_and_switch_school_zone() {
     assert_eq!(generate().await.status, 303);
     assert_eq!(generate().await.status, 303);
     assert_eq!(count().await.unwrap(), 11);
+    // Le formulaire propose 1 ou 3 ans. Le contrat explicite startYear/endYear reste accepté.
+    let sync = format!("operation=generate&calendarId={}&startYear=2027&zone=metropole", t.org);
+    for suffix in ["span=2", "span=3&endYear=2028", "span="] {
+        assert_eq!(save(&format!("{sync}&{suffix}")).await.status, 400);
+    }
+    let dates = || {
+        sqlx::query_scalar::<_, String>(
+        r#"SELECT DISTINCT left(date,4) FROM "Holiday" WHERE "holidayCalendarId"=$1 AND date BETWEEN '2026-01-01' AND '2030-12-31' ORDER BY 1"#,
+    ).bind(&t.org).fetch_all(&t.db)
+    };
+    assert_eq!(post(&t.app, path, &t.cookie, format!("{sync}&span=3")).await.status, 403);
+    assert_eq!(dates().await.unwrap(), ["2028"]);
+    assert_eq!(save(&format!("{sync}&span=1")).await.status, 303);
+    assert_eq!(dates().await.unwrap(), ["2027", "2028"]);
+    assert_eq!(save(&format!("{sync}&span=3")).await.status, 303);
+    assert_eq!(dates().await.unwrap(), ["2027", "2028", "2029"]);
+    sqlx::query(
+        r#"INSERT INTO "Site"(id,"organizationId",name,"holidayCalendarId") VALUES
+        ($1,$1,'Nord',$1),($2,$2,'Site autre organisation',$1)"#,
+    )
+    .bind(&t.org)
+    .bind(&foreign.org)
+    .execute(&t.db)
+    .await
+    .unwrap();
+    let calendar = get(&t.app, path, &t.manager_cookie).await;
+    assert_eq!(calendar.status, 200);
+    assert!(calendar.body.contains("Appliqué aux sites : Nord"));
+    assert!(!calendar.body.contains("Site autre organisation"));
+    assert_eq!(calendar.body.matches(r#"class="holiday-year""#).count(), 5);
+    assert!(calendar.body.contains(r#"<option value="3" selected>3 ans</option>"#));
+    assert!(calendar.body.contains("Synchroniser"));
     assert_eq!(save("operation=school-zone&zone=CORSE").await.status, 303);
     assert_eq!(save("operation=school-zone&zone=A").await.status, 303);
     assert_eq!(save("operation=school-add&name=Exception&startDate=2028-07-14&endDate=2028-07-16").await.status, 303);

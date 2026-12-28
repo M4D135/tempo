@@ -469,7 +469,14 @@ async fn change(tx: &mut PgConnection, u: &User, f: &Data) -> Result<()> {
                     .await?
                     .ok_or_else(missing)?
             };
-            let range = holidays::Years { start_year: year("startYear")?, end_year: year("endYear")? };
+            let start_year = year("startYear")?;
+            let end_year = match (f.get("span").map(String::as_str), f.contains_key("endYear")) {
+                (Some("1"), false) => start_year,
+                (Some("3"), false) => start_year.checked_add(2).ok_or_else(invalid)?,
+                (None, true) => year("endYear")?,
+                _ => return Err(invalid()),
+            };
+            let range = holidays::Years { start_year, end_year };
             sync_french_holiday_calendar(
                 tx,
                 SyncFrenchHolidayInput {
@@ -570,8 +577,11 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
     require_holiday_manager(&mut tx, &u).await?;
     let today = Utc::now().with_timezone(&u.zone).date_naive();
     let y = today.year();
-    let calendars = sqlx::query_as::<_, (String, String, String, String)>(
-        r#"SELECT id,name,"countryCode",zone FROM "HolidayCalendar" WHERE "organizationId"=$1 ORDER BY name,id"#,
+    let calendars = sqlx::query_as::<_, (String, String, String, String, Vec<String>)>(
+        r#"SELECT c.id,c.name,c."countryCode",c.zone,
+           ARRAY(SELECT s.name FROM "Site" s WHERE s."holidayCalendarId"=c.id
+                  AND s."organizationId"=c."organizationId" ORDER BY s.name,s.id)
+           FROM "HolidayCalendar" c WHERE c."organizationId"=$1 ORDER BY c.name,c.id"#,
     )
     .bind(&u.org)
     .fetch_all(&mut *tx)
@@ -583,12 +593,11 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
     let periods=sqlx::query_as::<_,(String,String,String,String,String)>(r#"SELECT id,name,"startDate","endDate",source FROM "SchoolHolidayPeriod" WHERE "organizationId"=$1 AND zone=$2 ORDER BY "startDate",name"#)
         .bind(&u.org).bind(zone.map(zone_code)).fetch_all(&mut *tx).await?;
     tx.commit().await?;
-    let delete = |op: &str, id: &str, name: &str| {
-        html! {form method="post"{
-            input type="hidden" name="id" value=(id);
-            button.secondary[op=="school-remove"] name="operation" value=(op) aria-label={"Retirer "(name)}{ @if op=="school-remove"{(icons::icon("Trash2"))} @else{"Retirer"}}
-        }}
-    };
+    let mut by_year = BTreeMap::new();
+    for (id, calendar, date, name, source) in days {
+        let date = parse_civil(&date).map_err(|_| Problem::internal())?;
+        by_year.entry((calendar, date.year())).or_insert_with(Vec::new).push((id, date, name, source));
+    }
     Ok(pages::layout(
         "Jours fériés",
         html! {
@@ -606,17 +615,22 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
                 }
                 @if let Some(z)=zone{
                     @let status=school::school_holiday_catalog_status(z,today).map_err(|_|Problem::internal())?;
-                    div.info-panel{
+                    div.info-panel.warning[!status.target_available]{
                         (icons::icon("Info"))
                         div{
-                            strong{"Catalogue officiel contrôlé"}
+                            strong{(if status.target_available{"Catalogue officiel contrôlé"}else{"Mise à jour du catalogue requise"})}
                             p{
-                                @if status.target_available{"L’année "(status.target_school_year)"-"(status.target_school_year+1)" est disponible."}
-                                @else{"Année scolaire actuelle absente du catalogue. Renseignez les dates manuellement."}
-                                @if let Some(year)=status.latest_available_year{" Dernière année embarquée : "(year)"-"(year+1)"."}
+                                "L’année "(status.target_school_year)"-"(status.target_school_year+1)
+                                @if status.target_available{
+                                    " est disponible."
+                                    @if let Some(year)=status.latest_available_year{" Dernière année embarquée : "(year)"-"(year+1)"."}
+                                } @else{
+                                    " n’est pas encore embarquée. Ajoutez ses périodes manuellement en attendant la prochaine mise à jour officielle."
+                                }
                             }
-                            @if let Some(src)=status.source{p{"Source vérifiée le "(pages::date_fr(&src.checked_on.to_string()))" : " a href=(src.url){(src.label)}}}
-                            @if status.provisional_summer_end{p{"La date de fin des vacances d’été est provisoire."}}
+                            @if status.provisional_summer_end{p{"La fin des grandes vacances reste provisoirement fixée au 31 août, jusqu’à la publication de la rentrée suivante."}}
+                            @if !status.next_available{p{"L’année suivante n’est pas encore embarquée ; le contrôle de maintenance la signalera dès son apparition dans les données du ministère."}}
+                            @if let Some(src)=status.source{p{"Source vérifiée le "(pages::date_fr(&src.checked_on.to_string()))" : " a href=(src.url) target="_blank" rel="noreferrer"{(src.label)}}}
                         }
                     }
                 }
@@ -652,39 +666,106 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
                                     (icons::icon("CalendarOff"))
                                     p{(name) span{" · du "(pages::date_fr(&start))" au "(pages::date_fr(&end))}}
                                     small{(if source=="manual"{"Manuel"}else{"Officiel"})}
-                                    (delete("school-remove",&id,&name))
+                                    form method="post"{
+                                        input type="hidden" name="id" value=(id);
+                                        button.secondary name="operation" value="school-remove" aria-label={"Retirer "(name)}{(icons::icon("Trash2"))}
+                                    }
                                 }
                             }
                         }
+                    } @else {
+                        p{"Aucune période enregistrée. Générez l’année scolaire courante ou ajoutez des périodes manuellement."}
                     }
                 }
             }
-            p{"Calendriers de "(y-1)" à "(y+3)". Une date manuelle différente du catalogue bloque la génération jusqu’à résolution du conflit."}
-            @if calendars.is_empty(){p{"Aucun calendrier configuré."}}
-            @for (id,name,country,current) in calendars{
-                section{
-                    h2{(name)}
-                    @if country.eq_ignore_ascii_case("fr"){
+            @if calendars.is_empty(){
+                p.warning{"Aucun calendrier n’est configuré pour votre organisation. Créez et rattachez d’abord un calendrier à un site."}
+            }
+            @for (id,name,country,current,sites) in calendars{
+                @let known=ZONES.iter().find(|(code,_)|current==*code);
+                @let &(zone,label)=known.unwrap_or(&ZONES[0]);
+                @let manual_only=!country.eq_ignore_ascii_case("fr");
+                section.holiday-card{
+                    div.school-description{
+                        div{
+                            h2{(name)}
+                            p{@if sites.is_empty(){"Aucun site rattaché"}@else{"Appliqué aux sites : "(sites.join(", "))}}
+                        }
+                        div.holiday-tags{span{(country.to_uppercase())}span{(label)}}
+                    }
+                    @if known.is_none(){
+                        p.warning{"La zone enregistrée « "(current)" » n’est pas reconnue. Choisissez une zone avant de synchroniser."}
+                    }
+                    div.holiday-tools{
                         form method="post"{
                             input type="hidden" name="calendarId" value=(id);
-                            label{"Zone" select name="zone"{@for &(code,label) in ZONES{option value=(code) selected[current==code]{(label)}}}}
-                            label{"De" input type="number" min="2000" max="2100" name="startYear" value=(y) required;}
-                            label{"À" input type="number" min="2000" max="2100" name="endYear" value=(y+1) required;}
-                            button name="operation" value="generate"{"Générer les jours fériés"}
+                            label{"Catalogue français" select name="zone" disabled[manual_only]{
+                                @for &(code,label) in ZONES{option value=(code) selected[code==zone]{(label)}}
+                            }}
+                            label{"Dès" select name="startYear" disabled[manual_only]{
+                                @for start in y-1..=y+2{option value=(start) selected[start==y]{(start)}}
+                            }}
+                            label{"Période" select name="span" disabled[manual_only]{
+                                option value="1"{"1 an"}option value="3" selected{"3 ans"}
+                            }}
+                            button.secondary name="operation" value="generate" disabled[manual_only]{(icons::icon("Sparkles"))"Synchroniser"}
+                        }
+                        form method="post"{
+                            input type="hidden" name="calendarId" value=(id);
+                            label{"Ajouter un jour" input type="date" name="date" required;}
+                            label{"Nom" input name="name" maxlength="80" placeholder="Pont de l’Ascension" required;}
+                            button.secondary name="operation" value="add"{(icons::icon("Plus"))"Ajouter"}
                         }
                     }
-                    form method="post"{
-                        input type="hidden" name="calendarId" value=(id);
-                        label{"Date" input type="date" name="date" required;}
-                        label{"Nom" input name="name" maxlength="80" required;}
-                        button name="operation" value="add"{"Ajouter un jour"}
+                    @if manual_only{
+                        p.warning{"La synchronisation officielle est réservée aux calendriers dont le pays est FR. Les ajouts manuels restent disponibles."}
                     }
-                    @for (h,_,date,title,source) in days.iter().filter(|d|d.1==id){
-                        article{p{(pages::date_fr(date))" · "(title)" · "(match source.as_str(){"OFFICIAL_FR"=>"Catalogue","IMPORT"=>"Import",_=>"Manuel"})}(delete("remove",h,title))}
+                    p{"Période affichée : "(y-1)"–"(y+3)". La synchronisation met à jour uniquement la période choisie."}
+                    div.holiday-years{
+                        @for year in y-1..=y+3{
+                            div.holiday-year{
+                                h3{(year)}
+                                @if let Some(entries)=by_year.remove(&(id.clone(),year)){
+                                    ul{
+                                        @for (key,date,title,source) in entries{
+                                            (holiday_row(&key,date,&title,&source))
+                                        }
+                                    }
+                                }@else{p{"Aucune date enregistrée."}}
+                            }
+                        }
                     }
                 }
             }
         },
         true,
     ))
+}
+
+fn holiday_row(key: &str, date: NaiveDate, name: &str, source: &str) -> maud::Markup {
+    let (label, detail) = match source {
+        "OFFICIAL_FR" => ("Officiel", "catalogue officiel"),
+        "IMPORT" => ("Import", "import"),
+        _ => ("Manuel", "ajout manuel"),
+    };
+    let panel = format!("remove-holiday-{key}");
+    let long = home::long_date(date);
+    html! {
+        li{
+            span.holiday-name title={(long)" — "(name)}{
+                (long)" — "span{(name)}span.visually-hidden{" · "(detail)}
+            }
+            small aria-hidden="true"{(label)}
+            button.holiday-remove type="button" popovertarget=(panel) aria-label={"Retirer "(name)" du "(long)} title="Retirer"{(icons::icon("Trash2"))}
+            div.holiday-confirm popover id=(panel) role="dialog" aria-label={"Retirer "(name)" ?"}{
+                p{(long)" — "(name)}
+                form method="post"{
+                    input type="hidden" name="id" value=(key);
+                    "Retirer ?"
+                    button name="operation" value="remove"{"Oui"}
+                    button.secondary type="button" popovertarget=(panel) popovertargetaction="hide"{"Non"}
+                }
+            }
+        }
+    }
 }
