@@ -688,6 +688,12 @@ a.back,.leave-impact h2{display:inline-flex;align-items:center;gap:.45rem;color:
 .avatar .colors button[data-color]{border:0}
 .avatar .colors button[aria-pressed=true]{transform:scale(1.1);box-shadow:inset 0 0 0 2px var(--ink)}
 .avatar .colors button[aria-pressed=true]>svg{padding:2px}
+/* Nuancier des équipes. Le SVG sert de repli quand attr() ne sait pas lire la couleur. */
+@supports (background-color:attr(data-color type(<color>))){
+  .team-avatar .avatar .colors button[data-color]{background:attr(data-color type(<color>));border:2px solid transparent}
+  .team-avatar .avatar .colors button[data-color]>svg{display:none}
+  .team-avatar .avatar .colors button[data-color][aria-pressed=true]{border-color:var(--ink);box-shadow:none}
+}
 .avatar .colors button[data-color]:hover{outline:2px solid var(--muted)}
 .avatar fieldset:has(.colors:not([hidden])) legend{font-weight:600;letter-spacing:.025em}
 .portrait{border-radius:50%;box-shadow:0 0 0 1px var(--edge),0 1px 3px #16181d1a}
