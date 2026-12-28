@@ -263,7 +263,7 @@ fn form(team: &str, people: &[(String, String)], g: Option<&Group>, name: &str) 
                     label{input type="checkbox" name="userIds" value=(old) checked;" Ancien membre à conserver lors de l’archivage"}
                 }}}
             }
-            p.group-help{"La composition peut être préparée vide. Une personne peut appartenir à plusieurs groupes. Les affectations qui se chevauchent seront refusées lors de l’application."}
+            p.group-help{"La composition peut être préparée vide. Une personne peut appartenir à plusieurs groupes ; des affectations qui se chevauchent seront refusées lors de l’application."}
             label{input type="checkbox" name="active" checked[g.is_none_or(|r|r.active)];" Groupe actif"}
             button name="action" value="save"{(if g.is_some(){"Enregistrer la composition"}else{"Créer le groupe"})}
         }

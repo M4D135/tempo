@@ -729,20 +729,23 @@ a.back,.leave-impact h2{display:inline-flex;align-items:center;gap:.45rem;color:
 .connected .school-holidays .school-description{display:flex;align-items:start;gap:.75rem;justify-content:space-between;flex-wrap:wrap;margin-bottom:1rem}
 .connected .school-description h2,.connected .school-description p{margin:0;line-height:1.25rem}
 .connected .school-description h2{line-height:1.5rem;font-weight:500}
+.school-description span{box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 12%,transparent)}
 .school-description span,.feature-count{display:inline-block;font-size:.75rem;font-weight:500;line-height:1.375;border-radius:1rem;padding:.25rem .625rem;background:light-dark(#e9f2fc,#16283d);color:light-dark(#1f66ad,#6aaef2)}
 .school-holidays .info-panel:before{display:none}
 .school-holidays .info-panel .glyph{margin-top:.125rem;width:1.25rem;height:1.25rem;color:light-dark(#1f66ad,#6aaef2)}
 .school-holidays .info-panel strong{font-weight:600}
-.connected .school-holidays .info-panel p{margin:.25rem 0 0;line-height:1.425rem;color:inherit}
+.connected .school-holidays .info-panel a{font-weight:500;text-underline-offset:2px}
+.connected .school-holidays .info-panel p{margin:.25rem 0 0;line-height:1.625;color:inherit}
 .connected .school-add{display:flex;align-items:center;gap:.625rem;flex-wrap:wrap;margin:0 0 1rem}
-.connected .school-add input{flex:1 0 9rem;min-width:0;width:10.4375rem;max-width:100%;margin:0;height:2.5rem;padding:0 .75rem;font-size:1rem}
+.connected .school-add input{flex:1 0 9rem;min-width:0;width:10.4375rem;max-width:100%;margin:0;height:2.5rem;padding:0 .75rem;font-size:1rem;line-height:1.5rem}
 .connected .school-add input[type=date]{flex:0 1 10.4375rem}
-.connected .school-add:invalid button{opacity:.55}
+.connected .school-add:invalid button{opacity:.5}
 .connected .school-periods{margin:0;list-style:none;padding:0;border:1px solid var(--edge);border-radius:11px}
 .school-periods li{display:flex;align-items:center;gap:.75rem;min-height:2rem;box-sizing:content-box;margin:0;padding:.625rem .875rem}
 .school-periods li+li{border-top:1px solid var(--edge)}
 .school-periods li .glyph,.school-years .glyph,.school-add .glyph{flex:none;width:1rem;height:1rem}
-.school-periods li .glyph,.school-periods p span{color:var(--muted)}
+.school-periods li>.glyph{color:var(--faint)}
+.school-periods button .glyph,.school-periods p span{color:var(--muted)}
 .connected main .school-periods li p{margin:0 auto 0 0;color:var(--ink);min-width:0;overflow-wrap:anywhere;line-height:1.25rem}
 .school-periods p{font-weight:500}
 .school-periods p span{font-weight:400}
@@ -756,6 +759,7 @@ a.back,.leave-impact h2{display:inline-flex;align-items:center;gap:.45rem;color:
 .connected .school-years label{font-size:.75rem;font-weight:500;color:var(--muted);line-height:1rem}
 .connected .school-years select{font-size:1rem;min-width:100%;width:auto;color:var(--ink);font-weight:400;padding:0 .75rem;margin:.25rem 0 0;height:2.5rem}
 .connected :is(.school-years,.school-add,.scope,.identity-state,.profile-buttons) button.secondary{display:inline-flex;justify-content:center;align-items:center;gap:.5rem;margin:0;padding:.5rem 1rem;min-height:2.5rem;color:var(--ink);font-weight:600;font-size:.875rem;line-height:1.25rem;border-color:color-mix(in srgb,var(--ink) 12%,var(--edge))}
+.connected :is(.school-years,.school-add) button.secondary{border-color:var(--secondary-edge);box-shadow:var(--secondary-shadow)}
 .connected :is(.school-years,.school-add,.scope,.identity-state,.profile-buttons) button.secondary:hover{border-color:var(--faint)}
 #save-school-zone[hidden]{display:none}
 
@@ -982,7 +986,8 @@ main:has(>.missing){width:min(100%,28rem)}
 .rotation-links a,.rotation-summary a[href="#rotation-create"]{display:inline-flex;align-items:center;gap:.5rem;border-radius:.75rem;min-height:2.5rem;padding:.5rem 1rem;background:var(--paper);border:1px solid var(--edge);color:var(--ink)}
 .rotation-links a:first-child{background:var(--soft);color:var(--accent);border-color:color-mix(in oklab,var(--button) 25%,transparent)}
 .rotation-links a{border-radius:.6875rem;padding-block:0;font-size:.875rem;line-height:1.25rem}
-.rotation-summary a[href="#rotation-create"]{margin:.75rem 0 1.75rem;font-weight:600;line-height:1.25rem;box-shadow:0 1px 2px #16181d1a}
+.rotation-summary a[href="#rotation-create"]{margin:.75rem 0 1.75rem;font-weight:600;line-height:1.25rem}
+.rotation-summary a[href="#rotation-create"],.rotation .members-tools button[data-members=all]{border-color:var(--secondary-edge);box-shadow:var(--secondary-shadow);border-radius:11px}
 .rotation-summary a[href="#rotation-create"] svg{width:1rem;height:1rem}
 .connected main :is(.rotation-summary,#rotation-create) h2{display:flex;align-items:center;gap:.5rem;font-size:1.125rem;line-height:1.75rem;margin:0}
 .rotation-summary p,#rotation-create>p{margin:.25rem 0 0;line-height:1.25rem}
@@ -2349,6 +2354,8 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 .shared-banner{padding:0;margin:1.25rem 0 0;min-width:0;border:none}
 .shared-banner>legend{width:100%;display:flex;align-items:center;gap:.75rem;padding:0;margin-bottom:1.25rem;font-size:1rem;line-height:1.5rem;font-weight:600}
 .shared-banner>legend::before{content:"";width:.375rem;height:2.5rem;border-radius:1rem;background:#5b5bd6}
+.shared-banner>legend>span:first-child{letter-spacing:-.015em}
+.shared-banner>legend small{letter-spacing:normal}
 .banner-state{margin-left:auto;font-size:.75rem;font-weight:500;line-height:1.375;box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 12%,transparent);color:var(--muted);border-radius:2rem;padding:.25rem .625rem;background:var(--sunken)}
 .banner-state.visible{background:light-dark(#e6f6ee,#143327);color:light-dark(#157a4a,#4cc98a)}
 .connected .banner-panels em{font-style:normal;font-weight:400;color:var(--muted)}
@@ -2654,6 +2661,7 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 #adjust-request{display:grid;gap:1rem}
 #adjust-request label:not(:has([type=radio])){display:grid;margin:0;gap:.375rem;line-height:1.25rem}
 #adjust-request label:not(:has([type=radio])) :is(select,input,textarea){margin:0;padding:.5rem .875rem;min-height:2.75rem;font-size:1rem;line-height:1.5rem}
+#adjust-request label:not(:has([type=radio])) select{padding-block:0;font-weight:400}
 #adjust-request fieldset>div{display:flex;background:var(--sunken);width:fit-content;padding:.25rem;border:1px solid var(--edge);border-radius:.6875rem}
 #adjust-request fieldset .glyph{width:1rem;height:1rem}
 #adjust-request fieldset label{display:flex;align-items:center;gap:.375rem;height:2.125rem;line-height:1.25rem;position:relative;margin:0;padding:0 .75rem;color:var(--muted);border-radius:7px;cursor:pointer}
@@ -2954,7 +2962,7 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 #adjust-request button,.recharge-form button,.editor-card>form[action="/admin/periodes"] button{display:inline-flex;align-items:center;gap:.5rem;width:fit-content;justify-self:start;margin:0}
 #adjust-request button .glyph{height:1rem;width:1rem}
 .connected main #adjust-request button{min-height:2.5rem;line-height:1.25rem;padding:0 1rem;font-weight:600;border:1px solid transparent;border-radius:11px;box-shadow:var(--primary-shadow)}
-#adjust-request button:disabled{opacity:.5;cursor:not-allowed}
+#adjust-request button:disabled{opacity:calc(128 / 255);cursor:not-allowed}
 #adjust-request :is(input,textarea)::placeholder{color:var(--faint)}
 #adjust-request output{background:color-mix(in oklab,var(--sunken) 60%,transparent);padding:.75rem 1rem;line-height:1.25rem;border:1px solid var(--edge)}
 #adjust-request>.adjust-reason{display:block;line-height:1.5rem;font-size:1rem}
