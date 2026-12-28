@@ -378,7 +378,7 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
         Box::pin(async move {
             authorize(tx, u, &u.org).await?;
             let config = policy(tx, &u.org, false).await?;
-            let history = sqlx::query_as::<_, (NaiveDateTime, Option<Value>)>(
+            let history = sqlx::query_as::<_, (PgCivil<NaiveDateTime>, Option<Value>)>(
                 r#"SELECT "createdAt", data->'purged' FROM "AuditEvent"
                 WHERE "organizationId"=$1 AND action='retention.purge'
                 ORDER BY "createdAt" DESC, id DESC LIMIT 5"#,
@@ -458,7 +458,7 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
                 section{
                     h2{"Dernières purges"}
                     ol{
-                        @for (at, data) in history{
+                        @for (PgCivil(at), data) in history{
                             li{
                                 time datetime=(iso(at)){(local(at.and_utc()))}
                                 " · "
