@@ -61,8 +61,9 @@
 #carte-soldes .amount>div:has(strong){letter-spacing:-.0375rem}
 #carte-soldes .amount strong{font-size:1.5rem;line-height:2rem;color:var(--ink);font-weight:600;letter-spacing:-.025em;font-variant-numeric:tabular-nums}
 #carte-soldes .amount small{font-size:.68rem;line-height:1.5;letter-spacing:0;text-transform:none;margin-top:.75rem}
-#carte-soldes .amount b{font-size:inherit;color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
-#carte-soldes .amount b:first-child{margin-right:1rem}
+#carte-soldes .balance-breakdown{display:flex;flex-wrap:wrap;gap:.25rem 1rem;margin:.75rem 0 0;font-size:.68rem;line-height:1.5;color:var(--muted)}
+#carte-soldes .balance-breakdown :is(dt,dd){display:inline;margin:0}
+#carte-soldes .balance-breakdown dd{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
 #carte-soldes .code{position:absolute;top:1.25rem;right:1.25rem;font-size:.65rem;font-weight:700}
 #carte-soldes .balance-bar{display:block;margin-top:.875rem;border-radius:1rem;overflow:hidden;background:var(--sunken)}
 .upcoming{font-size:1rem;gap:.75rem}

@@ -25,7 +25,10 @@ pub(super) fn balances(items: &[api::Balance]) -> Markup {
                     rect width="32" height="32" rx="11" fill-opacity="0.15"{}
                     text x="16" y="16" text-anchor="middle" dominant-baseline="central"{(a.leave_type.code.chars().take(2).collect::<String>())}
                 }
-                small{"Réservés " b{(number(s.reserved))} " Pris " b{(number(s.consumed))}}
+                dl.balance-breakdown{
+                    div{dt{"Réservés "}dd{(number(s.reserved))}}
+                    div{dt{"Pris "}dd{(number(s.consumed))}}
+                }
                 @if total>0.0{
                     @let used=s.consumed.clamp(0.0,total);
                     @let reserved=s.reserved.clamp(0.0,total-used);
@@ -198,6 +201,8 @@ fn balance_card_preserves_leave_color_and_separates_consumed_and_reserved() {
         summary: crate::ledger::Summary { consumed: 3., reserved: 1., available: 6., ..Default::default() },
     };
     let card = balances(&[item]).into_string();
+    assert!(card.contains("<dt>Réservés </dt><dd>1</dd>"));
+    assert!(card.contains("<dt>Pris </dt><dd>3</dd>"));
     assert!(card.contains(r##"fill="#935abc""##));
     assert!(card.contains(r#"aria-valuenow="4""#) && card.contains(r#"aria-valuemax="10""#));
     assert!(card.contains(r#"x="30%" width="10%""#));
