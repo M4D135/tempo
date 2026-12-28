@@ -18,6 +18,48 @@ pub(super) fn count(s: &PilotageCoverageHalf) -> Markup {
         }
     }}
 }
+/// Une demande en attente maintient la présence, mais réduit la couverture projetée.
+pub(super) fn today_half<'a>(
+    label: &str,
+    counts: &PilotageCoverageHalf,
+    people: impl Iterator<Item = (&'a str, CalendarPresenceState)>,
+) -> Markup {
+    use CalendarPresenceState::*;
+    let mut present = Vec::new();
+    let mut away = Vec::new();
+    for (name, state) in people {
+        match state {
+            Present | Tentative => present.push((name, state == Tentative)),
+            Away => away.push(name),
+            NotScheduled | OutsideMembership => {}
+        }
+    }
+    let plural = if counts.required > 1 { "s" } else { "" };
+    html! {
+        div.activity-slot{
+            div{
+                h4{(label)}
+                span.caution[counts.below || !away.is_empty()]{(counts.available+counts.tentative)"/"(counts.scheduled)}
+            }
+            @if present.is_empty(){
+                p{(if counts.scheduled==0{"Repos planifié"}else{"Personne présente"})}
+            }@else{
+                ul{@for (name,tentative) in present{
+                    li.tentative[tentative]{(name)
+                        @if tentative{span{"Demande en attente, présence maintenue"}}
+                    }
+                }}
+            }
+            @if !away.is_empty(){
+                p{strong{(if away.len()>1{"Absents"}else{"Absent"})}" "(away.join(", "))}
+            }
+            @if counts.below{
+                p.caution{"Sous le seuil projeté : "(counts.required)" personne"(plural)" attendue"(plural)"."}
+            }
+        }
+    }
+}
+
 fn coverage(b: &Board, risks: bool) -> Markup {
     let rows = b
         .presence

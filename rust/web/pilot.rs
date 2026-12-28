@@ -185,33 +185,47 @@ pub(super) async fn today(
         if summary {
             continue;
         }
-        let count = |half| {
-            views::count(&summarize_pilotage_team_half(&SummarizePilotageTeamHalfInput {
+        let coverage = |half| {
+            summarize_pilotage_team_half(&SummarizePilotageTeamHalfInput {
                 team,
                 members: &data.members,
                 date: &d,
                 half,
-            }))
+            })
+        };
+        let threshold = match team.coverage_threshold_type {
+            PilotageThresholdType::Absolute => (team.minimum_available, ""),
+            PilotageThresholdType::Percent => (team.minimum_available_percent, " %"),
         };
         tables.push(html! {
-            details{summary{(team.name)" · "(rows.len())" personnes"}
-                div.pilot-scroll{table{thead{tr{th{"Personne"}th{"Matin"}th{"Après-midi"}}}
-                    tbody{
-                        tr{th scope="row"{"Couverture"}(count(PresenceHalf::Morning))(count(PresenceHalf::Afternoon))}
-                        @for (name,am,pm) in rows{tr{th scope="row"{(name)}td{(views::cell(am))}td{(views::cell(pm))}}}
+            div.activity-team{
+                div.activity-label{
+                    h3{(team.name)}
+                    @if team.coverage_mode!=PilotageCoverageMode::Off && threshold.0>0.0{
+                        span{"seuil "(threshold.0)(threshold.1)}
                     }
-                }}
+                    span{(rows.len())}
+                }
+                (views::today_half("Matin",&coverage(PresenceHalf::Morning),rows.iter().map(|(name,state,_)|(name.as_str(),*state))))
+                (views::today_half("Après-midi",&coverage(PresenceHalf::Afternoon),rows.iter().map(|(name,_,state)|(name.as_str(),*state))))
             }
         });
     }
     Ok((
         absent.len(),
         html! {@if !tables.is_empty(){
-            p{"P · Présence prévue　? · En attente　A · Absence confirmée　– · Repos"}
-            @for t in tables{(t)}
+            div.activity-intro{
+                div{
+                    h2{"L’équipe aujourd’hui, par activité"}
+                    p{"Présences et absences, du matin à l’après-midi. Les motifs restent privés."}
+                }
+                a href={"/calendrier?mois="(date.format("%Y-%m"))"&affichage=compact&periode=semaine&jour="(d)}{"Ouvrir le calendrier"(icons::icon("ArrowRight"))}
+            }
+            div.activity-teams{@for table in tables{(table)}}
         }},
     ))
 }
+
 impl Board {
     async fn load(tx: &mut PgConnection, u: &User, p: &HashSet<&str>, w: Span, global: bool) -> Result<Self> {
         let org = &u.org;

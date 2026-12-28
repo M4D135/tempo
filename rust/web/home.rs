@@ -106,7 +106,7 @@ fn cards(h: &HeaderMap, contents: [Option<Markup>; 5]) -> Markup {
         div.personal-heading{span{"👤 Mon espace perso"}}
         div.homegrid{
             @for (id,label,body,hidden) in cards{
-                @if !hidden{section id={"carte-"(id)} aria-label=(label){@if id!="mes-pauses"{h2{(label)}}(body)}}
+                @if !hidden{section id={"carte-"(id)} aria-label=(label){@if !matches!(id,"mes-pauses"|"presence-equipe"){h2{(label)}}(body)}}
             }
         }
     }

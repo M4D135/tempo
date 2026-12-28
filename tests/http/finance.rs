@@ -316,7 +316,18 @@ async fn dashboard_cards_honor_visibility_without_hiding_actions() {
         assert!(pending.contains(label), "{label}");
     }
     assert!(r.body.contains("2 demandes regroupées"));
-    assert!(r.body.contains("carte-presence-equipe"));
+    let presence = r.body.split_once(r#"id="carte-presence-equipe""#).unwrap().1.split_once("</section>").unwrap().0;
+    for label in [
+        "L’équipe aujourd’hui, par activité",
+        "Les motifs restent privés.",
+        "Ouvrir le calendrier",
+        "Matin",
+        "Après-midi",
+        "Exploitation",
+    ] {
+        assert!(presence.contains(label), "{label}");
+    }
+    assert!(!presence.contains("Modifications demandées"));
     assert!(r.body.contains("carte-mes-pauses"));
     for label in [
         "Mes pauses, en un coup d’œil",

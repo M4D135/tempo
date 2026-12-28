@@ -134,3 +134,24 @@
 .rest-facts dt+dd{font-size:.875rem;line-height:1.25rem;font-weight:600;font-variant-numeric:tabular-nums;color:var(--ink)}
 #carte-mes-pauses summary{font-size:.75rem;font-weight:500;color:var(--accent);cursor:pointer}
 @media(max-width:44rem){.rest-facts{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+#carte-presence-equipe .activity-intro,.activity-label,.activity-slot>div{display:flex;align-items:center;justify-content:space-between;gap:.625rem;flex-wrap:wrap}
+#carte-presence-equipe .activity-intro{margin-bottom:1.25rem;align-items:flex-start}
+#carte-presence-equipe :is(h2,h3,h4){margin:0;color:var(--ink);font-weight:600;letter-spacing:normal;font-size:.875rem;line-height:1.25rem}
+#carte-presence-equipe p{font-size:.75rem;line-height:1rem;margin:.25rem 0 0;color:var(--muted)}
+.activity-intro a{display:inline-flex;align-items:center;font-size:.75rem;gap:.25rem}
+.activity-intro a .glyph{width:.875rem;height:.875rem}
+.activity-teams{display:grid;grid-template-columns:minmax(0,1fr);gap:1rem}
+.activity-team{border:1px solid var(--edge);border-radius:1.125rem;box-shadow:var(--card-shadow);overflow-wrap:anywhere;font-size:.75rem}
+.activity-label{padding:.75rem 1rem}
+.activity-label h3{flex:1}
+.activity-label span:not(:last-child){padding:.125rem .5rem;border-radius:1rem;background:var(--soft);color:var(--accent);font-size:.625rem;font-weight:600}
+.activity-slot{border-top:1px solid var(--edge);padding:.75rem 1rem}
+#carte-presence-equipe .activity-slot h4{font-size:.65rem;letter-spacing:.025em;text-transform:uppercase;color:var(--muted)}
+.activity-slot>div span{color:light-dark(#217446,#6cc490);font-weight:600;padding:.125rem .5rem;background:light-dark(#e6f6ee,#143327);border-radius:1rem}
+#carte-presence-equipe .activity-slot :is(.caution,.tentative){background:var(--warning-soft);color:var(--warning)}
+.activity-slot ul{list-style:none;padding:0;margin:.5rem 0 0}
+.activity-slot li{padding:.375rem .5rem;border-radius:.375rem}
+.activity-slot .tentative span{display:block;font-size:.6875rem}
+@media(min-width:64rem){.activity-teams{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(min-width:80rem){.activity-teams{grid-template-columns:repeat(3,minmax(0,1fr))}}
