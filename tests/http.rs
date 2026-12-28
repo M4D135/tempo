@@ -3531,6 +3531,12 @@ async fn calendar_displays_markers_and_privacy() {
     assert!(filtered.body.contains("0 personne(s) affichée(s) sur 1"));
     assert!(filtered.body.contains("sous le minimum"));
     assert!(!get(&t.app, &base, &viewer).await.body.contains("Anniversaire"));
+    for mode in ["liste", "calendrier"] {
+        let r = get(&t.app, &format!("{base}&affichage={mode}&periode=semaine"), &viewer).await;
+        assert_eq!(r.status, 200);
+        assert!(r.body.contains("🎂 Anniversaire · 📅 Moment d’équipe"));
+        assert!(!r.body.contains("Anniversaire de ") && !r.body.contains("<p>Anniversaire · "));
+    }
     // En attente, la demande réduit la couverture projetée. Seule sa validation alimente le pic.
     assert_eq!(t.act(true, "approve", 2).await.status, 200);
     let year = get(&t.app, &format!("{base}&affichage=planning&periode=annee"), &viewer).await;

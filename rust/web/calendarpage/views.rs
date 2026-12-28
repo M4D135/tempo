@@ -514,7 +514,9 @@ fn legend(v: &View) -> Markup {
                 span.key-rest{" Non travaillé"}span.key-out{" Hors équipe sur ces dates"}span.key-today{" Aujourd’hui"}@if v.data.can_contract{span.key-temporary{" repère : contrat temporaire"}}
                 div.marker-key role="list" aria-label="Légende des repères calendaires"{span role="listitem"{b{"Jour férié"}}span role="listitem"{b{"Vacances scolaires"}}}
                 span{
-                    @if v.labels.values().flatten().any(|m| m.kind=="Anniversaire"){"🎂 Anniversaire · "}
+                    @if (!planning && !compact) || v.labels.values().flatten().any(|m| m.kind=="Anniversaire"){
+                        "🎂 Anniversaire · "
+                    }
                     "📅 Moment d’équipe"
                 }
             }
