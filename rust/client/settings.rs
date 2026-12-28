@@ -190,7 +190,9 @@ fn preset(root: &Element, which: &str) -> Result {
         {
             input(root, &format!("s{i}.{key}"))?.set_value(value);
         }
-        input(root, &format!("s{i}.tomorrow"))?.set_checked(code == "N");
+        get(root, &format!("select[name='s{i}.tomorrow']"))?
+            .dyn_into::<HtmlSelectElement>()?
+            .set_value(if code == "N" { "1" } else { "0" });
         if let Ok(remove) = input(root, &format!("s{i}.remove")) {
             remove.set_checked(false)
         }

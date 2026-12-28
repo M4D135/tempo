@@ -1157,7 +1157,7 @@ main>.mail-decision h1{margin-top:1.25rem;margin-bottom:.5rem}
 .connected main .roster-editor{background:none;border:0;padding:0;box-shadow:none}
 .roster-editor>form{margin:0}
 .connected .roster-editor .roster-base:not([hidden]),.roster-mode{margin:0 0 1.5rem;padding:1.25rem;display:grid;grid-template-columns:1fr;gap:.75rem;background:var(--paper);border:1px solid color-mix(in oklab,var(--button) 20%,transparent);border-radius:1.125rem;box-shadow:var(--card-shadow)}
-.roster-editor .roster-mode{border-color:var(--edge);margin-bottom:1.25rem}
+.roster-editor .roster-mode{border-color:var(--edge);border-style:dashed;margin-bottom:1.25rem}
 .roster-mode label{margin:0;line-height:1.25rem;min-width:0}
 .connected .roster-editor .roster-mode label{font-weight:400}
 .roster-editor .roster-mode :is(input,select){font-weight:400;padding-block:0;margin-top:.375rem;height:2.75rem}
@@ -1171,15 +1171,13 @@ main>.mail-decision h1{margin-top:1.25rem;margin-bottom:.5rem}
 #horaires legend{padding:0 .5rem;font-size:.75rem;line-height:1rem;font-weight:600;color:var(--muted)}
 .roster-editor:has([name=mode] option[value=CYCLE]:checked) .office-hint{display:none}
 #horaires>fieldset{border-left:4px solid var(--info)}
-#horaires>fieldset:has(.slot-end input:checked){border-left-color:var(--button);background:color-mix(in oklab,var(--soft) 15%,transparent)}
+#horaires>fieldset:has(.slot-end option[value="1"]:checked){border-left-color:var(--button);background:color-mix(in oklab,var(--soft) 15%,transparent)}
 #horaires .slot-breaks{margin:0;min-width:0;grid-column:1/-1;border:1px dashed var(--edge);border-radius:11px;padding:.75rem}
 #horaires .slot-breaks legend{font-weight:500;color:var(--ink)}
 #horaires .slot-breaks p{margin:.75rem 0;font-size:.75rem;line-height:1rem;color:var(--muted)}
 #horaires label{font-size:.875rem;line-height:1.25rem;font-weight:400;margin:0;min-width:0}
-#horaires label input:not([type=checkbox]){width:100%;margin:.25rem 0 0;min-width:0;padding:0 .75rem;height:2.75rem}
-#horaires label.slot-end{display:block}
-#horaires .slot-end span{margin-top:.25rem;padding:0 .75rem;border-radius:11px;background:var(--paper);border:1px solid var(--control-border)}
-#horaires .slot-end span,#horaires label:not(.slot-end):has(input[type=checkbox]){display:flex;align-items:center;gap:.5rem;align-self:end;min-height:2.75rem}
+#horaires label input:not([type=checkbox]),#horaires .slot-end select{width:100%;margin:.25rem 0 0;min-width:0;padding:0 .75rem;height:2.75rem}
+#horaires label:has(input[type=checkbox]){display:flex;align-items:center;gap:.5rem;align-self:end;min-height:2.75rem}
 #horaires input[type=checkbox]{margin:0;flex:none}
 @media(min-width:40rem){#horaires>fieldset{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(min-width:78rem){
@@ -2797,7 +2795,7 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 @media(min-width:75rem){
  .connected main .rotation-links{margin:-4.5rem 0 2rem;justify-content:end}
  .connected main h1+p:has(+.rotation-links){max-width:calc(100% - 24rem)}
- .connected main .rotation-links:has(+.rotation-summary){margin:-4.75rem 0 2.25rem}
+ .connected main .rotation-links:has(+.rotation-summary,+.roster-steps){margin:-4.75rem 0 2.25rem}
  .rotation-summary{position:relative}
  .rotation-summary a[href="#rotation-create"]{position:absolute;top:1.875rem;right:1.5rem;margin:0}
  .rotation-summary h2,.rotation-summary h2+p{padding-right:13rem}

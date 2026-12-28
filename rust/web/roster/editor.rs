@@ -222,8 +222,8 @@ pub(super) fn form(
         div.roster-mode{
         label{"Applicable à partir du" input type="date" name="effectiveFrom" value=(effective.to_string()) required;}
         label{"Organisation" select name="mode"{
-            option value="OFFICE" selected[s.mode==PlanningMode::Office]{"Bureau"}
-            option value="CYCLE" selected[s.mode==PlanningMode::Cycle]{"Cycles"}
+            option value="OFFICE" selected[s.mode==PlanningMode::Office]{"Bureau · rythme individuel"}
+            option value="CYCLE" selected[s.mode==PlanningMode::Cycle]{"Cycle tournant"}
         }}
         label{"Fuseau de l’équipe" input name="timezone" value=(&s.timezone) required;}
         }
@@ -237,7 +237,10 @@ pub(super) fn form(
                   label.slot-label{"Libellé" input name=(format!("s{i}.label")) value=[slot.map(|s|&s.label)] maxlength="60";}
                   label{"Début" input type="time" name=(format!("s{i}.from")) value=[slot.map(|s|time(s.start_minute))];}
                   label{"Fin" input type="time" name=(format!("s{i}.to")) value=[slot.map(|s|time(s.end_minute))];}
-                  label.slot-end{"Jour de fin" span{input type="checkbox" name=(format!("s{i}.tomorrow")) checked[slot.is_some_and(|s|s.end_day_offset==1)];" Lendemain"}}
+                  label.slot-end{"Jour de fin" select name=(format!("s{i}.tomorrow")){
+                    option value="0"{"Même jour"}
+                    option value="1" selected[slot.is_some_and(|s|s.end_day_offset==1)]{"Lendemain"}
+                  }}
                   label{"Pause (minutes)" input type="number" min="0" max="240" name=(format!("s{i}.rest")) value=(slot.map_or(0,|s|s.break_minutes));}
                   fieldset.slot-breaks{
                       legend{"Pauses prévisionnelles horodatées"}
