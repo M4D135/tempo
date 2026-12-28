@@ -17,7 +17,8 @@ body:not(.connected,.landing):not(:has(main>:is(.auth,.missing))){
 }
 /* Barre de navigation et espace de travail. */
 .glyph{display:inline-block;vertical-align:middle;flex:none}
-.connected{background:var(--bg);text-rendering:optimizeLegibility;--rail:15rem;--bar:3.5rem;--control-border:color-mix(in srgb,var(--muted) 76%,var(--paper));font-size:.875rem;line-height:1.45;-webkit-font-smoothing:antialiased}
+.connected,.auth{--control-border:color-mix(in srgb,var(--muted) 76%,var(--paper))}
+.connected{background:var(--bg);text-rendering:optimizeLegibility;--rail:15rem;--bar:3.5rem;font-size:.875rem;line-height:1.45;-webkit-font-smoothing:antialiased}
 .connected:has(.shell[data-collapsed]){--rail:4rem}
 .connected>header{position:sticky;top:0;z-index:16;margin-left:var(--rail);background:color-mix(in oklab,var(--bg) 78%,transparent);backdrop-filter:blur(24px);height:var(--bar);border-bottom:1px solid var(--edge)}
 .connected>header{box-shadow:0 1px 0 rgb(255 255 255/.25)}
@@ -155,7 +156,8 @@ main>.auth~p a{font-weight:500;text-decoration:none}
 .auth form:not(.envpicker){text-align:left;margin:1.5rem 0 0;display:grid;gap:1rem}
 .auth form:not(.envpicker) label{display:grid;gap:.375rem;font-size:.875rem;line-height:1.25rem;font-weight:500;margin:0}
 .auth form:not(.envpicker) :is(input,button){font-size:1rem;line-height:1.5rem;margin:0;border-radius:11px;min-height:2.75rem;padding:0 .875rem}
-.auth form:not(.envpicker) input{background:transparent;color:inherit;border:1px solid var(--faint);font-weight:400}
+.auth form:not(.envpicker) input{background:var(--paper);color:inherit;border:1px solid var(--control-border);font-weight:400}
+.auth form:not(.envpicker) input:focus{border-color:var(--button)}
 .auth form:not(.envpicker) input::placeholder{color:var(--faint);opacity:1}
 .auth form:not(.envpicker) button{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;width:100%;font-weight:600;padding:0 1.5rem;border:0;line-height:1.25rem;box-shadow:var(--primary-shadow)}
 .auth button .glyph{width:1rem;height:1rem}
@@ -198,8 +200,8 @@ main>.auth.signup h1{margin-top:0}
 @supports(background-color:attr(data-color type(<color>))){
   .avatar .preview:has(.emoji-face){background-color:color-mix(in srgb,attr(data-color type(<color>),var(--accent)) 30%,var(--sunken))}
   .avatar .preview .portrait.emoji-face{background:none}
-  .avatar .preview .emoji-face>rect,.avatar .preview .emoji-face text{display:none}
-  .avatar .preview-crop:has(.emoji-face):not(:has(image[data-local]))::after{
+  .avatar .preview .emoji-face>rect,.avatar .preview-crop.personal .emoji-face text{display:none}
+  .avatar .preview-crop.personal:has(.emoji-face):not(:has(image[data-local]))::after{
     content:attr(data-emoji);position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
     font-size:5.8rem;line-height:1;transform:translate3d(attr(data-x type(<percentage>)),attr(data-y type(<percentage>)),0) scale(attr(data-zoom type(<number>)))
   }
@@ -1303,6 +1305,8 @@ main>.mail-decision h1{margin-top:1.25rem;margin-bottom:.5rem}
 @media screen{.planning-frame .scroll:has(.cal:not(.compact)){max-height:70vh}}
 .connected .grid-heading{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;padding:.75rem 1rem;font-size:.75rem;color:var(--muted);border-bottom:1px solid var(--edge);background:color-mix(in oklab,var(--sunken) 40%,transparent)}
 .connected .grid-heading>div:first-child{margin-right:auto}
+.connected .grid-heading>span,.connected .grid-heading #grid-today{line-height:1rem}
+.connected .grid-heading>span strong{font-weight:600;font-variant-numeric:tabular-nums}
 .connected .grid-heading :is(h2,strong){color:var(--ink);margin:0}
 .connected main .grid-heading p{margin:.125rem 0 0;font-size:.75rem;line-height:1rem}
 .connected .grid-heading button{font-size:.75rem;margin:0;padding:.4rem .625rem;min-height:2rem;color:var(--muted)}

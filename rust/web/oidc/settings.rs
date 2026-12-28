@@ -68,7 +68,8 @@ pub(in crate::web) async fn page(State(app): State<App>, Extension(u): Extension
                     label{"Émetteur (URL de découverte)" input type="url" name="issuer" placeholder="https://login.microsoftonline.com/VOTRE-TENANT/v2.0" value=(field(&v,"issuer"));}
                     p.meta{"Entra ID : https://login.microsoftonline.com/" wbr; "<tenant>/v2.0 — le gabarit {tenantid} est accepté."}
                     label{"Identifiant client" input name="clientId" placeholder="00000000-0000-0000-0000-000000000000" value=(field(&v,"clientId"));}
-                    label{"Secret client" input type="password" name="clientSecret" autocomplete="new-password";
+                    label{"Secret client" input type="password" name="clientSecret" autocomplete="new-password"
+                        placeholder=(if saved{"••••••••••••"}else{"Jeu de clés du fournisseur"});
                         @if saved{span.meta{"Secret enregistré. Laissez ce champ vide pour le conserver."}}}
                     label{"Scopes" input name="scopes" value=(scopes(field(&v,"scopes")));}
                     div{"URL de retour à déclarer chez le fournisseur" code{(redirect(c))}}

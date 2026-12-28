@@ -271,7 +271,7 @@ fn table(v: &View, links: &[String]) -> Result<Markup> {
         }
         @match v.scope.minimum{
             agenda::Threshold::Absolute(n)=>{span{"Couverture minimale : " strong{(n)" présent"@if n>1{"s"}}}}
-            agenda::Threshold::Percent(n)=>{span{"Couverture minimale : " strong{(n)" %"}}}
+            agenda::Threshold::Percent(n)=>{span{"Couverture minimale : " strong{(n)" % de l’effectif"}}}
             _=>{}
         }
         @if v.data.days.contains(&v.today){button.secondary id="grid-today" hidden type="button"{(icons::icon("LocateFixed"))"Aller à aujourd’hui"}}

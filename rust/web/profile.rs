@@ -123,7 +123,7 @@ pub(super) fn avatar(row: &PgRow, team: bool, expanded: bool) -> Result<Markup> 
                     div{
                         div.preview role="group" data-color=(&color) aria-label="Aperçu de l’avatar. Faites glisser pour le repositionner."{
                             svg.aura aria-hidden="true" width="128" height="128" viewBox="0 0 128 128"{circle cx="64" cy="64" r="64" fill=(&color){}}
-                            div.preview-crop aria-hidden="true" data-emoji=(&emoji) data-x={(x)"%"} data-y={(y)"%"} data-zoom=(zoom){(avatar)}
+                            div.preview-crop.personal[!team] aria-hidden="true" data-emoji=(&emoji) data-x={(x)"%"} data-y={(y)"%"} data-zoom=(zoom){(avatar)}
                         }
                         p{(icons::icon("Move"))" Glissez pour cadrer"}
                     }
