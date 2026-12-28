@@ -1306,6 +1306,7 @@ main>.mail-decision h1{margin-top:1.25rem;margin-bottom:.5rem}
 .connected .grid-heading{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;padding:.75rem 1rem;font-size:.75rem;color:var(--muted);border-bottom:1px solid var(--edge);background:color-mix(in oklab,var(--sunken) 40%,transparent)}
 .connected .grid-heading>div:first-child{margin-right:auto}
 .connected .grid-heading>span,.connected .grid-heading #grid-today{line-height:1rem}
+@media screen{.connected .grid-heading #grid-today:not([hidden]){display:inline-flex;align-items:center;padding-block:0}}
 .connected .grid-heading>span strong{font-weight:600;font-variant-numeric:tabular-nums}
 .connected .grid-heading :is(h2,strong){color:var(--ink);margin:0}
 .connected main .grid-heading p{margin:.125rem 0 0;font-size:.75rem;line-height:1rem}

@@ -323,9 +323,10 @@ impl Demo {
                         json!({"type":"keyDown","key":key,"code":key,"windowsVirtualKeyCode":n}),
                     )?;
                 }
-                let search = chrome.wait_for("#recipients [aria-expanded=false]:focus")?;
+                chrome.wait_for("#recipients [aria-expanded=false]:focus")?;
                 let body = chrome.wait_for(".compose-message textarea")?;
                 chrome.call("DOM.focus", json!({"nodeId":body}))?;
+                let search = chrome.wait_for("#recipients [role=combobox]")?;
                 chrome.call("DOM.focus", json!({"nodeId":search}))?;
                 chrome.wait_for("#recipients [aria-expanded=true][aria-activedescendant=recipient-1]")?;
                 chrome.call(
