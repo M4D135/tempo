@@ -1477,6 +1477,11 @@ main>.mail-decision.confirm form+p{font-size:.75rem;line-height:1rem;margin-top:
 /* Sept jours se partagent la largeur restante. Sous 3,5 rem par jour, le cadre défile. */
 .planning-frame .cal.short-week:not(.compact,.wide){width:100%;min-width:36.5rem}
 .planning-frame .cal.short-week:not(.compact,.wide) .day-column{width:auto}
+.planning-frame .cal.short-week:not(.compact,.wide) .member-label{white-space:normal;overflow-wrap:anywhere}
+/* Laisser la ligne grandir avec le nom et étendre les deux demi-journées à sa hauteur. */
+.planning-frame .cal.short-week:not(.compact,.wide) tbody td{height:2rem}
+.planning-frame .cal.short-week:not(.compact,.wide) tbody .halves{height:100%;align-items:stretch}
+.planning-frame .cal.short-week:not(.compact,.wide) tbody .halves span{align-content:center}
 .planning-frame .cal thead th:first-child{font-weight:700;box-shadow:none}
 .planning-frame .cal:not(.compact,.wide) thead th:not(:first-child){height:2.578125rem;border-top:0;position:relative}
 .planning-frame .cal.with-markers:not(.compact,.wide) thead th:not(:first-child){height:4.15rem;padding-inline:.25rem}
@@ -1660,7 +1665,7 @@ main>.mail-decision.confirm form+p{font-size:.75rem;line-height:1rem;margin-top:
 @media(max-width:39.999rem){
   .planning-frame .cal.short-week:not(.compact,.wide){min-width:31.5rem}
   .planning-frame .cal.short-week:not(.compact,.wide) .member-line{flex-wrap:wrap;row-gap:.125rem}
-  .planning-frame .cal.short-week:not(.compact,.wide) .member-label{order:1;flex:0 0 100%;white-space:normal;overflow-wrap:anywhere;line-height:1rem;font-size:.8125rem}
+  .planning-frame .cal.short-week:not(.compact,.wide) .member-label{order:1;flex:0 0 100%;line-height:1rem;font-size:.8125rem}
   .planning-frame .cal:not(.compact,.wide) th:first-child{width:7rem;min-width:7rem;max-width:7rem;padding-inline:.5rem}
 }
 #excel-comparison .record h2{display:flex;align-items:center;gap:.75rem}
