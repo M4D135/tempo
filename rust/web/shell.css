@@ -1491,7 +1491,9 @@ main>.mail-decision.confirm form+p{font-size:.75rem;line-height:1rem;margin-top:
 .planning-frame .cal:not(.compact) .daily-totals :is(th,span){font-size:.65rem;line-height:1.33333;font-weight:600;padding-block:.25rem}
 .planning-frame .cal:not(.compact) .daily-totals .halves{gap:0}
 .planning-frame .cal:not(.compact,.wide) .daily-totals .halves span{border:none;padding-inline:0}
-.planning-frame .cal:not(.compact) .daily-totals :is(td,th:first-child){background:color-mix(in oklab,var(--sunken) 40%,transparent)}
+.planning-frame .cal:not(.compact) .daily-totals td{background:color-mix(in oklab,var(--sunken) 40%,transparent)}
+/* La colonne fixe masque les effectifs qui défilent derrière son libellé. */
+.planning-frame .cal:not(.compact) .daily-totals th:first-child{background:color-mix(in oklab,var(--sunken) 40%,var(--paper))}
 .planning-frame .cal:not(.compact) .daily-totals .current-day{background:color-mix(in oklab,var(--soft) 40%,transparent)}
 .planning-frame .cal:not(.compact) col.current-day{background:color-mix(in srgb,var(--soft) 70%,transparent)}
 .planning-frame .cal:not(.compact) .half-labels .current-day{background:color-mix(in oklab,var(--soft) 60%,transparent)}
@@ -1657,6 +1659,8 @@ main>.mail-decision.confirm form+p{font-size:.75rem;line-height:1rem;margin-top:
 }
 @media(max-width:39.999rem){
   .planning-frame .cal.short-week:not(.compact,.wide){min-width:31.5rem}
+  .planning-frame .cal.short-week:not(.compact,.wide) .member-line{flex-wrap:wrap;row-gap:.125rem}
+  .planning-frame .cal.short-week:not(.compact,.wide) .member-label{order:1;flex:0 0 100%;white-space:normal;overflow-wrap:anywhere;line-height:1rem;font-size:.8125rem}
   .planning-frame .cal:not(.compact,.wide) th:first-child{width:7rem;min-width:7rem;max-width:7rem;padding-inline:.5rem}
 }
 #excel-comparison .record h2{display:flex;align-items:center;gap:.75rem}
