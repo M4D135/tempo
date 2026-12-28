@@ -299,6 +299,15 @@ impl Demo {
                 chrome.click("#profil-apparence [data-group='animals-nature']")?;
                 chrome.click("#profil-apparence .results [data-emoji]")?;
                 chrome.wait_for("#profil-apparence .results [data-emoji][aria-pressed=true]")?;
+                // Les actions ne doivent pas comprimer le titre en une colonne étroite.
+                chrome.viewport(1440, 960, true)?;
+                chrome.open(&format!("/calendrier?mois={month}&affichage=planning&periode=trimestre"), None)?;
+                chrome.wait_for("html[data-tempo=ready] #calendrier-surface")?;
+                let (_, title_height) = chrome.element_size(".cal-title h1")?;
+                let (_, description_height) = chrome.element_size(".cal-title p")?;
+                if title_height > 48 || description_height > 56 {
+                    return Err(invalid());
+                }
                 // Rejouer les 25 liens profonds de calendar-display, y compris les
                 // périodes longues sur le petit écran.
                 chrome.viewport(390, 844, false)?;
@@ -307,6 +316,12 @@ impl Demo {
                         let path = format!("/calendrier?mois={month}&affichage={display}&periode={period}");
                         chrome.open(&path, None)?;
                         chrome.frame("html[data-tempo=ready] #calendrier-surface", None)?;
+                        // Les sélecteurs doivent aussi rester lisibles sans le bouton de sélection.
+                        if chrome.element_size("#cal-options select[name=affichage]")?.0 < 120
+                            || chrome.element_size("#cal-options select[name=periode]")?.0 < 82
+                        {
+                            return Err(invalid());
+                        }
                         for (name, value) in [("affichage", display), ("periode", period)] {
                             chrome
                                 .wait_for(&format!("#cal-options select[name={name}] option[value={value}]:checked"))?;

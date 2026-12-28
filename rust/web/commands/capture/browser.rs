@@ -337,6 +337,12 @@ impl Browser {
             std::thread::sleep(Duration::from_millis(25));
         }
     }
+    pub(super) fn element_size(&mut self, selector: &str) -> Result<(u64, u64)> {
+        let id = self.wait_for(selector)?;
+        let geometry = self.call("DOM.getBoxModel", json!({"nodeId":id}))?;
+        let size = |key: &str| geometry["model"][key].as_u64().filter(|n| *n > 0).ok_or_else(failure);
+        Ok((size("width")?, size("height")?))
+    }
     pub(super) fn click(&mut self, selector: &str) -> Result<()> {
         let id = self.wait_for(selector)?;
         self.call("DOM.scrollIntoViewIfNeeded", json!({"nodeId":id}))?;

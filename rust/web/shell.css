@@ -407,8 +407,6 @@ main>.auth.signup h1{margin-top:0}
   .cal-actions span{display:none}
   .cal-actions>:is(a,button:not([hidden])),.visual-export summary{padding:.4rem;font-size:.8125rem;min-height:2.375rem}
   .connected .calendar-controls{padding:.75rem}
-  #cal-options .calfilters{grid-template-columns:repeat(2,minmax(0,1fr))}
-  #cal-options .select-dates{grid-column:1/-1;order:1}
   #cal-options .calbar label:first-child{width:100%}
   #cal-options button.secondary{font-size:.75rem}
   .connected .period-nav h2{font-size:.75rem}
@@ -509,20 +507,21 @@ main .permission-account{display:flex;align-items:center;gap:.75rem;padding:.75r
 .connected .calendar-controls{margin-top:0}
 .connected .calbar label:has(input[type=checkbox]){font-size:.875rem}
 @media(max-width:44rem){
-  #cal-options .calfilters{grid-template-columns:minmax(0,1fr) minmax(0,1fr) calc(50% - .25rem);gap:.5rem}
+  #cal-options .calfilters{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:.5rem}
   #cal-options .calfilters :is(.period-picker,.display-picker)>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   #cal-options .calfilters .display-picker{order:-1}
   #cal-options .calfilters :is(.period-picker,.display-picker, .team-picker) select{width:100%;margin:0;padding-inline:.5rem}
   #cal-options .calfilters .team-picker{display:flex;align-items:center;gap:1rem;grid-column:1/-1;border-top:1px solid var(--edge);margin-top:.25rem;padding-top:.75rem}
   #cal-options .team-picker select{text-align:right;min-width:0}
-  #cal-options .select-dates{grid-column:3;border:1px solid var(--edge);border-radius:.7rem;padding-inline:.75rem;justify-content:start;min-height:2.25rem;gap:.5rem;color:var(--muted);order:0}
+  #cal-options .select-dates{grid-column:1/-1;border:1px solid var(--edge);border-radius:.7rem;padding-inline:.75rem;justify-content:start;min-height:2.25rem;gap:.5rem;color:var(--muted);order:0}
   #cal-options .calfilters label:not(.period-picker,.display-picker,.select-dates,.team-picker){grid-column:1/-1}
   #cal-options .calbar{border-top:0;padding-top:0;row-gap:.625rem}
-  #cal-options .calbar label:first-child input{max-width:12.625rem}
+  #cal-options .calbar label:first-child input{width:100%}
   .period-totals{grid-template-columns:1fr;gap:.75rem}
   .connected form[action="/pointage/bilan"]{display:grid;grid-template-columns:1fr;gap:.75rem;padding:1.25rem;margin:1.25rem 0}
   .connected main .period-totals section{padding:1.25rem}
 }
+@media(max-width:23rem){#cal-options .calfilters{grid-template-columns:minmax(0,1fr)}}
 .avatar .preview g:has(image[data-local]) > :not([data-local]){visibility:hidden}
 .calfilters.clock-filter{align-items:flex-end;gap:.5rem;margin-block:2rem}
 .connected .clock-filter label{display:grid;margin:0;max-width:16rem;font-size:.875rem;line-height:1.25rem;gap:.25rem}
@@ -1395,6 +1394,10 @@ main>.mail-decision h1{margin-top:1.25rem;margin-bottom:.5rem}
 .planning-frame .cal.per-day:not(.compact) .date-row th.weekend:not(.today,.holiday){color:var(--faint);background:var(--sunken)}
 .planning-frame .cal.per-day:not(.compact) .date-row th.holiday:not(:first-child){color:var(--warning);background:var(--warning-soft)}
 .planning-frame .cal.per-day:not(.compact) .date-row th a{font-weight:500}
+@media screen{
+  .planning-frame .cal.per-day:not(.compact) .date-row th:not(:first-child){min-width:1.5rem}
+  .planning-frame .cal.per-day:not(.compact) .date-row th a{display:block;line-height:1.75rem}
+}
 .planning-frame .cal.per-day:not(.compact) .present-row th{height:1.3rem;background:color-mix(in oklab,var(--sunken) 40%,transparent)}
 .planning-frame .cal.per-day:not(.compact) .present-row th:not(:first-child){font-size:.6rem;font-weight:600}
 .planning-frame .cal.per-day:not(.compact) .present-row th.shortage{color:var(--warning);background:var(--warning-soft)}
@@ -1536,28 +1539,29 @@ main>.mail-decision h1{margin-top:1.25rem;margin-bottom:.5rem}
 .planning-frame .cal:not(.compact,.wide) tbody th[scope=row]{box-shadow:4px 0 8px -4px rgb(0 0 0 / 8%)}
 .connected .planning-frame>p.meta{margin:.75rem 1rem;font-size:.75rem}
 @media(min-width:82rem){
-  .cal-heading{display:flex;align-items:end;gap:1.25rem;margin-bottom:2.25rem}
+  .cal-heading{display:flex;flex-wrap:wrap;align-items:end;gap:1.25rem;margin-bottom:2rem}
   .connected .cal-heading .cal-actions,.cal-heading p{margin:0}
-  .cal-heading .cal-title{min-width:0;flex:1}
-  .cal-heading .cal-actions{flex:0 1 auto;max-width:calc(100% - 7.5rem);justify-content:flex-end}
+  .cal-heading .cal-title{flex:1 1 36rem;min-width:0}
+  .cal-heading .cal-actions{max-width:100%}
   .cal-actions #print-page span{display:inline}
   .cal-actions>:is(a,button:not([hidden])),.visual-export summary{font-size:.875rem;padding-inline:.8125rem;line-height:1.25rem;font-weight:600;min-height:2.25rem}
 }
 @media(min-width:76rem){
-  #cal-options .quick{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:.75rem}
-  #cal-options .quick .period-nav{margin:0;min-width:19rem}
+  #cal-options .quick{display:flex;align-items:center;flex-wrap:wrap;gap:.75rem .5rem}
+  #cal-options .quick .period-nav{margin:0 auto 0 0;min-width:19rem}
   #cal-options .quick .period-nav h2{min-width:8rem}
   #cal-options .quick .calfilters{display:contents}
-  #cal-options .quick .period-picker{grid-column:2;grid-row:1;justify-self:end;margin-right:8.825rem}
-  #cal-options .quick .display-picker{grid-column:2;grid-row:1;justify-self:end;margin-right:21.125rem}
-  #cal-options .quick:not(:has(.select-dates)) .period-picker{margin-right:0}
-  #cal-options .quick:not(:has(.select-dates)) .display-picker{margin-right:12.3rem}
-  #cal-options .quick .select-dates{grid-column:2;grid-row:1;justify-self:end}
+  #cal-options .quick .calfilters label{flex:none}
+  #cal-options .quick .display-picker{order:1}
+  #cal-options .quick .period-picker{order:2}
+  #cal-options .quick .select-dates{order:3}
   #cal-options .quick :is(.display-picker,.period-picker,.select-dates){display:flex;align-items:center;gap:.5rem;border:1px solid var(--edge);border-radius:.7rem;padding:0 .625rem;font-size:.8125rem}
   #cal-options .quick :is(.display-picker,.period-picker) select{width:auto;border:none;max-width:9rem;background:none;margin:0;min-height:2.125rem;padding:.25rem}
-  #cal-options .quick .team-picker{grid-column:1/-1}
+  #cal-options .quick .display-picker select{min-width:8.5rem}
+  #cal-options .quick .period-picker select{min-width:5.75rem}
+  #cal-options .quick .team-picker{order:4;width:100%}
   #cal-options .quick:has(.team-choices:not([hidden])) .team-picker{display:none}
-  #cal-options .team-choices:not([hidden]){grid-column:1/-1;display:flex;justify-content:end;align-items:center;flex-wrap:wrap;gap:.375rem;border-top:1px solid var(--edge);padding-top:.75rem}
+  #cal-options .team-choices:not([hidden]){order:4;width:100%;display:flex;justify-content:end;align-items:center;flex-wrap:wrap;gap:.375rem;border-top:1px solid var(--edge);padding-top:.75rem}
   #cal-options .team-choices button{font-size:.8125rem;background:none;color:var(--muted);border:0;border-radius:1.25rem;margin:0;padding:.45rem .75rem;min-height:2rem;box-shadow:none}
   #cal-options .team-choices [aria-pressed=true]{background:var(--soft);color:var(--accent)}
   #cal-options .team-choices button{display:inline-flex;align-items:center;gap:.375rem}
@@ -1571,7 +1575,7 @@ main>.mail-decision h1{margin-top:1.25rem;margin-bottom:.5rem}
   .period-range{flex:1}
   .period-range .month-picker{min-width:0}
   .period-range summary{padding-inline:.25rem}
-  #cal-options .period-nav h2{line-height:1rem}
+  #cal-options .period-nav h2{line-height:1rem;white-space:normal;text-wrap:balance;padding-block:.25rem}
   #cal-options .calfilters .team-picker{position:relative}
   #cal-options .calfilters .team-picker:before{content:"";pointer-events:none;position:absolute;inset:.75rem 0 0;border-radius:11px;border:1px solid var(--edge)}
   .planning-frame .cal:is(.compact,.wide) th:first-child{width:8rem;min-width:8rem;max-width:8rem}
@@ -1843,8 +1847,8 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
   .marker-key{flex-wrap:wrap;gap:.5rem 1rem}
 }
 @media(max-width:44rem){
-  #cal-options .calfilters :is(.period-picker,.display-picker){display:flex;align-items:center;gap:.5rem;padding:0 .75rem;border:1px solid var(--edge);border-radius:.7rem;min-height:2.25rem}
-  #cal-options .calfilters :is(.period-picker,.display-picker) select{border:0;background:none;padding:0;min-height:1.25rem;font-size:.875rem;line-height:1.25rem;font-weight:600}
+  #cal-options .calfilters :is(.period-picker,.display-picker){display:flex;align-items:center;gap:.5rem;padding:0 .5rem;border:1px solid var(--edge);border-radius:.7rem;min-height:2.25rem}
+  #cal-options .calfilters :is(.period-picker,.display-picker) select{flex:1;min-width:0;border:0;background:none;padding:0;min-height:1.25rem;font-size:.875rem;line-height:1.25rem;font-weight:600}
   #cal-options .calfilters .team-picker{gap:.5rem;padding:1.375rem .8125rem .625rem;line-height:1.25rem}
   #cal-options .calfilters .team-picker select{border:0;background:transparent;font-size:.875rem;padding:0;font-weight:600;min-height:1.25rem;line-height:1.25rem}
   #cal-options .calfilters .team-picker span{font-size:.875rem}
@@ -2155,7 +2159,6 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
   #cal-options .quick .calfilters :is(.period-picker,.display-picker,.select-dates){font-size:.875rem;line-height:1.25rem;font-weight:500}
   #cal-options .quick .calfilters select{font-size:.875rem;font-weight:600;padding-inline:0}
   #cal-options .quick .calfilters .select-dates{padding-inline:.75rem;color:var(--muted)}
-  .cal-heading .cal-actions{max-width:calc(100% - 6rem);gap:.5rem}
   .cal-heading .cal-actions>a:not([id],.add-event){padding-inline:.75rem}
 }
 
