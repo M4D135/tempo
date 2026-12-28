@@ -2130,7 +2130,9 @@ async fn current_team_scope_clock_and_search() {
     assert_eq!(post(&t.app, "/pointage", &t.cookie, form).await.status, 303);
     let r = get(&t.app, "/equipe-maintenant?filter=WORKING&query=helene", &t.manager_cookie).await;
     assert_eq!(r.status, 200);
-    assert!(r.body.contains("Hélène Test") && r.body.contains("Entrée le") && r.body.contains("En service · 1"));
+    assert!(
+        r.body.contains("Hélène Test") && r.body.contains("Entrée enregistrée le") && r.body.contains("En service (1)")
+    );
     let r = get(&t.app, "/equipe-maintenant?filter=OUT", &t.manager_cookie).await;
     assert!(!r.body.contains("Hélène Test"));
     sqlx::query(r#"UPDATE "Team" SET active=false WHERE id=$1"#).bind(&t.org).execute(&t.db).await.unwrap();
