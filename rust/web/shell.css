@@ -1125,7 +1125,6 @@ main>.mail-decision h1{margin-top:1.25rem;margin-bottom:.5rem}
 .connected .setup-card button.secondary{font-weight:600;font-size:.875rem;line-height:1.25rem;min-height:2.5rem;padding:0 1rem;border-color:var(--secondary-edge);box-shadow:var(--secondary-shadow)}
 @media(min-width:48rem){
   .connected main section.setup-card,.connected main section.scope,.connected main section.identity-state,.connected main section.feature-intro,.connected main section.record.ambience-intro{padding:1.5rem}
-  .connected .features{row-gap:1.25rem}
   .connected main .feature-tools label{font-size:.75rem;line-height:1rem}
   .connected main .feature-tools label select{height:2.75rem;margin:.25rem 0 0;font-size:.875rem}
 }
@@ -1880,6 +1879,19 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 /* Messagerie et notifications */
 .visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .notifications{max-width:42rem}
+.connected main section.inbox-module{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.75rem;padding:1rem;margin:0 0 1.5rem}
+.connected main .inbox-module>div{display:flex;gap:.75rem}
+.connected main .inbox-module span{display:grid;place-items:center;flex:none;width:2.25rem;height:2.25rem;border-radius:11px;color:var(--strong);background:var(--soft)}
+.connected main .inbox-module .glyph{width:1rem;height:1rem}
+.connected main .inbox-module p{margin:0;font-size:.875rem;line-height:1.25rem;font-weight:500;color:var(--ink)}
+.connected main .inbox-module p+p,.connected main .inbox-module small{font-weight:400;color:var(--muted);font-size:.75rem;line-height:1rem}
+.connected main .inbox-module small{width:100%;margin:0;text-transform:none;letter-spacing:normal;font-size:.65rem;line-height:1.5}
+.connected main .inbox-module form{display:inline-flex;gap:0;margin:0;overflow:hidden;border:1px solid var(--edge);border-radius:11px}
+.connected main .inbox-module button{height:2.25rem;padding:0 .875rem;margin:0;border:0;border-radius:0;background:var(--paper);color:var(--muted);font-size:.75rem;font-weight:500;line-height:1rem;box-shadow:none}
+.connected main .inbox-module button+button{border-left:1px solid var(--edge)}
+.connected main .inbox-module button:enabled:hover{background:var(--sunken)}
+.connected main .inbox-module button:disabled{opacity:1;color:light-dark(#157a4a,#4cc98a);background:light-dark(#e6f6ee,#143327)}
+.connected main .inbox-module button+button:disabled{color:var(--danger);background:light-dark(#fdecea,#3b1a17)}
 .inbox-heading{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:1.25rem;margin-bottom:2.25rem}
 .connected main .inbox-heading h1{margin:0 0 .5rem}
 .connected main .inbox-heading p{margin:0;line-height:1.625}
@@ -2555,9 +2567,9 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 
 /* Réglages des outils et des règles d’absence */
 .connected main .feature-intro .profile-buttons{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:.5rem}
-.connected main .feature-tools:not([hidden]){position:sticky;top:5rem;z-index:5;gap:.75rem;background:color-mix(in oklab,var(--paper) 95%,transparent);backdrop-filter:blur(8px);border:1px solid color-mix(in oklab,var(--button) 25%,transparent);border-radius:1.125rem;padding:.75rem;box-shadow:var(--card-shadow)}
+.connected main .feature-tools:not([hidden]){margin-top:.75rem;position:sticky;top:5rem;z-index:5;gap:.75rem;background:color-mix(in oklab,var(--paper) 95%,transparent);backdrop-filter:blur(8px);border:1px solid color-mix(in oklab,var(--button) 25%,transparent);border-radius:1.125rem;padding:.75rem;box-shadow:var(--card-shadow)}
 .connected main .feature-tools span{align-self:end;margin-bottom:.75rem;font-size:.75rem;line-height:1rem;color:var(--muted)}
-.connected main .feature-tools button{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;padding:0 1rem;min-height:2.5rem;font-size:.875rem;line-height:1.25rem;font-weight:600;border:0;box-shadow:var(--primary-shadow)}
+.connected main .feature-tools button{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;padding:0 1rem;min-height:2.5rem;font-size:.875rem;line-height:1.25rem;font-weight:600;border:1px solid transparent;box-shadow:var(--primary-shadow)}
 .connected main .feature-tools .glyph{width:1rem;height:1rem}
 @media(max-width:39.99rem){.connected main .feature-tools:not([hidden]){position:static}}
 .connected main .feature-tools label{flex:1 1 11rem;color:var(--muted);font-size:.75rem;line-height:1rem}
@@ -2865,8 +2877,8 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
  .account-request>div h2{padding-right:11rem}
  .account-request form details[open]{flex-basis:100%}
 }
-.connected .features{grid-template-columns:repeat(auto-fit,minmax(min(100%,26rem),1fr));column-gap:.5rem}
-.connected main .feature-section{grid-column:1/-1;color:var(--ink);font-size:.875rem;line-height:1.25rem;letter-spacing:normal;margin:0 0 -.75rem}
+.connected .features{grid-template-columns:repeat(auto-fit,minmax(min(100%,26rem),1fr));gap:.5rem}
+.connected main .feature-section{grid-column:1/-1;color:var(--ink);font-size:.875rem;line-height:1.25rem;letter-spacing:normal;margin:.75rem 0 0}
 .feature-section:has(+section[hidden]){display:none}
 .connected .features section[data-group]{padding:1rem}
 .connected .features section[data-group] h3{display:flex;align-items:start;justify-content:space-between;font-size:.875rem;line-height:1.25rem;font-weight:600;letter-spacing:normal;margin:0;gap:.75rem}

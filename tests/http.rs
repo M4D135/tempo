@@ -2608,6 +2608,48 @@ async fn assistance_counts_pending_without_reservation() {
 
 #[tokio::test]
 #[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn messaging_module_is_scoped_versioned_and_keeps_history() {
+    let t = LeaveCase::new().await;
+    let other = LeaveCase::new().await;
+    let path = "/admin/fonctionnalites";
+    let view = || get(&t.app, "/messagerie", &t.manager_cookie);
+    let form = |version: i32, value: &str| format!("fromInbox=true&expectedVersion={version}&messaging={value}");
+    let update = |v, value: &str| post(&t.app, path, &t.manager_cookie, form(v, value));
+    assert!(!view().await.body.contains("fromInbox"));
+    assert_eq!(update(0, "false").await.status, 403);
+    t.promote().await;
+    assert!(view().await.body.contains("fromInbox"));
+    assert!(!get(&t.app, "/messagerie", &t.cookie).await.body.contains("fromInbox"));
+    let send = || post(&t.app, "/messagerie/envoyer", &t.cookie, format!("recipientId={}&body=Historique", t.manager));
+    assert_eq!(send().await.status, 303);
+    for value in ["inherit", "false&daily_messages=true", "true&teamId=externe"] {
+        assert_eq!(update(0, value).await.status, 400);
+    }
+    let off = update(0, "false").await;
+    assert_eq!(off.status, 303);
+    assert_eq!(off.headers[header::LOCATION], "/messagerie");
+    let disabled = view().await.body;
+    assert!(disabled.contains("La messagerie est désactivée") && disabled.contains("Historique"));
+    assert!(!disabled.contains("Nouveau message"));
+    assert!(get(&other.app, "/messagerie", &other.cookie).await.body.contains("Nouveau message"));
+    assert_eq!(send().await.status, 403);
+    assert_eq!(update(0, "true").await.status, 409);
+    assert_eq!(update(1, "true").await.status, 303);
+    let active = view().await.body;
+    assert!(active.contains("Nouveau message") && active.contains("Historique"));
+    assert_eq!(send().await.status, 303);
+    let events: i64 = sqlx::query_scalar(
+        r#"SELECT count(*) FROM "AuditEvent" WHERE "organizationId"=$1 AND action='features.configuration.updated'"#,
+    )
+    .bind(&t.org)
+    .fetch_one(&t.db)
+    .await
+    .unwrap();
+    assert_eq!(events, 2);
+}
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
 async fn feature_settings_scope_mirrors_concurrency_and_inheritance() {
     let t = LeaveCase::new().await;
     let path = "/admin/fonctionnalites";

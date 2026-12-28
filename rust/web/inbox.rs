@@ -156,22 +156,50 @@ pub(super) async fn conversations(State(app): State<App>, Extension(u): Extensio
         Err(r) => return Ok(r.into_response()),
     };
     let c = &app.config;
-    let allowed = can_send(c, &u).await?;
-    let rows = threads(&mut *c.pool.acquire().await?, &u).await?;
+    let mut conn = c.pool.acquire().await?;
+    let permissions = acl::effective(&mut conn, &u).await?;
+    let allowed = u.messaging && permissions.contains("message.send");
+    let module = if permissions.contains("user.manage") {
+        Some(store::organization_features(&mut conn, &u.org).await?)
+    } else {
+        None
+    };
+    let rows = threads(&mut conn, &u).await?;
     Ok(layout(
         "Messagerie",
         html! {
             div.inbox-heading{
                 div{h1{"Messagerie"}
-                    @if u.messaging{p{"Échangez avec votre équipe et l'administration."}}
+                    p{"Échangez avec votre équipe et l'administration."}
                 }
                 @if allowed{a href="/messagerie/envoyer"{(icons::icon("Plus"))"Nouveau message"}}
             }
-            @if !u.messaging{p{"La messagerie est désactivée. Vos conversations restent consultables."}}
+            @if !u.messaging{p{"La messagerie est désactivée. Vous pouvez consulter vos conversations et les marquer comme lues ; les nouveaux envois sont arrêtés."}}
+            @if let Some(state) = module {
+                @let enabled = state.enabled["messaging"];
+                section.inbox-module {
+                    div {
+                        span{(icons::icon(if enabled {"Mail"} else {"MailX"}))}
+                        div {
+                            p{"Messagerie interne"}
+                            p{@if enabled{"Activée pour toute l’organisation."}
+                              @else{"Désactivée : les conversations restent consultables, les nouveaux envois sont arrêtés."}}
+                        }
+                    }
+                    form method="post" action="/admin/fonctionnalites" aria-label="Messagerie interne" {
+                        input type="hidden" name="fromInbox" value="true";
+                        input type="hidden" name="expectedVersion" value=(state.version);
+                        button name="messaging" value="true" disabled[enabled]{"Activée"}
+                        button name="messaging" value="false" disabled[!enabled]{"Désactivée"}
+                    }
+                    small{"L’historique existant est conservé : une réactivation le remet à disposition."}
+                }
+            }
             @if rows.iter().any(|r|r.4>0){form method="post" action="/messagerie"{button name="action" value="all"{"Tout marquer comme lu"}}}
             section.empty-mail[rows.is_empty()]{
                 @if rows.is_empty(){div.empty-icon{(icons::icon("Send"))}h2{"Aucun message"}
-                    p{"Votre messagerie est vide. Les échanges avec votre équipe apparaîtront ici."}
+                    p{@if u.messaging{"Votre messagerie est vide. Les échanges avec votre équipe apparaîtront ici."}
+                      @else{"Aucune conversation enregistrée."}}
                     @if allowed{a href="/messagerie/envoyer"{(icons::icon("Plus"))"Premier message"}}
                 }
                 @for (other,name,preview,at,count) in rows{

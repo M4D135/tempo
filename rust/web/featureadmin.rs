@@ -301,7 +301,8 @@ pub(in crate::web) async fn content(
     let (name, snapshot) = read(&mut tx, &u, team, false).await?;
     let resolved = features::resolve(&snapshot);
     tx.commit().await?;
-    let groups = features::CATALOG.iter().map(|f| f.group).collect::<std::collections::BTreeSet<_>>();
+    let mut groups: Vec<_> = features::CATALOG.iter().map(|f| f.group).collect();
+    groups.dedup();
     let group = group.filter(|g| groups.contains(g));
     Ok(html! {
         @if standalone{
@@ -315,7 +316,7 @@ pub(in crate::web) async fn content(
                     }}
                     button.secondary{"Afficher les réglages"}
                 }
-                p{"Les choix d’équipe héritent de l’entreprise. Une équipe peut désactiver un outil. Son activation reste soumise au choix de l’entreprise et aux droits de chaque personne."}
+                p{"Les choix d’équipe héritent de l’entreprise. Une équipe peut désactiver un outil ; son activation reste soumise au choix de l’entreprise et aux droits de chaque personne."}
             }
         }
         form.calfilters.feature-filter id="feature-filter" method="get"{
@@ -444,6 +445,18 @@ pub(super) async fn update(
     let expected_version = f.remove("expectedVersion").and_then(|v| v.parse().ok()).ok_or_else(invalid)?;
     let expected_organization_version =
         f.remove("expectedOrganizationVersion").map(|v| v.parse().map_err(|_| invalid())).transpose()?;
+    let target = match f.remove("fromInbox").as_deref() {
+        None => path(team_id.as_deref()),
+        Some("true")
+            if team_id.is_none()
+                && expected_organization_version.is_none()
+                && f.len() == 1
+                && matches!(f.get("messaging").map(String::as_str), Some("true" | "false")) =>
+        {
+            "/messagerie".to_owned()
+        }
+        _ => return Err(invalid()),
+    };
     let mut changes = serde_json::Map::new();
     for (key, value) in f {
         let v = match value.as_str() {
@@ -455,7 +468,6 @@ pub(super) async fn update(
         };
         changes.insert(key, v);
     }
-    let target = path(team_id.as_deref());
     let input =
         UpdateInput { team_id, expected_version, expected_organization_version, changes: Value::Object(changes) };
     store::serializable(&app.config.pool, &(u, input, Utc::now()), |tx, (u, input, now)| {
