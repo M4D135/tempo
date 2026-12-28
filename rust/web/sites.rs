@@ -218,14 +218,20 @@ pub(super) async fn page(
                     @for s in &sites{
                         @let address=html!{
                             @if s.address.is_empty()&&s.postal.is_empty()&&s.city.is_empty(){"Adresse non renseignée"}
+                            @else if edit{
+                                (&s.address)
+                                @if !s.postal.is_empty(){@if !s.address.is_empty(){", "}(&s.postal)}
+                                @if !s.city.is_empty(){@if !s.address.is_empty()||!s.postal.is_empty(){" — "}(&s.city)}
+                            }
                             @else{(&s.address)" "(&s.postal)" "(&s.city)}
                         };
                         @if edit{
                             section{
                                 div.site-description{
                                     (icons::icon("Building2"))
-                                    div{h2{(&s.name)}
-                                        p{(address)" · "(s.users)" compte"@if s.users>1{"s"}
+                                    div{h2{(&s.name)@if !s.active{small{" (désactivé)"}}}
+                                        p{
+                                          (address)" · "(s.users)" compte"@if s.users>1{"s"}
                                           @if s.latitude.is_none()||s.longitude.is_none(){" · hors carte"}}
                                     }
                                     span.inactive[!s.active]{(if s.active{"Actif"}else{"Inactif"})}
