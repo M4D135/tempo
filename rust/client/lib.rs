@@ -78,6 +78,7 @@ pub fn start() -> Result {
     studio::setup(&document)?;
     shorten::setup(&document)?;
     clock::setup(&document)?;
+    correction::setup(&document)?;
     wizard::setup(&document)?;
     calendar::setup(&document)?;
     palette::setup(&document)?;
@@ -85,6 +86,7 @@ pub fn start() -> Result {
 }
 mod calendar;
 mod clock;
+mod correction;
 mod forms;
 mod imports;
 mod palette;

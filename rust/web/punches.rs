@@ -40,7 +40,34 @@ fn minutes(s: &str) -> Result<Option<i32>> {
 fn version(f: &Fields, min: i32) -> Result<i32> {
     optional_number(field(f, "version"))?.filter(|v| *v >= min && *v < i32::MAX).ok_or_else(invalid)
 }
-fn parse_points(f: &Fields, zone: &str) -> Result<Vec<AttendancePoint>> {
+// Pendant le retour à l’heure d’hiver, seule une heure déjà enregistrée
+// ou publiée peut être reprise telle quelle avec son décalage d’origine.
+fn editable_time(at: i64, zone: &str) -> String {
+    let mut stamp = local(at, zone, "%Y-%m-%dT%H:%M:%S%.3f");
+    if let (Ok(tz), Some(t)) = (zone.parse::<chrono_tz::Tz>(), DateTime::from_timestamp_millis(at))
+        && t.with_timezone(&tz).naive_local().and_local_timezone(tz).single().is_none()
+    {
+        stamp.push_str(&local(at, zone, "%:z"));
+    }
+    stamp
+}
+
+fn correction_time(stamp: &str, day: &Value) -> Result<i64> {
+    let zone = text(day, "timeZone");
+    if let Ok(saved) = DateTime::parse_from_rfc3339(stamp) {
+        let at = saved.timestamp_millis();
+        let known = list(day, "points").iter().any(|p| p["at"] == at)
+            || ["plannedStartAt", "plannedEndAt"].iter().any(|key| day["expected"][key] == at);
+        if known && editable_time(at, zone) == stamp {
+            return Ok(at);
+        }
+        return Err(invalid());
+    }
+    let (date, time) = stamp.split_once('T').ok_or_else(invalid)?;
+    map_domain(crate::attendance_time::attendance_wall_instant(parse_iso_date(date)?, time, zone))
+}
+
+fn parse_points(f: &Fields, day: &Value) -> Result<Vec<AttendancePoint>> {
     let raw = field(f, "points");
     if raw.encode_utf16().count() > 6000 {
         return Err(invalid());
@@ -64,15 +91,11 @@ fn parse_points(f: &Fields, zone: &str) -> Result<Vec<AttendancePoint>> {
         .map(|s| {
             let mut parts = s.split_whitespace();
             let kind = serde_json::from_value(json!(parts.next())).map_err(|_| invalid())?;
-            let (date, time) = parts.next().and_then(|at| at.split_once('T')).ok_or_else(invalid)?;
+            let stamp = parts.next().ok_or_else(invalid)?;
             if parts.next().is_some() {
                 return Err(invalid());
             }
-            let at = map_domain(crate::shift_time::civil_time_to_instant(
-                parse_iso_date(date)?,
-                minutes(time)?.ok_or_else(invalid)?,
-                zone,
-            ))?;
+            let at = correction_time(stamp, day)?;
             Ok(AttendancePoint { id: None, kind, at })
         })
         .collect()
@@ -122,7 +145,7 @@ async fn apply(tx: &mut PgConnection, u: &User, f: &Fields, settings: bool) -> R
         }
         "correction" => {
             let day = get_attendance_day(tx, u, team, &u.id, date).await?;
-            let points = parse_points(f, day["timeZone"].as_str().ok_or_else(Problem::internal)?)?;
+            let points = parse_points(f, &day)?;
             let input = RequestCorrectionInput {
                 team_id: team.into(),
                 work_date: date.into(),
@@ -179,6 +202,30 @@ async fn apply(tx: &mut PgConnection, u: &User, f: &Fields, settings: bool) -> R
     }
     Ok("saved")
 }
+fn enabled_correction(d: &Value) -> bool {
+    d["featureActions"]["canRequestCorrection"] == true
+        && (d["policy"]["attendanceEnabled"] == true || !list(d, "raw").is_empty())
+}
+
+async fn preview_correction(app: &App, u: &User, f: &Fields) -> Result<Response> {
+    use crate::attendance_time::attendance_correction_metrics;
+    let mut tx = app.config.pool.begin().await?;
+    sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY").execute(&mut *tx).await?;
+    let day = get_attendance_day(&mut tx, u, field(f, "teamId"), &u.id, field(f, "workDate")).await?;
+    let input = RequestCorrectionInput {
+        team_id: field(f, "teamId").into(),
+        work_date: field(f, "workDate").into(),
+        fingerprint: field(f, "fingerprint").into(),
+        points: map_domain(crate::attendance::validate_correction_points(&parse_points(f, &day)?))?,
+        reason: String::new(),
+    };
+    let snapshot = checked_correction_day(&mut tx, u, &input, chrono::Utc::now().timestamp_millis()).await?;
+    tx.commit().await?;
+    let before = map_domain(attendance_correction_metrics(&snapshot.points, &snapshot.time_zone))?;
+    let after = map_domain(attendance_correction_metrics(&input.points, &snapshot.time_zone))?;
+    Ok(([(header::CACHE_CONTROL, "no-store")], Json(json!({"before":before,"after":after}))).into_response())
+}
+
 pub(super) async fn save(
     State(app): State<App>,
     Extension(u): Extension<Option<User>>,
@@ -194,6 +241,9 @@ pub(super) async fn save(
         Duration::from_secs(60),
     ) {
         return Ok(limited(delay));
+    }
+    if !settings && field(&f, "operation") == "preview-correction" {
+        return preview_correction(&app, &u, &f).await;
     }
     let args = (u, f, settings);
     let result =
@@ -320,12 +370,160 @@ fn context(state: &Value, op: &str) -> Markup {
         input type="hidden" name="fingerprint" value=(text(&state["day"],"fingerprint"));
     }
 }
-fn timeline(points: &[Value], zone: &str) -> Markup {
-    html! {
-        ol{@for p in points {li{(kind_label(text(p,"kind")))" · "(local(p["at"].as_i64().unwrap_or_default(),zone,"%d/%m/%Y à %Hh%M"))}}}
+fn variance_label(status: &str) -> &'static str {
+    match status {
+        "NO_PLAN" => "Aucun horaire publié à comparer",
+        "MISSING" => "Aucun pointage enregistré pour le service prévu",
+        "DISABLED" => "Pointage désactivé pour cette journée",
+        "NOT_STARTED" => "Service à venir",
+        "INCOMPLETE" => "Journée ouverte : durée provisoire ou sortie à régulariser",
+        "MATCH" => "Dans la tolérance configurée",
+        "SHORT" => "Durée inférieure au prévu",
+        "EXCESS" => "Durée supérieure au prévu",
+        _ => "Écart indisponible",
     }
 }
-fn day_panel(s: &Value, own: bool) -> Markup {
+
+fn timeline(points: &[Value], zone: &str) -> Markup {
+    html! {
+        ol.punch-timeline aria-label="Chronologie des pointages" {
+            @for p in points {
+                @let at=p["at"].as_i64().unwrap_or_default();
+                @let kind=text(p,"kind");
+                li {
+                    (icons::icon(match kind { "IN"=>"LogIn", "OUT"=>"LogOut", _=>"Clock3" }))
+                    span{(kind_label(kind))
+                        @if let Some(source)=p["source"].as_str(){
+                            " · "(if source=="WEB"{"Web"}else{"Source historique"})
+                        }
+                    }
+                    time datetime=(local(at,zone,"%+")){(local(at,zone,"%d/%m/%Y à %Hh%M"))}
+                }
+            }
+        }
+    }
+}
+
+fn recorded_day(s: &Value, own: bool, current: bool) -> Markup {
+    let d = &s["day"];
+    let analysis = &d["analysis"];
+    let open = analysis["state"] != "OUTSIDE";
+    let team = list(s, "teams").iter().find(|t| t["id"] == s["teamId"]);
+    let person = list(s, "people").iter().find(|p| p["id"] == s["userId"]);
+    let date = text(s, "date");
+    let date = chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d")
+        .map(home::long_date)
+        .unwrap_or_else(|_| pages::date_fr(date));
+    html! {
+        h2{"Journée du "(date)}
+        p{
+            @if own{"Mon pointage"}@else if let Some(person)=person{
+                (text(person,"firstName"))" "(text(person,"lastName"))
+            }@else{"Pointage individuel"}
+            @if let Some(team)=team{" · "(text(team,"name"))}
+            " · fuseau "(text(d,"timeZone"))
+        }
+        div.clock-stats{
+            div{
+                span{"Temps travaillé enregistré"}
+                strong{(duration(analysis["workedMilliseconds"].as_i64().unwrap_or_default()))" min"}
+                span{@if open{"Segments terminés uniquement"}@else{"Durée de la journée"}}
+            }
+            div{
+                span{"Durée prévue"}
+                strong{@if let Some(m)=d["expected"]["expectedMinutes"].as_f64(){
+                    (duration((m*60000.) as i64))" min"
+                }@else{"Non publiée"}}
+                span{"Planning publié, absences déduites"}
+            }
+            div{
+                span{"Pauses enregistrées"}
+                strong{(duration(analysis["breakMilliseconds"].as_i64().unwrap_or_default()))" min"}
+                @if analysis["state"]=="BREAK"{span{"Pauses terminées uniquement"}}
+            }
+        }
+        p{(variance_label(text(&d["variance"],"status")))}
+        @if open{
+            p.clock-info{
+                (icons::icon("Info"))
+                span{"Cette journée contient un service ouvert. Les segments en cours ne sont pas inclus dans ces durées enregistrées. "
+                    @if own && current{"La Badgeuse en haut affiche leur estimation provisoire."}
+                    @else{"Vérifiez la sortie avant de proposer une correction."}
+                }
+            }
+        }
+        @if !d["approval"].is_null(){
+            p{@if d["approval"]["current"]==true{"Journée validée par un responsable."}
+                @else{"Validation dépassée : les horaires, règles ou pointages ont changé."}}
+        }
+    }
+}
+
+fn correction_form(s: &Value, points: &[Value], zone: &str) -> Markup {
+    let wall = |at| editable_time(at, zone);
+    let lines = points
+        .iter()
+        .filter_map(|p| Some(format!("{} {}", text(p, "kind"), wall(p["at"].as_i64()?))))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let planned = |name: &str| {
+        let v = &s["day"]["expected"][name];
+        v.as_i64().or_else(|| DateTime::parse_from_rfc3339(v.as_str()?).ok().map(|t| t.timestamp_millis())).map(wall)
+    };
+    html! {
+        section id="correction" {
+            details {
+                summary{"Proposer une correction justifiée"}
+                form method="post" action="/pointage" id="edit-punches" {
+                    (context(s,"correction"))
+                    p{"Indiquez toute la journée corrigée, dans l’ordre, dans le fuseau "(zone)". Conservez le décalage des heures déjà enregistrées lors du changement d’heure. Toute nouvelle heure ambiguë est refusée."}
+                    label id="manual-points"{"Événements en heure locale, un par ligne"
+                        textarea name="points" rows="5" maxlength="6000" placeholder="IN 2031-02-11T09:00" {(lines)}
+                        span{"Utilisez IN pour une entrée, BREAK_START pour une pause, BREAK_END pour une reprise et OUT pour une sortie."}
+                    }
+                    div id="punch-editor" hidden {
+                        @if !points.is_empty(){
+                            details {summary{"Chronologie avant correction"} (timeline(points,zone))}
+                            button.secondary type="button" data-original=""{"Reprendre les horaires d’origine"}
+                        }
+                        @if let (Some(start),Some(end))=(planned("plannedStartAt"),planned("plannedEndAt")){
+                            button.secondary type="button" data-start=(start) data-end=(end){"Reprendre le service prévu"}
+                            p.meta{"Cette suggestion remplace les lignes du formulaire. Ajoutez vos pauses réelles."}
+                        }
+                        div id="punch-rows" {}
+                        div.punch-row hidden id="punch-model" {
+                            label{span{"Événement"}select{
+                                @for k in ["IN","BREAK_START","BREAK_END","OUT"]{option value=(k){(kind_label(k))}}
+                            }}
+                            label{"Date" input type="date";}
+                            label{"Heure" input type="time" step="0.001";}
+                            button.secondary type="button" data-remove=""{"Retirer"}
+                        }
+                        button.secondary type="button" data-add=""{"Ajouter un événement"}
+                        button.secondary type="button" data-preview=""{"Vérifier la proposition"}
+                        div role="status" id="punch-result"{}
+                        div.scroll hidden id="punch-preview" {
+                            table.attendance-summary{
+                                caption{"Comparaison avant transmission"}
+                                thead{tr{th scope="col"{"Durées"}th scope="col"{"Avant"}th scope="col"{"Après"}th scope="col"{"Écart"}}}
+                                tbody{
+                                    @for (label,key) in [("Travail","workedMilliseconds"),("Pauses","breakMilliseconds"),("Entre 22 h et 6 h","nightMilliseconds")]{
+                                        tr data-metric=(key){th scope="row"{(label)}td{}td{}td{}}
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    p.meta{"Retirer toutes les lignes propose zéro temps réalisé. Le responsable doit valider la correction."}
+                    label{"Justification" textarea name="reason" minlength="3" maxlength="2000" required{}}
+                    button type="submit"{"Transmettre au responsable"}
+                }
+            }
+        }
+    }
+}
+
+fn day_panel(s: &Value, own: bool, current: bool) -> Markup {
     let d = &s["day"];
     if d.is_null() {
         return html! {p{"Aucune journée accessible à cette date."}};
@@ -334,25 +532,24 @@ fn day_panel(s: &Value, own: bool) -> Markup {
     let points = list(d, "points");
     let pending = list(d, "corrections").iter().any(|c| c["status"] == "PENDING");
     html! {
-        section{
-            h2{"Journée du "(pages::date_fr(text(s,"date")))}
-            p{(zone)" · "(duration(d["analysis"]["workedMilliseconds"].as_i64().unwrap_or_default()))" travaillées"
-                @if let Some(m)=d["expected"]["expectedMinutes"].as_f64(){" · "(duration((m*60000.) as i64))" prévues"}}
-            @if points.is_empty(){p{"Aucun pointage pour cette journée."}}@else{(timeline(points,zone))}
-            @if !d["approval"].is_null(){p{@if d["approval"]["current"]==true{"Journée validée par un responsable."}@else{"Validation dépassée. Les données ont changé."}}}
-            @if own && !pending && d["featureActions"]["canRequestCorrection"]==true{
-                @let lines=points.iter().map(|p|format!("{} {}",text(p,"kind"),local(p["at"].as_i64().unwrap_or_default(),zone,"%Y-%m-%dT%H:%M"))).collect::<Vec<_>>().join("\n");
+        section.recorded-day{
+            (recorded_day(s,own,current))
+            h3{"Chronologie"}
+            @if points.is_empty(){p.empty-day{(icons::icon("Clock3"))"Aucun pointage pour cette journée."}}
+            @else{(timeline(points,zone))}
+            p.meta{"Les durées sont affichées à la minute écoulée. Les horodatages précis et les enregistrements d’origine sont conservés."}
+            @if list(d,"corrections").iter().any(|c|c["status"]=="APPROVED"){
                 details{
-                    summary{"Proposer une correction"}
-                    form method="post" action="/pointage"{
-                        (context(s,"correction"))
-                        label{"Événements en heure locale, un par ligne"
-                            textarea name="points" rows="5" maxlength="6000" placeholder="IN 2031-02-11T09:00" {(lines)}}
-                        p{"Utilisez IN pour une entrée, BREAK_START pour une pause, BREAK_END pour une reprise et OUT pour une sortie."}
-                        label{"Motif" textarea name="reason" minlength="3" maxlength="2000" required{}}
-                        button{"Transmettre la correction"}
-                    }
+                    summary{"Enregistrements d’origine conservés"}
+                    @if list(d,"raw").is_empty(){p{"Aucun pointage d’origine."}}
+                    @else{(timeline(list(d,"raw"),zone))}
                 }
+            }
+            @if own && d["featureActions"]["canRequestCorrection"]!=true{
+                p{"Les nouvelles propositions de correction sont désactivées pour cette journée. Les demandes déjà transmises restent consultables et traitables."}
+            }
+            @if !own && d["featureActions"]["canApproveDay"]!=true{
+                p{"La validation de nouvelles journées est désactivée. Vous pouvez toujours traiter les corrections déjà reçues."}
             }
             @if !own && d["featureActions"]["canApproveDay"]==true && !pending{
                 form method="post" action="/pointage"{
@@ -365,6 +562,7 @@ fn day_panel(s: &Value, own: bool) -> Markup {
                 }
             }
         }
+        @if own && !pending && enabled_correction(d){(correction_form(s,points,zone))}
         @for c in list(d,"corrections"){
             section{
                 h2{"Correction "(match text(c,"status"){"PENDING"=>"en attente","APPROVED"=>"approuvée","REJECTED"=>"refusée",_=>"retirée"})}
@@ -460,18 +658,30 @@ pub(super) async fn page(
                 }
                 @if team_view{
                     h2{"Présences du "(pages::date_fr(date))}
-                    table{
-                        thead{tr{th{"Personne"} th{"Prévu"} th{"Réalisé"} th{"Corrections à traiter"}}}
-                        tbody{@for row in list(&s,"overview"){
-                            tr{td{a href=(person_link(team,date,text(row,"userId"))){(text(row,"name"))}}
-                            td{(row["expectedMinutes"].as_f64().map(|m|duration((m*60000.) as i64)).unwrap_or_else(||"—".into()))}
-                            td{(duration((row["actualMinutes"].as_f64().unwrap_or_default()*60000.) as i64))}
-                            td{(row["pendingCorrections"].as_u64().unwrap_or_default())}}
+                    @if list(&s,"overview").is_empty(){p{"Aucune personne à suivre pour cette journée."}}
+                    @else{
+                        div.scroll{table.attendance-summary{
+                            thead{tr{th scope="col"{"Personne"} th scope="col"{"Prévu"} th scope="col"{"Réalisé"} th scope="col"{"Suivi"}}}
+                            tbody{@for row in list(&s,"overview"){
+                                tr{
+                                    th scope="row"{a href=(person_link(team,date,text(row,"userId"))){(text(row,"name"))}}
+                                    td{@if let Some(m)=row["expectedMinutes"].as_f64(){(duration((m*60000.) as i64))" min"}@else{"—"}}
+                                    td{(duration((row["actualMinutes"].as_f64().unwrap_or_default()*60000.) as i64))" min"}
+                                    td{
+                                        @if let Some(n)=row["pendingCorrections"].as_u64().filter(|n|*n>0){
+                                            (n)@if n==1{" correction en attente · "}@else{" corrections en attente · "}
+                                        }
+                                        @if row["approved"]==true{"Validée · "}
+                                        (variance_label(text(row,"status")))
+                                    }
+                                }
+                            }}
                         }}
                     }
                 }@else{
+                    @let current=clock.as_ref().is_some_and(|c|c.work_date==date);
                     @if let Some(c)=clock{(clock_panel(&c,q.result.as_deref(),date))}
-                    div id="journee"{
+                    div id="journee" role="region" aria-label="Journée consultée"{
                         @if personal{
                             section.clock-day aria-label="Choisir la journée consultée"{
                             h2{(icons::icon("CalendarDays"))"Consulter une journée"}
@@ -483,7 +693,7 @@ pub(super) async fn page(
                             }
                             }
                         }
-                        (day_panel(&s,own))
+                        (day_panel(&s,own,current))
                     }
                 }
             }
@@ -710,4 +920,24 @@ pub(in crate::web) async fn content(
         }
         @if !standalone{a href=(format!("/pointage?teamId={}",url_encode(&team.id))){"Voir le pointage"}}
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn correction_preserves_both_occurrences_of_an_autumn_time() {
+        let zone = "Europe/Paris";
+        let stamps = ["2026-10-25T02:30:00.123+02:00", "2026-10-25T02:30:00.123+01:00"];
+        let [first, second] = stamps.map(|s| DateTime::parse_from_rfc3339(s).unwrap().timestamp_millis());
+        let mut day = json!({"timeZone":zone,"points":[{"at":first}],"expected":{"plannedEndAt":second}});
+        assert_eq!(editable_time(first, zone), stamps[0]);
+        assert_eq!(correction_time(stamps[0], &day).ok(), Some(first));
+        assert_eq!(correction_time(stamps[1], &day).ok(), Some(second));
+        assert_eq!(second - first, 3_600_000);
+        day["expected"] = Value::Null;
+        assert!(correction_time(stamps[1], &day).is_err());
+        assert!(correction_time("2026-10-25T02:30:00.123", &day).is_err());
+        assert!(correction_time("2026-03-29T02:30", &day).is_err());
+    }
 }

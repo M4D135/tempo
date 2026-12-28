@@ -1797,6 +1797,14 @@ async fn clock_replay_stale_snapshot_and_historical_access() {
     assert_eq!((a.status, b.status), (303, 303));
     let active = get(&t.app, path, &t.cookie).await;
     assert!(active.body.contains("En service") && active.body.matches("data-running-ms").count() == 1);
+    for message in [
+        "Segments terminés uniquement",
+        "Cette journée contient un service ouvert",
+        "estimation provisoire",
+        "Chronologie des pointages",
+    ] {
+        assert!(active.body.contains(message), "{message}");
+    }
     let targets = [a.headers[header::LOCATION].to_str().unwrap(), b.headers[header::LOCATION].to_str().unwrap()];
     for label in ["attendance_replayed", "attendance_recorded"] {
         assert_eq!(targets.iter().filter(|v| v.contains(label)).count(), 1);
@@ -1808,6 +1816,10 @@ async fn clock_replay_stale_snapshot_and_historical_access() {
             sqlx::query(r#"UPDATE "Team" SET active=false WHERE id=$1"#).bind(&t.org).execute(&t.db).await.unwrap();
         }
         let p = get(&t.app, path, &t.cookie).await;
+        if kind == "BREAK_END" {
+            assert!(p.body.contains("Pauses terminées uniquement"));
+            assert!(p.body.contains("Début de pause"));
+        }
         let f = form(kind, kind, hidden(&p, "snapshotToken"));
         let r = post(&t.app, path, &t.cookie, f).await;
         assert_eq!(r.status, 303, "{kind}");
@@ -1852,6 +1864,35 @@ async fn clock_correction_decision_and_approved_time() {
     let url = format!("{path}?teamId={}&date={date}&userId={}", t.org, t.owner);
     let p = get(&t.app, &url, &t.cookie).await;
     let tag = hidden(&p, "fingerprint");
+    assert!(p.body.contains("id=\"edit-punches\""));
+    let preview = |version: &str, points: &str| {
+        post(
+            &t.app,
+            path,
+            &t.cookie,
+            format!(
+                "operation=preview-correction&teamId={}&workDate={date}&fingerprint={version}&points={points}",
+                t.org
+            ),
+        )
+    };
+    let precise = format!("IN+{date}T09:00:00.123%0AOUT+{date}T16:45:00.456");
+    let checked = preview(&tag, &precise).await;
+    assert_eq!(checked.status, 200, "{}", checked.body);
+    assert_eq!(checked.json()["after"]["workedMilliseconds"], 27_900_333);
+    assert_eq!(checked.json()["before"]["workedMilliseconds"], 0);
+    assert_eq!(preview(&tag, "").await.json()["after"]["workedMilliseconds"], 0);
+    assert_eq!(preview(&tag, &format!("IN+{date}T09:00")).await.json()["code"], "correction_incomplete");
+    assert_eq!(preview(&tag, "IN+2025-02-10T09:00%0AOUT+2025-02-10T16:00").await.json()["code"], "wrong_work_day");
+    assert_eq!(preview("stale", &precise).await.status, 409);
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>(r#"SELECT count(*) FROM "AttendanceCorrection" WHERE "organizationId"=$1"#)
+            .bind(&t.org)
+            .fetch_one(&t.db)
+            .await
+            .unwrap(),
+        0
+    );
     let propose = || {
         post(
             &t.app,
@@ -1864,6 +1905,7 @@ async fn clock_correction_decision_and_approved_time() {
         )
     };
     assert_eq!(propose().await.status, 303);
+    assert_eq!(preview(&tag, &precise).await.json()["code"], "pending_correction");
     assert_eq!(propose().await.json()["code"], "pending_correction");
     let p = get(&t.app, &url, &t.cookie).await;
     let id = hidden(&p, "correctionId");
@@ -1882,6 +1924,11 @@ async fn clock_correction_decision_and_approved_time() {
     assert!(queue.body.contains("Pointages à examiner"));
     assert!(queue.body.contains("<strong>Correction en attente</strong>"));
     assert!(!queue.body.contains("Badge oublié"));
+    let overview = format!("/pointage?teamId={}&date={date}&vue=equipe", t.org);
+    let managed = get(&t.app, &overview, &t.manager_cookie).await;
+    assert!(managed.body.contains("1 correction en attente"));
+    assert!(!managed.body.contains("Badge oublié"));
+    assert!(!get(&t.app, &overview, &t.cookie).await.body.contains("attendance-summary"));
     let cid = hidden(&p, "correctionId");
     let decision = || format!("operation=review&correctionId={cid}&version=1&fingerprint={tag}&decision=approve");
     assert_eq!(post(&t.app, path, &t.cookie, decision()).await.status, 403);
@@ -1911,6 +1958,14 @@ async fn clock_correction_decision_and_approved_time() {
     assert_eq!(validate(tag).await.status, 409);
     assert_eq!(validate(updated).await.status, 303);
     assert_eq!(validate(updated).await.status, 409);
+    let managed = get(&t.app, &overview, &t.manager_cookie).await;
+    assert!(managed.body.contains("Validée · "));
+    assert!(!managed.body.contains("1 correction en attente"));
+    let day = get(&t.app, &url, &t.cookie).await;
+    assert!(day.body.contains("Enregistrements d’origine conservés"));
+    assert!(day.body.contains("Journée validée par un responsable."));
+    assert!(day.body.contains("Temps travaillé enregistré</span><strong>7 h 45 min"));
+    assert!(!day.body.contains("Segments terminés uniquement"));
     let value =
         sqlx::query_scalar::<_, i64>(r#"SELECT "approvedMilliseconds" FROM "AttendanceDayApproval" WHERE "userId"=$1"#)
             .bind(&t.owner)
@@ -1975,7 +2030,10 @@ async fn attendance_period_published_half_leave_and_pagination() {
     assert!(summary.body.contains("5 h 00"));
     assert!(summary.body.contains(r#"name="date" value="2031-02-10""#));
     let day = get(&t.app, &format!("/pointage?teamId={}&date=2031-02-11", t.org), &t.cookie).await;
-    assert!(day.body.contains("5 h 00 prévues"));
+    assert!(day.body.contains("Journée du mardi 11 février 2031"));
+    let recorded = day.body.split_once("Temps travaillé enregistré").unwrap().1;
+    assert!(recorded.contains("Durée prévue</span><strong>5 h 00 min</strong>"));
+    assert!(recorded.contains("Pauses enregistrées</span><strong>0 h 00 min</strong>"));
     let first = hidden(&day, "fingerprint").to_owned();
     sqlx::query(r#"UPDATE "TeamShift" SET version=version+1 WHERE id=$1"#).bind(&t.org).execute(&t.db).await.unwrap();
     let revised = get(&t.app, &format!("/pointage?teamId={}&date=2031-02-11", t.org), &t.cookie).await;

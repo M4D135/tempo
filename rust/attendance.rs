@@ -337,6 +337,10 @@ pub fn validate_attendance_correction(
     if trimmed.encode_utf16().count() < 3 || trimmed.encode_utf16().count() > 2000 {
         return Err(crate::DomainError::new("invalid_reason", "Expliquez la correction en 3 à 2 000 caractères."));
     }
+    Ok(AttendanceCorrection { points: validate_correction_points(points)?, reason: trimmed.to_string() })
+}
+
+pub fn validate_correction_points(points: &[AttendancePoint]) -> Result<Vec<AttendancePoint>, crate::DomainError> {
     if points.len() > MAX_CORRECTIONS {
         return Err(crate::DomainError::new(
             "too_many_corrections",
@@ -366,7 +370,7 @@ pub fn validate_attendance_correction(
             "La correction dépasse 36 heures. Séparez les journées de travail.",
         ));
     }
-    Ok(AttendanceCorrection { points: result.points, reason: trimmed.to_string() })
+    Ok(result.points)
 }
 
 pub fn attendance_kinds_for_features(state: AttendanceState, new_actions_enabled: bool) -> Vec<AttendanceKind> {

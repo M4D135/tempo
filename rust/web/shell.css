@@ -566,6 +566,22 @@ main .permission-account{display:flex;align-items:center;gap:.75rem;padding:.75r
 .connected .clock-links{justify-content:flex-start;gap:1.25rem 2rem;line-height:1.5rem;margin:2rem 0}
 .connected .clock-links a{text-underline-offset:auto;text-decoration:underline;font-weight:400}
 .connected #clock{border-color:color-mix(in oklab,var(--button) 20%,transparent);border-top:4px solid var(--button);position:relative}
+.connected main .recorded-day h2{margin:0;font-size:1.125rem;line-height:1.75rem}
+.connected main .recorded-day h2+p{margin:.25rem 0 0;color:var(--muted)}
+.connected main .recorded-day h3{margin:1rem 0 .25rem;font-size:.875rem;line-height:1.25rem}
+.recorded-day .clock-stats{margin:1rem 0}
+#journee .recorded-day .clock-stats div:first-child{background:color-mix(in oklab,var(--sunken) 60%,transparent);border-color:var(--edge)}
+#journee .recorded-day .clock-stats strong{font-size:1.25rem;line-height:1.75rem;color:var(--ink)}
+@media(min-width:40rem){#journee .recorded-day .clock-stats strong{font-size:1.5rem;line-height:2rem}}
+@media(max-width:39.99rem){#journee .recorded-day .clock-stats{grid-template-columns:1fr}}
+.recorded-day .empty-day{display:flex;align-items:center;gap:.75rem;padding:1rem;border-radius:.6875rem;background:var(--sunken);color:var(--muted)}
+.punch-timeline{padding:0;list-style:none}
+.punch-timeline li{display:flex;gap:.75rem;align-items:center;flex-wrap:wrap;padding:.75rem 0}
+.punch-timeline li+li{border-top:1px solid var(--edge)}
+.punch-timeline time{margin-left:auto;font-variant-numeric:tabular-nums;color:var(--muted)}
+.attendance-summary{width:100%;text-align:left;border-collapse:collapse}
+.attendance-summary :is(th,td){padding:.75rem .75rem .75rem 0;text-align:left;border-bottom:1px solid var(--edge)}
+.attendance-summary td:not(:last-child){white-space:nowrap;font-variant-numeric:tabular-nums}
 #journee{scroll-margin-top:5rem}
 #clock+#journee{margin-top:1.5rem}
 #clock small{display:flex;align-items:center;gap:.5rem;line-height:1rem;font-size:.75rem;font-weight:600;letter-spacing:.1em;color:var(--accent)}
@@ -3170,3 +3186,10 @@ body:has(main>.auth)>header .brand small{display:block;color:var(--faint);letter
  .period-summary .period-title>span:last-child{flex:0 1 36%;min-width:6rem}
  .period-summary .period-title:has(.period-status){flex-wrap:wrap}
 }
+#edit-punches [hidden]{display:none}
+#edit-punches,#punch-editor,#punch-rows{min-width:0;max-width:100%}
+#punch-editor:not([hidden]),#punch-rows{display:grid;gap:.75rem;grid-template-columns:minmax(0,1fr)}
+#punch-editor .punch-row:not([hidden]){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:.5rem;align-items:end;border-bottom:1px solid var(--line);padding-bottom:.75rem}
+#edit-punches :is(input,select,textarea){min-width:0;max-width:100%;width:100%;box-sizing:border-box}
+#punch-preview{overflow-x:auto}
+#punch-preview caption{text-align:left;font-weight:600}

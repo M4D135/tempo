@@ -1416,17 +1416,12 @@ pub(super) async fn record_web_attendance(
     record_attendance_punch(tx, &u.org, &input.team_id, &u.id, input.kind, now, &source_key, &payload_hash, Some(&u.id))
         .await
 }
-pub(super) async fn request_attendance_correction(
+pub(super) async fn checked_correction_day(
     tx: PgTx<'_>,
     u: &User,
     input: &RequestCorrectionInput,
-    now: Option<i64>,
-) -> Result<Value> {
-    let now = now.unwrap_or_else(now_ms);
-    let proposal = map_domain(validate_attendance_correction(&input.points, &input.reason))?;
-    valid_date(&input.work_date)?;
-    lock_feature_configuration(tx, &u.org).await?;
-    lock_team_operations(tx, &u.org, &input.team_id, &[&u.id]).await?;
+    now: i64,
+) -> Result<DaySnapshot> {
     require_day_access(tx, u, &input.team_id, &u.id, &input.work_date).await?;
     let day = day_snapshot(tx, &u.org, &input.team_id, &u.id, &input.work_date).await?;
     let (can_request, _) =
@@ -1441,14 +1436,14 @@ pub(super) async fn request_attendance_correction(
     if day.policy.as_ref().is_none_or(|p| !p.attendance_enabled) && day.raw.is_empty() {
         return Err(denied_msg("Le pointage n’était pas configuré pour cette journée."));
     }
-    if input.work_date > today_iso(&day.time_zone, now) || proposal.points.iter().any(|p| p.at > now) {
+    if input.work_date > today_iso(&day.time_zone, now) || input.points.iter().any(|p| p.at > now) {
         return Err(Problem::rule(
             StatusCode::BAD_REQUEST,
             "future_correction",
             "Une correction ne peut pas porter sur des horaires futurs.",
         ));
     }
-    for point in proposal.points.iter().filter(|p| p.kind == AttendanceKind::In) {
+    for point in input.points.iter().filter(|p| p.kind == AttendanceKind::In) {
         let wd = map_domain(attendance_work_date(
             point.at,
             &day.time_zone,
@@ -1468,7 +1463,7 @@ pub(super) async fn request_attendance_correction(
             "Chaque entrée doit appartenir à la journée de travail choisie ou à son service publié.",
         ));
     }
-    assert_correction_no_overlap(tx, &u.org, &input.team_id, &u.id, &input.work_date, &proposal.points).await?;
+    assert_correction_no_overlap(tx, &u.org, &input.team_id, &u.id, &input.work_date, &input.points).await?;
     if day.fingerprint != input.fingerprint {
         return Err(conflict_msg(
             "stale_attendance",
@@ -1481,6 +1476,21 @@ pub(super) async fn request_attendance_correction(
             "Une correction attend déjà une validation pour cette journée.",
         ));
     }
+    Ok(day)
+}
+
+pub(super) async fn request_attendance_correction(
+    tx: PgTx<'_>,
+    u: &User,
+    input: &RequestCorrectionInput,
+    now: Option<i64>,
+) -> Result<Value> {
+    let now = now.unwrap_or_else(now_ms);
+    let proposal = map_domain(validate_attendance_correction(&input.points, &input.reason))?;
+    valid_date(&input.work_date)?;
+    lock_feature_configuration(tx, &u.org).await?;
+    lock_team_operations(tx, &u.org, &input.team_id, &[&u.id]).await?;
+    let day = checked_correction_day(tx, u, input, now).await?;
     let id = Uuid::new_v4().simple().to_string();
     let proposed = json!({"points": proposal.points, "sourcePunchIds": day.raw.iter().filter_map(|r| r.get("id").and_then(Value::as_str)).collect::<Vec<_>>()});
     sqlx::query(r#"INSERT INTO "AttendanceCorrection" ("id","organizationId","teamId","userId","workDate","timeZone","proposedPunches","reason",status,"requestedById","version","createdAt","sourceFingerprint") VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,'PENDING',$9,1,now(),$10)"#)
