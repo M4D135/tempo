@@ -58,7 +58,7 @@ pub(super) async fn template(State(app): State<App>, Extension(u): Extension<Opt
     let u = User::require(u)?;
     let p = acl::permissions(&app.config, &u).await?;
     if !p.contains("user.manage") || !p.contains("role.manage") {
-        return Err(Problem::denied("Import des comptes réservé à l’administration."));
+        return Err(Problem::denied("Accès refusé — permissions insuffisantes."));
     }
     Ok(file("modele-import-utilisateurs.xlsx", template_bytes().map_err(|_| Problem::internal())?))
 }

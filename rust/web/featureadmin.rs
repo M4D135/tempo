@@ -156,6 +156,11 @@ pub(super) async fn save_configuration(
             "La configuration a changé. Rechargez la page avant d’appliquer vos choix.",
         ));
     }
+    // Le bouton du catalogue demande un état effectif. Un rejeu ne doit
+    // ni figer la valeur héritée, ni incrémenter la version ou l’audit.
+    if legacy_daily && changes.iter().all(|(key, value)| before.state.enabled.get(key) == value.as_ref()) {
+        return Ok(());
+    }
     if is_team
         && changes
             .iter()

@@ -265,7 +265,7 @@ pub(super) async fn case(
                 }
             }
             @if let Some(p)=preview{
-                section{
+                section.rights-decision{
                     h2{"Décision"}
                     @if let Some(reason)=&p.reason{div.reset-warning role="alert"{(icons::icon("TriangleAlert"))"Crédit impossible : "(reason)}}
                     @else{
@@ -277,7 +277,7 @@ pub(super) async fn case(
                         input type="hidden" name="expectedVersion" value=(c.version);
                         fieldset{
                             legend{"Décision"}
-                            label{input type="radio" name="decision" value="CREDIT" checked[p.reason.is_none()] disabled[p.reason.is_some()] required; "Créditer le compte"}
+                            label{input type="radio" name="decision" value="CREDIT" checked required aria-label="Créditer le compte"; "Créditer"}
                             label{input type="radio" name="decision" value="NO_CREDIT" required; "Sans crédit"}
                         }
                         @if p.requires_carry_declaration{
@@ -289,17 +289,20 @@ pub(super) async fn case(
                                 p{"« Je ne sais pas » empêche le crédit."}
                             }
                         }
-                        label{"Commentaire (facultatif)" textarea maxlength="1000" name="comment"{}}
+                        label.case-comment{"Commentaire (facultatif)" textarea maxlength="1000" name="comment"{}}
                         label{input type="checkbox" name="confirm" required;"Je confirme la décision."}
                         button type="submit"{"Enregistrer la décision"}
                     }
                 }
             }@else if c.status=="OPEN"&&u.id==c.user_id{p{"Un autre responsable doit décider de ce dossier."}}
             @if c.status=="OPEN"&&perms.contains("leaveentitlement.manage"){
-                form method="post"{
-                    input type="hidden" name="expectedVersion" value=(c.version);
-                    label{input type="checkbox" name="confirm" required;"Je confirme l’annulation. Un dossier annulé n’est plus modifiable."}
-                    button name="decision" value="CANCEL"{"Annuler le dossier"}
+                section.rights-decision{
+                    h2{"Annulation"}
+                    form method="post"{
+                        input type="hidden" name="expectedVersion" value=(c.version);
+                        label{input type="checkbox" name="confirm" required;"Je confirme l’annulation. Un dossier annulé n’est plus modifiable."}
+                        button name="decision" value="CANCEL"{"Annuler le dossier"}
+                    }
                 }
             }
         },

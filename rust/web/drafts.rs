@@ -158,6 +158,15 @@ pub(super) async fn create_json(
 ) -> Result<Response> {
     let u = User::require(u)?;
     let value: Value = serde_json::from_slice(&body).map_err(|_| invalid())?;
+    // Même premier champ obligatoire et même détail JSON que l’API v1.
+    if value.is_object() && value.get("leaveTypeId").is_none() {
+        return Err(Problem(
+            StatusCode::BAD_REQUEST,
+            "Requête invalide",
+            "Invalid input: expected string, received undefined".into(),
+            Some("validation"),
+        ));
+    }
     if ["backupUserId", "handoverNote"].iter().any(|k| value.get(k).is_some_and(Value::is_null)) {
         return Err(invalid());
     }

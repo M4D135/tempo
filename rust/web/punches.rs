@@ -251,7 +251,7 @@ fn clock_panel(c: &CurrentClock, result: Option<&str>, viewed: &str) -> Markup {
         Outside => ("Hors service", "Votre prochaine entrée démarrera un service."),
     };
     html! {section.clock aria-label="Ma badgeuse" id="clock"{
-        a.refresh-clock href=(&url) aria-label="Actualiser" title="Actualiser"{(icons::icon("RefreshCw")) span{"Actualiser"}}
+        a.refresh-clock href=(&url) aria-label="Actualiser ma badgeuse" title="Actualiser"{(icons::icon("RefreshCw")) span{"Actualiser"}}
         small{(icons::icon("Clock3"))" Pointer maintenant"}
         h2{(c.team_name)}
         p role="status" id="clock-status"{@if result==Some("attendance_replayed"){"Confirmé par le serveur. Pointage déjà reçu, aucun doublon."}@else if result==Some("attendance_recorded"){"Confirmé par le serveur."}}
@@ -467,10 +467,12 @@ pub(super) async fn page(
                     @if let Some(c)=clock{(clock_panel(&c,q.result.as_deref(),date))}
                     div id="journee"{
                         @if personal{
-                            section.clock-day{h2{"Consulter une journée"}
+                            section.clock-day aria-label="Choisir la journée consultée"{
+                            h2{(icons::icon("CalendarDays"))"Consulter une journée"}
+                            p{"Consultez les horaires enregistrés et proposez une correction si nécessaire."}
                             form.calfilters.clock-filter method="get" action="/pointage"{
                                 input type="hidden" name="teamId" value=(team);
-                                label{"Journée à consulter" input type="date" name="date" value=(date) required;}
+                                label{"Journée" input type="date" name="date" value=(date) required;}
                                 button.secondary{"Afficher"}
                             }
                             }

@@ -58,10 +58,11 @@ pub(super) async fn download(
     sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ").execute(&mut *tx).await?;
     let perms = acl::effective(&mut tx, &u).await?;
     let kind = path.as_str().rsplit('/').next().ok_or_else(Problem::internal)?;
-    if kind == "audit" && !perms.contains("audit.view")
-        || matches!(kind, "soldes" | "provision") && !perms.contains("export.all")
-    {
-        return Err(Problem::denied("Accès refusé."));
+    if kind == "audit" && !perms.contains("audit.view") {
+        return Err(Problem::denied("Accès refusé — permission « audit.view » requise."));
+    }
+    if matches!(kind, "soldes" | "provision") && !perms.contains("export.all") {
+        return Err(Problem::denied("Accès refusé — permission « export.all » requise."));
     }
     if !matches!(kind, "audit" | "pointage" | "attendance-statement") {
         store::require_personal(&mut tx, &u, "exports").await?;

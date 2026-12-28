@@ -128,7 +128,7 @@ fn block(b: &Block) -> Markup {
 
 async fn check(c: &Config, u: &User) -> Result<()> {
     if !admin::allowed(&acl::permissions(c, u).await?) {
-        return Err(Problem::denied("Accès réservé à l’administration."));
+        return Err(Problem::denied("Accès refusé — permission insuffisante."));
     }
     Ok(())
 }

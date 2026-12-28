@@ -6,7 +6,7 @@ use sqlx::{PgConnection, Row};
 
 pub(super) fn modes(mode: &str) -> Markup {
     html! {label{"Mode de couverture" select name="mode"{
-        @for (key,label) in [("OFF","Ne rien signaler"),("WARN","Avertir"),("BLOCK","Bloquer")]{
+        @for (key,label) in [("OFF","Désactivé"),("WARN","Avertir"),("BLOCK","Bloquer")]{
             option value=(key) selected[mode==key]{(label)}
         }
     }}}
@@ -86,9 +86,12 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
                             @for (id,name,active) in &teams{
                                @if *active || p.teams.contains(id){label{input type="checkbox" name="teamIds" value=(id) checked[p.teams.contains(id)];" "(name)@if !*active{" · inactive"}}}
                             }
-                            p{"Une sélection vide applique la règle à toute l’organisation."}
+                            p{"Laissez vide pour appliquer à toutes les équipes."}
                         }
-                        button{(if p.id.is_empty(){"Créer"}else{"Enregistrer"})}
+                        div.period-actions{
+                            button type="submit"{(if p.id.is_empty(){"Créer"}else{"Enregistrer"})}
+                            a href="/admin/periodes"{"Annuler"}
+                        }
                     }
                 }}
             }

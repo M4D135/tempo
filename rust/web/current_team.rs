@@ -311,9 +311,9 @@ fn row(team: &str, r: &TeamNowRow) -> Markup {
             div.now-state{
                 strong{(label(r.state))}
                 p{(&r.note)}
-                small{"Source · "(source(r.source))}
+                small{"Source : "(source(r.source))}
                 @if let Some(name)=&r.other_team_name{small{(name)}}
-                @if let Some(e)=&r.last_event{small{(event(e.kind))" le "(time(e.at,&r.time_zone,"%d/%m/%Y à %H:%M"))}}
+                @if let Some(e)=&r.last_event{small{(event(e.kind))" enregistrée le "(time(e.at,&r.time_zone,"%d/%m/%Y à %H:%M"))}}
             }
             div.now-planned{
                 strong{(icons::icon("CalendarDays"))"Service prévu"}
@@ -390,9 +390,9 @@ fn board(b: &Board, f: &Filters, now: DateTime<Utc>, queue: Markup) -> Markup {
             input type="hidden" name="teamId" value=(b.team.id);
             label{"Rechercher une personne" input type="search" name="query" placeholder="Nom ou prénom" value=(&f.query) maxlength="128";}
             label{"État" select name="filter"{
-                option value="" data-label="Tous les états" selected[f.filter.is_none()]{"Tous les états · "(people.len())}
+                option value="" data-label="Tous les états" selected[f.filter.is_none()]{"Tous les états ("(people.len())")"}
                 @for state in TEAM_NOW_STATES{
-                    option value=(status(state)) data-label=(label(state)) selected[f.filter==Some(state)]{(label(state))" · "(count(state))}
+                    option value=(status(state)) data-label=(label(state)) selected[f.filter==Some(state)]{(label(state))" ("(count(state))")"}
                 }
             }}
             button.secondary{"Filtrer"}
@@ -403,7 +403,7 @@ fn board(b: &Board, f: &Filters, now: DateTime<Utc>, queue: Markup) -> Markup {
         p.now-results aria-live="polite"{
             span id="now-visible"{(visible)}" "
             span id="now-caption"{(if visible > 1 { "personnes affichées" } else { "personne affichée" })}
-            " sur "(b.state.rows.len())" dans l’équipe. Les compteurs suivent la recherche. Le filtre d’état réduit la liste."
+            " sur "(b.state.rows.len())" dans l’équipe. Les compteurs suivent la recherche ; le filtre d’état réduit la liste."
         }
         div id="team-people" role="region" aria-label="Situation des personnes"{
             p role="status" hidden[visible!=0]{
@@ -442,9 +442,7 @@ pub(super) async fn page(
     sqlx::query("SET LOCAL statement_timeout='20s'").execute(&mut *tx).await?;
     let b = load(&mut tx, &u, f.team_id.as_deref(), now).await?;
     let queue = match timestatement::get_review_queue(&mut tx, &u, &b.team, &f, now).await {
-        Ok(q) => {
-            clock_review::panel(&b.team.id, &b.team.name, &q.filters, &q.paginated, q.checked_days, q.exports_enabled)
-        }
+        Ok(q) => clock_review::panel(&q, &time(q.as_of.timestamp_millis(), &q.time_zone, "%d/%m/%Y %H:%M")),
         Err(Problem(_, _, _, Some("feature_disabled"))) => html! {},
         Err(Problem(s, _, msg, _)) if s.is_client_error() => html! {section id="pointages-a-examiner"{
             h2{"Pointages à examiner"}p role="alert"{(msg)}

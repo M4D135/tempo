@@ -688,6 +688,18 @@ async fn decision_and_cancellation_are_atomic() {
     assert_eq!(t.act(false, "submit", 1).await.status, 200);
     let path = format!("/api/v1/leave-requests/{}/actions", t.owner);
     let call = |s: &str| post(&t.app, &path, &t.manager_cookie, s.to_string());
+    for body in ["{}", r#"{"action":"unavailable"}"#] {
+        let bad = call(body).await;
+        assert_eq!(bad.status, 400);
+        assert_eq!(bad.json()["code"], "validation");
+        assert_eq!(
+            bad.json()["detail"],
+            r#"Invalid option: expected one of "submit"|"cancel"|"request-cancellation"|"approve"|"reject"|"request-changes"|"approve-cancellation"|"reject-cancellation""#
+        );
+    }
+    let bad_draft = post(&t.app, "/api/v1/leave-requests", &t.cookie, "{}".to_string()).await;
+    assert_eq!(bad_draft.status, 400);
+    assert_eq!(bad_draft.json()["detail"], "Invalid input: expected string, received undefined");
     assert_eq!(call(r#"{"action":"approve"}"#).await.json()["code"], "version_required");
     assert_eq!(call(r#"{"action":"reject","version":2,"comment":" "}"#).await.json()["code"], "comment_required");
     assert_eq!(t.act(false, "approve", 2).await.status, 403);
@@ -2105,7 +2117,7 @@ async fn current_team_scope_clock_and_search() {
     assert!(first.body.contains("Tous les états") && first.body.contains("Sessions ouvertes ici"));
     assert!(first.body.contains("Voir la journée") && first.body.contains("Service prévu"));
     let none = get(&t.app, "/equipe-maintenant?query=introvable", &t.manager_cookie).await;
-    assert!(none.body.contains("Tous les états · 0") && !none.body.contains("Hélène Test"));
+    assert!(none.body.contains("Tous les états (0)") && !none.body.contains("Hélène Test"));
     let all = get(&t.app, "/equipe-maintenant?filter=&query=helene", &t.manager_cookie).await;
     assert!(all.body.contains("Hélène Test"));
     assert!(all.body.contains(r#"id="now-caption">personne affichée</span>"#));
@@ -2499,7 +2511,11 @@ async fn attendance_queue_keeps_old_open_sessions_but_never_self() {
     )
     .await;
     assert_eq!(queue.status, 200);
-    assert!(queue.body.contains("1 journées examinées · 1 résultats"));
+    assert!(queue.body.contains("1 journée avec sources examinée."));
+    assert!(queue.body.contains("1 journée à examiner"));
+    assert!(queue.body.contains("Examiner la période"));
+    assert!(queue.body.contains("segments terminés uniquement"));
+    assert!(queue.body.contains("Examiner la journée"));
     assert!(queue.body.contains("date=2024-01-09"));
     assert!(queue.body.contains("<strong>Sortie à vérifier</strong>"));
 }

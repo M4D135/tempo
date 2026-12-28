@@ -180,7 +180,7 @@ async fn actionable(config: &Config, u: &User, only_requests: bool) -> Result<Ve
     let any = p.contains("request.approve.any");
     let team = p.contains("request.approve.team");
     if only_requests && !(any || team) {
-        return Err(Problem::denied("Vous ne pouvez pas pré-valider de demande."));
+        return Err(Problem::denied("Accès refusé — permission insuffisante."));
     }
     let rows=sqlx::query(r#"SELECT r.id AS request_id,coalesce(o."displayName",o."firstName"||' '||o."lastName") AS name,l.label,
          r.status::text AS decision_kind,r."startDate" AS start,r."endDate" AS finish,r."chargedQuantity"::float8 AS qty,

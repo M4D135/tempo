@@ -20,7 +20,18 @@ async fn daily_catalog_permissions_selection_copy_and_disabled_teams() {
         .await
         .unwrap();
     t.promote().await;
+    assert_eq!(save("action=toggle&version=0").await.status, 303);
+    let unchanged: (i64, i64) = sqlx::query_as(
+        r#"SELECT (SELECT count(*) FROM "OrganizationFeatureConfig" WHERE "organizationId"=$1),
+        (SELECT count(*) FROM "AuditEvent" WHERE "organizationId"=$1 AND action='features.configuration.updated')"#,
+    )
+    .bind(&t.org)
+    .fetch_one(&t.db)
+    .await
+    .unwrap();
+    assert_eq!(unchanged, (0, 0));
     assert_eq!(save("action=toggle&enabled=1&version=0").await.status, 303);
+    assert_eq!(save("action=toggle&enabled=1&version=0").await.status, 409);
     assert_eq!(save(common).await.status, 303);
     let message: String = sqlx::query_scalar(
         r#"SELECT id FROM "DailyMessage" WHERE "organizationId"=$1 AND text='Bonjour du catalogue'"#,

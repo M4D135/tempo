@@ -456,7 +456,8 @@ pub fn build_visual_export_query(input: &VisualExportQueryInput) -> Vec<(String,
 }
 pub fn parse_visual_export_query(pairs: &[(String, String)]) -> VisualExportQueryResult {
     let get = |k: &str| pairs.iter().find(|(key, _)| key == k).map(|(_, v)| v.as_str());
-    let (Some(start), Some(end)) = (get("debut"), get("fin")) else {
+    let (Some(start), Some(end)) = (get("debut").filter(|s| !s.is_empty()), get("fin").filter(|s| !s.is_empty()))
+    else {
         return VisualExportQueryResult::Err {
             code: "missing_params",
             message: "Les paramètres debut et fin sont requis.".to_string(),
@@ -578,9 +579,9 @@ pub fn parse_visual_export_download(body: &serde_json::Value) -> VisualExportDow
     if body.get("pendingOnly").and_then(|v| v.as_bool()) == Some(true) {
         pairs.push(("filtre_nv".to_string(), "1".to_string()));
     }
-    let VisualExportQueryResult::Ok { params } = parse_visual_export_query(&pairs) else {
-        let VisualExportQueryResult::Err { message, .. } = parse_visual_export_query(&pairs) else { unreachable!() };
-        return VisualExportDownloadResult::Err { message };
+    let params = match parse_visual_export_query(&pairs) {
+        VisualExportQueryResult::Ok { params } => params,
+        VisualExportQueryResult::Err { message, .. } => return VisualExportDownloadResult::Err { message },
     };
     let layout_raw = body.get("layout").and_then(|v| v.as_str());
     let layout = layout_raw.and_then(|v| match v {
@@ -1572,6 +1573,24 @@ mod tests {
         );
         assert_eq!(cell_display("ferie:1er Mai").kind, CellKind::Holiday);
     }
+    #[test]
+    fn visual_export_requires_both_dates_before_validating_layout() {
+        for (start, end) in [("", ""), ("2026-11-01", ""), ("", "2026-11-30")] {
+            let query = [("debut".into(), start.into()), ("fin".into(), end.into()), ("format".into(), "x".into())];
+            assert!(matches!(
+                parse_visual_export_query(&query),
+                VisualExportQueryResult::Err { code: "missing_params", .. }
+            ));
+            let body = serde_json::json!({"debut": start, "fin": end,"layout": "poster"});
+            assert!(
+                matches!(parse_visual_export_download(&body),VisualExportDownloadResult::Err { message } if message == "Les paramètres debut et fin sont requis.")
+            );
+        }
+        assert!(
+            matches!(parse_visual_export_download(&serde_json::json!({})),VisualExportDownloadResult::Err { message } if message == "Les paramètres debut et fin sont requis.")
+        );
+    }
+
     #[test]
     fn download_validation() {
         let valid = serde_json::json!({"debut":"2026-11-01","fin":"2026-11-30","equipe":"toutes","includePending":true,"recherche":"Dup","pendingOnly":false,"format":"pdf","layout":"month","pageCount":2,"memberCount":12});

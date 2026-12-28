@@ -118,7 +118,29 @@ pub(super) async fn api(
     body: Bytes,
 ) -> Result<Response> {
     let u = User::require(u)?;
-    let change: Change = serde_json::from_slice(&body).map_err(|_| invalid())?;
+    // Les clients de l’API v1 reçoivent le diagnostic historique du validateur.
+    // Les formulaires HTML utilisent toujours les messages français.
+    const ACTIONS: [&str; 8] = [
+        "submit",
+        "cancel",
+        "request-cancellation",
+        "approve",
+        "reject",
+        "request-changes",
+        "approve-cancellation",
+        "reject-cancellation",
+    ];
+    let value: Value = serde_json::from_slice(&body).map_err(|_| invalid())?;
+    if value.is_object() && !value.get("action").and_then(Value::as_str).is_some_and(|s| ACTIONS.contains(&s)) {
+        let options = ACTIONS.map(|s| format!("{s:?}")).join("|");
+        return Err(Problem(
+            StatusCode::BAD_REQUEST,
+            "Requête invalide",
+            format!("Invalid option: expected one of {options}"),
+            Some("validation"),
+        ));
+    }
+    let change: Change = serde_json::from_value(value).map_err(|_| invalid())?;
     Ok(Json(perform(&app.config, &u, &id, change).await?).into_response())
 }
 fn invalid() -> Problem {

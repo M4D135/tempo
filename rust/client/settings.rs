@@ -393,7 +393,7 @@ fn current_team(doc: &Document, form: Element) -> Result {
             let code = opt.get_attribute("value").unwrap_or_default();
             let n = if code.is_empty() { counts.values().sum() } else { count(&code) };
             let label = opt.get_attribute("data-label").unwrap_or_default();
-            opt.set_text_content(Some(&format!("{label} · {n}")));
+            opt.set_text_content(Some(&format!("{label} ({n})")));
             Ok(())
         })?;
         get(&list, "[role=status]")?.toggle_attribute_with_force("hidden", visible > 0)?;
