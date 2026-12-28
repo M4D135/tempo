@@ -702,16 +702,15 @@ fn recipients(root: Element) -> Result {
         p.activate(None)?;
         p.open(0)
     })?;
-    // Le focus initial prépare la saisie sans recouvrir le brouillon.
-    // Les retours au champ, clics et frappes ouvrent ensuite les suggestions.
+    for event in ["focus", "click"] {
+        let p = picker.clone();
+        listen(&search, event, move |_: Event| p.open(0))?;
+    }
+    // Le premier focus ouvre les mêmes suggestions qu’un retour au champ.
     if list.query_selector("input:checked")?.is_some() {
         picker.choose()?
     } else {
         search.focus()?;
-    }
-    for event in ["focus", "click"] {
-        let p = picker.clone();
-        listen(&search, event, move |_: Event| p.open(0))?;
     }
     let p = picker.clone();
     listen(&search, "keydown", move |e| p.key(e))?;

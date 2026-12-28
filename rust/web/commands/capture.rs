@@ -330,7 +330,10 @@ impl Demo {
                 }
                 // Le destinataire peut être remplacé sans effacer le brouillon.
                 chrome.open("/messagerie/envoyer", None)?;
-                chrome.wait_for("html[data-tempo=ready] #recipients [role=combobox][aria-expanded=false]:focus")?;
+                chrome.wait_for(
+                    "html[data-tempo=ready] #recipients [role=combobox][aria-expanded=true][aria-activedescendant=recipient-0]:focus",
+                )?;
+                chrome.wait_for("#recipient-options:not([hidden]) #recipient-0[aria-selected=true]")?;
                 chrome.wait_for(".compose-message [type=submit]:disabled")?;
                 for (key, n) in [("ArrowDown", 40), ("Escape", 27)] {
                     chrome.call(
