@@ -4402,6 +4402,10 @@ async fn calendar_scroll_control_is_reserved_for_long_views_containing_today() {
         let grid = get(&app, &path, &t.manager_cookie).await;
         assert_eq!(grid.status, 200, "{path}");
         assert_eq!(grid.body.contains(r#"id="grid-today""#), has_control, "{path}");
+        if period == "semaine" {
+            assert_eq!(grid.body.matches(" — ouvrir le détail du jour").count(), 7, "{path}");
+            assert!(grid.body.contains(r#"aria-current="date" aria-label="dimanche 27 décembre 2026"#), "{path}");
+        }
         if view == "compact" {
             assert!(grid.body.contains("frise compacte"), "{path}");
             assert!(!grid.body.contains("Couverture minimale :"), "{path}");

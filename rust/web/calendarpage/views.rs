@@ -44,10 +44,19 @@ fn badge(m: &Member, c: Cell, short: bool) -> Markup {
     @else{(text)}
     }}
 }
-fn compact_date(v: &View, date: NaiveDate) -> String {
+// Les mêmes repères filtrés alimentent l’infobulle et le nom accessible du lien.
+fn day_description(date: NaiveDate, markers: &[grid::Marker]) -> String {
     let mut label = home::long_date(date);
-    for marker in v.labels.get(&date).into_iter().flatten() {
+    for marker in markers {
         label.push_str(" · ");
+        match marker.kind {
+            "Anniversaire" => label.push_str("Anniversaire de "),
+            "Férié" => label.push_str("Jour férié : "),
+            kind => {
+                label.push_str(kind);
+                label.push_str(" : ");
+            }
+        }
         label.push_str(&marker.label);
     }
     label
@@ -318,7 +327,9 @@ fn table(v: &View, links: &[String]) -> Result<Markup> {
                 @for (i,d) in v.data.days.iter().enumerate(){
                     @let labels=v.labels.get(d).into_iter().flatten();
                     th scope="col" .weekend[d.weekday().number_from_monday()>=6] .today[*d==v.today] .holiday[labels.clone().any(|m|m.kind=="Férié")] .vacation[labels.clone().any(|m|m.kind=="Vacances scolaires")]{
-                        a href=(&links[i]) title={(home::long_date(*d))@for m in labels{" · "(m.kind)" "(&m.label)}}{(d.day())}
+                        @let description=day_description(*d,v.labels.get(d).map_or(&[],Vec::as_slice));
+                        a href=(&links[i]) title=(&description) aria-current=[(*d==v.today).then_some("date")]
+                            aria-label={(&description)" — ouvrir le détail du jour"}{(d.day())}
                     }
                 }
             }
@@ -355,7 +366,9 @@ fn table(v: &View, links: &[String]) -> Result<Markup> {
     @let days=&v.data.days[*a..*b];
     @let marked=|kind:&str|days.iter().any(|d|v.labels.get(d).is_some_and(|list|list.iter().any(|m|m.kind==kind)));
     th scope="col" .weekend[days[0].weekday().number_from_monday()>=6] .today[days.contains(&v.today)] .vacation[marked("Vacances scolaires")] .holiday[marked("Férié")]{
-    a href=(href) title=[compact.then(||compact_date(v, days[0]))]{
+    @let description=day_description(days[0],v.labels.get(&days[0]).map_or(&[],Vec::as_slice));
+    a href=(href) title=(&description) aria-current=[(days[0]==v.today).then_some("date")]
+        aria-label={(&description)" — ouvrir le détail du jour"}{
         @if compact{
             @if v.data.days.len()==7{(weekday(days[0]).to_lowercase())". "}
             @else{span{(weekday(days[0]).to_lowercase().chars().take(2).collect::<String>())}}
