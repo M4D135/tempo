@@ -525,7 +525,7 @@ fn legend(v: &View) -> Markup {
                 }
                 span.key-pending{b aria-hidden="true"{"NV"} " " i aria-hidden="true"{}" "(PENDING_LEAVE_LEGEND)" — la personne reste comptée présente"}
                 span.key-rest{" Non travaillé"}span.key-out{" Hors équipe sur ces dates"}span.key-today{" Aujourd’hui"}@if v.data.can_contract{span.key-temporary{" repère : contrat temporaire"}}
-                div.marker-key role="list" aria-label="Légende des repères calendaires"{span role="listitem"{b{"Jour férié"}}span role="listitem"{b{"Vacances scolaires"}}}
+                (marker_key(false, false))
                 span{
                     @if (!planning && !compact) || v.labels.values().flatten().any(|m| m.kind=="Anniversaire"){
                         "🎂 Anniversaire · "
@@ -727,10 +727,7 @@ fn months(v: &View, links: &[String]) -> Result<Markup> {
     let layouts = period_heatmap_layout(&v.win.start, &v.win.end).map_err(|_| invalid())?;
     let people = if v.by_member { v.visible.iter().copied().map(Some).collect::<Vec<_>>() } else { vec![None] };
     Ok(html! {
-        div.heat-key.marker-key{
-            span{b{"Jour férié"}" · plein pour tous, discontinu selon le site"}
-            span{b{"Vacances scolaires"}" · journée travaillée"}
-        }
+        (marker_key(true, true))
         @for person in people{
             @if let Some(j)=person{h2{(member(&v.data.members[j]))}}
             div.months.dense[v.dense].member-months[person.is_some()]{
@@ -772,6 +769,22 @@ fn months(v: &View, links: &[String]) -> Result<Markup> {
     })
 }
 // Ne regrouper que des repères identiques sur des jours consécutifs de la fenêtre.
+fn marker_key(detailed: bool, heat: bool) -> Markup {
+    html! {
+        div.marker-key .heat-key[heat] role="list" aria-label="Légende des repères calendaires" {
+            @for (kind, name, description) in [
+                ("holiday", "Jour férié", "plein pour tous, discontinu selon le site"),
+                ("school", "Vacances scolaires", "journée travaillée"),
+            ] {
+                span role="listitem" {
+                    i class=(kind) aria-hidden="true" {}
+                    span { b { (name) } @if detailed { " · " (description) } }
+                }
+            }
+        }
+    }
+}
+
 fn marker_ranges<'a>(v: &'a View, kind: &str) -> Vec<(usize, usize, &'a Marker)> {
     let mut ranges: Vec<(usize, usize, &Marker)> = Vec::new();
     for (i, d) in v.data.days.iter().enumerate() {
@@ -814,8 +827,7 @@ pub(super) fn body(v: &View, actions: &Markup) -> Result<Markup> {
     section.markers{
         div.marker-head{
             div{h2{"Repères de la période"}p{"Deux marqueurs qui se superposent aux présences sans les masquer."}}
-            div.marker-key{span{b{"Jour férié"}" · plein pour tous, discontinu selon le site"}
-                span{b{"Vacances scolaires"}" · journée travaillée"}}
+            (marker_key(true, false))
         }
         div.marker-groups{
             @for (kind,label,style) in [("Férié","Jours fériés","holiday-guide"),("Vacances scolaires","Vacances scolaires","school-guide")]{

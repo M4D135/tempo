@@ -1931,8 +1931,11 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 .marker-head{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:.625rem;margin-bottom:.75rem}
 .marker-key{display:flex;gap:1rem;font-size:.75rem;line-height:1rem;color:var(--muted)}
 .marker-key b{font-size:.75rem;font-weight:600;color:var(--ink)}
-.marker-key span:before{box-sizing:border-box;display:inline-block;content:"";width:1.25rem;height:.75rem;border-radius:4px;vertical-align:middle;border:1px solid var(--edge);margin-right:.375rem;background:linear-gradient(light-dark(#9a6200,#ffc35c) 0 3px,var(--sunken) 3px)}
-.marker-key span+span:before{background:repeating-linear-gradient(135deg,var(--info) 0 2px,transparent 2px 4px) top/100% 3px no-repeat}
+.marker-key>span{display:inline-flex;align-items:center;gap:.375rem}
+.marker-key i{flex:none;position:relative;width:1.25rem;height:.75rem;overflow:hidden;border:1px solid var(--edge);border-radius:.25rem;background:var(--sunken)}
+.marker-key i.school{background:var(--paper)}
+.marker-key i:before{content:"";position:absolute;inset:0 0 auto;height:3px;background:light-dark(#9a6200,#ffc35c)}
+.marker-key i.school:before{background:repeating-linear-gradient(135deg,var(--info) 0 2px,transparent 2px 4px)}
 @media(max-width:63.99rem){
   .marker-key{flex-wrap:wrap;gap:.5rem 1rem}
 }
@@ -2852,8 +2855,6 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 .planning-frame .key-vertical::before{background:linear-gradient(to bottom,var(--accent) 50%,var(--paper) 50%)}
 .planning-frame .key-horizontal::before{background:linear-gradient(to right,var(--accent) 50%,var(--paper) 50%)}
 .calendar-list .marker-key{margin-bottom:0}
-.calendar-list .marker-key span{display:inline-flex;align-items:center}
-.calendar-list .marker-key span:before{background-color:var(--sunken)}
 .connected main details.list-tools{margin:0;font-size:.8125rem}
 .connected main details.list-tools[open]{width:100%}
 .list-tools summary{display:flex;justify-content:end;align-items:center;height:1.5rem}
