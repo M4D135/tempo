@@ -125,6 +125,53 @@ async fn revisions_require_confirmation_and_assignment_dates_are_exclusive() {
     assert!(cfg.status == 200 && cfg.body.contains("Version 2") && cfg.body.contains("12:00/30"));
 }
 
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn cycle_assignment_denials_and_stale_edit_preserve_the_last_audited_version() {
+    let t = LeaveCase::new().await;
+    let other = LeaveCase::new().await;
+    let path = t.organization_path();
+    assert_eq!(t.save_schedule("2031-02-03", 0).await.status, 303);
+    let form = |user: &str, offset: i32| {
+        format!("action=assignment&userId={user}&startDate=2031-02-10&positionCode=GENERAL&offset={offset}")
+    };
+    let save = |params| post(&t.app, &path, &t.manager_cookie, params);
+    assert_eq!(post(&t.app, &path, &t.cookie, form(&t.owner, 0)).await.status, 403);
+    assert_eq!(save(form(&other.owner, 0)).await.status, 403);
+    assert_eq!(save(form(&t.owner, 7)).await.status, 422);
+    assert_eq!(save(form(&t.owner, 0) + "&endDate=2031-02-09").await.status, 422);
+    assert_eq!(save(form(&t.owner, 0).replace("GENERAL", "UNKNOWN")).await.json()["code"], "unknown_position");
+    let rows = || {
+        sqlx::query_as::<_, (String, String, i32, i32)>(
+            r#"SELECT id,"userId","offset",version FROM "TeamCycleAssignment" WHERE "organizationId" IN ($1,$2)"#,
+        )
+        .bind(&t.org)
+        .bind(&other.org)
+        .fetch_all(&t.db)
+    };
+    assert!(rows().await.unwrap().is_empty());
+    assert_eq!(save(form(&t.owner, 6)).await.status, 303);
+    let current = rows().await.unwrap();
+    let id = &current[0].0;
+    assert_eq!(current, [(id.clone(), t.owner.clone(), 6, 1)]);
+    let edit = |offset| save(form(&t.owner, offset) + &format!("&id={id}&expectedVersion=1"));
+    assert_eq!(edit(2).await.status, 303);
+    let replay = edit(3).await;
+    assert_eq!(replay.status, 409);
+    assert_eq!(replay.json()["code"], "stale_assignment");
+    assert_eq!(rows().await.unwrap(), [(id.clone(), t.owner.clone(), 2, 2)]);
+    let events = sqlx::query_as::<_, (String, String, String, String)>(
+        r#"SELECT "organizationId","actorId","subjectId",data->>'assignmentId' FROM "AuditEvent"
+           WHERE "organizationId" IN ($1,$2) AND action='planning_cycle_assigned'"#,
+    )
+    .bind(&t.org)
+    .bind(&other.org)
+    .fetch_all(&t.db)
+    .await
+    .unwrap();
+    assert_eq!(events, vec![(t.org.clone(), t.manager.clone(), t.org.clone(), id.clone()); 2]);
+}
+
 const PLAN: &str = "/planning-equipe";
 impl LeaveCase {
     async fn scenario(&self, action: &str) -> String {
@@ -596,6 +643,14 @@ async fn rotation_group_all_or_none_and_dated_secondary_member() {
     let apply = format!(
         "action=apply&groupId={group}&expectedVersion=1&configVersion=1&startDate=2031-02-03&firstCycleDay=2&positionCode=GENERAL"
     );
+    assert_eq!(post(&t.app, &path, &t.cookie, apply.clone()).await.status, 403);
+    let foreign = LeaveCase::new().await;
+    assert_eq!(call(&save.replace(&other, &foreign.owner)).await.status, 403);
+    let other_team = format!("/admin/equipes/{}/rotations", foreign.org);
+    assert_eq!(post(&t.app, &other_team, &t.manager_cookie, apply.clone()).await.status, 404);
+    assert_eq!(call(&apply.replace("expectedVersion=1", "expectedVersion=2")).await.status, 409);
+    assert_eq!(call(&apply.replace("configVersion=1", "configVersion=2")).await.status, 409);
+    assert_eq!(call(&apply.replace("firstCycleDay=2", "firstCycleDay=0")).await.status, 422);
     assert_eq!(call(&apply).await.status, 403);
     sqlx::query(r#"UPDATE "TeamMembership" SET "endDate"='2031-02-10' WHERE id=$1"#)
         .bind(&other)
@@ -612,6 +667,25 @@ async fn rotation_group_all_or_none_and_dated_secondary_member() {
     let mut codes = [a.status, b.status];
     codes.sort();
     assert_eq!(codes, [303, 409]);
+    let audit = sqlx::query_scalar::<_, String>(
+        r#"SELECT action FROM "AuditEvent" WHERE "organizationId" IN ($1,$2)
+             AND action LIKE 'rotation_group.%' ORDER BY action"#,
+    )
+    .bind(&t.org)
+    .bind(&foreign.org)
+    .fetch_all(&t.db)
+    .await
+    .unwrap();
+    assert_eq!(audit, ["rotation_group.applied", "rotation_group.created"]);
+    let state = sqlx::query_as::<_, (String, String, i32)>(
+        r#"SELECT "organizationId","teamId",version FROM "TeamRotationGroup" WHERE "organizationId" IN ($1,$2)"#,
+    )
+    .bind(&t.org)
+    .bind(&foreign.org)
+    .fetch_all(&t.db)
+    .await
+    .unwrap();
+    assert_eq!(state, [(t.org.clone(), t.org.clone(), 2)]);
     assert_eq!(assigned().await.unwrap(), 2);
     sqlx::query(r#"DELETE FROM "TeamMembership" WHERE id=$1"#).bind(&other).execute(&t.db).await.unwrap();
     assert_eq!(call(&format!("{save}&id={group}&expectedVersion=2")).await.status, 403);
