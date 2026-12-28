@@ -513,7 +513,10 @@ fn legend(v: &View) -> Markup {
                 span.key-pending{b aria-hidden="true"{"NV"} " " i aria-hidden="true"{}" "(PENDING_LEAVE_LEGEND)" — la personne reste comptée présente"}
                 span.key-rest{" Non travaillé"}span.key-out{" Hors équipe sur ces dates"}span.key-today{" Aujourd’hui"}@if v.data.can_contract{span.key-temporary{" repère : contrat temporaire"}}
                 div.marker-key role="list" aria-label="Légende des repères calendaires"{span role="listitem"{b{"Jour férié"}}span role="listitem"{b{"Vacances scolaires"}}}
-                span{"🎂 Anniversaire · 📅 Moment d’équipe"}
+                span{
+                    @if v.labels.values().flatten().any(|m| m.kind=="Anniversaire"){"🎂 Anniversaire · "}
+                    "📅 Moment d’équipe"
+                }
             }
     }
 }
