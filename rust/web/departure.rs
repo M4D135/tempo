@@ -385,7 +385,7 @@ pub(super) async fn detail(
     }
     let form = html! {input type="hidden" name="expectedVersion" value=(version);};
     Ok(pages::layout(
-        "Décision de départs",
+        "Décision d’ordre des départs",
         html! {
             a.back href=(BASE){(icons::icon("ArrowLeft"))"Ordre des départs"} h1{"Décision d’ordre des départs"}
             p{"Tempo n’envoie aucune information et ne classe personne. La décision et sa communication relèvent de l’organisation."}

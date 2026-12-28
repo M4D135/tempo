@@ -189,7 +189,7 @@ pub(super) async fn team(State(app): State<App>, Extension(u): Extension<Option<
     let title = if all { "Repères de repos de l’organisation" } else { "Repères de repos de mes équipes" };
     let end = pages::date_fr(&report.end);
     Ok(pages::layout(
-        title,
+        "Projection d’équipe",
         html! {
             h1{(title)}
             p{(if all{"Une vue globale pour anticiper les jours à utiliser et les périodes encore non planifiées."}

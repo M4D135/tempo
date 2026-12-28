@@ -597,7 +597,7 @@ pub(super) async fn page(
          WHERE e.type='recorded_by_manager' AND e."actorId"=$2 AND e."createdAt">=now() AT TIME ZONE 'UTC' - interval '90 days'
          ORDER BY e."createdAt" DESC,e.id DESC LIMIT 8"#).bind(&u.org).bind(&u.id).fetch_all(&mut *conn).await?;
     Ok(pages::layout(
-        "Absences de l’équipe",
+        "Poser un congé pour un collaborateur",
         html! {
             a.back href="/calendrier"{(icons::icon("ArrowLeft"))"Calendrier"}
             h1{"Poser un congé ou une absence pour un collaborateur"}

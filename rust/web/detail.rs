@@ -312,7 +312,7 @@ pub(super) async fn page(
             == Some(&true);
     let summary = summary(&app.config, &u, &d, review, can_cancel).await?;
     Ok(pages::layout(
-        if review { "Pré-valider une demande" } else { "Demande de congé" },
+        if review { "Pré-valider une demande" } else { "Détail de la demande" },
         html! {
             div.leave-detail.review[review]{
             @if review || d.user.id != u.id {

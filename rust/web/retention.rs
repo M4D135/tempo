@@ -394,7 +394,7 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
     ];
     let counts = json!(&preview.purged);
     Ok(pages::layout(
-        "Rétention",
+        "Rétention RGPD",
         html! {
             (crate::web::pages::back_to_admin())
             h1{"Rétention RGPD"}

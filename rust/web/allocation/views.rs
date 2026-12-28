@@ -109,7 +109,7 @@ pub(in crate::web) async fn page(
             WHERE a."userId"=$2 ORDER BY x."createdAt" DESC,x.id DESC LIMIT 40"#).bind(&u.org).bind(id).fetch_all(&c.pool).await?;
     }
     Ok(pages::layout(
-        "Gestion des soldes",
+        "Soldes",
         html! {
             (crate::web::pages::back_to_admin())h1{"Soldes"}
             p{"Comptes par collaborateur, grand livre immuable, ajustements justifiés."}

@@ -4091,3 +4091,28 @@ async fn calendar_today_follows_the_local_midnight_in_paris() {
         assert!(today.contains(label), "{time}");
     }
 }
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn calendar_scroll_control_is_reserved_for_long_views_containing_today() {
+    let t = LeaveCase::new().await;
+    let now = "2026-12-27T16:00:00Z".parse::<chrono::DateTime<chrono::Utc>>().unwrap();
+    let app = t.app.clone().layer(axum::Extension(now));
+    for (view, period, month, has_control) in [
+        ("planning", "semaine", "2026-12", false),
+        ("planning", "mois", "2026-12", true),
+        ("planning", "mois", "2026-10", false),
+        ("compact", "semaine", "2026-12", false),
+        ("compact", "mois", "2026-12", false),
+        ("compact", "trimestre", "2026-12", true),
+    ] {
+        let path = format!("/calendrier?affichage={view}&periode={period}&mois={month}");
+        let grid = get(&app, &path, &t.manager_cookie).await;
+        assert_eq!(grid.status, 200, "{path}");
+        assert_eq!(grid.body.contains(r#"id="grid-today""#), has_control, "{path}");
+        if view == "compact" {
+            assert!(grid.body.contains("frise compacte"), "{path}");
+            assert!(!grid.body.contains("Couverture minimale :"), "{path}");
+        }
+    }
+}

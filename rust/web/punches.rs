@@ -422,7 +422,7 @@ pub(super) async fn page(
     let own = s["userId"] == u.id;
     let manage = list(&s, "managed").iter().any(|t| t["id"] == team);
     Ok(pages::layout(
-        "Pointage",
+        "Badgeuse",
         html! {
             h1 tabindex="-1"{"Badgeuse"}
             p{"Votre service, vos pauses et votre journée. Chaque action est confirmée avec l’heure du serveur."}
@@ -512,7 +512,7 @@ pub(super) async fn settings(
         Err(r) => return Ok(r.into_response()),
     };
     let body = content(&app, u, q.team_id, q.result, true).await?;
-    Ok(pages::layout("Badgeuses", body, true))
+    Ok(pages::layout("Paramètres de la badgeuse", body, true))
 }
 pub(in crate::web) async fn content(
     app: &App,

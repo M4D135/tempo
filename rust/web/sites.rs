@@ -198,7 +198,7 @@ pub(super) async fn page(
         });
     }
     Ok(pages::layout(
-        "Sites et agences",
+        "Sites & agences",
         html! {
             @if edit{(crate::web::pages::back_to_admin())}
             h1{"Sites & agences"}

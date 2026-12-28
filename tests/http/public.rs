@@ -9,6 +9,7 @@ async fn publish_texts_keeps_other_settings_and_limits_scope() {
     let view = format!("/confidentialite?espace={}", t.org);
     let missing = get(&t.app, &view, "").await;
     assert_eq!(missing.status, 404);
+    assert!(missing.body.contains("<title>Données personnelles · Tempo</title>"));
     assert!(missing.body.contains("Page introuvable") && missing.body.contains("tempo_ui.js"));
     let login = get(&t.app, "/login", "").await;
     for stage in ["dev", "staging", "prod"] {
@@ -24,6 +25,7 @@ async fn publish_texts_keeps_other_settings_and_limits_scope() {
     assert_eq!((a.status, b.status), (303, 303));
     assert_eq!(save("privacy", privacy).await.status, 303);
     let response = get(&t.app, &view, "").await;
+    assert!(response.body.contains("<title>Données personnelles · Tempo</title>"));
     assert!(
         response.body.contains("<h2>Ma page</h2>")
             && response.body.contains("<strong>Premier</strong>")

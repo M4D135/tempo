@@ -279,7 +279,7 @@ async fn editor(
                                     input type="radio" name="leaveTypeId" value=(id) checked[id==d.leave_type_id] required;
                                     span{(name)}
                                     svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true"{
-                                        rect width="36" height="36" rx="10" fill=(tint) fill-opacity=".16"{}
+                                        rect width="36" height="36" rx="11" fill=(tint) fill-opacity=".18"{}
                                         text x="18" y="23" text-anchor="middle" fill=(tint){(code.chars().take(2).collect::<String>())}
                                     }
                                     @if let Some(b)=balances.iter().find(|b|b.required&&b.leave_type.id==id){

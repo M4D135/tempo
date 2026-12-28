@@ -220,7 +220,7 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
     .fetch_all(&app.config.pool)
     .await?;
     Ok(pages::layout(
-        "Types et politiques",
+        "Types & politiques",
         html! {
             (crate::web::pages::back_to_admin())h1{"Types d’absence & politiques"}
             p{"Chaque règle est configurable — Tempo applique vos choix, il ne dit pas le droit."}

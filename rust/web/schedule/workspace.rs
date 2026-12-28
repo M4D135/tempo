@@ -135,17 +135,18 @@ async fn drafts(
         format!("{}&{extra}", route(team, start, end, ""))
     };
     Ok(html! {
-        section{
-            h2{"Scénarios"}
+        section.scenario-search id="scenarios" aria-label="Retrouver les scénarios"{
+            h2{"Tous les scénarios"}
             form method="get" action="/planning-equipe"{
                 input type="hidden" name="equipe" value=(team);
                 input type="hidden" name="debut" value=(start.to_string());
                 input type="hidden" name="fin" value=(end.to_string());
-                label{"Rechercher un scénario" input name="scenarios" maxlength="100" value=(&search);}
-                label{input type="checkbox" name="archives" value="1" checked[q.archives=="1"];" Afficher les archives"}
-                label{input type="checkbox" name="periode" value="1" checked[q.periode=="1"];" Limiter à la période affichée"}
-                button.secondary{"Filtrer"}
+                label{"Rechercher un nom ou une date" input type="search" name="scenarios" maxlength="100" placeholder="Scénario, YYYY-MM-DD…" value=(&search);}
+                label{"État" select name="archives"{option value="0" selected[q.archives!="1"]{"En préparation"}option value="1" selected[q.archives=="1"]{"Archivés"}}}
+                label{input type="checkbox" name="periode" value="1" checked[q.periode=="1"];" Uniquement la période affichée"}
+                button.secondary{"Rechercher"}
             }
+            p.meta{"Page "(page)" · dix scénarios par page. Les scénarios archivés conservent tous leurs services."}
             @if rows.is_empty(){p{"Aucun scénario."}}
             @for r in rows.iter().take(10){
                @let id=r.try_get::<&str,_>("id")?;
@@ -170,8 +171,10 @@ async fn drafts(
                   }
                }
             }
-            @if page>1{p{a href=(link(page-1)){"Page précédente"}}}
-            @if rows.len()>10{p{a href=(link(page+1)){"Page suivante"}}}
+            nav aria-label="Pages de scénarios"{
+                @if page>1{a href=(link(page-1)){"Page précédente"}}
+                @if rows.len()>10{a href=(link(page+1)){"Page suivante"}}
+            }
         }
     })
 }
@@ -288,7 +291,7 @@ pub(in crate::web) async fn page(
                             button.secondary name="action" value="today"{"Ajuster les services à venir aujourd’hui"}
                         }
                         }
-                        p.meta{"Le bureau suit les demi-journées individuelles et les cycles suivent les affectations datées. La reprise du publié conserve les ajustements déjà faits sur une période entièrement publiée. Aucun horaire passé n’est réécrit."}
+                        p.meta{"Le bureau suit les demi-journées individuelles ; les cycles suivent les affectations datées. La reprise du publié conserve les ajustements déjà faits sur une période entièrement publiée. Aucun horaire passé n’est réécrit."}
                     }
                 }@else{p{"La préparation de nouveaux plannings est désactivée."}}
                 @if let Some(d)=selected{

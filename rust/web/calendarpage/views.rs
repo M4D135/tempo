@@ -263,25 +263,31 @@ fn table(v: &View, links: &[String]) -> Result<Markup> {
             p{(if per_day{"Une colonne par jour, coupée en deux : matin en haut, après-midi en bas. Les numéros de semaine ouvrent le détail."}else if wide{"Une colonne par semaine ; cliquez un numéro de semaine pour l’ouvrir en détail."}else{"Chaque journée est divisée en deux : M = matin, A = après-midi."})}
             }
         }
-        @if grouped && teams.len()>1{
-            div.fold-groups role="group" aria-label="Groupes d’équipe" hidden{
-                button.secondary type="button" data-fold="all"{(icons::icon("ChevronsDownUp"))"Tout replier"}
-                button.secondary type="button" data-fold="none"{(icons::icon("ChevronsUpDown"))"Tout déplier"}
+        div.grid-tools{
+            @if !compact{
+                @match v.scope.minimum{
+                    agenda::Threshold::Absolute(n)=>{span{"Couverture minimale : " strong{(n)" présent"@if n>1{"s"}}}}
+                    agenda::Threshold::Percent(n)=>{span{"Couverture minimale : " strong{(n)" % de l’effectif"}}}
+                    _=>{}
+                }
+            }
+            @if grouped && teams.len()>1{
+                div.fold-groups role="group" aria-label="Groupes d’équipe" hidden{
+                    button.secondary type="button" data-fold="all"{(icons::icon("ChevronsDownUp"))"Tout replier"}
+                    button.secondary type="button" data-fold="none"{(icons::icon("ChevronsUpDown"))"Tout déplier"}
+                }
+            }
+            @if (wide || (!compact && v.base.choice.period==CalendarPeriod::Mois)) && v.data.days.contains(&v.today){
+                button.secondary id="grid-today" hidden type="button"{(icons::icon("LocateFixed"))"Aller à aujourd’hui"}
             }
         }
-        @match v.scope.minimum{
-            agenda::Threshold::Absolute(n)=>{span{"Couverture minimale : " strong{(n)" présent"@if n>1{"s"}}}}
-            agenda::Threshold::Percent(n)=>{span{"Couverture minimale : " strong{(n)" % de l’effectif"}}}
-            _=>{}
-        }
-        @if v.data.days.contains(&v.today){button.secondary id="grid-today" hidden type="button"{(icons::icon("LocateFixed"))"Aller à aujourd’hui"}}
     }
     div.scroll tabindex="0" role="region" aria-label="Planning des équipes"{
     table.cal.compact[compact].wide[wide].per-day[per_day].six-months[v.base.choice.period==CalendarPeriod::Semestre].annual[yearly].with-markers[marked_days].short-week[v.data.days.len()==7] {
     @if !compact && !wide || per_day{
         colgroup{col;@for (a,_,_,_) in &columns{
             @let d=v.data.days[*a];
-            col.day-column.start-period[per_day && (d.weekday().number_from_monday()==1 || d.day()==1)];
+            col.day-column.current-day[!compact && d==v.today].start-period[per_day && (d.weekday().number_from_monday()==1 || d.day()==1)];
         }}
     }
     thead{
@@ -343,8 +349,8 @@ fn table(v: &View, links: &[String]) -> Result<Markup> {
     th scope="col" .weekend[days[0].weekday().number_from_monday()>=6] .today[days.contains(&v.today)] .vacation[marked("Vacances scolaires")] .holiday[marked("Férié")]{
     a href=(href) title=[compact.then(||compact_date(v, days[0]))]{
         @if compact{
-            @if v.data.days.len()==7{(weekday(days[0]))". "}
-            @else{span{(weekday(days[0]).chars().take(2).collect::<String>())}}
+            @if v.data.days.len()==7{(weekday(days[0]).to_lowercase())". "}
+            @else{span{(weekday(days[0]).to_lowercase().chars().take(2).collect::<String>())}}
             (days[0].day())
         }
         @else{(days[0].day()) small{(weekday(days[0]).to_lowercase())"."}}

@@ -664,7 +664,7 @@ pub(super) async fn review(
     let submitted = r.civil::<chrono::NaiveDateTime>("createdAt")?.and_utc().with_timezone(&u.zone);
     tx.commit().await?;
     Ok(pages::layout(
-        "Correction de solde",
+        "Valider une correction de solde",
         html! {
           a.back href="/validations"{(icons::icon("ArrowLeft"))" Validations"}
           section.adjustment-review{

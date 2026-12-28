@@ -327,9 +327,10 @@ main>.auth.signup h1{margin-top:0}
 .connected .admin-groups>div>p{margin:0 .25rem .625rem;font-size:.75rem;line-height:1rem}
 .admin-groups a{display:flex;align-items:center;color:var(--ink);gap:.875rem;background:var(--paper);border:1px solid var(--edge);margin-top:.625rem;border-radius:1.125rem;padding:.875rem;min-height:4.625rem;box-shadow:var(--card-shadow)}
 .admin-groups a:hover{border-color:var(--button);text-decoration:none}
-.admin-groups a span{display:grid;place-items:center;background:var(--soft);color:var(--accent);border-radius:.7rem;width:2.5rem;height:2.5rem;flex:none}
+.admin-groups a span{display:grid;place-items:center;background:var(--soft);color:var(--accent);border-radius:11px;width:2.5rem;height:2.5rem;flex:none}
 .admin-groups a div{min-width:0;flex:1;font-size:1rem;line-height:1.5rem}
 .admin-groups a p{margin:0;font-weight:400;line-height:1.25rem;overflow-wrap:anywhere}
+@media(min-width:64rem){.admin-groups a:not(:hover,:focus-visible) p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
 .admin-groups a>.glyph{color:var(--muted);opacity:0}.admin-groups a:is(:hover,:focus-visible)>.glyph{opacity:1}
 .admin-groups a b{font-size:.75rem;background:var(--coral);color:var(--on-coral);border-radius:1rem;margin-left:.5rem;font-weight:600;display:inline-flex;vertical-align:middle;min-width:1.25rem;height:1.25rem;line-height:1rem;align-items:center;justify-content:center;padding:0 .375rem}
 @media(max-width:63.99rem){.admin-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.admin-groups{grid-template-columns:100%}}
@@ -343,12 +344,12 @@ main>.auth.signup h1{margin-top:0}
 #wizard .choice:has(input:checked),#wizard .choice:hover{border-color:var(--button);background:var(--soft)}
 #wizard .choice span{font-size:1rem;grid-column:2;font-weight:500;line-height:1.5rem}
 #wizard .choice span:only-of-type:nth-last-child(2){grid-row:1/3}
-#wizard .choice svg{grid-column:1;grid-row:1/3;font-weight:650}
+#wizard .choice svg{grid-column:1;grid-row:1/3;font-size:.875rem;font-weight:700}
 #wizard .choice small{grid-column:2;line-height:1rem;text-transform:none;font-weight:400;letter-spacing:0;font-size:.75rem}
 #wizard .cards{grid-template-columns:minmax(0,1fr);gap:.75rem}
 @media(min-width:40rem){#wizard .cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
 #wizard .actions{margin-top:1.25rem}
-#wizard #next:not([hidden]){display:inline-flex;align-items:center;justify-content:center;gap:.5rem;padding:0 1rem;border:0;height:2.5rem;margin:0;font-size:.875rem;line-height:1.25rem;font-weight:600;box-shadow:var(--primary-shadow)}
+#wizard #next:not([hidden]){display:inline-flex;align-items:center;justify-content:center;gap:.5rem;padding:0 1rem;border:1px solid transparent;height:2.5rem;margin:0;font-size:.875rem;line-height:1.25rem;font-weight:600;box-shadow:var(--primary-shadow)}
 #wizard #next:disabled{opacity:.5}
 #wizard #next .glyph{width:1rem;height:1rem;pointer-events:none}
 #wizard:has([data-step="1"]:not([hidden])) .actions #next:not([hidden]){margin-left:auto}
@@ -594,6 +595,7 @@ a.back,.leave-impact h2{display:inline-flex;align-items:center;gap:.45rem;color:
 .leave-who{display:flex;align-items:center;gap:.875rem;flex:1 1 17rem}
 .leave-who>.portrait,.adjustment-person>div>.portrait{width:3rem;height:3rem;flex:none;border-radius:100%}
 :is(.leave-who,.adjustment-person) .menu-portrait{font-size:2.55rem}
+.adjustment-person .menu-portrait>i{transform:none}
 :is(.permission-account,.leave-who,.adjustment-person) .portrait{box-shadow:0 0 0 1px var(--edge)}
 .connected main .leave-who h1{font-size:1.25rem;letter-spacing:-.025em;line-height:1.75rem;margin:0}
 .leave-who p,.leave-note p,.leave-card dl,.leave-card dd,.leave-impact p{margin:0}
@@ -1303,11 +1305,11 @@ main>.mail-decision h1{margin-top:1.25rem;margin-bottom:.5rem}
 .planning-frame{min-width:0;background:var(--paper);overflow:hidden;border:1px solid var(--edge);border-radius:1.125rem;box-shadow:var(--card-shadow)}
 .planning-frame .scroll{position:relative;margin:0;max-width:100%;overflow:auto}
 @media screen{.planning-frame .scroll:has(.cal:not(.compact)){max-height:70vh}}
-.connected .grid-heading{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;padding:.75rem 1rem;font-size:.75rem;color:var(--muted);border-bottom:1px solid var(--edge);background:color-mix(in oklab,var(--sunken) 40%,transparent)}
-.connected .grid-heading>div:first-child{margin-right:auto}
-.connected .grid-heading>span,.connected .grid-heading #grid-today{line-height:1rem}
+.connected .grid-heading{display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap;padding:.75rem 1rem;font-size:.75rem;color:var(--muted);border-bottom:1px solid var(--edge);background:color-mix(in oklab,var(--sunken) 40%,transparent)}
+.connected .grid-tools{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}
+.connected .grid-tools>span,.connected .grid-heading #grid-today{line-height:1rem}
 @media screen{.connected .grid-heading #grid-today:not([hidden]){display:inline-flex;align-items:center;padding-block:0}}
-.connected .grid-heading>span strong{font-weight:600;font-variant-numeric:tabular-nums}
+.connected .grid-tools>span strong{font-weight:600;font-variant-numeric:tabular-nums}
 .connected .grid-heading :is(h2,strong){color:var(--ink);margin:0}
 .connected main .grid-heading p{margin:.125rem 0 0;font-size:.75rem;line-height:1rem}
 .connected .grid-heading button{font-size:.75rem;margin:0;padding:.4rem .625rem;min-height:2rem;color:var(--muted)}
@@ -1396,6 +1398,7 @@ main>.mail-decision h1{margin-top:1.25rem;margin-bottom:.5rem}
 .planning-frame .cal:not(.compact,.wide) .daily-totals .halves span{border:none;padding-inline:0}
 .planning-frame .cal:not(.compact) .daily-totals :is(td,th:first-child){background:color-mix(in oklab,var(--sunken) 40%,transparent)}
 .planning-frame .cal:not(.compact) .daily-totals .current-day{background:color-mix(in oklab,var(--soft) 40%,transparent)}
+.planning-frame .cal:not(.compact) col.current-day{background:color-mix(in srgb,var(--soft) 70%,transparent)}
 .planning-frame .cal:not(.compact) .half-labels .current-day{background:color-mix(in oklab,var(--soft) 60%,transparent)}
 .planning-frame .cal:not(.compact) :is(.half-labels,.daily-totals) .current-day .halves span:not(.error){color:var(--accent)}
 .planning-frame .cal:not(.compact) .half-labels .holiday{background:color-mix(in oklab,light-dark(#fdf3e2,#38290f) 70%,transparent)}
@@ -1495,7 +1498,11 @@ main>.mail-decision h1{margin-top:1.25rem;margin-bottom:.5rem}
 .planning-frame .cal.compact .half-labels .halves{border:1px solid var(--edge)}
 .planning-frame .cal.compact .half-labels span{font-size:.625rem}
 .planning-frame .cal.compact .half-labels th[scope=row]{font-size:.625rem;text-transform:uppercase;color:var(--muted)}
-.planning-frame .cal.compact .halves .holiday{background:var(--warning-soft)}
+.planning-frame .cal.compact .halves .holiday{background:color-mix(in srgb,var(--sunken) 85%,transparent)}
+.planning-frame .cal.compact .half-labels td.holiday{background:transparent;color:inherit}
+.planning-frame .cal.compact:not(.wide) tbody .halves{border-radius:.3rem}
+.planning-frame .cal.compact:not(.wide) tbody td.today .halves{outline:2px solid color-mix(in srgb,var(--button) 45%,transparent);outline-offset:-1px}
+.planning-frame .cal:not(.compact,.wide) tbody th[scope=row]{box-shadow:4px 0 8px -4px rgb(0 0 0 / 8%)}
 .connected .planning-frame>p.meta{margin:.75rem 1rem;font-size:.75rem}
 @media(min-width:82rem){
   .cal-heading{display:flex;align-items:end;gap:1.25rem;margin-bottom:2.25rem}
@@ -1536,7 +1543,10 @@ main>.mail-decision h1{margin-top:1.25rem;margin-bottom:.5rem}
   #cal-options .period-nav h2{line-height:1rem}
   #cal-options .calfilters .team-picker{position:relative}
   #cal-options .calfilters .team-picker:before{content:"";pointer-events:none;position:absolute;inset:.75rem 0 0;border-radius:11px;border:1px solid var(--edge)}
-  .planning-frame .cal th:first-child{width:8rem;min-width:8rem;max-width:8rem}
+  .planning-frame .cal:is(.compact,.wide) th:first-child{width:8rem;min-width:8rem;max-width:8rem}
+}
+@media(max-width:39.999rem){
+  .planning-frame .cal:not(.compact,.wide) th:first-child{width:7rem;min-width:7rem;max-width:7rem;padding-inline:.5rem}
 }
 #excel-comparison .record h2{display:flex;align-items:center;gap:.75rem}
 #excel-comparison .record .glyph{color:var(--accent);width:1.5rem;height:1.5rem}
@@ -2146,7 +2156,16 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 .no-schedule .glyph{width:3rem;height:3rem;background:var(--soft);color:var(--accent);padding:.75rem;border-radius:1rem}
 .connected main .no-schedule h3{margin:1rem 0 .5rem;font-size:1rem;font-weight:600;letter-spacing:-.015em;line-height:1.5rem}
 .connected main .no-schedule p{margin:0;font-size:.875rem;line-height:1.625;max-width:28rem}
-.connected main .prepare-schedule{margin-top:1.25rem}
+.connected main :is(.prepare-schedule,.scenario-search){margin-top:1.25rem;scroll-margin-top:6rem}
+.connected main .prepare-schedule .info-panel a{font-weight:inherit}
+.connected main .scenario-search h2{margin:0;letter-spacing:normal}
+.scenario-search>form{display:flex;align-items:end;flex-wrap:wrap;gap:.75rem;margin-top:1rem}
+.scenario-search>form label{margin:0;min-width:0}
+.scenario-search>form label:first-of-type{flex:1 1 13rem}
+.scenario-search>form label:last-of-type{display:flex;align-items:center;gap:.5rem;min-height:2.5rem}
+.scenario-search>form button{margin:0}
+.connected main .scenario-search p.meta{font-size:.75rem;line-height:1rem;margin:1rem 0 0}
+.scenario-search>nav{display:flex;flex-wrap:wrap;gap:1rem;font-size:.875rem;margin-top:1rem}
 .prepare-schedule .info-panel{margin-top:1rem}
 .prepare-schedule form{display:flex;flex-wrap:wrap;align-items:end;gap:.75rem;margin-top:1rem}
 .prepare-schedule form label{margin:0;flex:1 1 13rem}
@@ -2198,6 +2217,7 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 .event-editor{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr));align-items:end;gap:.75rem;padding:1rem;border:1px solid var(--edge);background:var(--paper);border-radius:1.125rem;margin:1rem 0;box-shadow:var(--card-shadow)}
 .event-editor h3{display:flex;align-items:center;gap:.75rem;margin:0 0 .25rem;grid-column:1/-1;font-weight:600;font-size:1rem;line-height:1.5rem;letter-spacing:-.015em}
 .event-editor h3>span{display:grid;place-items:center;flex:none;width:2.75rem;height:2.75rem;background:color-mix(in srgb,var(--button) 20%,var(--paper));font-size:1.5rem;font-weight:400;line-height:2rem;border-radius:11px;border:1px solid var(--edge)}
+.event-editor.reminder h3>span{background:var(--soft);color:var(--accent);border:0}
 .event-editor h3 small{display:block;line-height:1rem;text-transform:none;letter-spacing:normal;font-size:.75rem;color:var(--muted);font-weight:400}
 .event-editor h3 b{margin-left:auto;line-height:1.03125rem;letter-spacing:normal;background:var(--soft);border-radius:1rem;padding:.25rem .625rem;font-weight:500;font-size:.75rem}
 .connected .event-editor label,.connected .event-editor button{margin:0;line-height:1.25rem;font-size:.875rem}
@@ -2214,7 +2234,7 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 .connected main .event-editor label input:not([type=checkbox]){margin:.375rem 0 0;height:2.5rem;display:block}
 .connected main .event-editor label input:not([type=color],[type=checkbox]){padding-inline:.75rem;font-family:inherit;font-weight:400}
 .connected main .event-editor input[name=emoji]{font-size:1rem}
-.connected main .event-editor label>span{margin-top:.375rem;padding:0 .75rem;border-radius:11px;border:1px solid var(--edge);gap:.75rem}
+.connected main .event-editor label>span{background:color-mix(in oklab,var(--sunken) 45%,transparent);cursor:pointer;margin-top:.375rem;padding:0 .75rem;border-radius:11px;border:1px solid var(--edge);gap:.75rem}
 .connected main .event-editor [type=checkbox]{width:1rem;height:1rem;margin:0}
 .event-editor input[type=color]{padding:.25rem;width:100%}
 @media(min-width:64rem){

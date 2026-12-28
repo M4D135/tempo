@@ -136,7 +136,7 @@ pub(in crate::web) async fn page(State(app): State<App>, Extension(u): Extension
     tx.commit().await?;
     let timer = if admin { crate::web::jobalerts::get_scheduled_tasks(&app.config.pool, &u).await.ok() } else { None };
     Ok(pages::layout(
-        "Recharges programmées",
+        "Programmes de recharge",
         html! {
             h1{"Programmes de recharge"}
             p{"Crédits récurrents planifiés. OFF par défaut : un programme ne crédite qu’une fois activé, et le minuteur reste non activé tant que l’exploitation ne l’a pas allumé."}

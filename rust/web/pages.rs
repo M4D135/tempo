@@ -278,7 +278,7 @@ fn document_error(route: &str, response: Response) -> Response {
     if matches!(route, "/mes-conges/ajustements" | "/validations/ajustements/{id}")
         || (route == "/admin/equipes/{teamId}/avatar" && response.status() == S::NOT_FOUND)
     {
-        return missing_document();
+        return missing_document("Page introuvable");
     }
     if response.status() == S::NOT_FOUND {
         return not_found();
@@ -328,13 +328,16 @@ fn document_error(route: &str, response: Response) -> Response {
     }
 }
 pub(super) fn not_found() -> Response {
-    let mut page = missing_document();
+    not_found_with_title("Page introuvable")
+}
+pub(super) fn not_found_with_title(title: &str) -> Response {
+    let mut page = missing_document(title);
     *page.status_mut() = StatusCode::NOT_FOUND;
     page
 }
-fn missing_document() -> Response {
+fn missing_document(title: &str) -> Response {
     layout(
-        "Page introuvable",
+        title,
         html! {
             div.missing{
                 h1{"Page introuvable"}

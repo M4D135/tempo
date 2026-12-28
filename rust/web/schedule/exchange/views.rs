@@ -139,7 +139,7 @@ pub(in crate::web) async fn page(
     let offered = visible.iter().find(|a| a.shift().user_id == u.id && a.shift().id == q.offre);
     let dates = html! {input type="hidden" name="equipe" value=(id);input type="hidden" name="debut" value=(start);input type="hidden" name="fin" value=(end);};
     Ok(pages::layout(
-        "Échanges et remplacements",
+        "Remplacements et échanges",
         html! {
             h1{"Remplacements et échanges"}
             p{"Adaptez les créneaux publiés avec des disponibilités vérifiées et des accords explicites."}

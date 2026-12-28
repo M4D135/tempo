@@ -327,9 +327,5 @@ pub(super) async fn save(
         Err(Problem(_, _, _, Some("unique_conflict"))) => run().await?,
         result => result?,
     };
-    Ok(pages::layout(
-        "Gestion des soldes",
-        html! {h1{"Gestion des soldes"}(content)a href=(PATH){"Retour aux soldes"}},
-        true,
-    ))
+    Ok(pages::layout("Soldes", html! {h1{"Gestion des soldes"}(content)a href=(PATH){"Retour aux soldes"}}, true))
 }

@@ -45,7 +45,7 @@ fn edit_type(t: &TypeRow) -> Markup {
     html! {form.event-editor method="post"{
         @if !t.id.is_empty(){h3{span{
             @if let Ok(Some(color))=crate::daily::normalize_hex_color(Some(&t.color)){
-                svg.badge-tint width="44" height="44" aria-hidden="true"{rect width="44" height="44" rx="11" fill=(color) fill-opacity="0.2"{}}
+                svg.badge-tint width="44" height="44" aria-hidden="true"{rect width="44" height="44" rx="11" fill=(color) fill-opacity="0.22"{}}
             }
             (&t.emoji)}div{(&t.label)small{"Ordre "(t.sort_order)}}b.active[t.active]{(if t.active{"Actif"}else{"Inactif"})}}}
         input type="hidden" name="kind" value="type";

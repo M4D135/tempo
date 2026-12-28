@@ -166,11 +166,13 @@ pub(super) async fn public(
     Query(q): Query<Space>,
 ) -> Result<Response> {
     let mut conn = app.config.pool.acquire().await?;
-    let Some(org) = organization(&mut conn, &q.espace).await? else { return Ok(pages::not_found()) };
     let page = PAGES[usize::from(path.as_str() == "/accessibilite")];
-    let Some((body, at)) = page.read(&org.texts) else { return Ok(pages::not_found()) };
+    let Some(org) = organization(&mut conn, &q.espace).await? else {
+        return Ok(pages::not_found_with_title(page.label));
+    };
+    let Some((body, at)) = page.read(&org.texts) else { return Ok(pages::not_found_with_title(page.label)) };
     let mut response = pages::layout(
-        page.title,
+        page.label,
         html! {
             nav aria-label="Accès à Tempo"{
                 @if u.is_some(){

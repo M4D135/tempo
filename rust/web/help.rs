@@ -187,7 +187,7 @@ pub(super) async fn page(
     let entries: Vec<Entry> = serde_json::from_str(INDEX).map_err(|_| Problem::internal())?;
     let doc: Doc = serde_json::from_str(data).map_err(|_| Problem::internal())?;
     Ok(pages::layout(
-        &doc.info.label,
+        "Documentation",
         html! {
             (crate::web::pages::back_to_admin())
             h1{"Documentation"}

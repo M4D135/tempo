@@ -236,7 +236,7 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
     require(&mut *app.config.pool.acquire().await?, &u).await?;
     let year = Utc::now().with_timezone(&u.zone).year();
     Ok(pages::layout(
-        "Rapprochement Excel",
+        "Vérification d’un ancien planning Excel",
         html! {
             (pages::back_to_admin())
             h1{"Vérifier un ancien planning Excel"}

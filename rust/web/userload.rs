@@ -180,7 +180,7 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
     };
     require(&mut *app.config.pool.acquire().await?, &u).await?;
     Ok(pages::layout(
-        "Importer des utilisateurs",
+        "Import utilisateurs",
         html! {
            (crate::web::pages::back_to_admin())h1{"Import utilisateurs"}
             p{"Créez des comptes en lot à partir d’un classeur Excel, avec analyse et aperçu avant application."}

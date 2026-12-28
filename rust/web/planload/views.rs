@@ -4,7 +4,7 @@ fn file() -> Markup {
 }
 pub(super) fn page() -> Response {
     pages::layout(
-        "Importer un planning",
+        "Import du planning",
         html! {
             (crate::web::pages::back_to_admin())h1{"Import du planning (Excel)"}
             p{"Reprise initiale : les personnes et des absences d’un planning en blocs mensuels, avec aperçu avant enregistrement."}

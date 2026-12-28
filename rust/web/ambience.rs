@@ -72,7 +72,7 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
         None
     };
     Ok(pages::layout(
-        "Modules et ambiances",
+        "Ambiances & célébrations",
         html! {
             (crate::web::pages::back_to_admin())h1{"Ambiances & célébrations"}
             p{"Personnalisez les célébrations et les décors. Leur activation se règle dans Fonctionnalités."}

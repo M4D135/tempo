@@ -211,7 +211,7 @@ pub(super) async fn page(
         ("notifyReminders", "Rappels et informations d’équipe"),
     ];
     Ok(pages::layout(
-        "Mon profil",
+        "Profil",
         html! {
             h1{"Profil et préférences"}
             p{"Personnalisez votre affichage et gardez vos informations à jour."}

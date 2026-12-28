@@ -394,7 +394,7 @@ async fn closing(
     .fetch_all(pool)
     .await?;
     Ok(pages::layout(
-        "Clôture annuelle des soldes",
+        "Clôture annuelle",
         html! {
             (crate::web::pages::back_to_admin())
             h1{"Clôture annuelle des soldes"}

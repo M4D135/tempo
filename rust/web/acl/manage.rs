@@ -496,7 +496,7 @@ pub(in crate::web) async fn page(State(app): State<App>, Extension(u): Extension
         .bind(&u.org).fetch_all(&mut *tx).await?;
     tx.commit().await?;
     Ok(pages::layout(
-        "Rôles et permissions",
+        "Grades & responsabilités",
         html! {
             h1{"Grades & responsabilités"}
             p{"Le grade le plus élevé définit les droits hiérarchiques. Les responsabilités application se cumulent."}
