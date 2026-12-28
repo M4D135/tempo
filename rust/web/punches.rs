@@ -107,7 +107,13 @@ async fn apply(tx: &mut PgConnection, u: &User, f: &Fields, settings: bool) -> R
         "clock" => {
             let input = RecordWebInput {
                 team_id: team.into(),
-                kind: serde_json::from_value(json!(s("kind"))).map_err(|_| invalid())?,
+                kind: serde_json::from_value(json!(s("kind"))).map_err(|_| {
+                    Problem::rule(
+                        StatusCode::UNPROCESSABLE_ENTITY,
+                        "invalid_kind",
+                        "Choisissez une action de pointage valide.",
+                    )
+                })?,
                 event_id: s("eventId").into(),
                 snapshot_token: s("snapshotToken").into(),
             };

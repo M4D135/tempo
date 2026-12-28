@@ -1671,6 +1671,10 @@ async fn clock_replay_stale_snapshot_and_historical_access() {
     let form = |kind: &str, event: &str, snapshot: &str| {
         format!("operation=clock&kind={kind}&teamId={}&eventId={event}&snapshotToken={snapshot}", t.org)
     };
+    let invalid = post(&t.app, path, &t.cookie, form("UNKNOWN", "a", original)).await;
+    assert_eq!(invalid.status, 422);
+    assert_eq!(invalid.json()["code"], "invalid_kind");
+    assert_eq!(invalid.json()["detail"], "Choisissez une action de pointage valide.");
     let initial = || post(&t.app, path, &t.cookie, form("IN", "a", original));
     let (a, b) = tokio::join!(initial(), initial());
     assert_eq!((a.status, b.status), (303, 303));
