@@ -2620,8 +2620,8 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 @media(min-width:40rem){.connected main .message-return:has(+.compose-message){margin-top:2.1875rem}}
 .connected main .compose-message form{margin:0}
 .connected main section.compose-message{max-width:42rem;padding:1.25rem}
-.connected main .compose-message form>label{display:block;color:var(--muted);font-size:.75rem;line-height:1rem;margin:1.25rem 0 0}
-.compose-message form>label :is(input,textarea){display:block;font-size:.875rem;line-height:1.25rem;margin:.5rem 0 0;min-height:2.25rem;padding:.5rem .75rem;color:var(--ink)}
+.connected main .compose-message form>label{display:block;color:var(--muted);font-size:.75rem;line-height:1rem;margin:1.3125rem 0 0}
+.compose-message form>label :is(input,textarea){display:block;font-size:.875rem;line-height:1.25rem;margin:.4375rem 0 0;min-height:2.25rem;padding:.5rem .75rem;color:var(--ink)}
 .compose-message form>label input{height:2.25rem}
 .compose-message form>label textarea{font-weight:400;min-height:8rem;resize:none}
 #recipients{position:relative}
