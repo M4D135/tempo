@@ -96,7 +96,7 @@ pub(super) async fn inbox(c: &Config, u: &User, filters: Filters) -> Result<Inbo
            @if ordered.is_empty(){p{"Rien à traiter. Tout est à jour."}}
            @else{
             p{(ordered.len())(if ordered.len()==1{" décision en attente"}else{" décisions en attente"})" · "(urgent)" à traiter rapidement."}
-            div.info-panel.decision-info{(icons::icon("Info"))"Tempo prépare le planning d’équipe. La décision définitive reste enregistrée dans l’outil officiel RH."}
+            div.info-panel.decision-info role="status"{(icons::icon("Info"))"Tempo prépare le planning d’équipe. La décision définitive reste enregistrée dans l’outil officiel RH."}
             @if filters.kind.is_none() && !filters.urgent.unwrap_or(false) {
                 div id="decision-filter" hidden{
                     div.filter-row{
