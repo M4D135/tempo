@@ -1614,6 +1614,10 @@ async fn retention_is_scoped_confirmed_and_repeatable() {
     let status = get(&t.app, path, admin).await;
     assert_eq!(status.status, 200);
     assert!(status.body.contains("1 ligne concernée"));
+    let limits = status.body.split_once("Dates limites de suppression").unwrap().1;
+    assert_eq!(limits.matches("<time datetime=").count(), 5);
+    assert!(limits.contains("Demandes archivées") && limits.contains("Jours de travail"));
+    assert!(!status.body.contains("Dernières purges"));
     assert_eq!(count().await.unwrap(), 2);
     let policies: i64 = sqlx::query_scalar(r#"SELECT count(*) FROM "RetentionPolicy" WHERE "organizationId"=$1"#)
         .bind(&t.org)
@@ -1658,6 +1662,21 @@ async fn retention_is_scoped_confirmed_and_repeatable() {
     .await
     .unwrap();
     assert_eq!(trace, 2);
+    let history = get(&t.app, path, admin).await;
+    let latest = history.body.split_once("Dernières purges").unwrap().1.split_once("</ol>").unwrap().0;
+    assert_eq!(latest.matches("<li>").count(), 2);
+    assert!(latest.contains("0 lignes supprimées") && latest.contains("1 ligne supprimée"));
+    other.promote().await;
+    let separate = get(&other.app, path, &other.manager_cookie).await;
+    assert_eq!(separate.status, 200);
+    assert!(!separate.body.contains("Dernières purges"));
+    for _ in 0..4 {
+        assert_eq!(submit(&t.org, "PURGER").await.status, 200);
+    }
+    let history = get(&t.app, path, admin).await;
+    let latest = history.body.split_once("Dernières purges").unwrap().1.split_once("</ol>").unwrap().0;
+    assert_eq!(latest.matches("0 lignes supprimées").count(), 5);
+    assert!(!latest.contains("1 ligne supprimée"));
 }
 
 #[tokio::test]

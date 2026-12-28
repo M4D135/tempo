@@ -365,16 +365,28 @@ pub(super) async fn remove(
     ))
 }
 
+fn purged_lines(data: &Value) -> Option<u64> {
+    data.as_object()?.values().try_fold(0_u64, |sum, n| sum.checked_add(n.as_u64()?))
+}
+
 pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<User>>) -> Result<Response> {
     let u = match pages::signed(u) {
         Ok(u) => u,
         Err(r) => return Ok(r.into_response()),
     };
-    let (config, preview) = store::serializable(&app.config.pool, &u, |tx, u| {
+    let (config, preview, history) = store::serializable(&app.config.pool, &u, |tx, u| {
         Box::pin(async move {
             authorize(tx, u, &u.org).await?;
             let config = policy(tx, &u.org, false).await?;
-            Ok((config, purge(tx, &u.org, true, Utc::now()).await?))
+            let history = sqlx::query_as::<_, (NaiveDateTime, Option<Value>)>(
+                r#"SELECT "createdAt", data->'purged' FROM "AuditEvent"
+                WHERE "organizationId"=$1 AND action='retention.purge'
+                ORDER BY "createdAt" DESC, id DESC LIMIT 5"#,
+            )
+            .bind(&u.org)
+            .fetch_all(&mut *tx)
+            .await?;
+            Ok((config, purge(tx, &u.org, true, Utc::now()).await?, history))
         })
     })
     .await?;
@@ -392,6 +404,15 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
             36500,
         ),
     ];
+    let limits = &preview.cutoffs;
+    let deadlines = [
+        ("Notifications", &limits.notifications_before),
+        ("Journal d’audit", &limits.audit_before),
+        ("Demandes archivées", &limits.archived_requests_before),
+        ("Messages internes", &limits.messages_before),
+        ("Demandes de compte décidées", &limits.account_requests_before),
+    ];
+    let local = |dt: DateTime<Utc>| dt.with_timezone(&u.zone).format("%d/%m/%Y %H:%M").to_string();
     let counts = json!(&preview.purged);
     Ok(pages::layout(
         "Rétention RGPD",
@@ -418,11 +439,35 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
                     }
                 }
                 p{(total(&preview.purged))(if total(&preview.purged)==1{" ligne concernée"}else{" lignes concernées"})" dans cette organisation."}
-                p{"Les données opérationnelles antérieures au "(pages::date_fr(&preview.cutoffs.operations_before_day))" sont concernées."}
+                h3{"Dates limites de suppression"}
+                p{"Seules les données antérieures à ces dates sont concernées. Heures affichées dans le fuseau "(u.zone.name())"."}
+                dl{
+                    @for (label, instant) in deadlines{
+                        @let dt=instant.parse::<DateTime<Utc>>().map_err(|_| Problem::internal())?;
+                        div{dt{(label)}dd{time datetime=(instant){(local(dt))}}}
+                    }
+                    div{dt{"Jours de travail"}dd{(pages::date_fr(&limits.operations_before_day))}}
+                }
                 form method="post" action="/admin/retention/purger"{
                     input type="hidden" name="organizationId" value=(u.org);
                     label{"Tapez PURGER pour confirmer la suppression définitive des données éligibles." input name="confirmation" pattern="PURGER" autocomplete="off" required;}
                     button{"Supprimer les données éligibles"}
+                }
+            }
+            @if !history.is_empty(){
+                section{
+                    h2{"Dernières purges"}
+                    ol{
+                        @for (at, data) in history{
+                            li{
+                                time datetime=(iso(at)){(local(at.and_utc()))}
+                                " · "
+                                @if let Some(n)=data.as_ref().and_then(purged_lines){
+                                    (n)(if n==1{" ligne supprimée"}else{" lignes supprimées"})
+                                }@else{"Nombre de lignes indisponible"}
+                            }
+                        }
+                    }
                 }
             }
         },
