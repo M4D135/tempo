@@ -263,7 +263,7 @@ main>.auth.signup h1{margin-top:0}
 .connected main .profile-heading p,.connected main .avatar .file-hint,#apparence>p{margin:0;font-size:.75rem;line-height:1rem}
 #apparence h3{letter-spacing:-.015em;margin:1rem 0 .125rem;font-size:.875rem;line-height:1.25rem;font-weight:600}
 #apparence .palettes{grid-template-columns:repeat(2,minmax(0,1fr));gap:.625rem;margin-top:.75rem}
-@media(min-width:40rem){#apparence .palettes:has(button[name=theme]){grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(min-width:40rem) and (max-width:63.999rem){#apparence .palettes:has(button[name=theme]){grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(min-width:64rem){#apparence .palettes{grid-template-columns:repeat(4,minmax(0,1fr))}}
 #apparence button[name=theme]{display:block;min-width:0;background:var(--paper);border:1px solid var(--edge);padding:.75rem;border-radius:1.125rem;overflow:hidden}
 #apparence button[name=theme]:hover{border-color:var(--accent);box-shadow:var(--card-shadow)}
