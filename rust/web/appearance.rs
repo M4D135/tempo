@@ -85,6 +85,20 @@ tokio::task_local! {pub(super) static STYLE:Style;}
 pub(super) fn current() -> Style {
     STYLE.try_with(|v| *v).unwrap_or(Style { color: "tempo", font: "geiste" })
 }
+fn font_description(key: &str) -> &'static str {
+    match key {
+        "geiste" => "Géométrique, équilibrée (défaut)",
+        "ronde" => "Douce et chaleureuse",
+        "serif" => "Avec empattements, élégante",
+        "mono" => "Chasse fixe, esprit terminal",
+        "sora" => "Moderne, légèrement condensée",
+        "grotesque" => "Sans-serif technique, caractère affirmé",
+        "lora" => "Serif contemporaine, lisible",
+        "jetbrains" => "Mono lisible, pensée pour l’interface",
+        _ => "",
+    }
+}
+
 pub(super) fn picker() -> Markup {
     let style = current();
     html! {
@@ -94,6 +108,7 @@ pub(super) fn picker() -> Markup {
             @for (id,title,items,selected) in [("theme","Couleurs",COLORS,style.color),("police","Police",FONTS,style.font)]{
                 h3{(title)}
                 @if id=="theme"{p{(COLORS.len())" ambiances, chacune en clair et en sombre — le bouton lune/soleil de la barre supérieure bascule entre les deux (sombre par défaut)."}}
+                @else{p{"La police s’applique à toute l’interface. Le bandeau LED conserve sa police d’affichage."}}
                 form.palettes method="post" action="/profil/apparence"{
                     @if id=="theme"{input type="hidden" name="police" value=(style.font);}
                     @else{input type="hidden" name="theme" value=(style.color);}
@@ -102,13 +117,17 @@ pub(super) fn picker() -> Markup {
                             @if id=="theme"{
                                 span.theme-label{span.swatch data-theme=(key) aria-hidden="true"{i{}i{}}span{(label)}}
                                 span.swatch.theme-bars data-theme=(key) aria-hidden="true"{i{}i{}i{}}
+                                @if *key==selected{small{"Actif"}}
+                            }@else{
+                                span.swatch data-font=(key) aria-hidden="true"{"Aa"}
+                                span{(label)}
+                                span.font-description{(font_description(key))}
                             }
-                            @else{span.swatch data-font=(key) aria-hidden="true"{"Aa"}(label)}
-                            @if *key==selected{small{"Actif"}}
                         }
                     }
                 }
             }
+            p.preference-note{"Vos choix sont mémorisés sur ce navigateur. Les couleurs gardent leur sens dans tous les thèmes. Le vert indique un succès, l’ambre une alerte et le corail une absence."}
         }
     }
 }
@@ -167,6 +186,17 @@ mod tests {
             }
         }
     }
+    #[test]
+    fn font_choices_include_their_preview_and_description() {
+        let html = picker().into_string();
+        assert_eq!(html.matches("class=\"font-description\"").count(), FONTS.len());
+        for &(key, _) in FONTS {
+            let description = font_description(key);
+            assert!(!description.is_empty() && html.contains(description));
+            assert!(html.contains(&format!("data-font=\"{key}\"")));
+        }
+    }
+
     #[test]
     fn preloaded_fonts_follow_the_selected_typeface() {
         let css = include_str!("appearance.css");

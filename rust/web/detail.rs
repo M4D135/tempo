@@ -488,7 +488,7 @@ async fn summary(c: &Config, u: &User, d: &Detail, review: bool, can_cancel: boo
                 dl{
                     div{dt{"Début"}dd{(home::short_date(period.start_date))(part(period.start_part))}}
                     div{dt{"Fin"}dd{(home::short_date(period.end_date))(part(period.end_part))}}
-                    div{dt{"Décompté"}dd{(days)}}
+                    div{dt{"Décompté"}dd.leave-days{(days)}}
                     @if let Some(person)=&d.backup_user{div{dt{"Relais"}dd{(person.first_name)}}}
                 }
             }
@@ -504,10 +504,10 @@ async fn summary(c: &Config, u: &User, d: &Detail, review: bool, can_cancel: boo
             @if review{
                 dl{
                     @if let Some(b)=balance{
-                        div{dt{"Solde disponible"}dd{(number(b.summary.available))" j"}}
-                        div{dt{"Dont réservé"}dd{(number(b.summary.reserved))" j"}}
+                        div{dt{"Solde disponible"}dd.leave-days{(number(b.summary.available))" j"}}
+                        div{dt{"Dont réservé"}dd.leave-days{(number(b.summary.reserved))" j"}}
                     }
-                    div{dt{"Demandé"}dd{(days)}}
+                    div{dt{"Demandé"}dd.leave-days{(days)}}
                 }
             }
         }

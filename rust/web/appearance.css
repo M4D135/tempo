@@ -5,17 +5,17 @@
 @font-face{font-family:'nunito';src:url('/fonts/nunito.woff2') format('woff2');font-style:normal;font-weight:100 900;font-display:swap}
 .swatch[data-font=ronde],html[data-font=ronde]{font-family:'nunito',system-ui,sans-serif}
 @font-face{font-family:'source-serif-4';src:url('/fonts/source-serif-4.woff2') format('woff2');font-style:normal;font-weight:100 900;font-display:swap}
-.swatch[data-font=serif],html[data-font=serif]{font-family:'source-serif-4',system-ui,sans-serif}
+.swatch[data-font=serif],html[data-font=serif]{font-family:'source-serif-4',serif}
 @font-face{font-family:'geist-mono';src:url('/fonts/geist-mono.woff2') format('woff2');font-style:normal;font-weight:100 900;font-display:swap}
-.swatch[data-font=mono],html[data-font=mono]{font-family:'geist-mono',system-ui,sans-serif}
+.swatch[data-font=mono],html[data-font=mono]{font-family:'geist-mono',monospace}
 @font-face{font-family:'sora';src:url('/fonts/sora.woff2') format('woff2');font-style:normal;font-weight:100 900;font-display:swap}
 .swatch[data-font=sora],html[data-font=sora]{font-family:'sora',system-ui,sans-serif}
 @font-face{font-family:'space-grotesk';src:url('/fonts/space-grotesk.woff2') format('woff2');font-style:normal;font-weight:100 900;font-display:swap}
 .swatch[data-font=grotesque],html[data-font=grotesque]{font-family:'space-grotesk',system-ui,sans-serif}
 @font-face{font-family:'lora';src:url('/fonts/lora.woff2') format('woff2');font-style:normal;font-weight:100 900;font-display:swap}
-.swatch[data-font=lora],html[data-font=lora]{font-family:'lora',system-ui,sans-serif}
+.swatch[data-font=lora],html[data-font=lora]{font-family:'lora',serif}
 @font-face{font-family:'jetbrains-mono';src:url('/fonts/jetbrains-mono.woff2') format('woff2');font-style:normal;font-weight:100 900;font-display:swap}
-.swatch[data-font=jetbrains],html[data-font=jetbrains]{font-family:'jetbrains-mono',system-ui,sans-serif}
+.swatch[data-font=jetbrains],html[data-font=jetbrains]{font-family:'jetbrains-mono',monospace}
 @font-face{font-family:'doto';src:url('/fonts/doto.woff2') format('woff2');font-style:normal;font-weight:100 900;font-display:swap}
 .swatch[data-theme=tempo],html[data-theme=tempo]{--accent:light-dark(#41449f,#a3a5f1);--ink:light-dark(#16181d,#eceef4);--bg:light-dark(#f4f5f9,#0e0f14);--paper:light-dark(#ffffff,#171922);--muted:light-dark(#5c6270,#a3a9b8);--faint:light-dark(#656b7a,#8a90a0);--edge:light-dark(#e4e7ee,#262a36);--soft:light-dark(#eeeffc,#24263f);--sunken:light-dark(#eef0f6,#0a0b0f);--button:light-dark(#5457d6,#8385f0);--on-button:light-dark(#ffffff,#0e0f14);--danger:light-dark(#c13129,#f27b72);--on-danger:light-dark(#ffffff,#0e0f14);--coral:light-dark(#b93324,#e86a5e);--on-coral:light-dark(#ffffff,#0e0f14);--warning:light-dark(#8a5c00,#e5b04a);--warning-soft:light-dark(#fdf3dd,#33270f);}
 .swatch[data-theme=ocean],html[data-theme=ocean]{--accent:light-dark(#0e586e,#8edeec);--ink:light-dark(#0f1720,#e9f2f5);--bg:light-dark(#f2f6f8,#0b1216);--paper:light-dark(#ffffff,#121d23);--muted:light-dark(#52616b,#9db3bc);--faint:light-dark(#5b6a74,#8499a3);--edge:light-dark(#d8e4e9,#1f3138);--soft:light-dark(#e0f5f9,#0e2b33);--sunken:light-dark(#e8eff3,#080e11);--button:light-dark(#0e7490,#67d5e8);--on-button:light-dark(#ffffff,#0e0f14);--danger:light-dark(#c13129,#f27b72);--on-danger:light-dark(#ffffff,#0e0f14);--coral:light-dark(#b93324,#e86a5e);--on-coral:light-dark(#ffffff,#0e0f14);--warning:light-dark(#8a5c00,#e5b04a);--warning-soft:light-dark(#fdf3dd,#33270f);}

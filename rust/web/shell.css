@@ -263,14 +263,21 @@ main>.auth.signup h1{margin-top:0}
 .connected main .profile-heading p,.connected main .avatar .file-hint,#apparence>p{margin:0;font-size:.75rem;line-height:1rem}
 #apparence h3{letter-spacing:-.015em;margin:1rem 0 .125rem;font-size:.875rem;line-height:1.25rem;font-weight:600}
 #apparence .palettes{grid-template-columns:repeat(2,minmax(0,1fr));gap:.625rem;margin-top:.75rem}
-@media(min-width:40rem){#apparence .palettes{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(min-width:40rem){#apparence .palettes:has(button[name=theme]){grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(min-width:64rem){#apparence .palettes{grid-template-columns:repeat(4,minmax(0,1fr))}}
 #apparence button[name=theme]{display:block;min-width:0;background:var(--paper);border:1px solid var(--edge);padding:.75rem;border-radius:1.125rem;overflow:hidden}
 #apparence button[name=theme]:hover{border-color:var(--accent);box-shadow:var(--card-shadow)}
 #apparence button[name=theme][aria-pressed=true]{background:transparent;border-color:color-mix(in oklab,var(--button) 60%,transparent);box-shadow:var(--pop-shadow)}
-#apparence button[name=theme] small{display:inline-flex;align-items:center;top:.5rem;right:.5rem;height:1.25rem;text-transform:none;font-weight:700}
+#apparence button[name=theme] small{padding:0 .375rem;line-height:1.5;display:inline-flex;align-items:center;top:.5rem;right:.5rem;height:1.25rem;text-transform:none;font-weight:700}
 #apparence button{position:relative;font-size:.75rem;gap:.375rem;min-height:4rem;padding:.625rem}
 #apparence button small{position:absolute;top:.25rem;right:.25rem;background:var(--button);color:var(--on-button);padding:.125rem .375rem;border-radius:1rem}
+#apparence .palettes+h3{margin-top:1.25rem}
+#apparence button[name=police]{display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:0;min-width:0;min-height:0;padding:.875rem;border-radius:1.125rem;background:var(--paper);font-size:.875rem;line-height:1.25rem;font-weight:500;overflow-wrap:anywhere}
+#apparence button[name=police]:hover{box-shadow:var(--card-shadow)}
+#apparence button[name=police][aria-pressed=true]{background:color-mix(in oklab,var(--soft) 40%,transparent);border-color:color-mix(in oklab,var(--button) 60%,transparent);box-shadow:var(--card-shadow)}
+#apparence .swatch[data-font]{font-size:1.125rem;font-weight:600;line-height:1.25;margin-bottom:.375rem}
+#apparence .font-description{font-size:.75rem;line-height:1rem;font-weight:400;color:var(--muted)}
+#apparence>p.preference-note{margin-top:1.25rem;padding:1rem;border-radius:1.125rem;background:var(--paper);border:1px solid var(--edge);color:var(--muted);line-height:1.625}
 #profil-apparence .avatar,#profil-apparence .avatar form{margin:0}
 #profil-apparence .avatar summary{display:none}
 .avatar .studio .glyph,.avatar-upload .glyph,.emoji-search .glyph{width:1rem;height:1rem}
@@ -632,7 +639,8 @@ a.back,.leave-impact h2{display:inline-flex;align-items:center;gap:.45rem;color:
 .leave-note span,.leave-card dt{line-height:1rem;margin-bottom:0}
 .leave-note span{margin-bottom:.25rem}
 .leave-card dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(7rem,1fr));gap:.75rem;border-top:1px solid var(--edge);padding-top:1rem}
-.leave-card dd{font-weight:500;font-variant-numeric:tabular-nums}
+.leave-card dd{font-weight:500}
+.leave-card dd.leave-days{font-variant-numeric:tabular-nums}
 @media(min-width:40rem){.leave-card dl{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .handover-heading{display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap}
 .connected main .handover-heading h2{margin:0;font-size:1rem;line-height:1.5rem}
@@ -1466,6 +1474,9 @@ main>.mail-decision.confirm form+p{font-size:.75rem;line-height:1rem;margin-top:
 }
 .planning-frame .cal:not(.compact,.wide){table-layout:fixed;width:0;border-collapse:collapse}
 .planning-frame .day-column{width:3.5rem}
+/* Sept jours se partagent la largeur restante. Sous 3,5 rem par jour, le cadre défile. */
+.planning-frame .cal.short-week:not(.compact,.wide){width:100%;min-width:36.5rem}
+.planning-frame .cal.short-week:not(.compact,.wide) .day-column{width:auto}
 .planning-frame .cal thead th:first-child{font-weight:700;box-shadow:none}
 .planning-frame .cal:not(.compact,.wide) thead th:not(:first-child){height:2.578125rem;border-top:0;position:relative}
 .planning-frame .cal.with-markers:not(.compact,.wide) thead th:not(:first-child){height:4.15rem;padding-inline:.25rem}
@@ -1645,6 +1656,7 @@ main>.mail-decision.confirm form+p{font-size:.75rem;line-height:1rem;margin-top:
   .planning-frame .cal:is(.compact,.wide) th:first-child{width:8rem;min-width:8rem;max-width:8rem}
 }
 @media(max-width:39.999rem){
+  .planning-frame .cal.short-week:not(.compact,.wide){min-width:31.5rem}
   .planning-frame .cal:not(.compact,.wide) th:first-child{width:7rem;min-width:7rem;max-width:7rem;padding-inline:.5rem}
 }
 #excel-comparison .record h2{display:flex;align-items:center;gap:.75rem}
