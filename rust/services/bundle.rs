@@ -199,7 +199,9 @@ fn assemble(root: &Path, data: &Value, tool: &Path, guide: Option<&Path>) -> Res
     if &header[..6] != b"\x7fELF\x02\x01" || header[18..] != [62, 0] {
         return Err("Binaire tempo Linux amd64 requis. Utilisez --outil.");
     }
-    copy(tool, &root.join("tempo"))?;
+    if tool != root.join("tempo") {
+        copy(tool, &root.join("tempo"))?;
+    }
     fs::set_permissions(root.join("tempo"), fs::Permissions::from_mode(0o755)).map_err(|_| IO)?;
     let common = templates::model(false, pg)?;
     let mut production = templates::model(true, pg)?;
@@ -273,6 +275,39 @@ pub(super) fn check(root: &Path) -> Result<()> {
         }
     }
     Ok(())
+}
+/// Variante pour les ateliers qui exportent directement les deux images.
+/// Le paquet Linux vérifié fournit le binaire et les références attendues.
+pub(super) fn from_images(args: &[String]) -> Result<()> {
+    let [package, input, output, flag, pdf] = args else { return Err(INVALID) };
+    if flag != "--guide" {
+        return Err(INVALID);
+    }
+    let (manifest, tool) = crate::linux::service_source(Path::new(package))?;
+    let input = Path::new(input);
+    let expected = fs::read_to_string(input.join("SHA256SUMS")).map_err(|_| IO)?;
+    let hashes = sums(&expected)?;
+    if hashes.len() != 2 {
+        return Err(INVALID);
+    }
+    let root = Path::new(output);
+    site::create(root)?;
+    fs::create_dir(root.join("images")).map_err(|_| IO)?;
+    let mut data = json!({"source":manifest["sourceSha"],"architecture":"linux/amd64","images":{}});
+    for name in ["app", "postgres"] {
+        let reference = crate::linux::image_reference(&manifest, name)?;
+        let file = format!("{name}.tar.gz");
+        let target = root.join("images").join(&file);
+        copy(&input.join(&file), &target)?;
+        data["images"][name] = oci::inspect(&target, name, &reference, hashes.get(file.as_str()).ok_or(INVALID)?)?;
+        if name == "app" {
+            oci::check_executable(&target, &tool)?;
+        }
+    }
+    write(&root.join("tempo"), &tool)?;
+    assemble(root, &data, &root.join("tempo"), Some(Path::new(pdf)))?;
+    check(root)?;
+    archive(root)
 }
 pub(super) fn build(args: &[String]) -> Result<()> {
     let [installer, sum, output, rest @ ..] = args else { return Err("Installateur, empreinte et dossier attendus.") };

@@ -48,7 +48,7 @@ fn checksum(root: &Path) -> Result<String> {
     }
     Ok(list)
 }
-fn reference(m: &Value, key: &str) -> Result<String> {
+pub(crate) fn reference(m: &Value, key: &str) -> Result<String> {
     if key == "app" {
         let sha =
             m["sourceSha"].as_str().filter(|s| s.len() == 40 && s.bytes().all(|c| c.is_ascii_hexdigit())).ok_or(BAD)?;

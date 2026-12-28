@@ -1,16 +1,30 @@
 # Tempo par services
 
-Cet outillage réutilise les images du kit Linux hors ligne amd64. Il sépare le web, les migrations, le premier démarrage et les traitements. La plateforme fournit le frontal HTTPS, la persistance, le coffre et les sauvegardes. Une image PostgreSQL autonome est aussi incluse pour Compose.
+Ce pack Linux amd64 est produit à partir de deux exports Docker ou du kit Linux hors ligne. Il sépare le web, les migrations, le premier démarrage et les traitements. La plateforme fournit le frontal HTTPS, la persistance, le coffre et les sauvegardes. Une image PostgreSQL autonome est aussi incluse pour Compose.
 
 Le [mode opératoire](LISEZ-MOI.md) et la [fiche de recette](RECETTE.md) accompagnent la livraison. Le profil de production suffit. Les sites de test utilisent des identités locales et des ressources indépendantes. Ne pas pointer ces modèles vers une installation existante à identités partagées.
 
 ## Déployer sur Proxmox VE
 
-[Télécharger le pack et son empreinte](https://github.com/M4D135/tempo/releases/tag/services-20261215) · [Guide PDF, page 10](../../docs/deployment/services/Tempo-guide-administration.pdf) · [Résultats de la recette sous Linux](../../docs/deployment/services/RECETTE-LINUX.md).
+Utiliser l’archive `Tempo-services-amd64.tar.gz`, son empreinte et le [guide PDF](../../docs/deployment/services/Tempo-guide-administration.pdf) de la même livraison. La recette du 15 décembre documente l’ancien pack.
 
 L’équipe infrastructure peut installer le projet sur sa VM Linux amd64 mutualisée avec Docker Compose, ou fournir un espace Kubernetes. L’équipe applicative utilise l’URL du site sans accès à la VM. Si la plateforme fournit uniquement des conteneurs LXC, préciser d’abord le moteur disponible et les règles de montage et de sauvegarde. Aucun modèle de conteneur LXC ou de VM Proxmox n’est fourni.
 
-## Fabriquer une livraison
+## Fabriquer depuis les exports Docker
+
+Partir du [paquet Linux](../../docs/deployment/linux/README.md) amd64, accompagné de son fichier `.sha256`. Exporter les images avec Docker au format OCI contenant `index.json` et `manifest.json`. Le tag applicatif est `tempo-bundle/app:` suivi des 12 premiers caractères du commit. Le tag PostgreSQL est `tempo-pinned/postgres:` suivi des 64 caractères du digest du verrou. La dernière couche applicative doit installer le même exécutable Rust dans `/app/tempo` que le paquet Linux.
+
+Dans un répertoire neuf `images`, placer les deux exports compressés, obtenus avec `docker save --platform linux/amd64` et gzip. Vérifier la provenance des images et les sommes avant la fabrication.
+
+```sh
+(cd images && sha256sum app.tar.gz postgres.tar.gz > SHA256SUMS)
+tempo services build-images "$ARCHIVE_LINUX" images "$DESTINATION/Tempo-services" --guide "$GUIDE"
+tempo services test-pack "$DESTINATION/Tempo-services"
+```
+
+L’outil dérive les deux références du paquet et contrôle les octets du binaire dans l’image. Il produit le dossier, l’archive `Tempo-services-amd64.tar.gz` et sa somme.
+
+## Fabriquer depuis le kit hors ligne
 
 Compiler le binaire Rust avec `cargo build --locked --release --bin tempo`. Le pack embarque le binaire Linux amd64. Sur une autre architecture, fournir ce binaire avec `--outil CHEMIN`. Préparer l’installateur hors ligne de la version, sa somme SHA-256 indépendante et le guide PDF correspondant. Depuis la racine du dépôt, définir INSTALLATEUR, EMPREINTE, GUIDE et DESTINATION sur le poste de fabrication. Choisir un répertoire de travail neuf et vide.
 

@@ -15,6 +15,8 @@ mod instance;
 pub use cluster::{init_cluster, migrate_cluster};
 pub(crate) use instance::offline::payload as offline_payload;
 mod package;
+pub(crate) use instance::offline::reference as image_reference;
+pub(crate) use package::service_source;
 mod relay;
 mod release;
 #[path = "source.rs"]

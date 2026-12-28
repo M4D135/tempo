@@ -14,6 +14,7 @@ Sur un poste d’administration disposant du client du moteur retenu, sous Linux
 
 ```sh
 sha256sum -c SHA256SUMS
+./tempo services test-pack .
 docker load -i images/app.tar.gz
 docker image inspect tempo-bundle/app:be430f5628a2 --format '{{.Id}} {{.Os}}/{{.Architecture}}'
 ```

@@ -2,6 +2,15 @@
 
 Tempo gère les congés, les soldes, les horaires et le pointage d’équipes. L’application se compile avec Cargo. Le binaire sert les pages, les API et les fichiers publics. Il exécute aussi les migrations, les tâches et les commandes d’administration.
 
+## Choisir une installation
+
+| Infrastructure | Livraison | Première vérification |
+| --- | --- | --- |
+| Machine Linux dédiée, installation connectée | [Lanceur autonome `.sh`](docs/deployment/linux/INSTALLATION.md) | Vérifier le SHA-256 puis lancer `--verify-bundle` |
+| Conteneurs gérés séparément sur Linux amd64 | [Archive des services](deploy/services/README.md) et [guide PDF](docs/deployment/services/Tempo-guide-administration.pdf) | Vérifier les sommes puis lancer `./tempo services test-pack .` |
+
+Le lanceur embarque le paquet source et l’outil Rust. La construction des images nécessite un accès réseau. Le pack par services inclut les images de l’application et de PostgreSQL, et fonctionne avec Compose ou Kubernetes. Pour mettre à jour un site existant, conserver ses volumes et ses secrets, tester la restauration et examiner les migrations avant de changer de version.
+
 ## Prise en main
 
 Prévoir Rust stable avec l’édition 2024, la cible WebAssembly, un compilateur C et PostgreSQL. La version utilisée pour la recette est Rust 1.96.1. La compilation intègre le module du navigateur, les styles, les polices, les guides et les migrations SQL.

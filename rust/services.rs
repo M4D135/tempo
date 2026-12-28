@@ -28,6 +28,7 @@ pub async fn execute(args: &[String]) -> Result<()> {
     match args {
         [cmd, opts @ ..] if cmd == "guide" => guide::write(opts),
         [cmd, opts @ ..] if cmd == "build" => bundle::build(opts),
+        [cmd, opts @ ..] if cmd == "build-images" => bundle::from_images(opts),
         [cmd, path] if cmd == "test-pack" => bundle::check(std::path::Path::new(path)),
         [cmd] if cmd == "code" => code::fingerprint(),
         [cmd, opts @ ..] if cmd == "configure" => site::configure(opts),

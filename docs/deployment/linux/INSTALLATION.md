@@ -1,5 +1,18 @@
 # Installer et entretenir Tempo sur Linux
 
+## Vérifier le fichier .sh
+
+Sur la machine Linux cible, placer le fichier reçu et sa somme dans un dossier neuf. Dans les commandes suivantes, remplacer NOM par le nom complet du fichier, extension comprise. Comparer d’abord le SHA-256 avec la valeur reçue par un canal indépendant.
+
+```console
+sha256sum -c NOM.sha256
+sh ./NOM --verify-bundle
+sh ./NOM --bundle-info
+sh ./NOM --extract-to ./inspection
+```
+
+Utiliser le fichier local intact. Un copier-coller, une conversion de fins de ligne ou une lecture par l’entrée standard endommagerait la partie binaire. Prévoir les utilitaires GNU usuels, un répertoire `/tmp` autorisant l’exécution et de l’espace pour la décompression. Si `/tmp` est monté avec `noexec`, utiliser le lanceur ELF avec un répertoire temporaire privé adapté. Le lancement de `sh ./NOM --assistant` est réservé à la fenêtre d’installation. Le lanceur connecté requiert le réseau pour construire et charger les images. Pour un site déconnecté, suivre le [parcours hors ligne](HORS-LIGNE.md).
+
 ## Préparer l’installation
 
 Définir avec l’équipe infrastructure la machine, l’architecture, l’adresse d’accès, les ports, les réseaux admis, le stockage privé et la destination des sauvegardes. Une installation effective modifie l’hôte et peut publier des services. L’exécuter uniquement dans la fenêtre validée par l’exploitant.

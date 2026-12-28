@@ -28,7 +28,7 @@
           ],
           [
             "Image Tempo",
-            "Une image pour le serveur, la migration, l’assistant initial et les dix traitements métier. Aucun dépôt de sources à cloner."
+            "Le même binaire Rust sert le web, applique les migrations et exécute les dix traitements. Neuf sont automatisés, la recharge reste à activer."
           ],
           [
             "Image PostgreSQL",
@@ -136,7 +136,7 @@
       {
         "type": "notice",
         "title": "Critère de passage",
-        "text": "Tous les fichiers sont marqués OK. Comparer ensuite les images à images.json. Arrêter la procédure en cas de différence. Les deux archives d’images sont des exports Docker compressés prêts à importer.",
+        "text": "Après les sommes, exécuter <b>./tempo services test-pack .</b> sous Linux amd64. Comparer les images importées à images.json. Arrêter la procédure au premier écart.",
         "ok": true
       },
       {
@@ -515,7 +515,7 @@
           [
             "Programmes de recharge",
             "recharge",
-            "Chaque jour à 01 h 45"
+            "01 h 45 si activée"
           ],
           [
             "Traitement des départs",
@@ -551,7 +551,7 @@
       },
       {
         "type": "text",
-        "text": "Attendre dix CronJobs actifs. Le champ timeZone est stable depuis Kubernetes 1.27. Le modèle interdit le chevauchement d’un même CronJob et borne les retards de départ à trois minutes pour les tâches fréquentes ou une heure pour les autres.",
+        "text": "Vérifier neuf CronJobs actifs et tempo-recharge suspendu. Pour activer la recharge, mettre spec.suspend à false sur cette seule tâche. Conserver le fuseau Europe/Paris.",
         "size": 10.2
       },
       {
@@ -564,7 +564,7 @@
       },
       {
         "type": "text",
-        "text": "Attendre un service planificateur et dix tâches annoncées. Il lit le calendrier de Tempo et ne rejoue pas automatiquement les créneaux manqués après une interruption. Un ordonnanceur tiers peut utiliser site/taches.tsv à la place du planificateur.",
+        "text": "Attendre neuf tâches automatiques. TEMPO_SCHEDULER_RECHARGE_ENABLED vaut 0 par défaut. Pour activer la recharge, passer à 1 et recréer le planificateur. Ne pas doubler les exécutions avec un autre ordonnanceur.",
         "size": 10.2
       },
       {

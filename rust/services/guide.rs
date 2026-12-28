@@ -165,6 +165,8 @@ mod tests {
     fn ten_sections_complete_and_free_of_old_commands() {
         let pages: Vec<super::Page> = serde_json::from_str(super::DOC).unwrap();
         assert_eq!(pages.len(), 10);
+        assert!(super::DOC.contains("neuf CronJobs actifs") && super::DOC.contains("tempo-recharge suspendu"));
+        assert!(super::DOC.contains("TEMPO_SCHEDULER_RECHARGE_ENABLED vaut 0"));
         assert!(pages.iter().all(|p| !p.title.is_empty() && p.blocks.len() >= 7));
         assert!(![".py", "python3", "NEXT_SERVER_ACTIONS", "site/outils"].into_iter().any(|k| super::DOC.contains(k)));
     }

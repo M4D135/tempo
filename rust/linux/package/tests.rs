@@ -78,3 +78,18 @@ fn no_partial_publication_or_replacement() {
     assert!(unpack(&data, &dest).is_err());
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn shell_preserves_binary_and_rejects_bad_architecture() {
+    let payload = b"\0\xff\nexit 0\n";
+    for (arch, machine) in [("amd64", "x86_64"), ("arm64", "aarch64")] {
+        let file = shell_launcher(payload, arch).unwrap();
+        let header = std::str::from_utf8(file.strip_suffix(&payload[..]).unwrap()).unwrap();
+        assert!(header.starts_with("#!/bin/sh\n"));
+        assert!(header.contains(&format!("Linux-{machine}")));
+        assert!(header.contains(&format!("tail -n +{} ", header.lines().count() + 1)));
+        assert!(header.contains(&digest(payload)));
+        assert!(header.ends_with("\"$dir/tempo\" \"$@\"\nexit 0\n"));
+    }
+    assert!(shell_launcher(payload, "ppc").is_err());
+}

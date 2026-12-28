@@ -205,7 +205,9 @@ fn build(revision: &str, tool: &Path, out: &Path) -> Result<String> {
 }
 pub(super) fn run(args: &[String]) -> Result<String> {
     match args {
-        [op, file, tool, out] if op == "installer" => installer(Path::new(file), Path::new(tool), Path::new(out)),
+        [op, file, tool, out] if matches!(op.as_str(), "installer" | "installer-sh") => {
+            installer(Path::new(file), Path::new(tool), Path::new(out), op == "installer-sh")
+        }
         [op, file] if op == "verify" => Ok(format!("{}\n", validated(&load(Path::new(file))?)?.1)),
         [op, file, dir] if op == "extract" => Ok(format!("{}\n", unpack(&load(Path::new(file))?, Path::new(dir))?)),
         [op, file, rest @ ..] if op == "inspect-installer" => {
@@ -298,7 +300,51 @@ fn embedded(path: &Path) -> Result<Option<Vec<u8>>> {
     }
     Ok(Some(data))
 }
-fn installer(path: &Path, tool: &Path, out: &Path) -> Result<String> {
+// La partie POSIX ne gère que le transport. Le binaire vérifie à nouveau
+// son paquet avant de traiter la ligne de commande et conserve le terminal.
+fn shell_launcher(binary: &[u8], arch: &str) -> Result<Vec<u8>> {
+    let machine = match arch {
+        "amd64" => "x86_64",
+        "arm64" => "aarch64",
+        _ => return Err(ELF),
+    };
+    let sum = digest(binary);
+    let header = format!(
+        r#"#!/bin/sh
+set -eu
+umask 077
+PATH=/usr/bin:/bin
+export PATH
+[ "$(uname -s)-$(uname -m)" = "Linux-{machine}" ] || {{
+  echo 'Ce lanceur nécessite Linux {machine}.' >&2
+  exit 2
+}}
+dir=$(mktemp -d /tmp/tempo.XXXXXXXXXX)
+trap 'rm -f "$dir/tempo"; rmdir "$dir"' EXIT
+trap 'exit 1' HUP INT TERM
+tail -n +@START@ -- "$0" > "$dir/tempo"
+printf '%s  %s\n' '{sum}' "$dir/tempo" | sha256sum --check --status - || {{
+  echo 'Lanceur TEMPO incomplet ou modifié.' >&2
+  exit 1
+}}
+chmod 700 "$dir/tempo"
+"$dir/tempo" "$@"
+exit 0
+"#
+    );
+    let mut out = header.replace("@START@", &(header.lines().count() + 1).to_string()).into_bytes();
+    out.extend_from_slice(binary);
+    Ok(out)
+}
+
+pub(crate) fn service_source(path: &Path) -> Result<(Value, Vec<u8>)> {
+    let (mut files, m) = validated(&load(path)?)?;
+    if m["architecture"] != "amd64" {
+        return Err(ELF);
+    }
+    Ok((m, files.remove("tempo").ok_or(BAD)?))
+}
+fn installer(path: &Path, tool: &Path, out: &Path, shell: bool) -> Result<String> {
     let data = load(path)?;
     let (_, v) = validated(&data)?;
     let (sha, time, files) = sources(v["sourceSha"].as_str().ok_or(BAD)?)?;
@@ -307,7 +353,13 @@ fn installer(path: &Path, tool: &Path, out: &Path) -> Result<String> {
     if data != rebuilt {
         return Err(BAD);
     }
-    output(out, &format!("tempo-installer-{version}"), &launcher(&tool, &data), 0o755)
+    let exe = launcher(&tool, &data);
+    if shell {
+        let arch = v["architecture"].as_str().ok_or(ELF)?;
+        output(out, &format!("tempo-installer-{version}-{arch}.sh"), &shell_launcher(&exe, arch)?, 0o755)
+    } else {
+        output(out, &format!("tempo-installer-{version}"), &exe, 0o755)
+    }
 }
 pub(super) fn start(path: &Path, args: &[String]) -> Result<bool> {
     let Some(data) = embedded(path)? else { return Ok(false) };

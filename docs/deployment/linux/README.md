@@ -17,11 +17,14 @@ Dans les commandes ci-dessous, les noms en majuscules désignent les chemins cho
 tempo linux source
 tempo linux package build REVISION EXECUTABLE_LINUX SORTIE
 tempo linux package verify ARCHIVE
+tempo linux package installer-sh ARCHIVE EXECUTABLE_LINUX SORTIE
 tempo linux package installer ARCHIVE EXECUTABLE_LINUX SORTIE
 tempo linux package inspect-installer LANCEUR --verify
 tempo linux package inspect-installer LANCEUR --extract CONTROLE
 tempo linux release verify CONTROLE
 ```
+
+`installer-sh` produit le fichier `tempo-installer-linux-…-amd64.sh` ou son équivalent arm64 avec un fichier `.sha256`. Le script POSIX contrôle la plateforme, extrait l’exécutable dans un dossier privé temporaire, vérifie ses octets et lui transmet les arguments. Le même programme Rust gère les deux formats. `installer` produit directement le fichier ELF pour les sites qui le préfèrent. La commande `inspect-installer` s’applique au fichier ELF. Vérifier le script sur sa cible avec `--verify-bundle`.
 
 Le contrôle recalcule les empreintes des fichiers, vérifie les chemins, l’architecture, le lanceur et les références d’images. La somme jointe détecte une modification du fichier. Pour vérifier la provenance, obtenir la révision et les sommes attendues par un canal de confiance distinct. Conserver la version antérieure, son reçu et les sauvegardes nécessaires au retour arrière.
 

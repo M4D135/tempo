@@ -140,3 +140,73 @@ pub(crate) fn inspect_arch(path: &Path, name: &str, reference: &str, sum: &str, 
         json!({"ref":reference,"archive":format!("images/{name}.tar.gz"),"sha256":sum,"config_digest":config,"manifest_digest":manifest}),
     )
 }
+
+// L'export direct doit terminer par la couche qui installe /app/tempo.
+// Vérifier aussi ses octets, un même tag pouvant désigner deux compilations.
+pub(super) fn check_executable(path: &Path, executable: &[u8]) -> Result<()> {
+    let catalog = Catalog::read(path)?;
+    let last = catalog.get("manifest.json")?[0]["Layers"]
+        .as_array()
+        .and_then(|a| a.last())
+        .and_then(Value::as_str)
+        .ok_or(BAD)?;
+    let file = regular(path).map_err(|_| BAD)?;
+    let mut image = tar::Archive::new(MultiGzDecoder::new(file).take(MAX));
+    for part in image.entries().map_err(|_| BAD)? {
+        let part = part.map_err(|_| BAD)?;
+        if part.path().map_err(|_| BAD)?.as_ref() != Path::new(last) {
+            continue;
+        }
+        use std::io::BufRead;
+        let mut layer = io::BufReader::new(part);
+        return if layer.fill_buf().map_err(|_| BAD)?.starts_with(&[0x1f, 0x8b]) {
+            executable_in(MultiGzDecoder::new(layer), executable)
+        } else {
+            executable_in(layer, executable)
+        };
+    }
+    Err(BAD)
+}
+
+fn executable_in(reader: impl Read, executable: &[u8]) -> Result<()> {
+    let mut layer = tar::Archive::new(reader.take(MAX));
+    let mut found = false;
+    for entry in layer.entries().map_err(|_| BAD)? {
+        let mut entry = entry.map_err(|_| BAD)?;
+        let path = entry.path().map_err(|_| BAD)?;
+        let path = path.strip_prefix(".").unwrap_or(&path);
+        if path != Path::new("app/tempo") {
+            continue;
+        }
+        if found
+            || !entry.header().entry_type().is_file()
+            || entry.size() != executable.len() as u64
+            || entry.header().mode().map_err(|_| BAD)? & 0o111 == 0
+        {
+            return Err(BAD);
+        }
+        let mut hash = Sha256::new();
+        io::copy(&mut entry, &mut hash).map_err(|_| BAD)?;
+        if hash.finalize() != Sha256::digest(executable) {
+            return Err(BAD);
+        }
+        found = true;
+    }
+    found.then_some(()).ok_or(BAD)
+}
+
+#[test]
+fn matching_executable_required_in_last_layer() {
+    let layer = |name: &str| {
+        let mut t = tar::Builder::new(vec![]);
+        let mut h = tar::Header::new_ustar();
+        h.set_mode(0o555);
+        h.set_size(4);
+        h.set_cksum();
+        t.append_data(&mut h, name, &b"rust"[..]).unwrap();
+        t.into_inner().unwrap()
+    };
+    executable_in(&layer("app/tempo")[..], b"rust").unwrap();
+    assert!(executable_in(&layer("app/tempo")[..], b"fake").is_err());
+    assert!(executable_in(&layer("app/old")[..], b"rust").is_err());
+}
