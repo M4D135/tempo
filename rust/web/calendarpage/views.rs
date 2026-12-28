@@ -283,12 +283,14 @@ fn table(v: &View, links: &[String]) -> Result<Markup> {
         }
     }
     div.scroll tabindex="0" role="region" aria-label="Planning des équipes"{
-    table.cal.compact[compact].wide[wide].per-day[per_day].six-months[v.base.choice.period==CalendarPeriod::Semestre].annual[yearly].with-markers[marked_days].short-week[v.data.days.len()==7] {
-    caption.visually-hidden{
-        @if compact{"Présences par personne et par jour. Gauche = matin, droite = après-midi."}
-        @else if per_day{"Présences par personne et par jour. Chaque case est coupée en deux : matin en haut, après-midi en bas. Les hachures signalent une demande "(PENDING_LEAVE_LABEL)"."}
-        @else if yearly{"Absences par personne et par semaine : plus la case est foncée, plus la semaine compte d’absences ; les hachures signalent une demande "(PENDING_LEAVE_LABEL)"."}
-        @else{"Présences par personne, jour, matin et après-midi. "(PENDING_LEAVE_LABEL)" : repère NV."}
+    table.cal.compact[compact].wide[wide].per-day[per_day].six-months[v.base.choice.period==CalendarPeriod::Semestre].annual[yearly].with-markers[marked_days].short-week[v.data.days.len()==7]
+        aria-label=[compact.then_some("Présences par personne et par jour. Gauche = matin, droite = après-midi.")]{
+    @if !compact{
+        caption.visually-hidden{
+            @if per_day{"Présences par personne et par jour. Chaque case est coupée en deux : matin en haut, après-midi en bas. Les hachures signalent une demande "(PENDING_LEAVE_LABEL)"."}
+            @else if yearly{"Absences par personne et par semaine : plus la case est foncée, plus la semaine compte d’absences ; les hachures signalent une demande "(PENDING_LEAVE_LABEL)"."}
+            @else{"Présences par personne, jour, matin et après-midi. "(PENDING_LEAVE_LABEL)" : repère NV."}
+        }
     }
     @if !compact && !wide || per_day{
         colgroup{col;@for (a,_,_,_) in &columns{

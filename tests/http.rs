@@ -3476,7 +3476,11 @@ async fn calendar_displays_markers_and_privacy() {
             if matches!(display, "planning" | "compact") {
                 let daily = matches!(period, "trimestre" | "semestre") || (display == "compact" && period == "annee");
                 let weekly = display == "planning" && period == "annee";
-                assert!(r.body.contains(r#"<caption class="visually-hidden">"#));
+                if display == "compact" {
+                    assert!(r.body.contains(r#"aria-label="Présences par personne et par jour. Gauche = matin"#));
+                } else {
+                    assert!(r.body.contains(r#"<caption class="visually-hidden">"#));
+                }
                 assert!(r.body.contains("la personne reste comptée présente"));
                 assert_eq!(r.body.contains("Haut = matin, bas = après-midi"), daily && display == "planning");
                 assert_eq!(r.body.contains("Gauche = matin, droite = après-midi"), display == "compact");
