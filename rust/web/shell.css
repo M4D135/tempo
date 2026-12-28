@@ -2746,14 +2746,17 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 #celebrations .season-density-option input:focus-visible+span{outline:2px solid var(--accent);outline-offset:-2px}
 #celebrations .birthday{grid-column:1/-1}
 .type-settings{margin-top:2rem;align-items:start;gap:1rem}
+.type-choices{display:grid;gap:1rem;grid-template-columns:minmax(0,1fr)}
+.type-choices .type-list>label{overflow-wrap:anywhere}
+.type-choices .type-list>label svg{flex:none}
 .connected main .type-catalog p,.type-catalog details{font-size:.75rem;line-height:1.625;margin:0 0 .5rem}
-.connected .type-catalog button.secondary{display:flex;align-items:center;justify-content:center;gap:.5rem;width:100%;margin:0;font-size:.875rem;line-height:1.25rem;padding:0 1rem;white-space:normal;height:auto;min-height:2.5rem;border:0;color:var(--muted);background:transparent;box-shadow:none}
+.connected .type-catalog button.secondary{display:flex;align-items:center;justify-content:center;gap:.5rem;width:100%;margin:0;font-size:.875rem;line-height:1.25rem;padding:.5rem .75rem;white-space:normal;height:auto;min-height:2.5rem}
 .connected .type-catalog{background:color-mix(in oklab,var(--sunken) 30%,transparent);padding:.75rem}
 .connected main .type-catalog details{margin-bottom:.75rem}
 .connected main .type-catalog summary{color:var(--muted);cursor:pointer;list-style:none;font:inherit}
 .connected main .type-catalog summary::-webkit-details-marker{display:none}
 .connected main .type-catalog summary:is(:hover,:focus-visible){text-decoration:underline}
-.connected .type-catalog button .glyph{width:1rem;height:1rem;flex-shrink:1;min-width:0;overflow:hidden}
+.connected .type-catalog button .glyph{width:1rem;height:1rem;flex:none}
 .connected .type-settings .type-list>label svg{width:.625rem;height:.625rem}
 .connected .type-settings .type-list{padding:.375rem;gap:.125rem;margin:0;box-shadow:var(--card-shadow)}
 .connected .type-settings .type-list>label{background:transparent;color:var(--muted);flex:1 0 100%;min-width:0;gap:.625rem;min-height:2.5rem;font-weight:500;cursor:pointer}
@@ -2765,14 +2768,17 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 .type-settings [hidden]{display:none!important}
 .type-rule,.type-rule fieldset{margin:0;padding:0;border:0;min-width:0;max-width:none}
 .type-rule fieldset>:is(h3,p,button){grid-column:1/-1}
+/* Le client Rust place le formulaire sélectionné à côté du sélecteur.
+   Avant cette étape et sans WebAssembly, la fiche reste dans la liste en pleine largeur. */
 @media(min-width:64rem){
- .type-settings{grid-template-columns:15rem minmax(0,1fr)}
- /* Dans la colonne de 15 rem, les trois lignes du libellé font partie de la zone cliquable. */
- .connected .type-catalog{padding-bottom:.125rem}
- .connected main .type-catalog details{margin-bottom:.125rem}
+ .type-settings:has(>section.record){grid-template-columns:clamp(16rem,26%,20rem) minmax(0,1fr)}
 }
 @media(min-width:40rem){
- .ambience-links,#celebrations,.type-rule fieldset{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .ambience-links,#celebrations{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+.type-rule{container-type:inline-size}
+@container (min-width:30rem){
+ .type-rule fieldset{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 .connected .type-rule .type-color{display:flex;align-items:center;gap:.5rem;margin-top:.375rem}
 .connected .type-rule .type-color input[type=color]{width:3.5rem;margin:0;padding:.25rem;border-radius:11px}

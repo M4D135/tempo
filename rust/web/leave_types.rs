@@ -225,32 +225,34 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
             (crate::web::pages::back_to_admin())h1{"Types d’absence & politiques"}
             p{"Chaque règle est configurable — Tempo applique vos choix, il ne dit pas le droit."}
             div.type-settings{
-                @if edit{
-                    div.type-catalog{
-                        details{summary title="Catalogue des congés familiaux"{"Le catalogue légal des congés pour événements familiaux (art. L3142-4 : mariage 4 j, naissance 3 j, deuil d’un enfant 12 j…) crée les types absents avec leur durée maximale — sans solde, masqués, sur justification. Rejouable sans doublon."}
-                            p{"Référence du "(FAMILY_LEAVE_VERIFIED_ON)". Les types existants sont conservés hors relèvement des plafonds."}
-                            ul{@for e in FAMILY_LEAVE_CATALOG{li{(e.code)" · "(e.label)" · "(e.max_days)" j"}}}
-                        }
-                        form method="post" action=(PATH){button.secondary name="action" value="family"{(icons::icon("BookOpenText"))"Charger le catalogue légal (événements familiaux)"}}
-                    }
-                }@else{p{"Consultation seule. Modifier les règles exige les droits sur les types et les politiques."}}
-                div.editor-pick.type-list role="group" aria-label="Type d’absence"{
-                    @for (i,(t,p)) in rows.iter().enumerate(){
-                        label title=[t["code"].as_str()]{
-                            input type="radio" name="selected-type" value=[t["id"].as_str()] checked[i==0];
-                            @if let Ok(Some(c))=crate::daily::normalize_hex_color(t["color"].as_str()){
-                                svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"{circle cx="5" cy="5" r="5" fill=(c){}}
+                div.type-choices{
+                    div.editor-pick.type-list role="group" aria-label="Type d’absence"{
+                        @for (i,(t,p)) in rows.iter().enumerate(){
+                            label title=[t["code"].as_str()]{
+                                input type="radio" name="selected-type" value=[t["id"].as_str()] checked[i==0];
+                                @if let Ok(Some(c))=crate::daily::normalize_hex_color(t["color"].as_str()){
+                                    svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"{circle cx="5" cy="5" r="5" fill=(c){}}
+                                }
+                                (t["label"].as_str().unwrap_or_default())@if t["active"]==false{" · inactif"}
                             }
-                            (t["label"].as_str().unwrap_or_default())@if t["active"]==false{" · inactif"}
+                            section.record{
+                                (form(t,p.as_ref().unwrap_or(&Value::Null),edit))
+                            }
                         }
-                        section.record{
-                            (form(t,p.as_ref().unwrap_or(&Value::Null),edit))
+                        @if edit{
+                            label{input type="radio" name="selected-type" value="new" checked[rows.is_empty()];(icons::icon("Plus"))"Nouveau type"}
+                            section.record{(form(&Value::Null,&Value::Null,true))}
                         }
                     }
                     @if edit{
-                        label{input type="radio" name="selected-type" value="new" checked[rows.is_empty()];(icons::icon("Plus"))"Nouveau type"}
-                        section.record{(form(&Value::Null,&Value::Null,true))}
-                    }
+                        div.type-catalog{
+                            details{summary title="Catalogue des congés familiaux"{"Le catalogue légal des congés pour événements familiaux (art. L3142-4 : mariage 4 j, naissance 3 j, deuil d’un enfant 12 j…) crée les types absents avec leur durée maximale — sans solde, masqués, sur justification. Rejouable sans doublon."}
+                                p{"Référence du "(FAMILY_LEAVE_VERIFIED_ON)". Les types existants sont conservés hors relèvement des plafonds."}
+                                ul{@for e in FAMILY_LEAVE_CATALOG{li{(e.code)" · "(e.label)" · "(e.max_days)" j"}}}
+                            }
+                            form method="post" action=(PATH){button.secondary name="action" value="family"{(icons::icon("BookOpenText"))"Charger le catalogue légal (événements familiaux)"}}
+                        }
+                    }@else{p{"Consultation seule. Modifier les règles exige les droits sur les types et les politiques."}}
                 }
             }
         },
