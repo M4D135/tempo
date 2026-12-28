@@ -89,7 +89,8 @@ pub(super) async fn visit(State(app): State<App>, Query(q): Query<Input>) -> Red
     Redirect::to(&format!("/decision-email?token={}", q.token))
 }
 pub(super) async fn page(State(app): State<App>, Query(q): Query<Input>) -> Response {
-    let (title, details, confirm) = match q.result.as_deref() {
+    let result = q.result.as_deref().filter(|v| !v.is_empty());
+    let (title, details, confirm) = match result {
         Some("approuvee") => ("Demande pré-validée", "Votre décision a bien été enregistrée.", false),
         Some("lien-expire") => (
             "Lien arrivé à expiration",
@@ -98,23 +99,27 @@ pub(super) async fn page(State(app): State<App>, Query(q): Query<Input>) -> Resp
         ),
         Some("trop-de-tentatives") => (
             "Trop de tentatives",
-            "Patientez une minute avant de rouvrir le lien. Aucune décision n’a été enregistrée.",
+            "Trop de décisions ont été tentées depuis cette adresse. Patientez une minute avant de rouvrir le lien. Aucune décision n’a été enregistrée.",
             false,
         ),
         None if q.payload(&app.config).is_some_and(|p| p.action == Decision::Approve) => (
             "Confirmer la pré-validation",
-            "L’ouverture du lien n’a rien modifié. Confirmez votre décision ci-dessous.",
+            "Le simple fait d’ouvrir l’email n’a rien modifié. Confirmez explicitement votre décision ci-dessous.",
             true,
         ),
-        _ => ("Lien invalide ou expiré", "Aucune décision n’a été enregistrée.", false),
+        Some(_) => {
+            ("Lien invalide", "Ce lien est incomplet, altéré ou expiré. Aucune décision n’a été enregistrée.", false)
+        }
+        None => ("Lien invalide ou expiré", "Aucune décision n’a été enregistrée.", false),
     };
     pages::layout(
         "Décision sécurisée",
         html! {
-            section.form.auth.mail-decision{
-                div.signal aria-hidden="true"{
-                    @if confirm || q.result.as_deref()==Some("approuvee"){(icons::icon("Check"))}
-                    @else{"⚠︎"}
+            section.form.auth.mail-decision.result[result.is_some()].confirm[confirm]{
+                div.signal.success[result==Some("approuvee")] aria-hidden="true"{
+                    @if confirm{(icons::icon("ShieldCheck"))}
+                    @else if result==Some("approuvee"){(icons::icon("CircleCheck"))}
+                    @else{(icons::icon("TriangleAlert"))}
                 }
                 h1{(title)}
                 p{(details)}

@@ -2307,6 +2307,23 @@ async fn mail_link_requires_confirm_and_validates_once() {
         assert_eq!(form.headers["referrer-policy"], "no-referrer");
         assert!(form.body.contains("Confirmer la pré-validation"));
     }
+    for (suffix, message) in [
+        ("", "Lien invalide ou expiré"),
+        ("?result=", "Lien invalide ou expiré"),
+        ("?result=lien-invalide", "Ce lien est incomplet, altéré ou expiré."),
+        ("?result=inconnu", "Ce lien est incomplet, altéré ou expiré."),
+        ("?result=lien-expire", "Lien arrivé à expiration"),
+        ("?result=trop-de-tentatives", "Trop de décisions ont été tentées depuis cette adresse."),
+        ("?result=approuvee", "Demande pré-validée"),
+    ] {
+        let page = get(&app, &format!("/decision-email{suffix}"), "").await;
+        assert_eq!(page.status, 200);
+        assert!(page.body.contains(message) && page.body.contains("Ouvrir Tempo"));
+        assert!(!page.body.contains("name=\"token\""));
+    }
+    let outcome = get(&app, &format!("/decision-email?token={approve}&result=lien-expire"), "").await;
+    assert!(outcome.body.contains("Lien arrivé à expiration") && !outcome.body.contains(&approve));
+    assert_eq!(t.balance().await, (3., -1., 0.));
     let body = || format!("token={approve}");
     let failed = send(&app, path, "", Some(body()), Some("https://elsewhere.invalid")).await;
     assert_eq!(failed.status, 403);

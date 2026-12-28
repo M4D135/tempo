@@ -435,7 +435,7 @@ pub(super) async fn detail(
                     form method="post"{
                         (&form)
                         label{input type="checkbox" name="confirm" required;
-                            span{"Je confirme publier cette décision. Après publication, elle ne sera plus modifiable. Pour corriger, il faudra l’archiver puis créer une nouvelle décision."}
+                            span{"Je confirme publier cette décision. Après publication, elle ne sera plus modifiable : pour corriger, il faudra l’archiver puis créer une nouvelle décision."}
                         }
                         button name="operation" value="publish"{"Publier"}
                     }

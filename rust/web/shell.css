@@ -672,7 +672,8 @@ a.back,.leave-impact h2{display:inline-flex;align-items:center;gap:.45rem;color:
 .connected main .public-text textarea{display:block;font:400 .875rem/1.625 'geist-mono',monospace;padding:.625rem .875rem;margin:.75rem 0 0}
 .connected main .public-text p.meta{font-size:.75rem;line-height:1rem;margin:1.1875rem 0 .75rem;color:var(--muted)}
 .connected main .public-text button:not(.secondary){border-color:transparent;box-shadow:var(--primary-shadow);margin:0;min-height:2.5rem;padding:0 1rem;font-weight:600;line-height:1.25rem}
-.team-avatar section{margin-bottom:1.25rem}
+/* Garder le halo filtré de l’avatar dans le contexte de sa carte. */
+.team-avatar section{margin-bottom:1.25rem;isolation:isolate}
 .team-avatar details.avatar>summary{display:none}
 .team-avatar details.avatar,.team-avatar details.avatar>form{margin:0}
 .avatar fieldset:has(.colors:not([hidden])){display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:1.25rem 0;padding:0;border:0}
@@ -874,10 +875,14 @@ a.back,.leave-impact h2{display:inline-flex;align-items:center;gap:.45rem;color:
 @media(min-width:64rem){.delivery-counts{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .decision-info:before{display:none}
 .decision-info .glyph{margin-top:.125rem;width:1.25rem;height:1.25rem;color:light-dark(#1f66ad,#6aaef2)}
-#decision-filter .filter-row{margin:1.25rem 0 .75rem;line-height:1.25rem;gap:.75rem}
-#decision-filter label:first-child{flex:1 1 17rem}
+#decision-filter .filter-row{margin:1.25rem 0 .75rem;line-height:1.25rem;gap:.75rem;border-radius:1.125rem}
+#decision-filter label:first-child{min-width:0;flex:0 1 15rem}
+@media(max-width:39.999rem){
+  #decision-filter .filter-row{flex-direction:column;align-items:stretch}
+  #decision-filter .filter-row label:first-child{flex:0 0 auto}
+}
 #decision-filter .empty-decisions{text-align:center}
-#decision-filter .filter-row label:has(input){min-height:2.5rem;font-weight:400}
+#decision-filter .filter-row label:has(input){min-height:2.5rem;font-weight:400;gap:.625rem;cursor:pointer}
 #decision-filter input[type=checkbox]{width:1rem;height:1rem;margin:0}
 #decision-filter select{font-weight:400;height:2.5rem;margin:.375rem 0 0;padding:0 .75rem}
 #decision-filter [role=status]{color:var(--ink);font-weight:500;line-height:1.25rem;margin:.25rem .125rem}
@@ -1083,9 +1088,17 @@ main:has(>.missing){width:min(100%,28rem)}
 .connected main .recharge-state a{text-decoration:underline;text-underline-offset:auto;color:inherit}
 .recharge-editor .form{margin:0;padding:0;max-width:none}
 .recharge-editor .form label:first-child{margin-top:0}
-.mail-decision .signal{display:grid;place-items:center;margin:auto;width:3.25rem;height:3.25rem;font-size:1.75rem;color:light-dark(#8a4708,#ffc55c);background:light-dark(#fff7df,#362819);border-radius:50%}
-main>.mail-decision h1{margin-top:1.25rem;margin-bottom:.5rem}
-.mail-decision>a{display:block;width:fit-content;margin-inline:auto;line-height:1.5rem;margin-top:1.25rem;font-size:.875rem;font-weight:500;text-decoration:none}
+.mail-decision .signal{display:grid;place-items:center;margin:auto;width:3.25rem;height:3.25rem;color:var(--warning);background:var(--warning-soft);border-radius:50%}
+.mail-decision .signal .glyph{width:1.75rem;height:1.75rem}
+.mail-decision .signal.success{color:light-dark(#157a4a,#4cc98a);background:light-dark(#e6f6ee,#143327)}
+.mail-decision.confirm .signal{color:var(--accent);background:var(--soft)}
+main>.mail-decision h1{margin-top:1.25rem;margin-bottom:.5rem;letter-spacing:normal}
+main>.mail-decision>a{display:block;width:fit-content;margin-inline:auto;line-height:1.5rem;margin-top:1.25rem;font-size:.875rem;font-weight:500;text-decoration:none}
+main>.mail-decision:not(.result)>a:hover{text-decoration:underline}
+main>.mail-decision:is(.result,.confirm) h1+p{line-height:1.625}
+main>.mail-decision.result>a{display:inline-flex;align-items:center;height:2.5rem;padding:0 1rem;border-radius:11px;color:var(--on-button);background:var(--button);line-height:1.25rem}
+main>.mail-decision.confirm form{margin-top:1.25rem}
+main>.mail-decision.confirm form+p{font-size:.75rem;line-height:1rem;margin-top:1.25rem;color:var(--faint)}
 .connected main section.record{padding:1.25rem;margin:1.25rem 0;border-radius:1.125rem}
 .connected main .record :is(h2,p){margin:0;line-height:1.25rem;overflow-wrap:anywhere}
 .connected main .record h2{line-height:1.5rem}
@@ -1097,11 +1110,11 @@ main>.mail-decision h1{margin-top:1.25rem;margin-bottom:.5rem}
 .workbook input::file-selector-button{border:0;background:transparent;color:inherit;padding:0 1rem 0 0;font:inherit;cursor:pointer}
 .workbook details{margin-top:1rem;color:var(--muted)}
 .connected .ranking{margin-top:1rem}
-.connected .ranking article{display:flex;align-items:stretch;flex-wrap:wrap;gap:.75rem;background:var(--sunken);border:1px solid var(--edge);border-radius:.8rem;margin:0 0 1rem;padding:.75rem}
+.connected .ranking article{display:grid;grid-template-columns:minmax(0,1fr);gap:.75rem;background:var(--sunken);border:1px solid var(--edge);border-radius:11px;margin:0 0 1rem;padding:.75rem}
+@media(min-width:40rem){.connected .ranking article{grid-template-columns:minmax(0,1fr) auto;padding-inline-end:1.5rem}}
 .connected .ranking article:has(+article){margin-bottom:.75rem}
 .connected .ranking article label{display:flex;gap:.5rem;margin:0;color:var(--ink);font-weight:400;line-height:1.25rem;align-items:flex-start}
 .connected .ranking article input[type=checkbox]{width:.8125rem;height:.8125rem;min-height:0;margin:0;padding:0}
-.connected .ranking article label:last-child{margin-inline-end:.75rem}
 .connected .ranking article label span{color:var(--muted)}
 .connected .ranking article label span strong{font-weight:600}
 .connected main .order-summary strong,.connected main .ranking strong{font-weight:700}
@@ -1109,9 +1122,9 @@ main>.mail-decision h1{margin-top:1.25rem;margin-bottom:.5rem}
 .connected main .order-action label{display:flex;align-items:flex-start;gap:.5rem;color:var(--muted);font-weight:400;line-height:1.25rem;margin:0 0 1rem}
 .order-action input[type=checkbox]{width:.8125rem;height:.8125rem;min-height:0;margin:.125rem 0 0;flex:none}
 .connected main :is(.ranking,.order-action) button{min-height:2.5rem;margin:0;padding:0 1rem;font-size:.875rem;line-height:1.25rem;font-weight:600;box-shadow:var(--primary-shadow);border:1px solid transparent}
-.connected .ranking article label:first-child{flex:1 1 17rem}
-.connected .ranking article label:last-child{flex-direction:column;gap:.25rem}
-.connected .ranking article input[type=number]{width:5rem;margin:0}
+.connected .ranking article label:first-child{min-width:0;overflow-wrap:anywhere}
+.connected .ranking article label:last-child{flex-direction:column;gap:.25rem;color:var(--muted)}
+.connected .ranking article input[type=number]{width:5rem;margin:0;color:var(--ink)}
 .connected .scope form{display:flex;align-items:end;gap:.75rem;margin:0}
 .connected .scope label{flex:1;min-width:0;margin:0;line-height:1.25rem}
 .connected .scope select{display:block;height:2.75rem;margin:.375rem 0 0}
@@ -1879,8 +1892,7 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 .connected main .pilot-inbox,.pilot-inbox+p:has(+.info-panel){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0}
 .pilot-decisions{display:flex;flex-direction:column}
 .pilot-decisions>.info-panel{order:1;margin:1rem 0}
-.pilot-decisions #decision-filter .filter-row{margin-top:0;border-radius:1.125rem}
-.pilot-decisions #decision-filter label:first-child{flex:0 1 15rem}
+.pilot-decisions #decision-filter .filter-row{margin-top:0}
 .pilot-decisions #decision-filter [role=status]{font-size:.875rem;line-height:1.25rem}
 .pilot-decisions #decision-filter .meta{line-height:1rem}
 .cal-actions .event-full{display:none}.cal-actions .event-short{display:inline}
