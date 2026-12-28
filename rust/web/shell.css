@@ -1108,12 +1108,12 @@ main:has(>.missing){width:min(100%,28rem)}
 .connected .workbook .import label{margin:0}
 .connected .workbook .import button{min-height:2.5rem;padding:.5rem 1rem}
 
-.connected main :is(.return-link,.personal-actions a,.role-new summary){display:inline-flex;align-items:center;gap:.5rem;min-height:2.5rem;padding:.5rem 1rem;border-radius:.75rem;background:var(--paper);border:1px solid var(--edge);color:var(--ink);font-weight:500;cursor:pointer}
+.connected main :is(.return-link,.personal-actions a,.role-new>summary){display:inline-flex;align-items:center;gap:.5rem;min-height:2.5rem;padding:.5rem 1rem;border-radius:.75rem;background:var(--paper);border:1px solid var(--edge);color:var(--ink);font-weight:500;cursor:pointer}
 .connected main .return-link{line-height:1.25rem;margin-top:-.75rem;margin-bottom:1.5rem}
 .connected main .return-link:has(+.role-guide){border-radius:11px;margin-top:-.6875rem}
 .personal-actions{display:flex;flex-wrap:wrap;gap:.5rem;margin:-.75rem 0 2rem}
 .personal-actions a svg,.return-link svg,.role-new svg{height:1rem;width:1rem}
-.connected main :is(.personal-actions a[href="/poser"],.role-new summary){background:var(--button);color:var(--on-button)}
+.connected main :is(.personal-actions a[href="/poser"],.role-new>summary){background:var(--button);color:var(--on-button)}
 .connected main .personal-exercise{font-size:.75rem;line-height:1rem;margin:0 0 1.5rem}
 .personal-totals{margin:1.5rem 0}
 .connected main .personal-totals section{margin:0;padding:1.25rem;color:var(--muted);font-size:1rem;line-height:1.5rem}
@@ -1897,7 +1897,7 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 .connected main .role-intro p{line-height:1.25rem;margin:0}
 .role-new{margin:0}
 .role-new[open]{width:100%}
-.connected main .role-intro .role-new summary{border-color:transparent;border-radius:11px;min-height:2.25rem;padding:0 .75rem;line-height:1.25rem;font-weight:600;box-shadow:var(--primary-shadow)}
+.connected main .role-intro .role-new>summary{border-color:transparent;border-radius:11px;min-height:2.25rem;padding:0 .75rem;line-height:1.25rem;font-weight:600;box-shadow:var(--primary-shadow)}
 .connected main .role-category{display:flex;align-items:center;gap:.5rem;margin:1.5rem 0 .75rem}
 .role-category svg{color:var(--accent);width:1.25rem;height:1.25rem}
 .connected main .role-card{position:relative;margin:0 0 .75rem;padding:1rem;line-height:1.25rem}
@@ -1918,11 +1918,11 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 .connected main .role-card p{margin:.125rem 0 0}
 .connected main .role-heading p:last-child,.connected main .role-calendar p{font-size:.75rem;line-height:1rem;color:var(--faint)}
 .connected main .role-calendar p{color:var(--muted);margin:0}
-.role-edit summary,.connected main .role-card button.role-assign{position:absolute;top:1rem;right:1rem;display:grid;place-items:center;cursor:pointer;width:2.625rem;min-height:2.25rem;height:2.25rem;margin:0;border:1px solid transparent;padding:0;border-radius:11px;color:var(--muted);background:none;box-shadow:none}
-.role-edit summary svg,.role-assign svg{width:1rem;height:1rem}
+.role-edit>summary,.connected main .role-card button.role-assign{position:absolute;top:1rem;right:1rem;display:grid;place-items:center;cursor:pointer;width:2.625rem;min-height:2.25rem;height:2.25rem;margin:0;border:1px solid transparent;padding:0;border-radius:11px;color:var(--muted);background:none;box-shadow:none}
+.role-edit>summary svg,.role-assign svg{width:1rem;height:1rem}
 .connected main .role-card button.role-assign{right:4.125rem}
-.role-edit summary:hover,.role-edit[open] summary,.connected main .role-card button.role-assign:hover{background:var(--soft);color:var(--accent)}
-.role-edit summary::-webkit-details-marker{display:none}
+.role-edit>summary:hover,.role-edit[open]>summary,.connected main .role-card button.role-assign:hover{background:var(--soft);color:var(--accent)}
+.role-edit>summary::-webkit-details-marker{display:none}
 .role-members{margin:auto;padding:1.25rem;width:min(28rem,95vw);max-height:85dvh;border:1px solid var(--edge);border-radius:1rem;background:var(--paper);color:var(--ink);box-shadow:var(--pop-shadow)}
 .role-members::backdrop{background:#00000059}
 .role-members>button{float:right}
@@ -3224,7 +3224,15 @@ body:has(main>.auth)>header .brand small{display:block;color:var(--faint);letter
 #qualifications .validity-period{grid-template-columns:repeat(2,minmax(0,1fr)) auto;border:1px solid var(--edge);padding:.75rem;border-radius:.6875rem;margin:0 0 .75rem}
 #qualifications label{font-size:.875rem;line-height:1.25rem;min-width:0;margin:0}
 #qualifications :is(input:not([type=checkbox]),select){width:100%;min-width:0;min-height:2.75rem;margin:.25rem 0 0}
-#qualifications button{margin:0;justify-self:start}
+#qualifications button{margin:0;justify-self:start;font-weight:600;font-size:.875rem;line-height:1.25rem;min-height:2.5rem}
+#qualifications .validity-editor>p.meta{margin:0;font-size:.875rem;line-height:1.25rem}
+#qualifications .validity-editor label{font-weight:400}
+#qualifications .validity-editor>label{display:flex;align-items:center;gap:.5rem}
+#qualifications .validity-editor input[type=checkbox]{width:13px;height:13px;margin:0}
+#qualifications .validity-period button{border:0;background:transparent;box-shadow:none;color:var(--muted);justify-self:stretch}
+#qualifications .validity-period button:hover{background:var(--sunken);color:var(--ink)}
+#qualifications .period-editor>button{color:var(--ink);box-shadow:var(--secondary-shadow)}
+#qualifications .period-editor>p.meta{margin-top:.75rem}
 #qualifications .qualification>details>summary{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;font-size:.875rem;line-height:1.25rem;gap:.75rem}
 #qualifications .qualification>details>summary::-webkit-details-marker{display:none}
 #qualifications .qualification>details>summary>span:last-child{padding:.25rem .625rem;border-radius:1rem;font-size:.75rem}
@@ -3266,7 +3274,7 @@ body:has(main>.auth)>header .brand small{display:block;color:var(--faint);letter
 #daily-catalog .catalog-actions{display:flex;justify-content:end;align-items:start;gap:.5rem;flex-wrap:wrap;border-top:1px solid var(--edge);margin-top:.75rem;padding-top:.75rem}
 #daily-catalog .catalog-actions details{max-width:100%;margin:0}
 #daily-catalog .catalog-actions details[open]{width:100%}
-#daily-catalog .catalog-actions summary{padding:0 .75rem;color:var(--muted);font-size:.875rem;line-height:1.25rem}
+#daily-catalog .catalog-actions summary{font-weight:600;padding:0 .75rem;color:var(--muted);font-size:.875rem;line-height:1.25rem}
 #daily-catalog .catalog-actions summary:hover{color:var(--ink);background:var(--sunken);border-radius:.7rem}
 #daily-catalog .catalog-actions summary .glyph{width:.875rem;height:.875rem}
 #daily-catalog .catalog-filters{padding:.75rem;gap:.5rem}
@@ -3277,7 +3285,7 @@ body:has(main>.auth)>header .brand small{display:block;color:var(--faint);letter
 @media(min-width:640px){
  .catalog-heading{padding-right:8rem}
  .catalog-add>summary{position:absolute;top:1.75rem;right:0}
- .catalog-add:not([open]){height:0;margin-top:-1rem}
+ #daily-catalog .catalog-add:not([open]){height:0;margin:-1rem 0 0}
  .catalog-filters:not([hidden]){grid-template-columns:repeat(2,minmax(0,1fr))}
  .catalog-filters label{grid-column:1/-1}
 }
@@ -3315,4 +3323,37 @@ body:has(main>.auth)>header .brand small{display:block;color:var(--faint);letter
 #daily-catalog .catalog-tags span{height:1.5rem;background:var(--sunken);color:var(--muted)}
 #daily-catalog .catalog-icon{color:var(--button)}
 #daily-catalog .catalog-filters{gap:.75rem}
+#daily-catalog .catalog-card .catalog-copy p.meta{margin-top:.5rem}
+#daily-catalog .catalog-add>summary{font-weight:600;box-shadow:var(--primary-shadow)}
 @media(max-width:639px){#daily-catalog .catalog-add{margin-top:-.25rem}}
+
+/* Création et modification des grades et responsabilités */
+.connected main .role-fields{display:grid;grid-template-columns:minmax(0,1fr);gap:1rem;margin:1rem 0 0;padding:1rem;width:100%;max-width:none;min-width:0;border-radius:1.125rem;border:1px solid color-mix(in srgb,var(--button) 40%,transparent);background:var(--paper)}
+.connected main .role-fields h3{margin:0;padding:0 0 1rem;border-bottom:1px solid var(--edge);font-size:1rem;line-height:1.5rem;font-weight:500}
+.role-info{display:grid;gap:.75rem;grid-template-columns:minmax(0,1fr);align-items:end}
+.connected main .role-fields label,.connected main .role-fields .meta{margin:0;min-width:0;font-size:.75rem;line-height:1rem;color:var(--muted)}
+.connected main .role-fields label :is(input:not([type=checkbox],[type=color]),textarea,select){display:block;width:100%;max-width:100%;min-width:0;min-height:2.5rem;margin:.375rem 0 0;font-size:.875rem;line-height:1.25rem}
+.connected main .role-fields input[type=color]{vertical-align:middle;width:4rem;height:2rem;margin:0 0 0 .5rem;padding:.125rem}
+.role-fields .meta{grid-column:1/-1}
+.role-info:has(option[value=APP]:checked) :is(.role-level,.grade-help),.role-info:has(option[value=GRADE]:checked) .app-help{display:none}
+.connected main .role-fields fieldset{margin:0;padding:0;border:0;min-width:0}
+.connected main .role-fields legend{font-size:.875rem;font-weight:500;line-height:1.25rem;margin-bottom:.375rem;padding:0}
+.role-options,.role-save{display:flex;flex-wrap:wrap;gap:.375rem}
+.connected main .role-options label{display:flex;align-items:center;max-width:100%;border:1px solid var(--edge);border-radius:.7rem;position:relative;cursor:pointer;background:var(--paper)}
+.connected main .role-options label input{position:absolute;width:1px;height:1px;margin:0;opacity:0}
+.connected main .role-options label span{overflow-wrap:anywhere;padding:.375rem .625rem;font-size:.75rem;line-height:1rem;font-weight:500}
+.connected main .role-options label:has(input:checked){background:var(--soft);border-color:var(--button);color:var(--accent)}
+.connected main .role-options label:has(input:focus-visible){outline:2px solid currentColor;outline-offset:2px}
+.role-fields .role-save{justify-content:end;gap:.5rem}
+.connected main .role-save button{margin:0;display:inline-flex;align-items:center;justify-content:center;gap:.5rem}
+.connected main .role-save button[hidden]{display:none}
+.connected main .role-fields details{margin:0}
+.connected main .role-fields summary{font-size:.875rem;font-weight:500;cursor:pointer}
+@media(min-width:640px){
+ .role-info{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(min-width:1280px){
+ .role-info{grid-template-columns:repeat(5,minmax(0,1fr))}
+ .role-info .role-description{grid-column:span 2}
+ .role-info .grade-help{grid-column:2/-1;align-self:center}
+}

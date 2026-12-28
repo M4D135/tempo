@@ -996,7 +996,34 @@ fn planning_period(form: &Element) -> Result {
     changed(&field)
 }
 
+fn role_editor(form: Element) -> Result {
+    let panel = form.closest("details")?.ok_or(JsValue::NULL)?;
+    let kind = get(&form, "[name=kind]")?.dyn_into::<HtmlSelectElement>()?;
+    let level = input(&form, "level")?;
+    let source = kind.clone();
+    listen(&kind, "change", move |_: Event| {
+        if source.value() == "APP" {
+            level.set_value("0")
+        }
+        Ok(())
+    })?;
+    let cancel = get(&form, "button[type=reset]")?;
+    cancel.remove_attribute("hidden")?;
+    listen(&form, "reset", move |_: Event| {
+        for nested in ["details.role-icon", "details[open]"] {
+            if let Some(el) = panel.query_selector(nested)? {
+                el.remove_attribute("open")?;
+            }
+        }
+        panel.remove_attribute("open")?;
+        get(&panel, "summary")?.dyn_into::<web_sys::HtmlElement>()?.focus()
+    })
+}
+
 pub(super) fn setup(doc: &Document) -> Result {
+    if let Some(root) = doc.query_selector("main:has(.role-new)")? {
+        each(&root, "form.role-fields", role_editor)?;
+    }
     if let Some(form) = doc.get_element_by_id("planning-period") {
         planning_period(&form)?;
     }

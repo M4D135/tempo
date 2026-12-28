@@ -26,6 +26,11 @@ async fn permission_grades_protect_management_and_overrides_are_tenant_local() {
         .unwrap();
     let roles = get(&t.app, path, c).await;
     assert_eq!(roles.status, 200);
+    let editor = roles.body.split_once("Nouveau grade ou responsabilité").unwrap().1.split_once("</form>").unwrap().0;
+    assert!(editor.contains(r#"<option value="GRADE" selected>Grade hiérarchique"#));
+    assert!(editor.contains(r#"name="level" value="10""#));
+    assert!(editor.contains("<legend>Demandes</legend>") && editor.contains("<legend>Soldes</legend>"));
+    assert!(editor.contains(r#"name="permissions" value="request.approve.team""#));
     assert!(roles.body.contains("Grade · niveau 10"));
     assert!(roles.body.contains("3 permissions · 1 assignation"));
     assert!(roles.body.contains("Calendriers de toutes les équipes"));

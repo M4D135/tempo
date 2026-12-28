@@ -461,18 +461,39 @@ fn role_form(r: &Value) -> Markup {
             }
             ul{@for (k,label) in PERMISSIONS{@if grants.iter().any(|v|v==*k){li{(label)}}}}
         }@else{
-            form.form method="post" action=(PATH){
+            @let grade=key.is_none()||r["kind"]=="GRADE";
+            form.role-fields method="post" action=(PATH){
                 @if let Some(id)=key{input type="hidden" name="roleId" value=(id);}
-                label{"Nom" input name="name" maxlength="80" required value=(r["name"].as_str().unwrap_or_default());}
-                label{"Description" textarea name="description" maxlength="400"{(r["description"].as_str().unwrap_or_default())}}
-                label{"Icône" input name="icon" maxlength="40" value=(r["icon"].as_str().unwrap_or("shield"));}
-                label{"Couleur" input name="color" type="color" value=(r["color"].as_str().unwrap_or("#5b5bd6"));}
-                label{"Nature" select name="kind"{option value="APP"{"Responsabilité applicative"}option value="GRADE" selected[r["kind"]=="GRADE"]{"Grade"}}}
-                label{"Niveau du grade" input type="number" min="0" max="1000" name="level" value=(r["level"].as_i64().unwrap_or(0));}
-                fieldset{legend{"Permissions"}@for (k,label) in PERMISSIONS{
-                    label{input type="checkbox" name="permissions" value=(k) checked[grants.iter().any(|v|v==*k)];(label)}
-                }}
-                button name="action" value=(if key.is_some(){"update"}else{"create"}){"Enregistrer"}
+                @else{h3{"Nouveau grade ou responsabilité"}}
+                div.role-info{
+                    label{"Nom" input type="text" name="name" maxlength="80" required placeholder="Ex : Chef d’activité" value=(r["name"].as_str().unwrap_or_default());}
+                    label.role-description{"Description"
+                        @let text=r["description"].as_str().unwrap_or_default();
+                        @if text.contains(['\n','\r']){textarea name="description" maxlength="400"{(text)}}
+                        @else{input type="text" name="description" maxlength="400" value=(text) placeholder="Optionnelle";}
+                    }
+                    label{"Type" select name="kind"{option value="GRADE" selected[grade]{"Grade hiérarchique"}option value="APP" selected[!grade]{"Responsabilité application"}}}
+                    label.role-level{"Niveau" input type="number" min="0" max="1000" name="level" value=(if grade{r["level"].as_i64().unwrap_or(10)}else{0});}
+                    label.role-color{"Couleur" input name="color" type="color" value=(r["color"].as_str().unwrap_or("#5b5bd6"));}
+                    p.meta.grade-help{"Seules les permissions du ou des grades au niveau maximal seront actives."}
+                    p.meta.app-help{"Une responsabilité application a toujours le niveau 0 et se cumule au grade actif."}
+                }
+                details.role-icon{summary{"Icône"}label{"Nom de l’icône" input name="icon" maxlength="40" value=(r["icon"].as_str().unwrap_or("shield"));}}
+                p.meta{"Permissions"}
+                @for group in PERMISSIONS.chunk_by(|x,y|permission_group(x.0)==permission_group(y.0)){
+                    fieldset{
+                        legend{(permission_group(group[0].0))}
+                        div.role-options{
+                            @for (k,label) in group{
+                                label{input type="checkbox" name="permissions" value=(k) checked[grants.iter().any(|v|v==*k)];span{(label)}}
+                            }
+                        }
+                    }
+                }
+                div.role-save{
+                    button.secondary type="reset" hidden{(icon("X"))"Annuler"}
+                    button name="action" value=(if key.is_some(){"update"}else{"create"}){(icon("Save"))"Enregistrer"}
+                }
                 @if key.is_some(){details{summary{"Supprimer ce rôle"}button name="action" value="delete" formnovalidate{"Confirmer la suppression"}}}
             }
         }

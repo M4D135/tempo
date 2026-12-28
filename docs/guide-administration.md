@@ -17,6 +17,12 @@ que votre profil autorise, et le serveur revérifie tout.
   (`rust/web/catalog.rs`) : une clé y figure, elle est disponible
   partout (moteur, matrice, surcharges).
 
+Dans **Grades et responsabilités**, cliquez sur **Nouveau**. Le formulaire
+propose un grade de niveau 10. Choisissez **Responsabilité application**
+pour un rôle cumulable de niveau 0. Parcourez les permissions par domaine.
+La barre d’espace active ou désactive la permission sélectionnée. **Annuler**
+ferme le formulaire et abandonne la saisie.
+
 ### Surcharges individuelles (façon Active Directory)
 
 Administration → Utilisateurs → modifier un compte → **Permissions
