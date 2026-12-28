@@ -212,8 +212,11 @@ async fn definition(tx: &mut PgConnection, u: &User, f: &Fields) -> Result<()> {
 pub(super) async fn save(
     State(app): State<App>,
     Extension(u): Extension<Option<User>>,
+    headers: HeaderMap,
     Form(f): Form<Fields>,
-) -> Result<Redirect> {
+) -> Result<Response> {
+    let interactive =
+        f.get("action") == "validity" && headers.get(header::ACCEPT).is_some_and(|s| s == "application/json");
     let u = User::require(u)?;
     store::serializable(&app.config.pool, &(u, f), |tx, (u, f)| {
         Box::pin(async move {
@@ -225,7 +228,10 @@ pub(super) async fn save(
         })
     })
     .await?;
-    Ok(Redirect::to("/admin/competences"))
+    if interactive {
+        return Ok(Json(json!({"saved":true})).into_response());
+    }
+    Ok(Redirect::to("/admin/competences").into_response())
 }
 #[cfg(test)]
 mod tests {

@@ -211,7 +211,7 @@ fn preset(root: &Element, which: &str) -> Result {
     Ok(())
 }
 
-fn search_name(name: &str) -> String {
+pub(super) fn search_name(name: &str) -> String {
     let text = String::from(js_sys::JsString::from(name.trim()).normalize("NFD")).to_lowercase();
     text.replace(|c: char| ('\u{300}'..='\u{36f}').contains(&c), "")
 }

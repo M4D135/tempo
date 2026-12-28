@@ -67,6 +67,21 @@ continuité) et les rattachements secondaires datés — voir la fiche équipe.
 
 Les applications conservent leur composition d’origine. Modifier ou archiver un groupe ne réécrit pas son historique et ne change pas le planning publié. Préparez ensuite le planning dans le tableau visuel, ajustez les services, simulez et publiez. La reprise d’une période future entièrement publiée crée un nouveau brouillon ; les horaires restent inchangés jusqu’à la nouvelle publication.
 
+### Renouveler une qualification
+
+Dans **Compétences**, ouvrez **Validité et renouvellements**. Recherchez une
+personne ou une compétence. Le filtre **À renouveler dans les 30 jours**
+inclut les échéances du jour. **Sans validité aujourd’hui** repère les
+qualifications actuellement hors période.
+
+Ouvrez la ligne concernée. Pour dater une qualification illimitée, décochez
+**Qualification sans limite de date**. Conservez les périodes passées et
+cliquez sur **Ajouter un renouvellement**. Les deux dates sont incluses.
+Le début proposé correspond au lendemain de la dernière fin renseignée.
+Décalez-le si la qualification a été interrompue. Validez puis consultez
+**Historique des dates**. Si un collègue a modifié la fiche entre-temps,
+rechargez la page et comparez les versions avant de reprendre la saisie.
+
 ## 3. Sites, agences et carte
 
 Administration → **Sites & agences** : nom, adresse complète, code postal,

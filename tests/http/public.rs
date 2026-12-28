@@ -247,6 +247,35 @@ async fn qualification_history_is_scoped_and_versioned() {
     assert_eq!(editor.status, 200);
     assert_eq!(editor.body.matches(r#"name="skill-panel""#).count(), 2);
     assert!(editor.body.contains(r#"value="2" selected>2 – Important"#));
+    assert!(editor.body.contains("Validité et renouvellements"));
+    assert!(editor.body.contains("0 échéance dans les 30 jours · 0 qualification sans validité aujourd’hui"));
+    assert!(editor.body.contains("Valable sans échéance"));
+    assert!(editor.body.contains("Ajouter un renouvellement"));
+    assert!(editor.body.contains(&format!("id=\"qualification-{}-{skill}\"", t.owner)));
+    assert!(!editor.body.contains(&other.owner));
+    assert_eq!(get(&t.app, path, &t.cookie).await.status, 403);
+    other.promote().await;
+    let elsewhere = get(&other.app, path, &other.manager_cookie).await;
+    assert_eq!(elsewhere.status, 200);
+    assert!(!elsewhere.body.contains(&format!("qualification-{}-{skill}", t.owner)));
+    assert!(!elsewhere.body.contains("Habilitation"));
+    assert!(elsewhere.body.contains("Aucune qualification correspondante"));
+    let team = id();
+    sqlx::query(r#"INSERT INTO "Team"(id,"organizationId",name) VALUES($1,$2,'Affectation suivante')"#)
+        .bind(&team)
+        .bind(&t.org)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    sqlx::query(r#"UPDATE "User" SET "primaryTeamId"=$1 WHERE id=$2 AND "organizationId"=$3"#)
+        .bind(&team)
+        .bind(&t.owner)
+        .bind(&t.org)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    let moved = get(&t.app, path, &t.manager_cookie).await;
+    assert!(moved.body.contains(&format!("id=\"qualification-{}-{skill}\"", t.owner)));
     let data = || {
         sqlx::query_as::<_, (i32, Value)>(
             r#"SELECT version,validity FROM "UserSkill" WHERE "userId"=$1 AND "skillId"=$2"#,
@@ -284,6 +313,8 @@ async fn qualification_history_is_scoped_and_versioned() {
     let (version, v) = data().await.unwrap();
     assert_eq!(version, 4);
     assert_eq!(v[2]["startsOn"], initial[0]["startsOn"]);
+    let current = get(&t.app, path, &t.manager_cookie).await;
+    assert!(current.body.contains("data-status=\"current\""));
     let validity = |user: &str| {
         format!("action=validity&userId={user}&skillId={skill}&expectedVersion=4&startsOn=2024-01-01&endsOn=")
     };
@@ -319,6 +350,30 @@ async fn qualification_history_is_scoped_and_versioned() {
     assert!(page.body.contains("Version 4") && page.body.contains("Version 1"));
     sqlx::query(r#"UPDATE "User" SET status='DISABLED' WHERE id=$1"#).bind(&t.owner).execute(&t.db).await.unwrap();
     assert_eq!(save(&format!("id={skill}")).await.status, 303);
+    let disabled = get(&t.app, path, &t.manager_cookie).await;
+    assert!(disabled.body.contains("compétence ou compte inactif"));
+    assert!(disabled.body.contains("Historique des dates (4 versions)"));
+    assert!(disabled.body.contains("data-status=\"disabled\""));
+    sqlx::query(r#"UPDATE "User" SET status='ACTIVE' WHERE id=$1"#).bind(&t.owner).execute(&t.db).await.unwrap();
+    let today = chrono::Utc::now().with_timezone(&chrono_tz::Europe::Paris).date_naive();
+    for (days, label, group) in [
+        (31, "0 échéance dans les 30 jours", "current"),
+        (30, "1 échéance dans les 30 jours", "soon"),
+        (0, "1 échéance dans les 30 jours", "soon"),
+        (-1, "1 qualification sans validité aujourd’hui", "inactive"),
+    ] {
+        let validity = serde_json::json!([{"startsOn":null,"endsOn":(today+chrono::Duration::days(days)).to_string()}]);
+        sqlx::query(r#"UPDATE "UserSkill" SET validity=$1 WHERE "userId"=$2 AND "skillId"=$3"#)
+            .bind(validity)
+            .bind(&t.owner)
+            .bind(&skill)
+            .execute(&t.db)
+            .await
+            .unwrap();
+        let card = get(&t.app, path, &t.manager_cookie).await;
+        assert!(card.body.contains(label), "{label}");
+        assert!(card.body.contains(&format!("data-status=\"{group}\"")));
+    }
     assert_eq!(data().await.unwrap().0, 4);
 }
 

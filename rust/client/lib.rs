@@ -79,6 +79,7 @@ pub fn start() -> Result {
     shorten::setup(&document)?;
     clock::setup(&document)?;
     correction::setup(&document)?;
+    qualifications::setup(&document)?;
     wizard::setup(&document)?;
     calendar::setup(&document)?;
     palette::setup(&document)?;
@@ -90,6 +91,7 @@ mod correction;
 mod forms;
 mod imports;
 mod palette;
+mod qualifications;
 mod settings;
 mod shell;
 mod shorten;

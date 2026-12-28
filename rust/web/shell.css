@@ -523,6 +523,7 @@ main .permission-account{display:flex;align-items:center;gap:.75rem;padding:.75r
 .reset-danger strong{display:block;font-weight:600;margin-bottom:.25rem}
 .reset-danger .glyph,.reset-warning .glyph{width:1.25rem;height:1.25rem;margin-top:.125rem;color:var(--danger)}
 .reset-warning .glyph{color:var(--warning)}
+.connected main .reset-confirm form>h2+p{margin:1rem 0 0}
 .reset-confirm strong{overflow-wrap:anywhere;color:var(--ink)}
 .reset-confirm form{margin:0}.reset-confirm button:disabled{opacity:.5;cursor:not-allowed}
 #cal-options .month-picker[open] label{display:block;margin:.75rem 0;max-width:20rem}
@@ -1130,7 +1131,7 @@ main:has(>.missing){width:min(100%,28rem)}
   .connected main .recharge-state a{display:block;line-height:1.25rem;margin-top:.5rem}
 }
 .connected main .recharge-state h2{letter-spacing:normal;margin-bottom:0;font-weight:500}
-.connected main .recharge-state a{text-decoration:underline;text-underline-offset:auto;color:inherit}
+.connected main .recharge-state a{line-height:1.25rem;text-decoration:underline;text-underline-offset:auto;color:inherit}
 .recharge-editor .form{margin:0;padding:0;max-width:none}
 .recharge-editor .form label:first-child{margin-top:0}
 .mail-decision .signal{display:grid;place-items:center;margin:auto;width:3.25rem;height:3.25rem;color:var(--warning);background:var(--warning-soft);border-radius:50%}
@@ -2030,7 +2031,7 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
   .workbook .import details{grid-column:1/-1}
   .leave-period form,.recharge-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end;gap:.75rem}
   .connected main .leave-period label,.connected main .leave-period form p{margin:0}
-  .leave-period form p,.leave-period label:has(input[type=checkbox]),.recharge-form label:has(textarea){grid-column:1/-1}
+  .leave-period form p,.leave-period label:has(input[type=checkbox]),.recharge-form .recharge-reason{grid-column:1/-1}
   .connected main .recharge-state{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:1rem}
   .recharge-state a{grid-column:2;grid-row:1/3}
 }
@@ -3210,3 +3211,30 @@ body:has(main>.auth)>header .brand small{display:block;color:var(--faint);letter
 #edit-punches :is(input,select,textarea){min-width:0;max-width:100%;width:100%;box-sizing:border-box}
 #punch-preview{overflow-x:auto}
 #punch-preview caption{text-align:left;font-weight:600}
+/* Validité et renouvellements */
+#qualifications{display:grid;grid-template-columns:minmax(0,1fr);gap:1rem;margin-top:1.25rem}
+#qualifications [hidden]{display:none}
+#qualifications section{margin:0;scroll-margin-top:6rem}
+#qualifications>section:first-child{border-color:color-mix(in oklab,var(--button) 25%,transparent)}
+#qualifications h2{margin:0;font-size:1.125rem;line-height:1.75rem}
+#qualifications small{text-transform:none;letter-spacing:normal}
+#qualifications .meta,#qualifications small,#qualifications .validity-history li{display:block;color:var(--muted);font-size:.75rem;line-height:1rem;margin:.25rem 0 0}
+#qualifications form{margin:1rem 0 0;padding:0;max-width:none;display:grid;gap:.75rem;grid-template-columns:minmax(0,1fr)}
+#qualifications .validity-filters,#qualifications .validity-period{display:grid;align-items:end;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem;margin-top:1rem}
+#qualifications .validity-period{grid-template-columns:repeat(2,minmax(0,1fr)) auto;border:1px solid var(--edge);padding:.75rem;border-radius:.6875rem;margin:0 0 .75rem}
+#qualifications label{font-size:.875rem;line-height:1.25rem;min-width:0;margin:0}
+#qualifications :is(input:not([type=checkbox]),select){width:100%;min-width:0;min-height:2.75rem;margin:.25rem 0 0}
+#qualifications button{margin:0;justify-self:start}
+#qualifications .qualification>details>summary{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;font-size:.875rem;line-height:1.25rem;gap:.75rem}
+#qualifications .qualification>details>summary::-webkit-details-marker{display:none}
+#qualifications .qualification>details>summary>span:last-child{padding:.25rem .625rem;border-radius:1rem;font-size:.75rem}
+#qualifications .validity-history{margin-top:1rem;border-top:1px solid var(--edge);padding-top:.75rem}
+@media(max-width:39.99rem){#qualifications .validity-filters,#qualifications .validity-period{grid-template-columns:minmax(0,1fr)}}
+#qualifications .skill-overview{display:grid;gap:.75rem}
+#qualifications .skill-overview :is(h3,p){margin:0}
+#qualifications .skill-overview h3{font-size:1.125rem;line-height:1.75rem;font-weight:600}
+.skill-overview>div{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap}
+.skill-rating{margin-left:auto;color:var(--muted)}
+.skill-rating [role=img]{display:inline-flex;gap:.25rem}
+.skill-rating .filled{color:var(--warning,currentColor)}
+.skill-person{border-radius:50%;height:2rem;width:2rem;display:grid;place-items:center;background:var(--soft);color:var(--accent);font-size:.75rem;font-weight:600}

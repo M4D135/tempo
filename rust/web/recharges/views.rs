@@ -73,7 +73,14 @@ fn editor(o: &Options, old: Option<&Program>) -> Markup {
             label{"Type de congé" select name="leaveTypeId" required{@for (id,name) in &o.types{
                 option value=(id) selected[draft.is_some_and(|d|d.leave_type_id==*id)]{(name)}
             }}}
-            label{"Motif (visible dans le grand livre)" textarea rows="1" placeholder="Ex. solde initial 2026, accord d’entreprise" maxlength="500" name="reason"{(draft.and_then(|d|d.reason.as_deref()).unwrap_or_default())}}
+            @let reason=draft.and_then(|d|d.reason.as_deref()).unwrap_or_default();
+            label.recharge-reason{"Motif (visible dans le grand livre)"
+                @if reason.contains(['\n','\r']){
+                    textarea rows="3" maxlength="500" name="reason"{(reason)}
+                }@else{
+                    input name="reason" placeholder="Ex. : solde initial 2026, accord d’entreprise…" maxlength="500" value=(reason);
+                }
+            }
             label{"Cadence" select name="cadence"{
                 @for (k,name) in [("ONCE","Ponctuelle"),("MONTHLY","Mensuelle"),("YEARLY","Annuelle")]{
                     option value=(k) selected[spec.map_or(k=="MONTHLY",|s|json!(s.cadence)==k)]{(name)}

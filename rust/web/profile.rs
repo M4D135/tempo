@@ -10,7 +10,7 @@ pub(super) fn portrait(row: &PgRow, team: bool) -> Result<Markup> {
 pub(super) fn menu_portrait(row: &PgRow) -> Result<Markup> {
     portrait_for(row, false, true)
 }
-fn initials(name: &str) -> String {
+pub(super) fn initials(name: &str) -> String {
     name.split_whitespace().take(2).filter_map(|word| word.chars().next()).flat_map(char::to_uppercase).collect()
 }
 

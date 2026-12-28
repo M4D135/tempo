@@ -195,7 +195,7 @@ pub(in crate::web) async fn members(
                     button name="statut" value="ALL" aria-pressed=(q.statut=="ALL"){"Toute l’organisation"}
                 }
             }
-            p{"Une personne peut participer à plusieurs équipes. Son équipe principale reste distincte. Les rattachements secondaires peuvent être bornés dans le temps."}}
+            p{"Une personne peut participer à plusieurs équipes. Son équipe principale reste distincte ; les rattachements secondaires peuvent être bornés dans le temps."}}
             section.member-list id="member-list"{
                 @for (row,kind,a,b,active) in matching{
                     div.member-row{details{
