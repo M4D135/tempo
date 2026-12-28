@@ -135,7 +135,18 @@ async fn postgres_http() {
     );
     assert_eq!(get(&app, "/api/v1/me", &other).await.status, 401);
     assert_eq!(get(&app, "/api/v1/me", &cookie).await.status, 200);
-    assert_eq!(post(&app, "/logout", &cookie, String::new()).await.status, 303);
+    for (fields, message) in [
+        ("email=&password=", "Identifiant invalide."),
+        ("email=demo%40example.invalid&password=", "Mot de passe requis."),
+    ] {
+        let reply = post(&app, "/login", "", fields.into()).await;
+        assert_eq!(reply.status, 200);
+        assert!(reply.body.contains(message));
+        assert!(!reply.headers.contains_key(header::SET_COOKIE));
+    }
+    let logout = post(&app, "/logout", &cookie, String::new()).await;
+    assert_eq!(logout.status, 303);
+    assert_eq!(logout.headers[header::LOCATION], "/");
     assert_eq!(get(&app, "/api/v1/me", &cookie).await.status, 401);
     assert!(!login().await.headers.contains_key(header::SET_COOKIE));
     let active = post(&app, "/login", "", format!("email={a}&password={new_pw}")).await.cookie();

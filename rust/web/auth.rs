@@ -146,14 +146,16 @@ pub(super) async fn login(State(app): State<App>, h: HeaderMap, Form(form): Form
     let c = &app.config;
     let target = form.next.as_deref().and_then(pages::local_path);
     let entered = if form.email.encode_utf16().count() <= 320 { form.email.trim() } else { "" };
-    let invalid = || pages::login_error(c.environment, "Identifiants incorrects.", target, entered);
-    let email = form.email.trim().to_lowercase();
-    if form.email.encode_utf16().count() > 320
-        || !acceptable(&email)
-        || form.password.encode_utf16().count() > 200
-        || form.password.is_empty()
-    {
-        return Ok(invalid());
+    let error = |message: &str| pages::login_error(c.environment, message, target, entered);
+    let email = entered.to_lowercase();
+    if email.is_empty() || !acceptable(&email) {
+        return Ok(error("Identifiant invalide."));
+    }
+    if form.password.is_empty() {
+        return Ok(error("Mot de passe requis."));
+    }
+    if form.password.encode_utf16().count() > 200 {
+        return Ok(error("Mot de passe trop long."));
     }
     let account = limit::key("login", &email, "");
     let addr = limit::key("login-ip", &limit::ip(&h), "");
@@ -170,7 +172,7 @@ pub(super) async fn login(State(app): State<App>, h: HeaderMap, Form(form): Form
         if app.limits.take(addr, u32::MAX, window).unwrap_or_default() > 3 {
             let _ = app.limits.take(account, u32::MAX, window);
         }
-        invalid()
+        error("Identifiants incorrects.")
     };
     let dev = c.authority == Authority::Client && c.environment == "dev" && c.admin_login == email;
     let (session, must_change) = if c.authority == Authority::Client && !dev {
@@ -283,7 +285,7 @@ pub(super) async fn logout(State(app): State<App>, h: HeaderMap) -> Result<Respo
     if let Some(sid) = session_id(c, &h) {
         sqlx::query(r#"DELETE FROM "Session" WHERE id=$1"#).bind(sid).execute(&c.pool).await?;
     }
-    Ok(([(header::SET_COOKIE, cookie(c, "", 0)?)], Redirect::to("/login")).into_response())
+    Ok(([(header::SET_COOKIE, cookie(c, "", 0)?)], Redirect::to("/")).into_response())
 }
 
 #[cfg(test)]
@@ -318,8 +320,10 @@ pub(super) async fn change(
     if input.current.is_empty() {
         return Ok(form("Mot de passe actuel requis."));
     }
-    if !(10..=200).contains(&input.next.encode_utf16().count()) {
-        return Ok(form("Le nouveau mot de passe doit faire entre 10 et 200 caractères."));
+    match input.next.encode_utf16().count() {
+        0..10 => return Ok(form("Le nouveau mot de passe doit faire au moins 10 caractères.")),
+        10..=200 => {}
+        _ => return Ok(form("Le nouveau mot de passe est trop long.")),
     }
     if input.next != input.confirm {
         return Ok(form("La confirmation ne correspond pas."));
