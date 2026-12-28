@@ -188,7 +188,7 @@ pub(in crate::web) async fn members(
             }
             section.member-filter{form id="member-search" method="get" action=(&path){
                 (icons::icon("Search"))
-                input type="search" aria-label="Nom, adresse ou équipe" placeholder="Rechercher une personne…" name="q" value=(&search);
+                input type="search" aria-label="Rechercher une personne par nom, adresse ou équipe" placeholder="Rechercher une personne…" name="q" value=(&search);
                 button hidden name="statut" value=(&q.statut){"Rechercher"}
                 div.member-scope{
                     button name="statut" value="MEMBERS" aria-pressed=(members){"Membres"}

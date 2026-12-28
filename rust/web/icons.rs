@@ -158,6 +158,10 @@ pub(super) fn icon(name: &str) -> Markup {
         "ClipboardPlus" => {
             r#"<rect width="8" height="4" x="8" y="2" rx="1" ry="1"></rect><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path><path d="M9 14h6"></path><path d="M12 17v-6"></path>"#
         }
+        "Pause" => {
+            r#"<rect x="5" y="3" width="4" height="18" rx="1"/><rect x="15" y="3" width="4" height="18" rx="1"/>"#
+        }
+        "Play" => r#"<path d="M5 4a1 1 0 0 1 1.5-.86l13 8a1 1 0 0 1 0 1.72l-13 8A1 1 0 0 1 5 20Z"/>"#,
         "Clock3" => r#"<circle cx="12" cy="12" r="10"></circle><path d="M12 6v6h4"></path>"#,
         "Database" => {
             r#"<ellipse cx="12" cy="5" rx="9" ry="3"></ellipse><path d="M3 5V19A9 3 0 0 0 21 19V5"></path><path d="M3 12A9 3 0 0 0 21 12"></path>"#

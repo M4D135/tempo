@@ -103,6 +103,35 @@ case par jour, sur douze mois côte à côte.
 - Densité **confort / compacte** et mode **équipe / membre** sont mémorisés
   dans votre profil, comme les autres réglages du calendrier.
 
+### Vérifier une journée de pointage
+
+Si votre organisation utilise la **Badgeuse**, ouvrez **Bilan par semaine ou
+par mois**. Choisissez la période et une date, puis développez la ligne de
+la personne concernée. Le lien du jour mène directement aux horaires et
+à la chronologie. La vue d’équipe est réservée aux responsables habilités.
+
+La durée prévue tient compte des absences déduites du planning publié.
+La mention **Non publiée** indique que le prévu manque. Si un service ou
+une pause est en cours, les durées enregistrées ne comptent que les
+segments terminés. Le temps provisoire est indiqué séparément.
+
+### Corriger un oubli de badgeage
+
+1. Dans **Badgeuse**, affichez la journée concernée. Si les corrections
+   sont disponibles, ouvrez **Proposer une correction justifiée**.
+2. Reconstituez toute la journée dans l’ordre et dans le fuseau indiqué.
+   Pour une sortie après minuit, donnez à la sortie sa date réelle.
+   Si vous reprenez le service prévu, ajoutez les pauses réellement prises.
+3. Vérifiez le travail, les pauses et la durée entre 22 h et 6 h dans le
+   tableau **Avant / Après**. Retirer toutes les lignes propose zéro temps
+   travaillé. La vérification seule ne transmet aucune demande.
+4. Expliquez la correction et choisissez **Transmettre au responsable**.
+   Après approbation, vous pouvez encore consulter les pointages d’origine.
+
+Lors du retour à l’heure d’hiver, conservez la ligne existante si l’heure
+se répète. Une nouvelle heure ambiguë est refusée. Si la journée change
+pendant la saisie, rechargez-la et vérifiez les horaires avant de réessayer.
+
 ## 5. La messagerie interne (si activée)
 
 Si votre organisation a activé la messagerie : échangez avec un collègue ou

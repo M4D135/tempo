@@ -17,7 +17,7 @@ pub(super) struct Filters {
     date: Option<String>,
     periode: Option<String>,
     vue: Option<String>,
-    page: Option<usize>,
+    page: Option<String>,
 }
 
 struct Person {
@@ -45,7 +45,7 @@ fn invalid() -> Problem {
     Problem::rule(
         StatusCode::UNPROCESSABLE_ENTITY,
         "invalid_attendance_period",
-        "Choisissez une période, une portée et une page valides.",
+        "Choisissez un périmètre et une page valides.",
     )
 }
 
@@ -61,10 +61,11 @@ async fn report(
         "team" => true,
         _ => return Err(invalid()),
     };
-    let page = f.page.unwrap_or(1);
-    if !(1..=1000).contains(&page) {
+    let number = f.page.as_deref().unwrap_or("1").trim().parse::<f64>().map_err(|_| invalid())?;
+    if !(1.0..=1000.0).contains(&number) || number.fract() != 0.0 {
         return Err(invalid());
     }
+    let page = number as usize;
     acl::effective(tx, u).await?;
     let team = if let Some(id) = &f.team_id {
         id.clone()
@@ -170,9 +171,13 @@ async fn report(
         pages,
     }))
 }
+fn whole_minutes(minutes: f64) -> String {
+    duration(minutes.max(0.).floor() as i64 * 60_000)
+}
+
 fn delta(minutes: f64) -> String {
     let sign = if minutes < 0. { "−" } else { "+" };
-    format!("{sign}{} min", duration((minutes.abs() * 60000.).round() as i64))
+    format!("{sign}{} min", whole_minutes(minutes.abs()))
 }
 
 fn period_row(team: &str, person: &Person) -> Markup {
@@ -180,7 +185,7 @@ fn period_row(team: &str, person: &Person) -> Markup {
     html! {
         tr{
             th scope="row"{(&person.name)}
-            td{(duration((t.expected_minutes*60000.).round() as i64))" min" small{(t.unpublished_days)" non publié(s)"}}
+            td{(whole_minutes(t.expected_minutes))" min" small{(t.unpublished_days)" non publié(s)"}}
             td{(duration(t.worked_milliseconds))" min" small{(duration(t.approved_milliseconds))" min validées"}}
             td{(duration(t.break_milliseconds))" min"}
             td{(delta(t.delta_minutes)) small{(t.comparable_days)" jour(s)"}}
@@ -210,12 +215,46 @@ fn period_row(team: &str, person: &Person) -> Markup {
 pub(super) async fn page(
     State(app): State<App>,
     Extension(u): Extension<Option<User>>,
+    headers: HeaderMap,
     axum::extract::Query(f): axum::extract::Query<Filters>,
 ) -> Result<Response> {
     let u = match pages::signed(u) {
         Ok(u) => u,
         Err(r) => return Ok(r.into_response()),
     };
+    match render(&app, &u, &f).await {
+        Err(err)
+            if accepts_html(&headers)
+                && matches!(
+                    err.0,
+                    StatusCode::BAD_REQUEST
+                        | StatusCode::FORBIDDEN
+                        | StatusCode::NOT_FOUND
+                        | StatusCode::UNPROCESSABLE_ENTITY
+                ) =>
+        {
+            let retry = f
+                .team_id
+                .as_ref()
+                .filter(|id| err.0 != StatusCode::NOT_FOUND && !id.is_empty())
+                .map(|id| format!("/pointage/bilan?teamId={}", url_encode(id)))
+                .unwrap_or_else(|| "/pointage/bilan".into());
+            Ok(pages::layout(
+                "Bilan du pointage",
+                html! {
+                    a.back href="/pointage"{(icons::icon("ArrowLeft"))"Badgeuse"}
+                    h1{"Bilan du pointage"}
+                    p role="alert"{(err.2)}
+                    a href=(retry){"Revenir à mon bilan hebdomadaire"}
+                },
+                true,
+            ))
+        }
+        other => other,
+    }
+}
+
+async fn render(app: &App, u: &User, f: &Filters) -> Result<Response> {
     let now = Utc::now();
     let anchor = f.date.as_deref().map(parse_iso_date).transpose()?.unwrap_or(now.with_timezone(&u.zone).date_naive());
     let mode = match f.periode.as_deref().unwrap_or("week") {
@@ -227,7 +266,7 @@ pub(super) async fn page(
     let mut tx = app.config.pool.begin().await?;
     sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY").execute(&mut *tx).await?;
     sqlx::query("SET LOCAL statement_timeout='20s'").execute(&mut *tx).await?;
-    let r = report(&mut tx, &u, &f, &period, now.timestamp_millis()).await?;
+    let r = report(&mut tx, u, f, &period, now.timestamp_millis()).await?;
     tx.commit().await?;
     let title = "Bilan du pointage";
     let Some(r) = r else {
@@ -264,7 +303,7 @@ pub(super) async fn page(
                 button.secondary{"Afficher le bilan"}
             }
             div.period-totals{
-                section{h2{"Prévu publié"}strong{(duration((t.expected_minutes*60000.).round() as i64))" min"} p{(t.unpublished_days)" journée(s) sans prévu publié"}}
+                section{h2{"Prévu publié"}strong{(whole_minutes(t.expected_minutes))" min"} p{(t.unpublished_days)" journée(s) sans prévu publié"}}
                 section{h2{"Travail enregistré"}strong{(duration(t.worked_milliseconds))" min"}p{(duration(t.approved_milliseconds))" min validées · "(t.approved_days)" journée(s)"}}
                 section{h2{"Pauses enregistrées"}strong{(duration(t.break_milliseconds))" min"}p{"Segments terminés"}}
                 section{h2{"Écart comparable"}strong{(delta(t.delta_minutes))}
@@ -289,10 +328,10 @@ pub(super) async fn page(
                     }}
                     tbody{@for row in &r.rows{(period_row(&r.team_id,row))}}
                 }}}
-            @if r.pages>1{nav aria-label="Pages du bilan"{
-                @if r.page>1{a href=(href(r.page-1)){"Précédente"}}
+            @if r.pages>1{nav.period-pages aria-label="Pages du bilan"{
+                @if r.page>1{a href=(href(r.page-1)){"Précédente"}}@else{span{}}
                 span{"Page "(r.page)" sur "(r.pages)}
-                @if r.page<r.pages{a href=(href(r.page+1)){"Suivante"}}
+                @if r.page<r.pages{a href=(href(r.page+1)){"Suivante"}}@else{span{}}
             }}
             }
             p.meta{"Lecture du "(now.with_timezone(&u.zone).format("%d/%m/%Y %H:%M"))". Les journées suivent le fuseau de leurs sources ; les services de nuit restent rattachés à leur date de début. Les soldes de congés et la paie ne sont pas modifiés."}

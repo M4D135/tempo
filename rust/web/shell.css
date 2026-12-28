@@ -493,13 +493,18 @@ main .permission-account{display:flex;align-items:center;gap:.75rem;padding:.75r
 .connected .period-report .meta,.connected main .period-report+p.meta{font-size:.75rem;line-height:1rem}
 .period-report table{width:100%;text-align:left;border-collapse:collapse;line-height:1.25rem}
 .period-report :is(th,td){text-align:left;vertical-align:top;white-space:nowrap;overflow-wrap:normal;padding:.75rem .75rem .75rem 0;border-bottom:1px solid var(--edge)}
-.period-report thead th{padding-block:.5rem}
+.connected main .period-report+p.meta{margin-bottom:0}
+.period-report th{white-space:normal}
+.period-report thead th{padding-block:0;vertical-align:middle}
+.period-report thead th:first-child{padding-block:.5rem}
 .period-report tbody th{font-weight:500}
 .period-report small,.period-report td span{font-size:.75rem;color:var(--muted);line-height:1rem}
 .period-report small{display:block;text-transform:none;letter-spacing:normal}
-.period-report ul{list-style:none;padding:0}
-.period-report li{margin-top:.5rem}
-.period-report a{text-decoration:underline}
+.connected .period-report ul{list-style:none;padding:0;margin:.5rem 0 0}
+.connected .period-report li:first-child{margin-top:0}
+.connected .period-report li+li{margin-top:.5rem}
+.connected .period-report li a,.connected .period-pages a{text-decoration:underline;font-weight:400}
+.connected .period-pages{display:flex;justify-content:space-between;align-items:center;gap:.75rem;font-size:.875rem;flex-wrap:wrap}
 .connected .period-totals section{margin:0}
 .connected main .period-totals h2{letter-spacing:normal;font-size:.875rem;line-height:1.25rem;font-weight:400;margin:0 0 .5rem;color:var(--muted)}
 .period-totals strong{display:block;font-size:1.5rem;line-height:2rem;font-weight:600;font-variant-numeric:tabular-nums}
@@ -566,24 +571,36 @@ main .permission-account{display:flex;align-items:center;gap:.75rem;padding:.75r
 .connected .clock-links{justify-content:flex-start;gap:1.25rem 2rem;line-height:1.5rem;margin:2rem 0}
 .connected .clock-links a{text-underline-offset:auto;text-decoration:underline;font-weight:400}
 .connected #clock{border-color:color-mix(in oklab,var(--button) 20%,transparent);border-top:4px solid var(--button);position:relative}
-.connected main .recorded-day h2{margin:0;font-size:1.125rem;line-height:1.75rem}
+.connected .workspace>main:has(>#journee,>.period-report){padding-bottom:3rem}
+@media(max-width:63.99rem){
+  html[data-tempo=ready] .workspace>main:has(>#journee,>.period-report){padding-bottom:1.5rem}
+  html[data-tempo=ready]:has(main>.period-report){scroll-padding-top:6rem}
+}
+.connected main .recorded-day h2{font-weight:600;letter-spacing:-.015em;margin:0;font-size:1.125rem;line-height:1.75rem}
+.connected main .recorded-day>p{line-height:1.25rem;color:var(--ink);margin:1rem 0 0}
+.connected main .recorded-day>p.meta{font-size:.75rem;line-height:1rem;color:var(--muted)}
 .connected main .recorded-day h2+p{margin:.25rem 0 0;color:var(--muted)}
-.connected main .recorded-day h3{margin:1rem 0 .25rem;font-size:.875rem;line-height:1.25rem}
+.connected main .recorded-day h3{font-weight:600;letter-spacing:normal;margin:1rem 0 .25rem;font-size:.875rem;line-height:1.25rem}
 .recorded-day .clock-stats{margin:1rem 0}
 #journee .recorded-day .clock-stats div:first-child{background:color-mix(in oklab,var(--sunken) 60%,transparent);border-color:var(--edge)}
 #journee .recorded-day .clock-stats strong{font-size:1.25rem;line-height:1.75rem;color:var(--ink)}
 @media(min-width:40rem){#journee .recorded-day .clock-stats strong{font-size:1.5rem;line-height:2rem}}
 @media(max-width:39.99rem){#journee .recorded-day .clock-stats{grid-template-columns:1fr}}
-.recorded-day .empty-day{display:flex;align-items:center;gap:.75rem;padding:1rem;border-radius:.6875rem;background:var(--sunken);color:var(--muted)}
-.punch-timeline{padding:0;list-style:none}
+.connected main .recorded-day .empty-day .glyph{width:1.25rem;height:1.25rem;flex-shrink:0}
+.connected main .recorded-day>p.empty-day{margin:0;display:flex;align-items:center;gap:.75rem;padding:1rem;border-radius:.6875rem;background:var(--sunken);color:var(--muted)}
+.connected .punch-timeline{margin:0;padding:0;list-style:none;font-size:.875rem;line-height:1.25rem}
+.punch-timeline .punch-symbol{display:flex;align-items:center;justify-content:center;flex:none;width:2.25rem;height:2.25rem;border-radius:50%;background:var(--sunken);color:var(--muted)}
+.punch-timeline .punch-symbol .glyph{height:1rem;width:1rem}
+.punch-timeline .punch-symbol+span{font-weight:500}
 .punch-timeline li{display:flex;gap:.75rem;align-items:center;flex-wrap:wrap;padding:.75rem 0}
 .punch-timeline li+li{border-top:1px solid var(--edge)}
 .punch-timeline time{margin-left:auto;font-variant-numeric:tabular-nums;color:var(--muted)}
 .attendance-summary{width:100%;text-align:left;border-collapse:collapse}
 .attendance-summary :is(th,td){padding:.75rem .75rem .75rem 0;text-align:left;border-bottom:1px solid var(--edge)}
 .attendance-summary td:not(:last-child){white-space:nowrap;font-variant-numeric:tabular-nums}
-#journee{scroll-margin-top:5rem}
-#clock+#journee{margin-top:1.5rem}
+#journee{scroll-margin-top:6rem}
+#clock+.clock-day,#clock+#journee,.clock-day+#journee{margin-top:1.5rem}
+.connected main #journee>.recorded-day{margin:0}
 #clock small{display:flex;align-items:center;gap:.5rem;line-height:1rem;font-size:.75rem;font-weight:600;letter-spacing:.1em;color:var(--accent)}
 #clock small .glyph,#clock .refresh-clock .glyph{width:1rem;height:1rem}
 #clock .refresh-clock{position:absolute;right:1.25rem;top:1.25rem;display:flex;align-items:center;justify-content:center;gap:.5rem;min-width:2.25rem;height:2.25rem;padding:0 .8125rem;font-size:.875rem;line-height:1.25rem;font-weight:600;color:var(--muted)}

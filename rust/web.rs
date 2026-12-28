@@ -213,6 +213,12 @@ fn limited(seconds: u64) -> Response {
     res
 }
 
+fn accepts_html(headers: &HeaderMap) -> bool {
+    headers.get(header::ACCEPT).and_then(|v| v.to_str().ok()).is_some_and(|v| {
+        v.split(',').any(|t| t.split(';').next().unwrap_or("").trim().eq_ignore_ascii_case("text/html"))
+    })
+}
+
 async fn inspect(app: &App, mut req: Request, next: Next) -> Result<Response> {
     if !matches!(*req.method(), Method::GET | Method::HEAD | Method::OPTIONS)
         && !origin_ok(req.headers(), &app.config.base)
@@ -282,12 +288,7 @@ async fn inspect(app: &App, mut req: Request, next: Next) -> Result<Response> {
     // Une navigation HTML conserve les destinations des pages historiques.
     // Les appels de données et les écritures gardent les erreurs du domaine.
     let avatar = matches!(route, "/avatars/{id}" | "/team-avatars/{id}");
-    let document = req.method() == Method::GET
-        && !avatar
-        && !route.starts_with("/api/")
-        && req.headers().get(header::ACCEPT).and_then(|v| v.to_str().ok()).is_some_and(|v| {
-            v.split(',').any(|t| t.split(';').next().unwrap_or("").trim().eq_ignore_ascii_case("text/html"))
-        });
+    let document = req.method() == Method::GET && !avatar && !route.starts_with("/api/") && accepts_html(req.headers());
     let ip_key = limit::key("api-ip", &limit::ip(req.headers()), route);
     let account = if app.limits.count(ip_key) >= app.config.limit {
         None

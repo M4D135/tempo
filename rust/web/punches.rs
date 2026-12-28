@@ -307,11 +307,11 @@ fn clock_panel(c: &CurrentClock, result: Option<&str>, viewed: &str) -> Markup {
         Outside => ("Hors service", "Votre prochaine entrée démarrera un service."),
     };
     html! {section.clock aria-label="Ma badgeuse" id="clock"{
-        a.refresh-clock href=(&url) aria-label="Actualiser ma badgeuse" title="Actualiser"{(icons::icon("RefreshCw")) span{"Actualiser"}}
         small{(icons::icon("Clock3"))" Pointer maintenant"}
         h2{(c.team_name)}
         p role="status" id="clock-status"{@if result==Some("attendance_replayed"){"Confirmé par le serveur. Pointage déjà reçu, aucun doublon."}@else if result==Some("attendance_recorded"){"Confirmé par le serveur."}}
         strong class=(match c.state{Working=>"present",Break=>"tentative",Outside=>"outside"}){(label)}
+        a.refresh-clock href=(&url) aria-label="Actualiser ma badgeuse" title="Actualiser"{(icons::icon("RefreshCw")) span{"Actualiser"}}
         p.service-date{"Journée de service : " strong{(day)}"."}
         @if c.disabled_reason.is_none(){p{(hint)}}
         @if let Some(point)=&c.last_point{
@@ -391,13 +391,13 @@ fn timeline(points: &[Value], zone: &str) -> Markup {
                 @let at=p["at"].as_i64().unwrap_or_default();
                 @let kind=text(p,"kind");
                 li {
-                    (icons::icon(match kind { "IN"=>"LogIn", "OUT"=>"LogOut", _=>"Clock3" }))
+                    span.punch-symbol{(icons::icon(match kind { "IN"=>"LogIn", "OUT"=>"LogOut","BREAK_START"=>"Pause","BREAK_END"=>"Play", _=>"Clock3" }))}
                     span{(kind_label(kind))
                         @if let Some(source)=p["source"].as_str(){
                             " · "(if source=="WEB"{"Web"}else{"Source historique"})
                         }
                     }
-                    time datetime=(local(at,zone,"%+")){(local(at,zone,"%d/%m/%Y à %Hh%M"))}
+                    time datetime=(local(at,zone,"%+")){(local(at,zone,"%d/%m/%Y %H:%M:%S"))}
                 }
             }
         }
@@ -681,18 +681,18 @@ pub(super) async fn page(
                 }@else{
                     @let current=clock.as_ref().is_some_and(|c|c.work_date==date);
                     @if let Some(c)=clock{(clock_panel(&c,q.result.as_deref(),date))}
-                    div id="journee" role="region" aria-label="Journée consultée"{
-                        @if personal{
-                            section.clock-day aria-label="Choisir la journée consultée"{
-                            h2{(icons::icon("CalendarDays"))"Consulter une journée"}
-                            p{"Consultez les horaires enregistrés et proposez une correction si nécessaire."}
-                            form.calfilters.clock-filter method="get" action="/pointage"{
-                                input type="hidden" name="teamId" value=(team);
-                                label{"Journée" input type="date" name="date" value=(date) required;}
-                                button.secondary{"Afficher"}
-                            }
-                            }
+                    @if personal{
+                        section.clock-day aria-label="Choisir la journée consultée"{
+                        h2{(icons::icon("CalendarDays"))"Consulter une journée"}
+                        p{"Consultez les horaires enregistrés et proposez une correction si nécessaire."}
+                        form.calfilters.clock-filter method="get" action="/pointage"{
+                            input type="hidden" name="teamId" value=(team);
+                            label{"Journée" input type="date" name="date" value=(date) required;}
+                            button.secondary{"Afficher"}
                         }
+                        }
+                    }
+                    div id="journee" role="region" aria-label="Journée consultée"{
                         (day_panel(&s,own,current))
                     }
                 }

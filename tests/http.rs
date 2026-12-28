@@ -1805,6 +1805,9 @@ async fn clock_replay_stale_snapshot_and_historical_access() {
     ] {
         assert!(active.body.contains(message), "{message}");
     }
+    let (_, panel) = active.body.split_once("id=\"journee\"").unwrap();
+    assert!(!panel.contains("Consulter une journée"));
+    assert!(panel.contains("Temps travaillé enregistré"));
     let targets = [a.headers[header::LOCATION].to_str().unwrap(), b.headers[header::LOCATION].to_str().unwrap()];
     for label in ["attendance_replayed", "attendance_recorded"] {
         assert_eq!(targets.iter().filter(|v| v.contains(label)).count(), 1);
@@ -1877,13 +1880,13 @@ async fn clock_correction_decision_and_approved_time() {
         )
     };
     let precise = format!("IN+{date}T09:00:00.123%0AOUT+{date}T16:45:00.456");
-    let checked = preview(&tag, &precise).await;
+    let checked = preview(tag, &precise).await;
     assert_eq!(checked.status, 200, "{}", checked.body);
     assert_eq!(checked.json()["after"]["workedMilliseconds"], 27_900_333);
     assert_eq!(checked.json()["before"]["workedMilliseconds"], 0);
-    assert_eq!(preview(&tag, "").await.json()["after"]["workedMilliseconds"], 0);
-    assert_eq!(preview(&tag, &format!("IN+{date}T09:00")).await.json()["code"], "correction_incomplete");
-    assert_eq!(preview(&tag, "IN+2025-02-10T09:00%0AOUT+2025-02-10T16:00").await.json()["code"], "wrong_work_day");
+    assert_eq!(preview(tag, "").await.json()["after"]["workedMilliseconds"], 0);
+    assert_eq!(preview(tag, &format!("IN+{date}T09:00")).await.json()["code"], "correction_incomplete");
+    assert_eq!(preview(tag, "IN+2025-02-10T09:00%0AOUT+2025-02-10T16:00").await.json()["code"], "wrong_work_day");
     assert_eq!(preview("stale", &precise).await.status, 409);
     assert_eq!(
         sqlx::query_scalar::<_, i64>(r#"SELECT count(*) FROM "AttendanceCorrection" WHERE "organizationId"=$1"#)
@@ -1905,7 +1908,7 @@ async fn clock_correction_decision_and_approved_time() {
         )
     };
     assert_eq!(propose().await.status, 303);
-    assert_eq!(preview(&tag, &precise).await.json()["code"], "pending_correction");
+    assert_eq!(preview(tag, &precise).await.json()["code"], "pending_correction");
     assert_eq!(propose().await.json()["code"], "pending_correction");
     let p = get(&t.app, &url, &t.cookie).await;
     let id = hidden(&p, "correctionId");
@@ -1963,6 +1966,7 @@ async fn clock_correction_decision_and_approved_time() {
     assert!(!managed.body.contains("1 correction en attente"));
     let day = get(&t.app, &url, &t.cookie).await;
     assert!(day.body.contains("Enregistrements d’origine conservés"));
+    assert!(day.body.contains("11/02/2025 16:45:00"));
     assert!(day.body.contains("Journée validée par un responsable."));
     assert!(day.body.contains("Temps travaillé enregistré</span><strong>7 h 45 min"));
     assert!(!day.body.contains("Segments terminés uniquement"));
@@ -2040,7 +2044,34 @@ async fn attendance_period_published_half_leave_and_pagination() {
     assert_ne!(first, hidden(&revised, "fingerprint"));
     let team = format!("{base}&vue=team&periode=month");
     assert_eq!(get(&t.app, &team, &t.cookie).await.status, 403);
-    assert_eq!(get(&t.app, &format!("{base}&page=0"), &t.cookie).await.status, 422);
+    for page in ["0", "-1", "1.5", "aucune", "1001", "NaN", ""] {
+        let invalid = get(&t.app, &format!("{base}&page={page}"), &t.cookie).await;
+        assert_eq!(invalid.status, 422, "{page}");
+        assert_eq!(invalid.json()["code"], "invalid_attendance_period");
+    }
+    assert_eq!(get(&t.app, &format!("{base}&page=1.0"), &t.cookie).await.status, 200);
+    for (url, message) in
+        [(&team, "réservé à ses responsables"), (&format!("{base}&page=abc"), "un périmètre et une page valides")]
+    {
+        use axum::{
+            body::{Body, to_bytes},
+            http::Request,
+        };
+        use tower::ServiceExt;
+        let req = Request::builder()
+            .uri(url)
+            .header(header::COOKIE, &t.cookie)
+            .header(header::ACCEPT, "text/html,application/xhtml+xml")
+            .body(Body::empty())
+            .unwrap();
+        let reply = t.app.clone().oneshot(req).await.unwrap();
+        assert_eq!(reply.status(), 200);
+        let text = String::from_utf8(to_bytes(reply.into_body(), usize::MAX).await.unwrap().to_vec()).unwrap();
+        assert!(text.contains(message));
+        assert!(text.contains("Revenir à mon bilan hebdomadaire"));
+        assert!(text.contains(&format!("href=\"/pointage/bilan?teamId={}\"", t.org)));
+        assert!(!text.contains("period-totals") && !text.contains("#journee"));
+    }
     sqlx::query(r#"INSERT INTO "User"(id,"organizationId","primaryTeamId",email,"firstName","lastName","passwordHash","updatedAt")
         SELECT $1||'-'||n,$1,$1,$1||'-'||n,'Membre',n::text,u."passwordHash",now() FROM "User" u CROSS JOIN generate_series(1,21) n WHERE u.id=$2"#).bind(&t.org).bind(&t.owner).execute(&t.db).await.unwrap();
     let second = get(&t.app, &format!("{team}&page=999"), &t.manager_cookie).await;

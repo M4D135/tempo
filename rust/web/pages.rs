@@ -305,13 +305,6 @@ fn document_error(route: &str, response: Response) -> Response {
             },
             true,
         ),
-        "/pointage/bilan" => layout(
-            "Bilan du pointage",
-            html! {
-                h1{"Bilan du pointage"}p{"Aucune équipe de pointage disponible."}
-            },
-            true,
-        ),
         "/admin/badgeuses" => layout(
             "Paramètres de la badgeuse",
             html! {
