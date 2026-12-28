@@ -582,13 +582,24 @@ impl Recipients {
         self.search.remove_attribute("aria-activedescendant")?;
         self.search.set_attribute("aria-expanded", "false")
     }
+    fn activate(&self, row: Option<&Element>) -> Result {
+        if let Some(old) = self.list.query_selector("[aria-selected=true]")? {
+            old.set_attribute("aria-selected", "false")?;
+        }
+        if let Some(active) = row {
+            active.set_attribute("aria-selected", "true")?;
+            self.search.set_attribute("aria-activedescendant", &active.id())
+        } else {
+            self.search.remove_attribute("aria-activedescendant")
+        }
+    }
     fn open(&self, delta: i32) -> Result {
         let text = self.search.value().trim().to_lowercase();
         let mut matches = Vec::new();
         each(&self.list, "label", |row| {
-            let show = matches.len() < 20 && row.text_content().unwrap_or_default().to_lowercase().contains(&text);
+            let show = matches.len() < 20
+                && row.get_attribute("data-search").unwrap_or_default().to_lowercase().contains(&text);
             row.toggle_attribute_with_force("hidden", !show)?;
-            row.set_attribute("role", "option")?;
             if show {
                 matches.push(row)
             }
@@ -604,12 +615,9 @@ impl Recipients {
             .iter()
             .position(|row| row.get_attribute("aria-selected").as_deref() == Some("true"))
             .unwrap_or_default();
-        let index = if delta == 0 { 0 } else { (previous as i32 + delta).rem_euclid(matches.len() as i32) as usize };
-        for (i, row) in matches.iter().enumerate() {
-            row.set_attribute("aria-selected", if i == index { "true" } else { "false" })?;
-        }
+        let index = (previous as i32 + delta).rem_euclid(matches.len() as i32) as usize;
         let active = &matches[index];
-        self.search.set_attribute("aria-activedescendant", &active.id())?;
+        self.activate(Some(active))?;
         if delta != 0 {
             let bounds = self.list.get_bounding_client_rect();
             let item = active.get_bounding_client_rect();
@@ -624,6 +632,7 @@ impl Recipients {
     fn choose(&self) -> Result {
         let Some(row) = self.list.query_selector("label:has(input:checked)")? else { return Ok(()) };
         self.close()?;
+        self.activate(None)?;
         self.search.set_value("");
         self.search.set_attribute("hidden", "")?;
         let name = get(&row, "span")?.text_content();
@@ -671,9 +680,27 @@ fn recipients(root: Element) -> Result {
     list.set_attribute("role", "listbox")?;
     list.set_attribute("aria-label", "Personnes disponibles")?;
     each(&list, "input", |radio| radio.set_attribute("tabindex", "-1"))?;
+    each(&list, "label", |row| {
+        row.set_attribute("role", "option")?;
+        row.set_attribute("aria-selected", "false")
+    })?;
+    let p = picker.clone();
+    listen(&list, "mouseover", move |event: Event| {
+        if let Some(target) = event.target().and_then(|t| t.dyn_into::<Element>().ok())
+            && let Some(row) = target.closest("label[role=option]")?
+        {
+            p.activate(Some(&row))?;
+        }
+        Ok(())
+    })?;
     picker.close()?;
     search.remove_attribute("hidden")?;
-    for event in ["focus", "input", "click"] {
+    let p = picker.clone();
+    listen(&search, "input", move |_: Event| {
+        p.activate(None)?;
+        p.open(0)
+    })?;
+    for event in ["focus", "click"] {
         let p = picker.clone();
         listen(&search, event, move |_: Event| p.open(0))?;
     }

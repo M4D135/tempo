@@ -76,6 +76,10 @@ impl Studio {
     fn frame(&self) -> Result {
         let zoom = self.zoom.value_as_number();
         find(&self.root, "output")?.set_text_content(Some(&format!("{} %", (zoom * 100.).round())));
+        let crop = find(&self.preview, ".preview-crop")?;
+        crop.set_attribute("data-x", &format!("{}%", self.x.value()))?;
+        crop.set_attribute("data-y", &format!("{}%", self.y.value()))?;
+        crop.set_attribute("data-zoom", &self.zoom.value())?;
         find(&self.preview, "g")?.set_attribute(
             "transform",
             &format!(
@@ -136,6 +140,7 @@ impl Studio {
         self.clear_upload()?;
         input(&self.root, "avatar")?.set_value("");
         self.emoji.set_value(&glyph);
+        find(&self.preview, ".preview-crop")?.set_attribute("data-emoji", &glyph)?;
         let face = find(&self.preview, "svg.portrait")?;
         face.class_list().remove_1("initials")?;
         face.class_list().add_1("emoji-face")?;

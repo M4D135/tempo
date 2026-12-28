@@ -748,6 +748,9 @@ fn marker_ranges<'a>(v: &'a View, kind: &str) -> Vec<(usize, usize, &'a Marker)>
     }
     ranges
 }
+fn marker_date(day: NaiveDate) -> Markup {
+    html! {time datetime=(day){(day.format("%d"))"/"(day.format("%m"))}}
+}
 pub(super) fn body(v: &View, actions: &Markup) -> Result<Markup> {
     let links = v
         .win
@@ -787,8 +790,8 @@ pub(super) fn body(v: &View, actions: &Markup) -> Result<Markup> {
                         @for (start,end,m) in ranges{
                             a href=(&links[start]) title=[m.text.as_deref()]{
                                 @if school{span{(&m.label)}}
-                                b{(v.data.days[start].format("%d/%m"))
-                                @if start!=end{" → "(v.data.days[end].format("%d/%m"))}}
+                                b{(marker_date(v.data.days[start]))
+                                @if start!=end{" → "(marker_date(v.data.days[end]))}}
                                 @if !school{span{(&m.label)}}
                             }
                             }

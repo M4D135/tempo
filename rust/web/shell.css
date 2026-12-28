@@ -74,7 +74,8 @@ html[data-scheme=light] .scheme .glyph:first-child,html:not([data-scheme=light])
 .sidemenu .navitems a+a{margin-top:.125rem}
 .connected .sidemenu .navitems a{line-height:1.25rem;margin-right:.25rem;width:calc(100% - .25rem);padding-block:.5rem}
 .sidemenu .navitems a:hover,.sidemenu .navtools a:hover{color:var(--ink);background:var(--sunken)}
-.connected .sidemenu a[aria-current]{background:var(--soft);box-shadow:inset 3px 0 var(--button);color:var(--accent);font-weight:500}
+.connected .sidemenu a[aria-current]{background:var(--soft);color:var(--accent);font-weight:500}
+.connected .sidemenu .navitems a[aria-current]{box-shadow:inset 3px 0 var(--button);}
 .navtools{border-top:1px solid var(--edge);padding-top:.75rem;margin-top:.75rem;display:grid;gap:.125rem}
 .navitems .count{margin-left:auto;border-radius:1rem;padding:0 .375rem;background:var(--coral);color:var(--on-coral);font-size:.75rem;line-height:1rem;font-weight:600;display:inline-flex;align-items:center;justify-content:center;min-width:1.25rem;height:1.25rem}
 .connected .sidemenu a,.connected .mobilebar a{text-decoration:none}
@@ -188,19 +189,21 @@ main>.auth.signup h1{margin-top:0}
 .avatar[open]>summary svg{display:none}
 .avatar .studio{display:grid;grid-template-columns:9rem minmax(0,1fr);align-items:center}
 .avatar .studio>div:first-child{text-align:center}
-.avatar .preview{margin:auto;width:min(100%,11rem);touch-action:none;user-select:none;cursor:grab}
+.avatar .preview{position:relative;isolation:isolate;transform:translateZ(0);margin:.5rem auto 0;width:min(100%,7rem);touch-action:none;user-select:none;cursor:grab}
 .avatar .image-status:empty{display:none}
 .avatar .preview:active{cursor:grabbing}
 .avatar .preview svg{display:block;width:100%;height:auto;border-radius:100%}
-.avatar .preview{position:relative;isolation:isolate;transform:translateZ(0)}
 .avatar .preview svg.emoji-face text{font-size:82.86px;transform:translateY(-3%)}
-.avatar .preview .aura{z-index:-1;overflow:visible}
+.avatar .preview .aura{position:absolute;inset:-.5rem;pointer-events:none;width:calc(100% + 1rem);opacity:.25;filter:blur(24px);z-index:-1;overflow:visible}
 @supports(background-color:attr(data-color type(<color>))){
   .avatar .preview:has(.emoji-face){background-color:color-mix(in srgb,attr(data-color type(<color>),var(--accent)) 30%,var(--sunken))}
   .avatar .preview .portrait.emoji-face{background:none}
-  .avatar .preview .emoji-face>rect{display:none}
+  .avatar .preview .emoji-face>rect,.avatar .preview .emoji-face text{display:none}
+  .avatar .preview-crop:has(.emoji-face):not(:has(image[data-local]))::after{
+    content:attr(data-emoji);position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+    font-size:5.8rem;line-height:1;transform:translate3d(attr(data-x type(<percentage>)),attr(data-y type(<percentage>)),0) scale(attr(data-zoom type(<number>)))
+  }
 }
-.avatar .preview .aura{position:absolute;inset:-.5rem;pointer-events:none;width:calc(100% + 1rem);opacity:.25;filter:blur(24px)}
 .avatar input[type=range]{accent-color:var(--button);min-height:1.5rem}
 .avatar .groups,.avatar .faces,.avatar .colors:not([hidden]){display:flex;flex-wrap:wrap;gap:.375rem}
 .avatar .groups{margin-bottom:1.25rem}
@@ -242,6 +245,7 @@ main>.auth.signup h1{margin-top:0}
 .appearance-options>div{min-width:0}
 .connected main .appearance-options section{margin:0}
 .profile-card .portrait.emoji-face text{font-size:88px}
+.avatar .preview-crop{position:relative;overflow:hidden;border-radius:100%}
 .avatar .preview{box-shadow:0 0 0 1px var(--edge),0 1px 3px rgb(22 24 29/.1)}
 .avatar .preview .portrait{box-shadow:none}
 @media(max-width:39.99rem){.profile-card+.appearance-options{margin-top:1.25rem}}
@@ -673,7 +677,6 @@ a.back,.leave-impact h2{display:inline-flex;align-items:center;gap:.45rem;color:
 .avatar .preview svg rect,.topactions svg rect[width="100"],.rest-forecasts svg rect,.identity svg rect{fill-opacity:.3}
 
 .avatar .studio{padding:1.25rem;background:color-mix(in oklab,var(--sunken) 40%,transparent);border:1px solid var(--edge);border-radius:1.125rem;gap:1.25rem}
-.avatar .preview{width:min(100%,7rem);margin:.5rem auto 0}
 .connected main .avatar .preview+p .glyph{width:.875rem;height:.875rem}
 .connected main .avatar .preview+p{color:var(--faint);display:flex;align-items:center;justify-content:center;gap:.25rem;margin:1rem 0 0;font-size:.75rem;line-height:1rem}
 .avatar .frame-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem .75rem;line-height:1rem}
@@ -1385,6 +1388,7 @@ main>.mail-decision h1{margin-top:1.25rem;margin-bottom:.5rem}
 .planning-frame .cal:not(.compact) .half-labels .halves span{font-size:.75rem;line-height:1rem;font-weight:700;padding:.375rem 0;color:var(--faint);border:none}
 .planning-frame .cal:not(.compact) .daily-totals :is(th,span){font-size:.65rem;line-height:1.33333;font-weight:600;padding-block:.25rem}
 .planning-frame .cal:not(.compact) .daily-totals .halves{gap:0}
+.planning-frame .cal:not(.compact,.wide) .daily-totals .halves span{border:none;padding-inline:0}
 .planning-frame .cal:not(.compact) .daily-totals :is(td,th:first-child){background:color-mix(in oklab,var(--sunken) 40%,transparent)}
 .planning-frame .cal:not(.compact) .daily-totals .current-day{background:color-mix(in oklab,var(--soft) 40%,transparent)}
 .planning-frame .cal:not(.compact) .half-labels .current-day{background:color-mix(in oklab,var(--soft) 60%,transparent)}
@@ -2739,8 +2743,9 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 /* Mouvements du grand livre et exercices */
 .connected main .ledger-period{margin:0;line-height:1.25rem}
 .connected main .allocation-bulk{padding:1.25rem;box-shadow:var(--card-shadow);margin:1.25rem 0;border-radius:1.125rem;background:var(--paper);border:1px solid var(--edge)}
-.connected main .allocation-bulk>summary{display:flex;align-items:center;gap:.5rem;color:var(--ink);font-size:1rem;font-weight:600;line-height:1.5rem;letter-spacing:-.015em;cursor:pointer}
-.allocation-bulk>summary .glyph{background:var(--soft);color:var(--accent);border-radius:11px;padding:.5625rem;width:2.25rem;height:2.25rem;min-width:1.125rem}
+.connected main .allocation-bulk>summary{display:flex;align-items:center;gap:.5rem;color:var(--ink);font-size:1rem;font-weight:600;line-height:1.5rem;letter-spacing:normal;cursor:pointer}
+.allocation-icon{display:inline-flex;align-items:center;justify-content:center;background:var(--soft);color:var(--accent);border-radius:11px;width:2.25rem;height:2.25rem;min-width:1.125rem}
+.allocation-icon .glyph{width:1.125rem;height:1.125rem}
 .allocation-bulk>summary small{display:block;letter-spacing:normal;color:var(--muted);font-size:.875rem;line-height:1.25rem;font-weight:400;text-transform:none;letter-spacing:normal}
 .allocation-bulk form,.ledger-grid{display:grid;grid-template-columns:1fr;gap:1rem;margin:1.25rem 0 0;min-width:0}
 .allocation-bulk form{gap:.75rem;margin-top:1rem}
@@ -2755,7 +2760,7 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 .connected main .allocation-actions p{display:flex;align-items:center;gap:.375rem;font-size:.75rem;line-height:1rem;color:var(--faint);margin:0}
 .allocation-actions svg{width:.875rem;height:.875rem;flex:none}
 .allocation-actions>div{display:flex;gap:.5rem;align-items:center}
-.connected main .allocation-actions button{margin:0;line-height:1.25rem;font-size:.875rem;min-height:2.5rem;padding:0 1rem;font-weight:600;box-shadow:var(--primary-shadow);border:0}
+.connected main .allocation-actions button{margin:0;line-height:1.25rem;font-size:.875rem;min-height:2.5rem;padding:0 1rem;font-weight:600;box-shadow:var(--primary-shadow);border:1px solid transparent}
 .connected main .allocation-actions button.secondary{background:var(--paper);color:var(--ink);border:1px solid var(--secondary-edge);box-shadow:var(--secondary-shadow)}
 .allocation-actions button:disabled,.allocation-bulk form:has(:invalid) button[value=preview]{opacity:.5}
 #allocation-users{min-width:0;border:1px solid var(--edge);border-radius:11px;padding:.75rem}

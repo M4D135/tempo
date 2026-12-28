@@ -317,12 +317,21 @@ impl Demo {
                 chrome.open("/messagerie/envoyer", None)?;
                 chrome.wait_for("html[data-tempo=ready] #recipients [role=combobox]:focus")?;
                 chrome.wait_for(".compose-message [type=submit]:disabled")?;
-                for (key, n) in [("ArrowDown", 40), ("Enter", 13)] {
+                for (key, n) in [("ArrowDown", 40), ("Escape", 27)] {
                     chrome.call(
                         "Input.dispatchKeyEvent",
                         json!({"type":"keyDown","key":key,"code":key,"windowsVirtualKeyCode":n}),
                     )?;
                 }
+                let search = chrome.wait_for("#recipients [aria-expanded=false]:focus")?;
+                let body = chrome.wait_for(".compose-message textarea")?;
+                chrome.call("DOM.focus", json!({"nodeId":body}))?;
+                chrome.call("DOM.focus", json!({"nodeId":search}))?;
+                chrome.wait_for("#recipients [aria-expanded=true][aria-activedescendant=recipient-1]")?;
+                chrome.call(
+                    "Input.dispatchKeyEvent",
+                    json!({"type":"keyDown","key":"Enter","code":"Enter","windowsVirtualKeyCode":13}),
+                )?;
                 chrome.wait_for("#recipient-1 input:checked")?;
                 let body = chrome.wait_for(".compose-message textarea")?;
                 chrome.call("DOM.focus", json!({"nodeId":body}))?;

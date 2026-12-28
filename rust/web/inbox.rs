@@ -212,6 +212,7 @@ pub(super) async fn compose(State(app): State<App>, Extension(u): Extension<Opti
         ));
     }
     let users=sqlx::query(r#"SELECT id,coalesce("displayName","firstName"||' '||"lastName") AS name,email,
+      concat_ws(' ',"firstName","lastName","displayName",email) AS search,
       "avatarColor" AS color,"avatarEmoji" AS value,"avatarZoom","avatarOffsetX","avatarOffsetY",
       CASE WHEN "avatarImage" IS NULL THEN 'EMOJI' ELSE 'IMAGE' END AS kind FROM "User" WHERE "organizationId"=$1 AND id<>$2 AND status='ACTIVE' AND "deletedAt" IS NULL ORDER BY "firstName","lastName",id"#)
         .bind(&u.org).bind(&u.id).fetch_all(&c.pool).await?;
@@ -228,7 +229,7 @@ pub(super) async fn compose(State(app): State<App>, Extension(u): Extension<Opti
                     div.selected-person hidden{span{}button.secondary type="button" aria-label="Retirer le destinataire"{(icons::icon("X"))}}
                     div.recipient-list id="recipient-options"{
                         @for (i,row) in users.iter().enumerate(){
-                            label id={"recipient-"(i)}{
+                            label id={"recipient-"(i)} data-search=(row.try_get::<&str,_>("search")?){
                                 input type="radio" name="recipientId" required value=(row.try_get::<&str,_>("id")?);
                                 (profile::menu_portrait(row)?)
                                 span{(row.try_get::<&str,_>("name")?)}

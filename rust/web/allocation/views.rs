@@ -113,10 +113,13 @@ pub(in crate::web) async fn page(
         html! {
             (crate::web::pages::back_to_admin())h1{"Soldes"}
             p{"Comptes par collaborateur, grand livre immuable, ajustements justifiés."}
-            p.ledger-period{"Exercice "(year)" : "(from.format("%d/%m/%Y"))" → "(to.format("%d/%m/%Y"))". Soldes indicatifs selon les règles paramétrées."}
+            p.ledger-period{"Exercice " time datetime=(year){(year)}" : "
+                time datetime=(from){(from.format("%d/%m/%Y"))}" → " time datetime=(to){(to.format("%d/%m/%Y"))}
+                ". Soldes indicatifs selon les règles paramétrées."
+            }
             @if p.contains("balance.allocate"){
                 details.allocation-bulk open[selected.is_none()]{
-                    summary{(icons::icon("Wallet"))span{"Allocation groupée" small{"Créditez plusieurs personnes, une équipe ou tous les collaborateurs actifs en une seule opération."}}}
+                    summary{span.allocation-icon aria-hidden="true"{(icons::icon("Wallet"))}span{"Allocation groupée" small{"Créditez plusieurs personnes, une équipe ou tous les collaborateurs actifs en une seule opération."}}}
                     form method="post" action=(PATH){
                         @let scope=html!{
                             label{"Périmètre" select name="teamId" id="allocation-target"{option value=""{"Tous les actifs ("(users.len())")"}
@@ -148,7 +151,7 @@ pub(in crate::web) async fn page(
             nav.accounts aria-label="Comptes des collaborateurs"{
                 @for ((id,name,team),row) in users.iter().zip(&people){
                     a href=(format!("{PATH}?u={}",clocking::url_encode(id))) aria-current=[(Some(id)==q.u.as_ref()).then_some("page")]{
-                        (profile::menu_portrait(row)?) div{(name) @if let Some(team)=team{small{(team)}}}
+                        (profile::menu_portrait(row)?) div{(name) small{(team.as_deref().unwrap_or("—"))}}
                     }
                 }
             }
