@@ -62,9 +62,9 @@ pub(super) fn duration_label(quantity: f64, unit: &str) -> String {
 }
 
 pub(super) async fn next(tx: &mut PgConnection, u: &User, today: NaiveDate) -> Result<Option<Markup>> {
-    let rows = sqlx::query_as::<_, (String, String, String, f64, String, String, Option<String>)>(
+    let rows = sqlx::query_as::<_, (String, String, String, f64, String, String, Option<String>, Option<String>)>(
         r#"SELECT r.id,r."startDate",r."endDate",r."chargedQuantity"::float8,l.label,l.unit::text,
-        r."backupUserId" FROM "LeaveRequest" r JOIN "LeaveType" l ON l.id=r."leaveTypeId" AND l."organizationId"=$1
+        r."backupUserId",l.color FROM "LeaveRequest" r JOIN "LeaveType" l ON l.id=r."leaveTypeId" AND l."organizationId"=$1
         WHERE r."organizationId"=$1 AND r."userId"=$2 AND r.status='APPROVED' AND r."endDate">=$3
         ORDER BY r."startDate",r."endDate",r.id"#,
     )
@@ -73,7 +73,7 @@ pub(super) async fn next(tx: &mut PgConnection, u: &User, today: NaiveDate) -> R
     .bind(today.to_string())
     .fetch_all(&mut *tx)
     .await?;
-    let Some((id, _, _, _, label, unit, backup)) = rows.first() else { return Ok(None) };
+    let Some((id, _, _, _, label, unit, backup, color)) = rows.first() else { return Ok(None) };
     let items = rows
         .iter()
         .map(|(id, start, end, q, ..)| {
@@ -112,7 +112,8 @@ pub(super) async fn next(tx: &mut PgConnection, u: &User, today: NaiveDate) -> R
     Ok(Some(html! {
         a.widget-link href={"/demandes/"(id)}{"Détail"}
         div.upcoming{
-            span{(icon("PartyPopper"))}
+            @let tint = crate::daily::normalize_hex_color(color.as_deref()).ok().flatten();
+            span aria-hidden="true" data-color=[tint]{(icon("PartyPopper"))}
             div{
                 @if block.start_date==block.end_date{"Le "(short_date(block.start_date))}
                 @else{"Du "(short_date(block.start_date))" au "(short_date(block.end_date))}
