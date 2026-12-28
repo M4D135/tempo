@@ -1427,6 +1427,10 @@ main>.mail-decision h1{margin-top:1.25rem;margin-bottom:.5rem}
   .planning-frame .cal.per-day:not(.compact) .date-row th:not(:first-child){min-width:1.5rem}
   .planning-frame .cal.per-day:not(.compact) .date-row th a{display:block;line-height:1.75rem}
 }
+@media screen and (min-width:768px) and (pointer:fine){
+  .planning-frame .cal.per-day:not(.compact) .date-row th:not(:first-child){min-width:max(1rem,2ch + 3px);font-variant-numeric:tabular-nums}
+}
+.planning-frame .cal.per-day:not(.compact) .present-row th:first-child{background:color-mix(in oklab,var(--sunken) 40%,var(--paper))}
 .planning-frame .cal.per-day:not(.compact) .present-row th{height:1.3rem;background:color-mix(in oklab,var(--sunken) 40%,transparent)}
 .planning-frame .cal.per-day:not(.compact) .present-row th:not(:first-child){font-size:.6rem;font-weight:600}
 .planning-frame .cal.per-day:not(.compact) .present-row th.shortage{color:var(--warning);background:var(--warning-soft)}
@@ -2787,15 +2791,18 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 }
 .calendar-list .absence-name{position:relative;color:var(--ink);font-weight:500}
 .absence-description{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
-.calendar-list .list-key :where(span[class])::before,.calendar-list .key-pending i{content:"";display:inline-block;width:1.1rem;height:.8rem;border-radius:.2rem;vertical-align:-.1rem;border:1px solid var(--edge);box-sizing:border-box}
-.calendar-list .list-key .key-away::before{background:color-mix(in srgb,var(--muted) 39.6%,var(--paper))}
-.calendar-list .list-key .key-pending::before{display:none}
+:is(.calendar-list,.planning-frame) .list-key :where(span[class])::before,:is(.calendar-list,.planning-frame) .key-pending i{content:"";display:inline-block;width:1.1rem;height:.8rem;border-radius:.2rem;vertical-align:-.1rem;border:1px solid var(--edge);box-sizing:border-box}
+:is(.calendar-list,.planning-frame) .list-key .key-away::before{background:color-mix(in srgb,var(--muted) 39.6%,var(--paper))}
+:is(.calendar-list,.planning-frame) .list-key .key-pending::before{display:none}
 .list-key .key-pending b{display:inline-flex;align-items:center;font-size:.6rem;line-height:.75rem;font-weight:700;color:var(--ink);border:1px solid var(--secondary-edge);border-radius:.25rem;padding:0 .125rem}
-.calendar-list .key-pending i{background:repeating-linear-gradient(135deg,transparent 0 3px,var(--paper) 3px 5px),color-mix(in srgb,var(--muted) 30.25%,var(--paper))}
-.calendar-list .list-key .key-rest::before{background:color-mix(in srgb,var(--sunken) 85%,transparent)}
-.calendar-list .list-key .key-out::before{background:repeating-linear-gradient(45deg,var(--sunken) 0 2px,transparent 2px 5px)}
-.calendar-list .list-key .key-today::before{background:var(--soft);border:0;box-shadow:0 0 0 1px color-mix(in oklab,var(--button) 30%,transparent);vertical-align:baseline;border-radius:.25rem;width:.625rem;height:.625rem;margin-right:.25rem;box-sizing:border-box}
-.calendar-list .list-key .key-temporary::before{width:.375rem;height:.375rem;border-color:currentColor;border-radius:100%;vertical-align:baseline;margin-right:.25rem}
+:is(.calendar-list,.planning-frame) .key-pending i{background:repeating-linear-gradient(135deg,transparent 0 3px,var(--paper) 3px 5px),color-mix(in srgb,var(--muted) 30.25%,var(--paper))}
+:is(.calendar-list,.planning-frame) .list-key .key-rest::before{background:color-mix(in srgb,var(--sunken) 85%,transparent)}
+:is(.calendar-list,.planning-frame) .list-key .key-out::before{background:repeating-linear-gradient(45deg,var(--sunken) 0 2px,transparent 2px 5px)}
+:is(.calendar-list,.planning-frame) .list-key .key-today::before{background:var(--soft);border:0;box-shadow:0 0 0 1px color-mix(in oklab,var(--button) 30%,transparent);vertical-align:baseline;border-radius:.25rem;width:.625rem;height:.625rem;margin-right:.25rem;box-sizing:border-box}
+:is(.calendar-list,.planning-frame) .list-key .key-temporary::before{width:.375rem;height:.375rem;border-color:currentColor;border-radius:100%;vertical-align:baseline;margin-right:.25rem}
+.planning-frame .list-key .key-away::before{background:var(--accent)}
+.planning-frame .key-vertical::before{background:linear-gradient(to bottom,var(--accent) 50%,var(--paper) 50%)}
+.planning-frame .key-horizontal::before{background:linear-gradient(to right,var(--accent) 50%,var(--paper) 50%)}
 .calendar-list .marker-key{margin-bottom:0}
 .calendar-list .marker-key span{display:inline-flex;align-items:center}
 .calendar-list .marker-key span:before{background-color:var(--sunken)}

@@ -284,6 +284,12 @@ fn table(v: &View, links: &[String]) -> Result<Markup> {
     }
     div.scroll tabindex="0" role="region" aria-label="Planning des équipes"{
     table.cal.compact[compact].wide[wide].per-day[per_day].six-months[v.base.choice.period==CalendarPeriod::Semestre].annual[yearly].with-markers[marked_days].short-week[v.data.days.len()==7] {
+    caption.visually-hidden{
+        @if compact{"Présences par personne et par jour. Gauche = matin, droite = après-midi."}
+        @else if per_day{"Présences par personne et par jour. Chaque case est coupée en deux : matin en haut, après-midi en bas. Les hachures signalent une demande "(PENDING_LEAVE_LABEL)"."}
+        @else if yearly{"Absences par personne et par semaine : plus la case est foncée, plus la semaine compte d’absences ; les hachures signalent une demande "(PENDING_LEAVE_LABEL)"."}
+        @else{"Présences par personne, jour, matin et après-midi. "(PENDING_LEAVE_LABEL)" : repère NV."}
+    }
     @if !compact && !wide || per_day{
         colgroup{col;@for (a,_,_,_) in &columns{
             @let d=v.data.days[*a];
@@ -441,7 +447,7 @@ fn table(v: &View, links: &[String]) -> Result<Markup> {
     @if compact&&!wide{tfoot{(daily_totals(v))}}
     }
     }
-    p.meta{"P présent · A absent · NV en attente · F férié · – repos · · hors équipe. "(PENDING_LEAVE_LEGEND)}
+    (legend(v))
     }
     })
 }
@@ -490,10 +496,19 @@ fn absences(entries: &[DayAbsence<'_>]) -> Markup {
     }
 }
 fn legend(v: &View) -> Markup {
+    let compact = v.base.choice.display == CalendarDisplay::Compact;
+    let planning = v.base.choice.display == CalendarDisplay::Planning;
+    let split_days = matches!(v.base.choice.period, CalendarPeriod::Trimestre | CalendarPeriod::Semestre);
     html! {
             div.list-key{
-                span.key-away{" Absence confirmée (couleur de la personne)"}
-                span.key-pending{b aria-hidden="true"{"NV"} " " i aria-hidden="true"{}" NV = demande en attente de pré-validation (y compris renvoyée pour modification) — la personne reste comptée présente"}
+                span.key-away{" Absence confirmée" @if !planning && !compact{" (couleur de la personne)"}}
+                @if compact{
+                    span.key-horizontal{" Gauche = matin, droite = après-midi"}
+                    @if !is_wide_calendar_choice(&v.base.choice){span{"P présent · A absent · NV en attente · F férié · – repos · · hors équipe."}}
+                }@else if planning && split_days{
+                    span.key-vertical{" Haut = matin, bas = après-midi"}
+                }
+                span.key-pending{b aria-hidden="true"{"NV"} " " i aria-hidden="true"{}" "(PENDING_LEAVE_LEGEND)" — la personne reste comptée présente"}
                 span.key-rest{" Non travaillé"}span.key-out{" Hors équipe sur ces dates"}span.key-today{" Aujourd’hui"}@if v.data.can_contract{span.key-temporary{" repère : contrat temporaire"}}
                 div.marker-key role="list" aria-label="Légende des repères calendaires"{span role="listitem"{b{"Jour férié"}}span role="listitem"{b{"Vacances scolaires"}}}
                 span{"🎂 Anniversaire · 📅 Moment d’équipe"}

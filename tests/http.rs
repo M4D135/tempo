@@ -3457,6 +3457,11 @@ async fn calendar_displays_markers_and_privacy() {
             if matches!(display, "planning" | "compact") {
                 let daily = matches!(period, "trimestre" | "semestre") || (display == "compact" && period == "annee");
                 let weekly = display == "planning" && period == "annee";
+                assert!(r.body.contains(r#"<caption class="visually-hidden">"#));
+                assert!(r.body.contains("la personne reste comptée présente"));
+                assert_eq!(r.body.contains("Haut = matin, bas = après-midi"), daily && display == "planning");
+                assert_eq!(r.body.contains("Gauche = matin, droite = après-midi"), display == "compact");
+                assert_eq!(r.body.contains("Absences par personne et par semaine"), weekly);
                 assert_eq!(r.body.contains("Absents (pic)"), weekly);
                 if weekly {
                     let peaks = r.body.split_once(r#"class="week-peak""#).unwrap().1.split_once("</tr>").unwrap().0;
