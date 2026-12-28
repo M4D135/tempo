@@ -330,13 +330,16 @@ impl Demo {
                 }
                 // Le destinataire peut être remplacé sans effacer le brouillon.
                 chrome.open("/messagerie/envoyer", None)?;
-                chrome.wait_for("html[data-tempo=ready] #recipients [role=combobox]:focus")?;
+                chrome.wait_for("html[data-tempo=ready] #recipients [role=combobox][aria-expanded=false]:focus")?;
                 chrome.wait_for(".compose-message [type=submit]:disabled")?;
                 for (key, n) in [("ArrowDown", 40), ("Escape", 27)] {
                     chrome.call(
                         "Input.dispatchKeyEvent",
                         json!({"type":"keyDown","key":key,"code":key,"windowsVirtualKeyCode":n}),
                     )?;
+                    if key == "ArrowDown" {
+                        chrome.wait_for("#recipients [aria-expanded=true][aria-activedescendant=recipient-1]")?;
+                    }
                 }
                 chrome.wait_for("#recipients [aria-expanded=false]:focus")?;
                 let body = chrome.wait_for(".compose-message textarea")?;
