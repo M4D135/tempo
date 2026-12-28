@@ -3015,9 +3015,9 @@ body:has(main>.auth)>header .brand small{display:block;color:var(--faint);letter
 .connected .holiday-year h3{margin:0 0 .5rem;font-size:.875rem;line-height:1.25rem;font-weight:600}
 .connected .holiday-year ul{margin:0;padding:0;list-style:none;display:grid;gap:.25rem;grid-template-columns:minmax(0,1fr)}
 .connected .holiday-year li{display:flex;align-items:center;gap:.5rem;margin:0;font-size:.875rem;line-height:1.25rem}
-.holiday-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.holiday-name::first-letter{text-transform:uppercase}
-.holiday-name span,.holiday-year li small{color:var(--muted)}
+.holiday-entry-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.holiday-entry-label::first-letter{text-transform:uppercase}
+.holiday-entry-label span,.holiday-year li small{color:var(--muted)}
 .holiday-year li small{font-size:.65rem;line-height:1.5;font-weight:400;text-transform:none;letter-spacing:normal}
 .connected main .holiday-year button.secondary.holiday-remove{display:grid;place-items:center;flex:none;margin:0;padding:0;width:2rem;height:2rem;min-height:0;border:0;background:transparent;box-shadow:none;color:var(--muted)}
 .connected main .holiday-year button.secondary.holiday-remove:hover{color:var(--danger);background:var(--soft)}
@@ -3036,7 +3036,7 @@ body:has(main>.auth)>header .brand small{display:block;color:var(--faint);letter
 @media(pointer:coarse){
  .connected .holiday-tools :is(input,select){font-size:1rem}
  .connected main .holiday-year button.secondary.holiday-remove{width:2.75rem;height:2.75rem}
- .holiday-name{white-space:normal;overflow-wrap:anywhere}
+ .holiday-entry-label{white-space:normal;overflow-wrap:anywhere}
 }
 
 /* Le récapitulatif reste visible pendant la modification d’une période. */
@@ -3056,5 +3056,9 @@ body:has(main>.auth)>header .brand small{display:block;color:var(--faint);letter
 .connected .workspace>main:has(>.school-holidays,>.sensitive-periods){padding-bottom:3rem}
 @media(max-width:63.99rem){
  html[data-tempo=ready] .workspace>main:has(>.school-holidays,>.sensitive-periods){padding-bottom:1.5rem}
- .connected main .sensitive-periods+section.period-summary{margin-top:1rem}
+ .connected main section.period-summary{padding:1.25rem}
+ .period-summary .period-title{align-items:flex-start;flex-wrap:nowrap}
+ .period-summary .period-title h3{min-width:0;flex:1}
+ .period-summary .period-title>span:last-child{flex:0 1 36%;min-width:6rem}
+ .period-summary .period-title:has(.period-status){flex-wrap:wrap}
 }

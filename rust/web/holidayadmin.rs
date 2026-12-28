@@ -752,7 +752,7 @@ fn holiday_row(key: &str, date: NaiveDate, name: &str, source: &str) -> maud::Ma
     let long = home::long_date(date);
     html! {
         li{
-            span.holiday-name title={(long)" — "(name)}{
+            span.holiday-entry-label title={(long)" — "(name)}{
                 (long)" — "span{(name)}span.visually-hidden{" · "(detail)}
             }
             small aria-hidden="true"{(label)}
