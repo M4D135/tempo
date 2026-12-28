@@ -2,6 +2,8 @@
 
 Le VPS héberge trois environnements indépendants derrière un proxy partagé. Chaque mise en service exige une autorisation explicite et une sauvegarde vérifiée.
 
+Pour une nouvelle installation indépendante, choisir le [guide du lanceur Linux connecté](deployment/linux/Tempo-guide-de-deploiement.pdf) ou le [guide des services séparés](deployment/services/Tempo-guide-administration.pdf). Les instructions ci-dessous concernent le VPS à proxy partagé.
+
 ## Topologie
 
 Le compte Linux d’exploitation utilise le répertoire `/home/ddd/apps/tempo`. Les dépôts de construction et de tâches y sont séparés. Les versions applicatives sont immuables. Les liens sous `current` désignent la version active de chaque environnement. Les unités utilisateur systemd lancent le binaire de cet environnement avec `serve`. Les données et paramètres privés restent hors du dépôt.

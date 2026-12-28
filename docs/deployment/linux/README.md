@@ -2,6 +2,7 @@
 
 Le binaire `tempo` assure la fabrication, la vérification et le pilotage des instances. Le lanceur est un exécutable Linux contenant le paquet de la révision choisie. Le paquet conserve les définitions Compose, les modèles Caddy, les entrées de compilation, les migrations SQL et les ressources de Tempo.
 
+- [Guide illustré du lanceur connecté Linux amd64, révision f3cca39](Tempo-guide-de-deploiement.pdf)
 - [Installer et exploiter une instance](INSTALLATION.md)
 - [Préparer une livraison hors ligne](HORS-LIGNE.md)
 - [Déployer par services](../../../deploy/services/README.md)

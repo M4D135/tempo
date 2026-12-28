@@ -1,5 +1,7 @@
 # Installer et entretenir Tempo sur Linux
 
+Le [guide de déploiement illustré](Tempo-guide-de-deploiement.pdf) accompagne le lanceur connecté Linux amd64 de la révision `f3cca39`. Pour une autre livraison, utiliser son nom de fichier et son empreinte propres. Pour les services séparés, suivre le [guide d’administration](../services/Tempo-guide-administration.pdf).
+
 ## Vérifier le fichier .sh
 
 Sur la machine Linux cible, placer le fichier reçu et sa somme dans un dossier neuf. Dans les commandes suivantes, remplacer NOM par le nom complet du fichier, extension comprise. Comparer d’abord le SHA-256 avec la valeur reçue par un canal indépendant.

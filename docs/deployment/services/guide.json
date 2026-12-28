@@ -61,7 +61,7 @@
       {
         "type": "notice",
         "title": "Référence de la livraison",
-        "text": "Application Rust   •   Linux amd64   •   PostgreSQL 16.15. Sur Proxmox VE, commencer par la page 10 pour choisir le parcours adapté aux services disponibles.",
+        "text": "Tempo Rust   •   Linux amd64   •   PostgreSQL 16.15. Utiliser uniquement l’archive des services pour ce parcours. Le lanceur .sh installe une instance distincte. Pour Proxmox VE, voir page 10.",
         "ok": true
       }
     ]
@@ -127,16 +127,16 @@
       },
       {
         "type": "text",
-        "text": "Sur un poste d’administration, placer l’archive et son fichier de contrôle dans le même dossier. Comparer la somme à celle transmise par un canal fiable, puis lancer les commandes ci-dessous. Les outils Rust fournis s’exécutent sous Linux amd64."
+        "text": "Dans un dossier neuf sur Linux amd64, placer l’archive et son fichier de contrôle. Comparer la somme à celle reçue par un canal indépendant. Arrêter au premier écart."
       },
       {
         "type": "code",
-        "text": "sha256sum -c Tempo-services-amd64.tar.gz.sha256\ntar -xzf Tempo-services-amd64.tar.gz\ncd Tempo-services\nsha256sum -c SHA256SUMS"
+        "text": "sha256sum -c Tempo-services-amd64.tar.gz.sha256\ntar -xzf Tempo-services-amd64.tar.gz\ncd Tempo-services\nsha256sum -c SHA256SUMS\n./tempo services test-pack ."
       },
       {
         "type": "notice",
         "title": "Critère de passage",
-        "text": "Après les sommes, exécuter <b>./tempo services test-pack .</b> sous Linux amd64. Comparer les images importées à images.json. Arrêter la procédure au premier écart.",
+        "text": "Vérifier la réussite de chaque commande. Après le chargement, comparer les identifiants des images à images.json avant toute migration.",
         "ok": true
       },
       {
@@ -447,13 +447,13 @@
         "type": "point",
         "n": 1,
         "title": "Ouvrir /premiere-installation",
-        "text": "Saisir le code, nommer l’organisation puis créer le compte administrateur et son mot de passe."
+        "text": "Saisir le code et le nom de l’organisation. Choisir la zone scolaire, puis renseigner l’identité, l’e-mail et le mot de passe du compte (10 caractères minimum). Confirmer le mot de passe et valider."
       },
       {
         "type": "point",
         "n": 2,
         "title": "Confirmer la fermeture de l’assistant",
-        "text": "Se connecter, puis rouvrir le lien initial. Il doit renvoyer vers la connexion. Retirer le secret temporaire et fermer l’accès opérateur courant. Conserver le rôle propriétaire de la base."
+        "text": "Après la redirection, tester la connexion. Le lien initial doit désormais renvoyer vers la connexion. Retirer le secret temporaire et fermer l’accès opérateur. Conserver le rôle propriétaire de la base."
       },
       {
         "type": "point",
@@ -638,7 +638,7 @@
         "type": "point",
         "n": 2,
         "title": "Restaurer les composants du même point de reprise",
-        "text": "Restaurer la base, le volume cloné et les clés applicatives correspondantes. Garder les adresses de connexion propres à la copie. Le fichier LISEZ-MOI.md contient un exemple pg_dump et pg_restore."
+        "text": "Restaurer la base, les fichiers et les clés du même point de reprise. Garder les adresses de la copie. Ne pas rejouer l’initialisation. Voir les exemples pg_dump et pg_restore de LISEZ-MOI.md."
       },
       {
         "type": "point",
@@ -678,7 +678,7 @@
         "type": "point",
         "n": 1,
         "title": "Préparer une version de repli",
-        "text": "Conserver les références des images et la configuration en service. Préparer les nouveaux fichiers dans un autre dossier. Placer le site en maintenance, suspendre les tâches, attendre leur fin et sauvegarder."
+        "text": "Noter les images et la configuration en service. Vérifier le nouveau pack dans un dossier neuf (page 2). Placer le site en maintenance, suspendre les tâches, attendre leur fin et sauvegarder."
       },
       {
         "type": "point",
