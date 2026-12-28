@@ -383,8 +383,25 @@ pub(super) async fn manage(
         .bind(id)
         .fetch_all(pool)
         .await?;
-        if let Some(s) = sender.or_else(|| id.and_then(|_| row.first().map(String::as_str))) {
-            return Ok(Redirect::to(&thread(s)));
+        if let Some(id) = id {
+            // Le rejeu par le destinataire garde la première date de lecture.
+            // Le même refus couvre un message absent, hors organisation ou destiné à un tiers.
+            let author = match row.into_iter().next() {
+                Some(author) => author,
+                None => sqlx::query_scalar::<_, String>(
+                    r#"SELECT "senderId" FROM "Message" WHERE "organizationId"=$1 AND "recipientId"=$2 AND id=$3"#,
+                )
+                .bind(&u.org)
+                .bind(&u.id)
+                .bind(id)
+                .fetch_optional(pool)
+                .await?
+                .ok_or_else(missing)?,
+            };
+            return Ok(Redirect::to(&thread(&author)));
+        }
+        if let Some(author) = sender {
+            return Ok(Redirect::to(&thread(author)));
         }
     }
     Ok(Redirect::to("/messagerie"))

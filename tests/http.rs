@@ -220,11 +220,26 @@ async fn messaging_and_notifications() {
     assert_eq!(post(&app, "/messagerie", &cb, format!("action=delete&id={message}")).await.status, 404);
     let counters = "/api/v1/me/counters";
     assert_eq!(get(&app, counters, &cp).await.json()["unreadMessages"], 1);
+    let read = format!("action=read&id={message}");
+    for non_recipient in [&ca, &cb] {
+        assert_eq!(post(&app, "/messagerie", non_recipient, read.clone()).await.status, 404);
+    }
+    assert_eq!(get(&app, counters, &cp).await.json()["unreadMessages"], 1);
     let open = format!("action=open&id={notification}");
     assert_eq!(post(&app, "/notifications", &cb, open.clone()).await.headers[header::LOCATION], "/notifications");
     assert_eq!(get(&app, counters, &cp).await.json()["unreadNotifications"], 1);
     assert_eq!(post(&app, "/notifications", &cp, open).await.headers[header::LOCATION], "/messagerie");
     assert_eq!(post(&app, "/messagerie", &cp, format!("action=thread&id={a}")).await.status, 303);
+    let first_read = || {
+        sqlx::query_scalar::<_, String>(r#"SELECT "readAt"::text FROM "Message" WHERE id=$1"#)
+            .bind(&message)
+            .fetch_one(&db)
+    };
+    let at = first_read().await.unwrap();
+    let replay = post(&app, "/messagerie", &cp, read).await;
+    assert_eq!(replay.status, 303);
+    assert_eq!(replay.headers[header::LOCATION], format!("/messagerie/{a}"));
+    assert_eq!(first_read().await.unwrap(), at);
     assert_eq!(get(&app, counters, &cp).await.json()["unreadMessages"], 0);
     sqlx::query(r#"INSERT INTO "UserPermissionOverride"(id,"userId",permission,effect,"updatedAt") VALUES($1,$1,'message.send','DENY',now())"#).bind(&a).execute(&db).await.unwrap();
     assert_eq!(post(&app, compose, &ca, form(&peer)).await.status, 403);
