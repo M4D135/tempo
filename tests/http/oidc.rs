@@ -152,6 +152,18 @@ async fn single_tenant_scoping_settings_and_signed_login() {
     let view = get(&app, ADMIN, &t.manager_cookie).await;
     assert!(view.status == 200 && !view.body.contains(&storage) && !view.body.contains(&provider.secret));
     assert!(get(&app, "/login", "").await.body.contains(START));
+    for (query, reason, category) in
+        [("error=access_denied", "provider", "provider_error"), ("state=unused", "missing_code", "missing_code")]
+    {
+        let rejected = get(&app, &format!("{CALLBACK}?{query}"), "").await;
+        assert_eq!(rejected.headers[header::LOCATION], format!("/login?sso={reason}"));
+        assert_eq!(rejected.headers.get_all(header::SET_COOKIE).iter().count(), 1);
+        assert!(rejected.headers[header::SET_COOKIE].to_str().unwrap().contains("Max-Age=0"));
+        let logged = sqlx::query_scalar::<_, i64>(
+            r#"SELECT count(*) FROM "AuditEvent" WHERE "organizationId"=$1 AND action='auth.login_failed' AND data->>'reason'=$2"#,
+        ).bind(&t.org).bind(category).fetch_one(&t.db).await.unwrap();
+        assert_eq!(logged, 1);
+    }
     let (cookie, state) = provider.start(&app).await;
     assert_eq!(save("changed", "").await.status, 303);
     assert!(sealed().await.unwrap() == storage);

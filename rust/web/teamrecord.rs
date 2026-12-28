@@ -554,11 +554,45 @@ pub(super) async fn recordable_people(
     u: &User,
     whole_organization: bool,
 ) -> Result<Vec<(String, String)>> {
-    let people=sqlx::query_as::<_,(String,String)>(r#"SELECT p.id,coalesce(p."displayName",p."firstName"||' '||p."lastName")
+    let rows = sqlx::query_as::<_, (String, String, Option<String>, Vec<String>)>(
+        r#"
+        WITH managed AS (
+            SELECT id FROM "Team" WHERE "organizationId"=$1 AND active AND "managerId"=$2
+        )
+        SELECT p.id, coalesce(p."displayName",p."firstName"||' '||p."lastName"), p."primaryTeamId",
+            ARRAY(SELECT t.name FROM "Team" t
+                  WHERE t."organizationId"=$1 AND (t.id=p."primaryTeamId" OR t.id IN (
+                      SELECT m."teamId" FROM "TeamMembership" m JOIN managed a ON a.id=m."teamId"
+                      WHERE m."userId"=p.id))
+                  ORDER BY (t.id=p."primaryTeamId") DESC NULLS LAST,t.name,t.id)
         FROM "User" p WHERE p."organizationId"=$1 AND p.id<>$2 AND p.status='ACTIVE' AND p."deletedAt" IS NULL AND (
-           $3 OR p."managerId"=$2 OR EXISTS(SELECT FROM "Team" t WHERE t."organizationId"=$1 AND t.active AND t."managerId"=$2
-              AND (t.id=p."primaryTeamId" OR EXISTS(SELECT FROM "TeamMembership" m WHERE m."teamId"=t.id AND m."userId"=p.id))))
-        ORDER BY p."firstName",p."lastName",p.id"#).bind(&u.org).bind(&u.id).bind(whole_organization).fetch_all(conn).await?;
+           $3 OR p."managerId"=$2 OR p."primaryTeamId" IN (SELECT id FROM managed)
+           OR EXISTS(SELECT FROM "TeamMembership" m JOIN managed a ON a.id=m."teamId" WHERE m."userId"=p.id))
+        ORDER BY p."firstName",p."lastName",p.id"#,
+    )
+    .bind(&u.org)
+    .bind(&u.id)
+    .bind(whole_organization)
+    .fetch_all(&mut *conn)
+    .await?;
+    let ids = rows.iter().filter_map(|row| row.2.clone()).collect::<HashSet<_>>();
+    let by_team = store::features_by_team(conn, &u.org, &ids.into_iter().collect::<Vec<_>>()).await?;
+    let org = store::organization_features(conn, &u.org).await?;
+    let mut people = Vec::new();
+    for (id, mut name, primary, teams) in rows {
+        let state = match primary {
+            Some(team) => by_team.get(&team),
+            None => Some(&org),
+        };
+        if state.and_then(|s| s.enabled.get("leave_requests")) != Some(&true) {
+            continue;
+        }
+        if !teams.is_empty() {
+            name.push_str(" — ");
+            name.push_str(&teams.join(", "));
+        }
+        people.push((id, name));
+    }
     Ok(people)
 }
 
@@ -582,14 +616,19 @@ pub(super) async fn page(
         return Err(Problem::denied("Vous ne pouvez pas enregistrer les absences de l’équipe."));
     }
     let people = recordable_people(&mut conn, &u, rights.whole_organization).await?;
-    let types = sqlx::query_as::<_, (String, String, bool)>(
+    let mut types = sqlx::query_as::<_, (String, String, bool)>(
         r#"SELECT id,label,"requiresBalance" FROM "LeaveType" WHERE "organizationId"=$1
-        AND active AND ($2 OR NOT "requiresBalance") ORDER BY "sortOrder",label,id"#,
+        AND active ORDER BY "sortOrder",label,id"#,
     )
     .bind(&u.org)
-    .bind(rights.can_record_debiting)
     .fetch_all(&mut *conn)
     .await?;
+    let selected = q.get("personne").filter(|id| people.iter().any(|(person, _)| person == *id));
+    let total_types = types.len();
+    types.retain(|(_, _, debit)| {
+        recording::can_record_leave_type(&rights, &recording::LeaveTypeBalance { requires_balance: *debit })
+    });
+    let hidden_debit = types.len() < total_types;
     let recent=sqlx::query(r#"SELECT r.id,coalesce(p."displayName",p."firstName"||' '||p."lastName") AS name,l.label,
          r.status::text,r."startDate",r."endDate",r."chargedQuantity"::float8
          FROM "LeaveRequestEvent" e JOIN "LeaveRequest" r ON r.id=e."requestId" AND r."organizationId"=$1
@@ -608,12 +647,15 @@ pub(super) async fn page(
                 @else{
                     form id="record-absence" method="post" action="/equipe/absences"{
                         label{"Personne" select name="targetUserId" required{
-                            option value=""{"Choisir un membre"}
-                            @for (id,name) in people{option value=(id) selected[q.get("personne")==Some(&id)]{(name)}}
+                            option value="" disabled selected[selected.is_none()]{"Choisir un membre"}
+                            @for (id,name) in people{option value=(id) selected[selected==Some(&id)]{(name)}}
                         }}
-                        label{"Type de congé ou d’absence" select name="leaveTypeId" required{
-                            option value=""{"Choisir le type"}
-                            @for (id,label,debit) in types{option value=(id){(label)(if debit{" · Avec décompte"}else{" · Sans décompte"})}}
+                        label{"Type de congé ou d’absence" select name="leaveTypeId" required aria-describedby=[hidden_debit.then_some("record-type-hint")]{
+                            option value="" disabled selected{"Choisir le type"}
+                            @for (id,label,debit) in types{option value=(id){(label)@if debit{" — décompté du solde"}}}
+                        }
+                        @if hidden_debit{
+                            small id="record-type-hint"{"Les congés qui débitent un solde (congés payés, RTT…) demandent le droit de pré-valider : ils ne vous sont pas proposés."}
                         }}
                         label{"Du" input type="date" name="startDate" required value=(date);}
                         label{"Au" input type="date" name="endDate" required value=(end);}

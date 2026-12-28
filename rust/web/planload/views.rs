@@ -7,7 +7,7 @@ pub(super) fn page() -> Response {
         "Import du planning",
         html! {
             (crate::web::pages::back_to_admin())h1{"Import du planning (Excel)"}
-            p{"Reprise initiale : les personnes et des absences d’un planning en blocs mensuels, avec aperçu avant enregistrement."}
+            p{"Reprise initiale : les personnes et les absences d’un planning en blocs mensuels, avec aperçu avant enregistrement."}
             section.record.workbook.plan-import{
                 h2{"Choisir le planning"}
                 p{"Un classeur Excel (.xlsx) en blocs mensuels : pour chaque mois, une ligne d’en-tête (le mois en colonne A, puis les jours 1, 2… chacun sur deux colonnes, matin et après-midi), puis une ligne par personne avec son nom en colonne A. Une absence est une cellule vide colorée, ou un code que vous associerez à un type d’absence ; les lettres d’affectation (M, F…) signifient « présent »."}

@@ -103,7 +103,7 @@ pub(in crate::web) async fn page(
                 (icons::icon("CircleAlert"))
                 div{strong{"Ce qui disparaîtra"}
                 p{"Les autres comptes, les absences, les soldes et leur historique, les équipes, les notifications, les imports, les fichiers et les programmes de recharge de cet environnement seront supprimés."}
-                p{"Le socle de configuration sera reconstruit, sans compte de démonstration ni solde initial. L’administrateur indiqué conserve ses identifiants. Toutes les sessions ouvertes seront fermées."}
+                p{"Le socle de configuration sera reconstruit, sans compte de démonstration ni solde initial. L’administrateur indiqué conserve ses identifiants ; toutes les sessions ouvertes seront fermées."}
                 p{(match v.identity_effect{
                    ResetIdentityEffect::Host=>"Cet environnement détient les identités partagées. Les autres identités seront révoquées, y compris leur accès à DEV. Les anciennes sessions partagées de l’administrateur seront aussi révoquées.",
                    ResetIdentityEffect::Client=>"Les identités et les données métier de l’environnement principal ne seront pas modifiées. Seuls les comptes, liens et données locaux sont concernés.",

@@ -25,12 +25,17 @@ pub(super) fn preview(a: &Allocation, d: &Distribution) -> Markup {
 pub(in crate::web) struct Selection {
     u: Option<String>,
 }
-fn common(types: &[(String, String)], period: crate::period::Period, day: NaiveDate, scope: Option<Markup>) -> Markup {
+fn common(
+    types: &[(String, String, bool)],
+    period: crate::period::Period,
+    day: NaiveDate,
+    scope: Option<Markup>,
+) -> Markup {
     let year = period.year(day);
     let single = scope.is_none();
     html! {
         input type="hidden" name="clientRequestId" value=(Uuid::new_v4());
-        label{"Type" select name="leaveTypeId" required{@for (id,name) in types{option value=(id){(name)}}}}
+        label{"Type" select name="leaveTypeId" required{@for (id,name,debit) in types{option value=(id){(name)@if !single && !debit{" (hors solde)"}}}}}
         label{"Exercice (année de début)"
             @if single{
                 input type="number" min="2000" max="2100" name="year" required value=(year);
@@ -90,7 +95,7 @@ pub(in crate::web) async fn page(
             ))
         })
         .collect::<Result<Vec<_>>>()?;
-    let types=sqlx::query_as::<_,(String,String)>(r#"SELECT id,label FROM "LeaveType" WHERE "organizationId"=$1 AND active ORDER BY "requiresBalance" DESC,"sortOrder",label"#)
+    let types=sqlx::query_as::<_,(String,String,bool)>(r#"SELECT id,label,"requiresBalance" FROM "LeaveType" WHERE "organizationId"=$1 AND active ORDER BY "requiresBalance" DESC,"sortOrder",label"#)
         .bind(&u.org).fetch_all(&c.pool).await?;
     let teams = sqlx::query_as::<_, (String, String)>(
         r#"SELECT id,name FROM "Team" WHERE "organizationId"=$1 AND active ORDER BY name"#,

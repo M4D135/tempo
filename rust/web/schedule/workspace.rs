@@ -147,7 +147,7 @@ async fn drafts(
                 button.secondary{"Rechercher"}
             }
             p.meta{"Page "(page)" · dix scénarios par page. Les scénarios archivés conservent tous leurs services."}
-            @if rows.is_empty(){p{"Aucun scénario."}}
+            @if rows.is_empty(){div.empty-mail{(crate::web::icons::icon("EmptyTray"))h2{"Aucun scénario correspondant"}p{"Changez les filtres ou préparez une nouvelle période."}}}
             @for r in rows.iter().take(10){
                @let id=r.try_get::<&str,_>("id")?;
                @let a=civil(r.try_get("startDate")?)?;

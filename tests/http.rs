@@ -1482,6 +1482,61 @@ async fn manager_recording_preview_privacy_and_cancellation() {
 
 #[tokio::test]
 #[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn absence_choices_respect_team_features_and_managed_memberships() {
+    let t = LeaveCase::new().await;
+    let other = LeaveCase::new().await;
+    let path = "/equipe/absences";
+    let view = || get(&t.app, path, &t.manager_cookie);
+    let managed = id();
+    let unrelated = id();
+    sqlx::query(
+        r#"INSERT INTO "Team"(id,"organizationId",name,"managerId")
+        VALUES ($1,$3,'Renfort',$4),($2,$3,'Hors périmètre',NULL)"#,
+    )
+    .bind(&managed)
+    .bind(&unrelated)
+    .bind(&t.org)
+    .bind(&t.manager)
+    .execute(&t.db)
+    .await
+    .unwrap();
+    for team in [&managed, &unrelated, &t.org] {
+        sqlx::query(r#"INSERT INTO "TeamMembership"(id,"teamId","userId","startDate") VALUES($1,$2,$3,current_date)"#)
+            .bind(id())
+            .bind(team)
+            .bind(&t.owner)
+            .execute(&t.db)
+            .await
+            .unwrap();
+    }
+    let before = view().await;
+    assert_eq!(before.status, 200);
+    assert!(before.body.contains(" — Exploitation, Renfort</option>"));
+    assert!(!before.body.contains("Hors périmètre"));
+    assert!(!before.body.contains(&other.owner));
+    assert!(before.body.contains("Congés payés — décompté du solde"));
+    sqlx::query(
+        r#"INSERT INTO "TeamFeatureConfig"(id,"teamId","organizationId",overrides,"updatedAt")
+        VALUES($1,$1,$1,'{"leave_requests":false}',now())"#,
+    )
+    .bind(&t.org)
+    .execute(&t.db)
+    .await
+    .unwrap();
+    let hidden = view().await;
+    assert_eq!(hidden.status, 200);
+    assert!(!hidden.body.contains(&format!(r#"<option value="{}""#, t.owner)));
+    let form = format!(
+        "intent=preview&targetUserId={}&leaveTypeId={}&startDate=2031-02-12&endDate=2031-02-12",
+        t.owner, t.org
+    );
+    let denied = post(&t.app, path, &t.manager_cookie, form).await;
+    assert_eq!(denied.status, 403);
+    assert_eq!(denied.json()["code"], "feature_disabled");
+}
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
 async fn observing_an_absence_does_not_grant_balance_rights() {
     let t = LeaveCase::new().await;
     let base = "/equipe/absences";
@@ -1493,6 +1548,9 @@ async fn observing_an_absence_does_not_grant_balance_rights() {
     let form =
         |kind: &str| format!("targetUserId={}&leaveTypeId={kind}&startDate=2033-06-13&endDate=2033-06-13", t.owner);
     let preview = |kind: &str| post(&t.app, base, admin, format!("intent=preview&{}", form(kind)));
+    let observed = get(&t.app, base, admin).await;
+    assert!(observed.body.contains("record-type-hint") && observed.body.contains("Maladie</option>"));
+    assert!(!observed.body.contains("Congés payés — décompté du solde"));
     assert_eq!(preview(&t.org).await.json()["code"], "approval_right_required");
     assert_eq!(preview(&mal).await.json()["code"], "holiday_year_missing");
     sqlx::query(r#"INSERT INTO "Holiday"(id,"holidayCalendarId",date,name) VALUES($1,$2,'2033-01-01','Jour de test')"#)
@@ -2153,6 +2211,8 @@ async fn current_team_scope_clock_and_search() {
     assert!(all.body.contains("Hélène Test"));
     assert!(all.body.contains(r#"id="now-caption">personne affichée</span>"#));
     assert!(all.body.contains("Repères de durée du travail"));
+    assert!(all.body.contains("Corrections à traiter · équipes gérées"));
+    assert!(all.body.contains("Aucune correction à traiter."));
     assert!(all.body.contains("6 h de travail sans pause de 20 min"));
     assert_eq!(get(&t.app, "/equipe-maintenant?filter=inconnu", &t.manager_cookie).await.status, 400);
     let p = get(&t.app, "/pointage", &t.cookie).await;
@@ -2522,6 +2582,19 @@ async fn dev_provision_requires_authority_origin_and_never_grants_admin() {
     assert!(active);
     assert_eq!(get(&client, "/api/v1/me", &a.cookie()).await.status, 200);
     assert_eq!(get(&client, "/admin", &b.cookie()).await.status, 403);
+    let path = "/profil/identite";
+    let proof = || format!("login={email}&password={pw}");
+    let failed = post(&client, path, &a.cookie(), "login=&password=".into()).await;
+    assert_eq!(failed.status, 422);
+    assert!(!failed.headers.contains_key(header::SET_COOKIE));
+    assert_eq!(get(&client, "/api/v1/me", &a.cookie()).await.status, 200);
+    let renewed = post(&client, path, &a.cookie(), proof()).await;
+    assert_eq!(renewed.status, 303);
+    assert_eq!(renewed.headers[header::LOCATION], "/profil");
+    assert_eq!(get(&client, "/api/v1/me", &a.cookie()).await.status, 401);
+    assert_eq!(get(&client, "/api/v1/me", &b.cookie()).await.status, 401);
+    assert_eq!(get(&client, "/api/v1/me", &renewed.cookie()).await.status, 200);
+    assert_eq!(get(&client, "/admin", &renewed.cookie()).await.status, 403);
 }
 
 #[tokio::test]

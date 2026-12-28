@@ -567,7 +567,7 @@ fn timeline(events: &[Event]) -> Markup {
                         time datetime=(e.created_at){
                             @if let Ok(date)=chrono::DateTime::parse_from_rfc3339(&e.created_at){
                                 @let local=date.with_timezone(&chrono_tz::Europe::Paris);
-                                (local.day())" "(crate::coverage::MONTHS_FR_SHORT[local.month0() as usize])" à "(local.format("%H h %M"))
+                                (local.day())" "(crate::coverage::MONTHS_FR_SHORT[local.month0() as usize])", "(local.format("%H:%M"))
                             }
                             @if let Some(actor)=&e.actor{" · "(actor)}
                         }

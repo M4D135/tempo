@@ -413,17 +413,20 @@ fn board(b: &Board, f: &Filters, now: DateTime<Utc>, queue: Markup) -> Markup {
             @for r in &people{@if f.filter.is_none_or(|s|s==r.state){(row(&b.team.id,r))}}
         }
         (queue)
-        @if !b.pending.is_empty(){
-            section id="corrections"{
-                h2{"Corrections en attente · "(b.pending.len())}
+        section id="corrections"{
+            h2{(icons::icon("ClipboardCheck"))"Corrections à traiter · équipes gérées"}
+            p{(b.pending.len())" correction" @if b.pending.len()>1{"s"} " en attente, toutes dates et équipes autorisées confondues. Vos propres corrections sont confiées à un autre responsable."}
+            @if b.pending.is_empty(){
+                p.no-corrections{(icons::icon("CircleCheck"))"Aucune correction à traiter."}
+            }@else{
                 @for p in b.pending.iter().take(limit){
                     @let team=b.teams.iter().find(|t|t.id==p.team).map_or("",|t|t.name.as_str());
                     p{a href=(punches::person_link(&p.team,&p.date,&p.who)){(&p.name)" · "(team)" · "(pages::date_fr(&p.date))}}
                 }
-                @if b.pending.len()>limit{a href=(format!("{}#corrections",url(f.filter,limit+20))){"Afficher les suivantes"}}
+                @if b.pending.len()>limit{a href=(format!("{}#corrections",url(f.filter,limit+20))){"Afficher les corrections suivantes"}}
             }
         }
-        p.meta{"La situation est relue chaque minute quand cet onglet est visible et qu’aucun formulaire n’est en cours de modification."}
+        p.meta{"Les absences proviennent des demandes confirmées ; aucun retard n’est déduit de la tolérance de durée. La situation est relue chaque minute lorsque cet onglet est visible, ainsi qu’à votre retour. Vous pouvez aussi utiliser Actualiser. Vos filtres sont conservés. Une session d’un autre jour est signalée à vérifier, sauf si elle correspond au service de nuit publié encore en cours."}
     }
 }
 
