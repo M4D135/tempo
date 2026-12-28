@@ -233,6 +233,36 @@ pub(super) fn setup(doc: &Document) -> Result {
     if let Some(row) = doc.get_element_by_id("range-row") {
         Range::setup(doc, row)?;
     }
+    // Afficher les filtres avant de calculer la position du jour courant.
+    // La barre des équipes peut modifier la hauteur de la page.
+    if let Some(form) = doc.get_element_by_id("cal-options") {
+        if let Some(bar) = form.query_selector(".team-choices")?
+            && let Some(picker) = form.query_selector("select[name=equipe]")?
+        {
+            let picker = picker.dyn_into::<HtmlSelectElement>()?;
+            let parent = form.clone().dyn_into::<web_sys::HtmlFormElement>()?;
+            listen(&bar, "click", move |e: Event| {
+                if let Some(id) = target(&e).and_then(|b| b.get_attribute("data-team")) {
+                    picker.set_value(&id);
+                    parent.request_submit()?;
+                }
+                Ok(())
+            })?;
+            bar.remove_attribute("hidden")?;
+        }
+        let f = form.clone().dyn_into::<web_sys::HtmlFormElement>()?;
+        listen(&form, "change", move |e: Event| {
+            if let Some(el) = target(&e)
+                && matches!(
+                    el.get_attribute("name").as_deref(),
+                    Some("affichage" | "periode" | "selection" | "equipe" | "filtre_nv")
+                )
+            {
+                f.request_submit()?;
+            }
+            Ok(())
+        })?;
+    }
     if let Some(today) = calendar.query_selector("article[data-today]")? {
         let options = web_sys::ScrollIntoViewOptions::new();
         options.set_block(web_sys::ScrollLogicalPosition::Center);
@@ -280,34 +310,6 @@ pub(super) fn setup(doc: &Document) -> Result {
             Ok(())
         })?;
         button.remove_attribute("hidden")?;
-    }
-    if let Some(form) = doc.get_element_by_id("cal-options") {
-        if let Some(bar) = form.query_selector(".team-choices")?
-            && let Some(picker) = form.query_selector("select[name=equipe]")?
-        {
-            let picker = picker.dyn_into::<HtmlSelectElement>()?;
-            let parent = form.clone().dyn_into::<web_sys::HtmlFormElement>()?;
-            listen(&bar, "click", move |e: Event| {
-                if let Some(id) = target(&e).and_then(|b| b.get_attribute("data-team")) {
-                    picker.set_value(&id);
-                    parent.request_submit()?;
-                }
-                Ok(())
-            })?;
-            bar.remove_attribute("hidden")?;
-        }
-        let f = form.clone().dyn_into::<web_sys::HtmlFormElement>()?;
-        listen(&form, "change", move |e: Event| {
-            if let Some(el) = target(&e)
-                && matches!(
-                    el.get_attribute("name").as_deref(),
-                    Some("affichage" | "periode" | "selection" | "equipe" | "filtre_nv")
-                )
-            {
-                f.request_submit()?;
-            }
-            Ok(())
-        })?;
     }
     Ok(())
 }
