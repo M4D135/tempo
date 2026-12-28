@@ -1826,6 +1826,20 @@ async fn clock_replay_stale_snapshot_and_historical_access() {
     .await
     .unwrap();
     assert_eq!(n, 4);
+    let recorded = sqlx::query_scalar::<_, String>(
+        r#"SELECT p.kind::text FROM "AuditEvent" a JOIN "AttendancePunch" p
+             ON p.id=a."subjectId" AND a."organizationId"=p."organizationId"
+           WHERE a."organizationId"=$1 AND a.action='attendance.punch.recorded'
+             AND a."actorId"=$2 AND p."userId"=$2 AND p."teamId"=$1
+             AND a.data->>'teamId'=$1 AND a.data->>'kind'=p.kind::text
+           ORDER BY p.kind::text"#,
+    )
+    .bind(&t.org)
+    .bind(&t.owner)
+    .fetch_all(&t.db)
+    .await
+    .unwrap();
+    assert_eq!(recorded, ["BREAK_END", "BREAK_START", "IN", "OUT"]);
 }
 
 #[tokio::test]
@@ -2092,6 +2106,24 @@ async fn profile_birthday_and_notifications() {
     .await
     .unwrap();
     assert_eq!(prefs, (false, false, true));
+    let other = LeaveCase::new().await;
+    let settings = || {
+        sqlx::query_as::<_, (bool, bool, bool)>(
+            r#"SELECT "notifyDecisions","notifyApprovals","notifyReminders" FROM "User" WHERE id=$1"#,
+        )
+        .bind(&other.owner)
+        .fetch_one(&t.db)
+    };
+    let before = settings().await.unwrap();
+    let form = format!("action=notifications&notifyApprovals=true&userId={}&organizationId={}", other.owner, other.org);
+    assert_eq!(post(&t.app, "/profil", &t.cookie, form).await.status, 303);
+    assert_eq!(settings().await.unwrap(), before);
+    let page = get(&t.app, "/profil", &t.cookie).await;
+    let checked = |name: &str| {
+        page.body.split_once(&format!("name=\"{name}\"")).unwrap().1.split_once('>').unwrap().0.contains("checked")
+    };
+    assert!(checked("notifyApprovals"));
+    assert!(!checked("notifyDecisions") && !checked("notifyReminders"));
 }
 
 #[tokio::test]

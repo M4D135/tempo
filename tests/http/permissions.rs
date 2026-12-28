@@ -56,6 +56,34 @@ async fn permission_grades_protect_management_and_overrides_are_tenant_local() {
     assert_eq!(change("DENY").await.status, 303);
     assert_eq!(get(&t.app, "/admin/audit", &t.cookie).await.status, 403);
     assert_eq!(change("INHERIT").await.status, 303);
+    assert_eq!(get(&t.app, "/admin/audit", &t.cookie).await.status, 403);
+    let allow = "permission=audit.view&effect=ALLOW".to_owned();
+    assert_eq!(post(&t.app, &personal, &t.cookie, allow.clone()).await.status, 403);
+    let foreign = format!("/admin/utilisateurs/{}/permissions", other.owner);
+    assert_eq!(post(&t.app, &foreign, c, allow).await.status, 404);
+    let overrides = sqlx::query_scalar::<_, i64>(
+        r#"SELECT count(*) FROM "UserPermissionOverride" WHERE "userId" IN ($1,$2) AND permission='audit.view'"#,
+    )
+    .bind(&t.owner)
+    .bind(&other.owner)
+    .fetch_one(&t.db)
+    .await
+    .unwrap();
+    assert_eq!(overrides, 0);
+    let transitions = sqlx::query_as::<_, (Option<String>, Option<String>)>(
+        r#"SELECT data->>'before', data->>'after' FROM "AuditEvent" WHERE "actorId"=$1 AND "organizationId"=$2
+           AND action='user.permission_override' AND "subjectId"=$3 AND data->>'permission'='audit.view'"#,
+    )
+    .bind(&t.manager)
+    .bind(&t.org)
+    .bind(&t.owner)
+    .fetch_all(&t.db)
+    .await
+    .unwrap();
+    assert_eq!(transitions.len(), 3);
+    for pair in [(None, Some("ALLOW")), (Some("ALLOW"), Some("DENY")), (Some("DENY"), None)] {
+        assert!(transitions.iter().any(|(before, after)| (before.as_deref(), after.as_deref()) == pair));
+    }
     let base = "name=Direction&kind=GRADE&color=%23001122&level=20&permissions=role.manage&permissions=user.manage";
     assert_eq!(save(&format!("action=create&{base}&permissions=unknown")).await.status, 422);
     assert_eq!(save(&format!("action=create&{base}")).await.status, 303);
@@ -69,11 +97,32 @@ async fn permission_grades_protect_management_and_overrides_are_tenant_local() {
     assert_eq!(save(&grant).await.status, 409);
     assert_eq!(save(&format!("action=update&roleId={role}&{base}&permissions=request.approve.team")).await.status, 303);
     assert_eq!(save(&grant).await.status, 303);
+    // Un nouvel envoi après une réponse perdue ne crée pas une seconde attribution.
+    assert_eq!(save(&grant).await.status, 303);
+    let foreign_grant = format!("action=assign&userId={}&roleId={role}", other.owner);
+    assert_eq!(save(&foreign_grant).await.status, 404);
+    let granted = sqlx::query_scalar::<_, String>(r#"SELECT "userId" FROM "UserAclRole" WHERE "roleId"=$1"#)
+        .bind(&role)
+        .fetch_all(&t.db)
+        .await
+        .unwrap();
+    assert_eq!(granted, [t.manager.clone()]);
     assert_eq!(save(&format!("action=update&roleId={role}&{base}")).await.status, 409);
     assert_eq!(save(&format!("action=delete&roleId={role}")).await.status, 409);
     assert_eq!(save(&grant.replace("action=assign", "action=unassign")).await.status, 303);
     assert_eq!(save(&format!("action=unassign&roleId={}&userId={}", t.org, t.manager)).await.status, 409);
     assert_eq!(save(&format!("action=delete&roleId={role}")).await.status, 303);
+    let audit = sqlx::query_scalar::<_, String>(
+        r#"SELECT action FROM "AuditEvent" WHERE "actorId"=$1 AND "organizationId"=$2 AND "subjectId"=$1
+           AND data->>'roleId'=$3 ORDER BY action"#,
+    )
+    .bind(&t.manager)
+    .bind(&t.org)
+    .bind(&role)
+    .fetch_all(&t.db)
+    .await
+    .unwrap();
+    assert_eq!(audit, ["role.assign", "role.unassign"]);
     assert_eq!(save(&format!("action=grade&roleId={}&level=9", t.org)).await.status, 303);
     assert_eq!(save(&format!("action=calendar&roleId={}&enabled=1", t.org)).await.status, 303);
     assert_eq!(save(&format!("action=delete&roleId={}", t.org)).await.status, 422);

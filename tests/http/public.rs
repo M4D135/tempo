@@ -284,6 +284,36 @@ async fn qualification_history_is_scoped_and_versioned() {
     let (version, v) = data().await.unwrap();
     assert_eq!(version, 4);
     assert_eq!(v[2]["startsOn"], initial[0]["startsOn"]);
+    let validity = |user: &str| {
+        format!("action=validity&userId={user}&skillId={skill}&expectedVersion=4&startsOn=2024-01-01&endsOn=")
+    };
+    assert_eq!(post(&t.app, path, &t.cookie, validity(&t.owner)).await.status, 403);
+    assert_eq!(post(&t.app, path, &t.manager_cookie, validity(&other.owner)).await.status, 404);
+    assert_eq!(data().await.unwrap(), (4, v));
+    let revisions = sqlx::query_scalar::<_, i32>(
+        r#"SELECT version FROM "UserSkillRevision" WHERE "skillId"=$1 AND "userId"=$2
+           AND "organizationId"=$3 AND "changedById"=$4 ORDER BY version"#,
+    )
+    .bind(&skill)
+    .bind(&t.owner)
+    .bind(&t.org)
+    .bind(&t.manager)
+    .fetch_all(&t.db)
+    .await
+    .unwrap();
+    assert_eq!(revisions, [1, 2, 3, 4]);
+    let changes = sqlx::query_scalar::<_, String>(
+        r#"SELECT data->>'version' FROM "AuditEvent" WHERE "subjectId"=$1 AND "organizationId"=$2
+           AND "actorId"=$3 AND action='skill.validity_changed' AND data->>'userId'=$4 ORDER BY 1"#,
+    )
+    .bind(&skill)
+    .bind(&t.org)
+    .bind(&t.manager)
+    .bind(&t.owner)
+    .fetch_all(&t.db)
+    .await
+    .unwrap();
+    assert_eq!(changes, ["2", "3", "4"]);
     let page = get(&t.app, path, &t.manager_cookie).await;
     assert_eq!(page.status, 200);
     assert!(page.body.contains("Version 4") && page.body.contains("Version 1"));
