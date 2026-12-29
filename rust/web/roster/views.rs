@@ -142,6 +142,9 @@ pub(in crate::web) async fn content(
         }
         section{
             h2{"Affectations aux cycles"}
+            @if enabled{
+                p id="roster-pending" role="status" hidden{"Enregistrez les horaires modifiés avant de mettre à jour les affectations. Les affectations utilisent les horaires déjà enregistrés."}
+            }
             @if !enabled{p{"Le planning est désactivé pour cette équipe."}}
             @else if let Ok(config)=planning_settings_at(&revs,start.max(tomorrow)){
                 details{summary{"Nouvelle affectation"}(assignment_form(&team,&people,config,start.max(tomorrow),None))}

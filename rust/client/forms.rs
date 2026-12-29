@@ -1,5 +1,4 @@
 use super::*;
-use std::cell::Cell;
 use std::rc::Rc;
 
 fn allocation(doc: &Document) -> Result {
@@ -280,6 +279,60 @@ fn account_refusals(doc: &Document) -> Result {
     Ok(())
 }
 
+fn roster_values(form: &Element) -> Result<String> {
+    let values = web_sys::FormData::new_with_form(form.dyn_ref().ok_or(JsValue::NULL)?)?;
+    Ok(web_sys::UrlSearchParams::new_with_str_sequence_sequence(&values)?.to_string().into())
+}
+
+fn guard_setup(panel: Element) -> Result {
+    let initial = panel.query_selector(".roster-editor form[method=post]")?.as_ref().map(roster_values).transpose()?;
+    for name in ["input", "change"] {
+        let page = panel.clone();
+        let initial = initial.clone();
+        listen(&panel, name, move |event: Event| {
+            let Some(control) = event.target().and_then(|e| e.dyn_into::<Element>().ok()) else { return Ok(()) };
+            let Some(form) = control.closest("form[method=post]")? else { return Ok(()) };
+            if let Some(before) = &initial
+                && form.closest(".roster-editor")?.is_some()
+            {
+                let pending = roster_values(&form)? != *before;
+                form.toggle_attribute_with_force("data-edited", pending)?;
+                if let Some(notice) = page.query_selector("#roster-pending")? {
+                    notice.toggle_attribute_with_force("hidden", !pending)?;
+                }
+                let buttons = page.query_selector_all("button[name=action][value=assignment]")?;
+                for i in 0..buttons.length() {
+                    let button = buttons.get(i).ok_or(JsValue::NULL)?.dyn_into::<Element>()?;
+                    button.toggle_attribute_with_force("disabled", pending)?;
+                }
+            } else {
+                form.set_attribute("data-edited", "")?;
+            }
+            Ok(())
+        })?;
+    }
+    let page = panel.clone();
+    listen(&panel, "submit", move |event: Event| {
+        if let Some(form) = event.target().and_then(|e| e.dyn_into::<Element>().ok()) {
+            if form.query_selector("button[name=action][value=assignment]")?.is_some()
+                && page.query_selector(".roster-editor form[data-edited]")?.is_some()
+            {
+                event.prevent_default();
+                return Ok(());
+            }
+            form.remove_attribute("data-edited")?;
+        }
+        Ok(())
+    })?;
+    let win = web_sys::window().ok_or(JsValue::NULL)?;
+    listen(&win, "beforeunload", move |event: Event| {
+        if panel.query_selector("form[data-edited]")?.is_some() {
+            event.prevent_default();
+        }
+        Ok(())
+    })
+}
+
 pub(super) fn setup(doc: &Document) -> Result {
     account_refusals(doc)?;
     if doc.query_selector("form.event-editor")?.is_some() {
@@ -297,36 +350,10 @@ pub(super) fn setup(doc: &Document) -> Result {
         })?;
         button.remove_attribute("hidden")?;
     }
-    if let Some(panel) = doc.get_element_by_id("setup-panel") {
-        let changed = Rc::new(Cell::new(false));
-        for name in ["input", "change"] {
-            let flag = changed.clone();
-            listen(&panel, name, move |event: Event| {
-                if let Some(control) = event.target().and_then(|e| e.dyn_into::<Element>().ok())
-                    && let Some(form) = control.closest("form[method=post]")?
-                {
-                    form.set_attribute("data-edited", "")?;
-                    flag.set(true);
-                }
-                Ok(())
-            })?;
-        }
-        let flag = changed.clone();
-        let page = panel.clone();
-        listen(&panel, "submit", move |event: Event| {
-            if let Some(form) = event.target().and_then(|e| e.dyn_into::<Element>().ok()) {
-                form.remove_attribute("data-edited")?;
-                flag.set(page.query_selector("form[data-edited]")?.is_some());
-            }
-            Ok(())
-        })?;
-        let win = web_sys::window().ok_or(JsValue::NULL)?;
-        listen(&win, "beforeunload", move |event: Event| {
-            if changed.get() {
-                event.prevent_default()
-            }
-            Ok(())
-        })?;
+    let setup = doc.get_element_by_id("setup-panel");
+    let roster = doc.query_selector(".roster-editor#organisation")?.and_then(|el| el.parent_element());
+    if let Some(panel) = setup.or(roster) {
+        guard_setup(panel)?;
     }
     let forms = doc.query_selector_all("form.handover")?;
     for n in 0..forms.length() {
