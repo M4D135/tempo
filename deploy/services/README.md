@@ -49,7 +49,7 @@ La [recette Linux de décembre](../../docs/deployment/services/RECETTE-LINUX.md)
 
 ## Compatibilité du kit livré à la révision 8db9043
 
-Pour un SI limité aux conteneurs séparés, seul le kit de services est nécessaire. Transférez le [préparateur hors ligne](preparer-si-8db9043.sh) et les cinq fichiers YAML et JSON du [répertoire de compatibilité](8db9043/) dans le même dossier que le kit. Le script lit `Tempo-services-amd64.tar.gz` placé à côté de lui et vérifie l’empreinte de cette révision. Il fonctionne depuis un répertoire neuf sur Linux amd64 avec un compte ordinaire. Le lancement suivant prépare les deux jeux de manifestes sans action sur la plateforme.
+Pour un SI limité aux conteneurs séparés, seul le kit de services est nécessaire. Transférez le [préparateur hors ligne](preparer-si-8db9043.sh) et les six fichiers YAML et JSON du [répertoire de compatibilité](8db9043/) dans le même dossier que le kit. Le script lit `Tempo-services-amd64.tar.gz` placé à côté de lui et vérifie l’empreinte de cette révision. Il fonctionne depuis un répertoire neuf sur Linux amd64 avec un compte ordinaire. Le lancement suivant prépare les deux jeux de manifestes sans action sur la plateforme.
 
 ```sh
 sh /chemin/preparer-si-8db9043.sh prod https://tempo.exemple.fr
@@ -64,3 +64,7 @@ Utiliser le nom du site réel, puis suivre le circuit de déploiement du SI. Ne 
 - Kubernetes. Ne pas appliquer les surcharges Compose. Pour le web en production, une fois la configuration et la base prêtes, vérifier `kubectl kustomize site/kubernetes` puis utiliser `kubectl -n "$NS" apply -k site/kubernetes` dans le contexte approuvé. Le rendu doit contenir seulement le volume, le Deployment et le Service. La commande du conteneur web attend la base avant de lancer TEMPO. Une application directe de `03-web.yaml` remplace cette correction. En dehors de la production, conserver `03-web.yaml` sans Kustomize. La [note de reprise K3s](8db9043/K3s-reseau-isole.md) concerne uniquement le laboratoire sans passerelle.
 
 Le complément de production `attente-base.yaml` réessaie un contrôle non destructif avant le web et le planificateur. Le diagnostic général de connexion de l’ancien binaire ne distingue pas un refus d’authentification d’une indisponibilité réseau. L’attente est bornée et le processus normal reste responsable du verdict final. Ne l’appliquez ni aux migrations ni aux tâches unitaires.
+
+### Tâches Kubernetes du kit 8db9043
+
+En production uniquement, une fois le site vérifié et le premier compte créé, comparer la configuration avec `cmp site/kubernetes/04-taches.yaml site/kubernetes/taches/04-taches.yaml`. Pour toute adaptation approuvée, synchroniser la copie avant le rendu. Vérifier `kubectl kustomize site/kubernetes/taches` puis utiliser `kubectl -n "$NS" apply -k site/kubernetes/taches` dans le contexte approuvé. Les dix CronJobs restent distincts. La recharge est suspendue par défaut. Pour les trois traitements à cinq minutes, le précontrôle sans écriture de la connexion peut attendre quatre fois trois secondes, en plus de la durée des contrôles. La commande initiale est ensuite exécutée une seule fois. La cadence, les délais de chaque Job, les droits et l’interdiction de chevauchement restent inchangés. L’application directe de `04-taches.yaml` retire ce complément. Préserver les adaptations du site lors des mises à jour.

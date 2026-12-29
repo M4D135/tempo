@@ -52,6 +52,10 @@ if [ "$1" = prod ]; then
     joindre 2c9c0ba9f5b42458d534099f561834dfeeba2b54d09ee2bffe574f656e30fb95 attente-base.yaml ''
     joindre 9b93008d5cbf1fd1f4e57cd889498579288fc0ba1c169aec5ca4cc8490c3c0c6 kustomization.yaml kubernetes/
     joindre c2e05ee053d57ba12295da0f2d77f4ede6f0d1b64fbf25a60ec5c7737e077a6d kubernetes-attente-base.json kubernetes/
+    joindre 3148ef16e666d7a6b3e53caacb7eccfbdc11188a48c24b8790f28eb9d2c0c419 attente-taches.yaml kubernetes/
+    mkdir "$travail/site/kubernetes/taches"
+    mv "$travail/site/kubernetes/attente-taches.yaml" "$travail/site/kubernetes/taches/kustomization.yaml"
+    cp "$travail/site/kubernetes/04-taches.yaml" "$travail/site/kubernetes/taches/"
 else
     joindre 6ee5ec633ea4a861ef5eb6acf4752a32a745f18848c1d32e431248bf3602fb69 compose-sondes-hors-prod.yaml ''
 fi
