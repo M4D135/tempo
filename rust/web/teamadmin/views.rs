@@ -32,13 +32,22 @@ pub(super) fn badge(team: &Team) -> Markup {
 fn form(team: Option<&Team>, people: &[(String, String, bool)]) -> Markup {
     let editor = |role: &str| team.and_then(|t| t.editors.iter().find(|e| e.role == role).map(|e| e.user_id.as_str()));
     let person = |field: &str, title: &str, current: Option<&str>| {
+        let allowed = |eligible: bool| field != "managerId" || eligible;
+        let unavailable = current.filter(|id| !people.iter().any(|(p, _, ok)| p == *id && allowed(*ok)));
         html! {
             label{(title) select name=(field){
                 option value=""{"Aucun"}
-                @for (id,name,eligible) in people{
-                    @if field!="managerId"||*eligible{option value=(id) selected[current==Some(id)]{(name)}}
+                @if let Some(id)=unavailable{
+                    option value=(id) selected{"Affectation à revoir"}
                 }
-            }}
+                @for (id,name,eligible) in people{
+                    @if allowed(*eligible){option value=(id) selected[current==Some(id)]{(name)}}
+                }
+            }
+                @if unavailable.is_some(){
+                    small role="alert"{"Le compte affecté ne remplit plus les conditions. Choisissez un remplaçant ou « Aucun » pour retirer cette affectation."}
+                }
+            }
         }
     };
 

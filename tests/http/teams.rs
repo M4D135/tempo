@@ -792,6 +792,55 @@ async fn team_admin_membership_and_editor_scope() {
 
 #[tokio::test]
 #[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn editing_team_requires_explicit_choice_for_unavailable_assignments() {
+    let t = LeaveCase::new().await;
+    t.promote().await;
+    let (manager, _) = t.other_manager().await;
+    let (deputy, _) = t.other_manager().await;
+    let save = |m: &str, owner: &str, d: &str| {
+        post(
+            &t.app,
+            "/admin/equipes",
+            &t.manager_cookie,
+            format!(
+                "teamId={}&name=Renfort&active=on&color=%235B5BD6&minimumAvailable=1&minimumAvailablePercent=30&coverageThresholdType=PERCENT&coverageMode=WARN&managerId={m}&continuityOwnerId={owner}&continuityDeputyId={d}",
+                t.org
+            ),
+        )
+    };
+    assert_eq!(save(&manager, &t.owner, &deputy).await.status, 303);
+    sqlx::query(r#"UPDATE "User" SET role='EMPLOYEE' WHERE id=$1"#).bind(&manager).execute(&t.db).await.unwrap();
+    sqlx::query(r#"UPDATE "User" SET status='DISABLED' WHERE id IN ($1,$2)"#)
+        .bind(&t.owner)
+        .bind(&deputy)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    let edit = get(&t.app, &format!("/admin/equipes?modifier={}", t.org), &t.manager_cookie).await;
+    assert_eq!(edit.status, 200);
+    for (field, id) in [("managerId", &manager), ("continuityOwnerId", &t.owner), ("continuityDeputyId", &deputy)] {
+        let start = format!(r#"<select name="{field}">"#);
+        let select = edit.body.split_once(&start).unwrap().1.split_once("</select>").unwrap().0;
+        assert!(select.contains(&format!(r#"<option value="{id}" selected>Affectation à revoir</option>"#)));
+    }
+    assert_eq!(edit.body.matches("Le compte affecté ne remplit plus les conditions").count(), 3);
+    assert_eq!(save(&manager, &t.owner, &deputy).await.status, 422);
+    assert_eq!(save("", &t.owner, &deputy).await.status, 422);
+    assert_eq!(save("", "", &deputy).await.status, 422);
+    let links = || {
+        sqlx::query_as::<_, (Option<String>, i64)>(
+            r#"SELECT "managerId",(SELECT count(*) FROM "TeamRuleEditor" WHERE "teamId"=$1) FROM "Team" WHERE id=$1"#,
+        )
+        .bind(&t.org)
+        .fetch_one(&t.db)
+    };
+    assert_eq!(links().await.unwrap(), (Some(manager.clone()), 2));
+    assert_eq!(save("", "", "").await.status, 303);
+    assert_eq!(links().await.unwrap(), (None, 0));
+}
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
 async fn continuity_requires_both_permission_and_an_active_assignment() {
     let t = LeaveCase::new().await;
     let (editor, cookie) = t.other_manager().await;
