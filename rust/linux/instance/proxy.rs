@@ -5,6 +5,19 @@ const TLS: &str = "Certificat ou configuration TLS invalide. Conservez l’autor
 const FAILED: &str = "Contrôle HTTPS du proxy refusé.";
 const CA: &str = "tempo-lan-root-ca.crt";
 const MAX: usize = 48;
+// Lors de la première validation, Compose n’a pas encore créé le proxy.
+// Seule une référence verrouillée peut déclencher un téléchargement.
+fn caddy_image(i: &Instance) -> Result<(String, &'static str)> {
+    let image = i.reference(&i.state["release"], "caddyImage")?;
+    let pull = if i.offline()? {
+        "--pull=never"
+    } else if state::pinned(&image) {
+        "--pull=missing"
+    } else {
+        return Err(SCOPE);
+    };
+    Ok((image, pull))
+}
 struct Work(PathBuf);
 impl Work {
     fn new(root: &Path) -> Result<Self> {
@@ -29,13 +42,14 @@ impl Work {
             atomic(&self.0.join("ca.key"), &read(&key, true, 65536)?, true)?;
             atomic(&self.0.join("ca.crt"), &read(&ca, false, 65536)?, true)?;
         } else if ca.exists() || i.root.join("caddy/Caddyfile").exists() {
+            let (image, pull) = caddy_image(i)?;
             let volume = format!("type=volume,src={}_caddy_data,dst=/data,readonly", i.field("volumePrefix"));
             call(d.cmd().args(["volume", "inspect", &format!("{}_caddy_data", i.field("volumePrefix"))]))?;
             for ext in ["key", "crt"] {
                 let file = format!("/data/caddy/pki/authorities/local/root.{ext}");
                 let data = call(d.cmd().args([
                     "run",
-                    "--pull=never",
+                    pull,
                     "--rm",
                     "--network",
                     "none",
@@ -43,7 +57,7 @@ impl Work {
                     &volume,
                     "--entrypoint",
                     "cat",
-                    &i.reference(&i.state["release"], "caddyImage")?,
+                    &image,
                     &file,
                 ]))?;
                 if data.is_empty()
@@ -296,13 +310,11 @@ impl Docker {
         }
         public(&root.join("tempo/www/certificat.html"), page.as_bytes())?;
         public(&root.join("Caddyfile"), conf.as_bytes())?;
-        let image = i.reference(&i.state["release"], "caddyImage")?;
+        let (image, pull) = caddy_image(i)?;
         let mount = |name: &str, dest: &str| format!("type=bind,src={},dst={dest},readonly", root.join(name).display());
         call(
-            self.cmd()
-                .args(["run", "--pull=never", "--rm", "--network", "none", "--env-file"])
-                .arg(i.private("env.proxy"))
-                .args([
+            self.cmd().args(["run", pull, "--rm", "--network", "none", "--env-file"]).arg(i.private("env.proxy")).args(
+                [
                     "--mount",
                     &mount("Caddyfile", "/etc/caddy/Caddyfile"),
                     "--mount",
@@ -314,7 +326,8 @@ impl Docker {
                     "/etc/caddy/Caddyfile",
                     "--adapter",
                     "caddyfile",
-                ]),
+                ],
+            ),
         )?;
         let active = caddy.join("Caddyfile");
         let crt = read(&root.join("tempo/tls/site.crt"), false, 65536)?;
@@ -441,6 +454,20 @@ mod tests {
             parse_san("X509v3 Subject Alternative Name:\n DNS:Tempo.lan, IP Address:192.0.2.1, DNS:tempo.lan"),
             BTreeSet::from(["DNS:tempo.lan".into(), "IP:192.0.2.1".into()])
         );
+    }
+    #[test]
+    fn first_proxy_can_fetch_only_the_pinned_image_and_airgap_never_pulls() {
+        let mut i = super::super::tests::instance(false);
+        let pin = i.state["release"]["caddyImage"].clone();
+        assert_eq!(caddy_image(&i).unwrap(), (pin.as_str().unwrap().into(), "--pull=missing"));
+        i.state["release"]["caddyImage"] = json!("caddy:latest");
+        assert!(caddy_image(&i).is_err());
+        i.state["release"]["caddyImage"] = pin;
+        i.root = std::env::temp_dir().join(Uuid::new_v4().simple().to_string());
+        directory(&i.root, true).unwrap();
+        atomic(&i.root.join("offline-images"), b"v1", true).unwrap();
+        assert_eq!(caddy_image(&i).unwrap(), (format!("tempo-pinned/caddy:{}", "b".repeat(64)), "--pull=never"));
+        fs::remove_dir_all(&i.root).unwrap();
     }
     #[test]
     fn trust_only_explicit_relay() {
