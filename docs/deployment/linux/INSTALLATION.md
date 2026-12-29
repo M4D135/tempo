@@ -11,7 +11,7 @@ Le [guide illustré](Tempo-guide-de-deploiement.pdf) décrit le lanceur connect�
 | Instance existante à mettre à jour | Relever la version active, vérifier la sauvegarde et suivre la section 5 avec le nouveau paquet. |
 | Incident après une mise à jour | Conserver le reçu et les journaux. Examiner les conditions de retour de la section 6. |
 
-Confirmer la machine, le nom DNS ou l’adresse IPv4, le réseau autorisé, l’interface d’écoute et les ports HTTP et HTTPS (80 et 443 par défaut). Prévoir systemd, Docker et le module Compose ou l’installation autorisée du moteur. Prévoir 4 Go de mémoire et 10 Go libres, puis ajouter la place nécessaire aux images, à la compilation et aux copies de reprise. Le lanceur connecté utilise le réseau pour construire et charger les images.
+Confirmer la machine, le nom DNS ou l’adresse IPv4, le réseau autorisé, l’interface d’écoute et les ports HTTP et HTTPS (80 et 443 par défaut). Prévoir systemd, Docker et le module Compose ou l’installation autorisée du moteur. Prévoir 4 Go de mémoire et 10 Go libres, puis ajouter la place nécessaire aux images, à la compilation et aux copies de reprise. Le lanceur connecté utilise le réseau pour construire et charger les images. Pour le paquet amd64 statique, BuildKit copie dans l’image le binaire Rust contrôlé du paquet. Un paquet nécessitant un chargeur dynamique conserve la compilation dans Docker et son accès aux dépôts Rust.
 
 ## 2. Vérifier puis installer
 

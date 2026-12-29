@@ -108,3 +108,28 @@ fn installer_includes_reviewed_linux_guides_in_the_verified_archive() {
     let (contents, _) = validated(&bytes).unwrap();
     assert_eq!(contents["docs/deployment/linux/INSTALLATION.md"], b"INSTALLATION.md");
 }
+
+#[test]
+fn buildkit_reuses_only_standalone_packaged_executables() {
+    let (mut files, mut tool) = sample();
+    files.insert(".dockerignore".into(), b"**\n!tempo\n".to_vec());
+    tool.splice(64..64, [0; 112]);
+    tool[32] = 64;
+    tool[54] = 56;
+    tool[56] = 2;
+    tool[64] = 1;
+    let check = |tool: &[u8], expected: bool| {
+        let (_, data) =
+            assemble(files.clone(), &"a".repeat(40), DateTime::from_timestamp(1798300000, 0).unwrap(), tool).unwrap();
+        let (files, manifest) = validated(&data).unwrap();
+        let dockerfile = std::str::from_utf8(&files["deploy/linux/Dockerfile"]).unwrap();
+        assert_eq!(dockerfile.contains("0555 tempo /app/tempo"), expected);
+        assert_ne!(manifest["downloads"].to_string().contains("crates.io"), expected);
+    };
+    check(&tool, true);
+    tool[120] = 3;
+    check(&tool, false);
+    tool[32..40].fill(255);
+    assert!(!standalone(&tool));
+    assert!(!standalone(&tool[..56]));
+}

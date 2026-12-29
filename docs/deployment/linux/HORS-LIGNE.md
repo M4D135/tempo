@@ -12,7 +12,7 @@ tempo linux offline installer PAQUET HORS_LIGNE SORTIE_LANCEUR
 tempo linux offline inspect LANCEUR --verify
 ```
 
-Utiliser le répertoire de données produit par la construction pour `HORS_LIGNE`. L’inspection vérifie l’archive et le contenu avant toute extraction. Les contrôles portent sur l’architecture, l’identité et les couches des images applicative, PostgreSQL et Caddy, les archives du moteur Docker et les sommes de contrôle. Pour une extraction de contrôle, choisir un chemin absolu vers un dossier inexistant avec `--extract-to DOSSIER`.
+Utiliser le répertoire de données produit par la construction pour `HORS_LIGNE`. L’inspection vérifie l’archive et le contenu avant toute extraction. Les contrôles portent sur l’architecture, l’identité et les couches des images applicative, PostgreSQL et Caddy, les archives du moteur Docker et les sommes de contrôle. Avec le magasin containerd de Docker, l’identifiant local peut être le condensat du manifeste OCI. TEMPO accepte cet identifiant ou celui de la configuration associée, après contrôle des couches. Pour une extraction de contrôle, choisir un chemin absolu vers un dossier inexistant avec `--extract-to DOSSIER`.
 
 L’option de fabrication `tempo linux offline media LANCEUR FICHE_PDF GUIDE_PDF SORTIE` nécessite les deux documents et l’outil xorriso pour le support ISO. Conserver les sommes de contrôle séparément. Vérifier le support sur un hôte isolé de même architecture avant sa remise.
 

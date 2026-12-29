@@ -60,7 +60,18 @@ pub(crate) fn reference(m: &Value, key: &str) -> Result<String> {
 pub(super) struct Media {
     pub(super) root: PathBuf,
     info: Value,
-    config: BTreeMap<String, String>,
+    ids: BTreeMap<String, ImageIds>,
+}
+// Les moteurs classiques désignent l’image par sa configuration. Le magasin
+// containerd de Docker peut renvoyer le manifeste OCI qui la référence.
+struct ImageIds {
+    config: String,
+    manifest: String,
+}
+impl ImageIds {
+    fn accepts(&self, id: &str) -> bool {
+        id == self.config || id == self.manifest
+    }
 }
 pub(super) fn requested(opts: &Options, m: &Value) -> Result<Option<Media>> {
     if !opts.has("offline-dir") {
@@ -98,7 +109,7 @@ impl Media {
         {
             return Err(BAD);
         }
-        let mut config = BTreeMap::new();
+        let mut ids = BTreeMap::new();
         for key in IMAGES {
             let record = &info["images"][key];
             let path = format!("images/{key}.tar.gz");
@@ -112,17 +123,21 @@ impl Media {
             }
             let sum = list.lines().find_map(|s| s.strip_suffix(&format!("  ./{path}"))).ok_or(BAD)?;
             let id = crate::services::inspect_arch(&root.join(path), key, &tag, sum, arch)?;
-            config.insert(key.to_owned(), scalar(&id["config_digest"])?);
+            ids.insert(
+                key.to_owned(),
+                ImageIds { config: scalar(&id["config_digest"])?, manifest: scalar(&id["manifest_digest"])? },
+            );
         }
-        Ok(Self { root, info, config })
+        Ok(Self { root, info, ids })
     }
     pub(super) fn load(&self, i: &mut Instance, d: &Docker, app_only: bool) -> Result<()> {
         let release = &i.state["release"];
         if self.info["sourceSha"] != release["sourceSha"]
-            || release["imageId"].as_str().is_some_and(|id| id != self.config["app"])
+            || release["imageId"].as_str().is_some_and(|id| !self.ids["app"].accepts(id))
         {
             return Err(BAD);
         }
+        let mut loaded_app = None;
         for key in IMAGES {
             if app_only && key != "app" {
                 continue;
@@ -130,13 +145,16 @@ impl Media {
             let record = &self.info["images"][key];
             let tag = record["ref"].as_str().ok_or(BAD)?;
             call(d.cmd().args(["load", "--quiet", "--input"]).arg(self.root.join(format!("images/{key}.tar.gz"))))?;
-            if layers(d, tag)? != record["layers"]
-                || output(d.cmd().args(["image", "inspect", "--format", "{{.Id}}", tag]))? != self.config[key]
-            {
+            let loaded = output(d.cmd().args(["image", "inspect", "--format", "{{.Id}}", tag]))?;
+            if !self.ids[key].accepts(&loaded) || layers(d, tag)? != record["layers"] {
                 return Err(BAD);
             }
+            if key == "app" {
+                loaded_app = Some(loaded);
+            }
         }
-        call(d.cmd().args(["tag", &self.config["app"], release["image"].as_str().ok_or(SCOPE)?]))?;
+        let app = loaded_app.ok_or(BAD)?;
+        call(d.cmd().args(["tag", &app, release["image"].as_str().ok_or(SCOPE)?]))?;
         if !app_only {
             atomic(
                 &i.root.join("offline-images"),
@@ -144,7 +162,7 @@ impl Media {
                 false,
             )?;
         }
-        i.state["release"]["imageId"] = json!(self.config["app"]);
+        i.state["release"]["imageId"] = json!(app);
         Ok(())
     }
 }
@@ -173,7 +191,13 @@ mod tests {
             fs::write(dir.join("SHA256SUMS"), checksum(&dir).unwrap()).unwrap();
         };
         seal(&info);
-        assert!(Media::verify(&dir, &m).is_ok());
+        let media = Media::verify(&dir, &m).unwrap();
+        let app = &media.ids["app"];
+        assert_ne!(app.config, app.manifest);
+        assert!(app.accepts(&app.config));
+        assert!(app.accepts(&app.manifest));
+        assert!(!app.accepts(&format!("sha256:{}", "0".repeat(64))));
+        assert!(!app.accepts(&app.config[..20]));
         fs::write(dir.join("added"), b"xx").unwrap();
         assert!(Media::verify(&dir, &m).is_err());
         fs::remove_file(dir.join("added")).unwrap();

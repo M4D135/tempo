@@ -109,6 +109,32 @@ pub(super) fn architecture(tool: &[u8], stamp: &str) -> Result<&'static str> {
         _ => Err(ELF),
     }
 }
+// Un exécutable autonome du paquet évite de recompiler Rust dans Docker.
+// En cas de doute sur la table ELF64, conserver la construction depuis les sources.
+fn standalone(tool: &[u8]) -> bool {
+    if tool.len() < 64 || tool[54..56] != 56_u16.to_le_bytes() {
+        return false;
+    }
+    let off = u64::from_le_bytes(tool[32..40].try_into().unwrap());
+    let count = u16::from_le_bytes([tool[56], tool[57]]);
+    let Some(headers) = usize::try_from(off)
+        .ok()
+        .filter(|&n| n >= 64)
+        .and_then(|n| tool.get(n..))
+        .and_then(|data| data.get(..usize::from(count) * 56))
+    else {
+        return false;
+    };
+    let mut load = false;
+    for header in headers.chunks_exact(56) {
+        match u32::from_le_bytes(header[..4].try_into().unwrap()) {
+            1 => load = true,  // PT_LOAD
+            3 => return false, // PT_INTERP
+            _ => {}
+        }
+    }
+    load
+}
 fn sources(revision: &str) -> Result<(String, DateTime<Utc>, Files)> {
     if revision.is_empty() || revision.starts_with('-') || revision.chars().any(char::is_control) {
         return Err(GIT);
@@ -152,10 +178,23 @@ fn assemble(mut files: Files, sha: &str, time: DateTime<Utc>, tool: &[u8]) -> Re
     release::dockerfile(text("deploy/linux/Dockerfile")?, &images)?;
     let stamp = source::stamp(&sums(&files));
     let arch = architecture(tool, &stamp)?;
+    let recipe = "deploy/linux/Dockerfile";
+    let compiled = "COPY --from=engine --chown=root:root --chmod=0555 /src/target/release/tempo /app/tempo";
+    let packaged = "COPY --chown=root:root --chmod=0555 tempo /app/tempo";
+    let mut downloads = vec!["registry-1.docker.io", "deb.debian.org", "download.docker.com"];
+    if standalone(tool)
+        && text(".dockerignore")?.lines().any(|line| line == "!tempo")
+        && text(recipe)?.lines().any(|line| line == compiled || line == packaged)
+    {
+        let dockerfile = text(recipe)?.replace(compiled, packaged);
+        files.insert(recipe.into(), dockerfile.into_bytes());
+    } else {
+        downloads.splice(1..1, ["index.crates.io", "static.crates.io"]);
+    }
     let version = format!("linux-{}-{}", time.format("%Y%m%dT%H%M%SZ"), &sha[..7]);
     let manifest = json!({"schemaVersion":1,"version":version,"sourceSha":sha,"sourceCommit":sha,
        "builtAt":time.to_rfc3339_opts(chrono::SecondsFormat::Secs,true),"pack":"deploy/linux","installEntry":"tempo",
-       "images":images,"architecture":arch,"sourceStamp":stamp,"downloads":["registry-1.docker.io","index.crates.io","static.crates.io","deb.debian.org","download.docker.com"]});
+       "images":images,"architecture":arch,"sourceStamp":stamp,"downloads":downloads});
     let mut json = serde_json::to_vec_pretty(&manifest).map_err(|_| BAD)?;
     json.push(b'\n');
     files.insert("MANIFEST.json".into(), json);
