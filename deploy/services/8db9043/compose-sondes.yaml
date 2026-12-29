@@ -1,0 +1,42 @@
+# TEMPO 8db9043 • Surcharge pour Docker Compose uniquement
+# La sonde HTTP du web et la sonde PostgreSQL sont conservées.
+services:
+  planificateur:
+    healthcheck:
+      disable: true
+  migration:
+    healthcheck:
+      disable: true
+  initialisation:
+    healthcheck:
+      disable: true
+  shift-swap-expiry:
+    healthcheck:
+      disable: true
+  accrual:
+    healthcheck:
+      disable: true
+  attendance-reminders:
+    healthcheck:
+      disable: true
+  closeout:
+    healthcheck:
+      disable: true
+  email-outbox:
+    healthcheck:
+      disable: true
+  offboarding-sweep:
+    healthcheck:
+      disable: true
+  projection:
+    healthcheck:
+      disable: true
+  recharge:
+    healthcheck:
+      disable: true
+  reminders:
+    healthcheck:
+      disable: true
+  retention:
+    healthcheck:
+      disable: true

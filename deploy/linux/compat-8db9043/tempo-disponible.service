@@ -1,0 +1,13 @@
+[Unit]
+Description=TEMPO - attendre la disponibilité réelle du serveur dédié
+After=docker.service
+Requires=docker.service
+RequiresMountsFor=/var/lib/tempo-linux
+[Service]
+Type=oneshot
+TimeoutStartSec=12min
+RemainAfterExit=yes
+UMask=0077
+ExecStart=/usr/local/sbin/tempo-disponible
+[Install]
+WantedBy=multi-user.target

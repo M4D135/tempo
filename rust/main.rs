@@ -91,7 +91,7 @@ Consultez docs/portage-rust.md avant les opérations de maintenance.",
             return tempo::services::scheduler(shutdown()).await;
         }
         if args == ["web"] {
-            tempo::services::execute(&["check".into(), "web".into()]).await?;
+            tempo::services::start_web().await?;
             return serve(Config::load()?, started_at).await;
         }
         return tempo::services::execute(&args).await;

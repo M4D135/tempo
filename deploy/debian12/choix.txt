@@ -1,0 +1,10 @@
+
+  TEMPO  /  Debian 12 amd64    |   VM vierge, un disque de 32 Gio minimum
+  Installation hors ligne. Entrez le nom du parcours puis Entree.
+
+  services    Debian et kit SI en conteneurs separes
+  dedie       Debian et serveur TEMPO dedie
+  si-serie    Kit SI, console serie 115200
+  serie       Serveur dedie, console serie 115200
+  quitter     Disque local sans installation (defaut)
+

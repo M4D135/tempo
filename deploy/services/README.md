@@ -46,3 +46,21 @@ cargo run --locked --bin tempo -- services guide
 ```
 
 La [recette Linux de décembre](../../docs/deployment/services/RECETTE-LINUX.md) décrit la livraison historique. Une nouvelle recette sur la plateforme cible est nécessaire pour valider cette version.
+
+## Compatibilité du kit livré à la révision 8db9043
+
+Pour un SI limité aux conteneurs séparés, seul le kit de services est nécessaire. Le [préparateur hors ligne](preparer-si-8db9043.sh) lit `Tempo-services-amd64.tar.gz` placé à côté de lui et vérifie l’empreinte de cette révision. Il fonctionne depuis un répertoire neuf sur Linux amd64 avec un compte ordinaire. Le lancement suivant prépare les deux jeux de manifestes sans action sur la plateforme.
+
+```sh
+sh /chemin/preparer-si-8db9043.sh prod https://tempo.exemple.fr
+cd Tempo-prod
+```
+
+Utiliser le nom du site réel, puis suivre le circuit de déploiement du SI. Ne choisir qu’un orchestrateur. Sur Compose, joindre les fichiers de [compatibilité](8db9043/) au dossier de transfert. Le générateur Rust des versions ultérieures désactive déjà la sonde HTTP des services sans web et attend les connexions transitoirement indisponibles pour les deux processus permanents.
+
+- Production, base externe. Utiliser `site/compose.yaml:site/compose-sondes.yaml:site/attente-base.yaml` dans `COMPOSE_FILE` après avoir copié les deux surcharges dans `site/`.
+- Production, PostgreSQL fourni. Intercaler `site/postgres.yaml` immédiatement après `site/compose.yaml`.
+- Autres environnements. Utiliser seulement `compose-sondes-hors-prod.yaml` comme surcharge, après les fichiers de l’environnement.
+- Kubernetes. Ne pas appliquer les surcharges Compose. La [note de reprise K3s](8db9043/K3s-reseau-isole.md) concerne uniquement le laboratoire sans passerelle.
+
+Le complément de production `attente-base.yaml` réessaie un contrôle non destructif avant le web et le planificateur. Le diagnostic général de connexion de l’ancien binaire ne distingue pas un refus d’authentification d’une indisponibilité réseau. L’attente est bornée et le processus normal reste responsable du verdict final. Ne l’appliquez ni aux migrations ni aux tâches unitaires.

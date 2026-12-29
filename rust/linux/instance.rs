@@ -182,7 +182,10 @@ impl Instance {
     fn lock(root: &Path, create: bool) -> Result<File> {
         directory(root, create)?;
         let file = File::open(root).map_err(|_| DIR)?;
-        file.try_lock().map_err(|_| BUSY)?;
+        file.try_lock().map_err(|error| match error {
+            std::fs::TryLockError::WouldBlock => BUSY,
+            std::fs::TryLockError::Error(_) => DIR,
+        })?;
         Ok(file)
     }
     fn open(root: PathBuf) -> Result<Self> {
@@ -213,6 +216,19 @@ impl Instance {
     fn describe(&self) -> Value {
         json!({"instanceId":self.state["instanceId"],"origin":self.origin(),"status":self.state["status"],"version":self.state["release"]["version"],
             "profile":self.field("profile"),"firstRun":self.first()})
+    }
+}
+// Le suivi des adresses peut encore détenir le verrou lors des premières sondes.
+fn probe_lock(root: &Path, timeout: std::time::Duration) -> Result<File> {
+    let start = std::time::Instant::now();
+    loop {
+        match Instance::lock(root, false) {
+            Err(BUSY) if start.elapsed() < timeout => {
+                let left = timeout.saturating_sub(start.elapsed());
+                std::thread::sleep(left.min(std::time::Duration::from_millis(200)));
+            }
+            result => return result,
+        }
     }
 }
 pub(super) fn run(args: &[String]) -> Result<String> {
@@ -255,7 +271,11 @@ pub(super) fn run(args: &[String]) -> Result<String> {
         let _lock = Instance::lock(&root, false)?;
         return watch::configure(&Instance::open(root)?, opts.require("suivi")?);
     }
-    let _lock = Instance::lock(&root, false)?;
+    let _lock = if matches!(cmd.as_str(), "validate" | "health" | "identity-check") {
+        probe_lock(&root, std::time::Duration::from_secs(30))?
+    } else {
+        Instance::lock(&root, false)?
+    };
     let instance = Instance::open(root)?;
     match cmd.as_str() {
         "health" | "identity-setup" | "identity-check" | "bootstrap" | "migrate" | "addresses" | "backup"

@@ -209,6 +209,17 @@ mod tests {
             let compose: Value = serde_json::from_str(files["compose.yaml"].strip_prefix("---\n").unwrap()).unwrap();
             let services = compose["services"].as_object().unwrap();
             assert_eq!(services.len(), if stage == "prod" { 14 } else { 3 });
+            for (name, spec) in services {
+                let health = &spec["healthcheck"];
+                if name == "tempo-web" {
+                    assert!(health.get("disable").is_none());
+                    assert_eq!(health["test"][3], "http://127.0.0.1:3000/api/health");
+                } else {
+                    assert_eq!(health, &serde_json::json!({"disable":true}), "{stage}/{name}");
+                }
+            }
+            let pg: Value = serde_json::from_str(files["postgres.yaml"].strip_prefix("---\n").unwrap()).unwrap();
+            assert_eq!(pg["services"]["postgres"]["healthcheck"]["test"][1], "pg_isready");
             if stage == "prod" {
                 assert_eq!(services["tempo-web"]["restart"], "unless-stopped");
                 assert_eq!(services["tempo-web"]["expose"], serde_json::json!(["3000"]));

@@ -44,7 +44,7 @@ Fournir PostgreSQL 16, une base UTF-8 vide et deux rôles de connexion distincts
 psql -X -v ON_ERROR_STOP=1 -d postgres -f site/base.sql
 ```
 
-La connexion de maintenance doit être sélectionnée au préalable par le DBA. Vérifier le serveur dans sa console. Ce SQL ne change aucun mot de passe. Activer ensuite les deux accès via le gestionnaire de secrets. Les URL doivent désigner le même serveur et la même base. Utiliser une connexion PostgreSQL directe pour les migrations. Encoder les caractères réservés des identifiants en pourcentage. Tester la chaîne de confiance TLS des deux clients avant ouverture. Le rôle de migration est contrôlé avec pg puis utilisé par Prisma.
+La connexion de maintenance doit être sélectionnée au préalable par le DBA. Vérifier le serveur dans sa console. Ce SQL ne change aucun mot de passe. Activer ensuite les deux accès via le gestionnaire de secrets. Les URL doivent désigner le même serveur et la même base. Utiliser une connexion PostgreSQL directe pour les migrations. Encoder les caractères réservés des identifiants en pourcentage. Tester la chaîne de confiance TLS des deux clients avant ouverture. Le binaire Rust vérifie le rôle de migration et applique les scripts SQL via SQLx. La table historique `_prisma_migrations` est conservée.
 
 | Secret Kubernetes | Noms exacts des entrées | Valeur attendue |
 |---|---|---|

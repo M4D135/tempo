@@ -84,7 +84,7 @@ pub async fn scheduler(shutdown: impl Future<Output = ()>) -> Result<()> {
     if env("TEMPO_ENV") != "prod" {
         return Err("Planificateur réservé à la production.");
     }
-    control::check("taches").await?;
+    control::startup("taches").await?;
     let mut tasks = automated_tasks(&env(RECHARGE_ENABLED))?;
     println!("Tempo | planificateur | Europe/Paris | {} tâches", tasks.len());
     let (exit, stop) = watch::channel(false);

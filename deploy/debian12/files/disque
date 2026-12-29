@@ -1,0 +1,29 @@
+#!/bin/sh
+# L’installateur ne doit jamais poursuivre en mode automatique sur une erreur.
+refus() {
+    echo "TEMPO - Installation interrompue. $1" >/dev/console
+    echo "Aucune partition creee. Utiliser une VM avec un seul disque vierge de 32 Gio ou plus." >/dev/console
+    logger -t tempo "Refus disque : $1"
+    while :; do sleep 3600; done
+}
+set -- $(list-devices disk)
+[ "$#" = 1 ] || refus "Nombre de disques different de un."
+disk=$1
+case "$disk" in /dev/vd[a-z]|/dev/sd[a-z]|/dev/nvme[0-9]n[1-9]) ;; *) refus "Disque incompatible.";; esac
+dev=${disk#/dev/}
+[ -b "$disk" ] && [ "$(cat "/sys/block/$dev/removable")" = 0 ] && [ "$(cat "/sys/block/$dev/ro")" = 0 ] || refus "Support amovible ou protege."
+size=$(cat "/sys/block/$dev/size") || refus "Taille inconnue."
+[ "$size" -ge 67108864 ] || refus "Taille insuffisante."
+for entry in /sys/block/"$dev"/*/partition; do [ ! -f "$entry" ] || refus "Partition detectee."; done
+[ -z "$(blkid "$disk" 2>/dev/null)" ] || refus "Signature existante."
+# Contrôle des en-têtes et fins de disque, y compris les tables GPT secondaires.
+zero=$(dd if=/dev/zero bs=512 count=8192 2>/dev/null | sha256sum)
+[ -n "$zero" ] || refus "Verification impossible."
+for offset in 0 $((size-8192)); do
+    sum=$(dd if="$disk" bs=512 skip="$offset" count=8192 2>/dev/null | sha256sum)
+    [ "$sum" = "$zero" ] || refus "Donnees existantes ou lecture incomplete."
+done
+debconf-set partman-auto/disk "$disk" || refus "Selection impossible."
+debconf-set grub-installer/bootdev "$disk" || refus "Selection du demarrage impossible."
+echo "$disk" >/tmp/tempo-disque || refus "Journal indisponible."
+echo "TEMPO - Disque vierge controle $disk" >/dev/console

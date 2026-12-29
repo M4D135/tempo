@@ -1,0 +1,10 @@
+TEMPO   |   Debian 12   |   Support hors ligne
+
+  Suivre le demarrage     journalctl -fu tempo-demarrage
+  Connaitre le parcours   cat /opt/tempo-amorcage/mode
+  Etat de la plateforme   systemctl status tempo-demarrage
+  Kit services separes    /opt/tempo-amorcage/Tempo-services-amd64.tar.gz
+
+La carte reseau reste a configurer selon le plan d'adressage de votre site.
+Pour le serveur dedie, une fois pret, lancez le menu local avec
+  /var/lib/tempo-linux/current-package/tempo linux instance menu

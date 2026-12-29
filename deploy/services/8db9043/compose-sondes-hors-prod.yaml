@@ -1,0 +1,8 @@
+# TEMPO 8db9043 • DEV et STAGING uniquement
+services:
+  migration:
+    healthcheck:
+      disable: true
+  initialisation:
+    healthcheck:
+      disable: true

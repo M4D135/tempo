@@ -29,3 +29,22 @@ fn profiles_and_paths() {
     }
     assert!(Options::parse(&["--state-dir".into(), "/a".into(), "--state-dir".into(), "/b".into()], &[], &[]).is_err());
 }
+
+#[test]
+fn startup_probes_wait_for_a_busy_lock_without_unlocking_it() {
+    use std::time::Duration;
+    let root = std::env::temp_dir().join(format!("tempo-probe-{}", Uuid::new_v4().simple()));
+    let first = Instance::lock(&root, true).unwrap();
+    assert_eq!(probe_lock(&root, Duration::from_millis(10)).unwrap_err(), BUSY);
+    assert_eq!(Instance::lock(&root, false).unwrap_err(), BUSY);
+    let release = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(25));
+        drop(first);
+    });
+    let second = probe_lock(&root, Duration::from_secs(3)).unwrap();
+    release.join().unwrap();
+    assert_eq!(Instance::lock(&root, false).unwrap_err(), BUSY);
+    drop(second);
+    fs::remove_dir(&root).unwrap();
+    assert_eq!(probe_lock(&root, Duration::ZERO).unwrap_err(), DIR);
+}

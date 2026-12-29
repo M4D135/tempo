@@ -137,7 +137,45 @@ fn uploads(root: &Path) -> Result<()> {
     fs::OpenOptions::new().create_new(true).write(true).mode(0o600).open(&probe).map_err(|_| e)?;
     fs::remove_file(probe).map_err(|_| e)
 }
+fn temporary(error: &sqlx::Error) -> bool {
+    match error {
+        sqlx::Error::Io(e) => matches!(
+            e.kind(),
+            std::io::ErrorKind::ConnectionRefused
+                | std::io::ErrorKind::ConnectionReset
+                | std::io::ErrorKind::ConnectionAborted
+                | std::io::ErrorKind::TimedOut
+                | std::io::ErrorKind::UnexpectedEof
+        ),
+        // PostgreSQL répond déjà, mais n'accepte pas encore les connexions.
+        sqlx::Error::Database(e) => e.code().as_deref() == Some("57P03"),
+        _ => false,
+    }
+}
+async fn connect(raw: &str, startup: bool) -> Result<PgConnection> {
+    let tries = if startup { 8 } else { 1 };
+    for n in 1..=tries {
+        match tokio::time::timeout(Duration::from_secs(10), PgConnection::connect(raw)).await {
+            Ok(Ok(connection)) => return Ok(connection),
+            Ok(Err(e)) if !temporary(&e) => return Err(DB),
+            _ if n == tries => return Err(DB),
+            _ => tokio::time::sleep(Duration::from_secs(3)).await,
+        }
+    }
+    Err(DB)
+}
 pub(super) async fn check(mode: &str) -> Result<()> {
+    verify(mode, false).await
+}
+// Seuls les deux services permanents peuvent attendre la mise en route de PostgreSQL.
+// Une commande ponctuelle, une migration ou une erreur de droits ne se rejoue jamais.
+pub(super) async fn startup(mode: &str) -> Result<()> {
+    if !matches!(mode, "web" | "taches") {
+        return Err("Mode inconnu.");
+    }
+    verify(mode, true).await
+}
+async fn verify(mode: &str, startup: bool) -> Result<()> {
     let stage = env("TEMPO_ENV");
     let migration = mode == "migration";
     let raw = env(if migration { "TEMPO_OPERATOR_URL" } else { "DATABASE_URL" });
@@ -159,10 +197,7 @@ pub(super) async fn check(mode: &str) -> Result<()> {
         "migration" => (),
         _ => return Err("Mode inconnu."),
     }
-    let mut conn = tokio::time::timeout(Duration::from_secs(10), PgConnection::connect(&raw))
-        .await
-        .map_err(|_| DB)?
-        .map_err(|_| DB)?;
+    let mut conn = connect(&raw, startup).await?;
     t.privileges(&mut conn).await?;
     if migration {
         t.apply(&mut conn).await?;
@@ -185,6 +220,21 @@ pub(super) async fn check(mode: &str) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_transient_connections_may_be_retried() {
+        use std::io::ErrorKind;
+        for kind in [ErrorKind::ConnectionRefused, ErrorKind::TimedOut, ErrorKind::UnexpectedEof] {
+            assert!(temporary(&sqlx::Error::Io(kind.into())));
+        }
+        assert!(!temporary(&sqlx::Error::Io(ErrorKind::PermissionDenied.into())));
+        assert!(!temporary(&sqlx::Error::Protocol(String::new())));
+    }
+    #[tokio::test]
+    async fn one_shot_commands_are_never_startup_probes() {
+        for mode in ["migration", "initialisation", "task"] {
+            assert_eq!(startup(mode).await, Err("Mode inconnu."));
+        }
+    }
     #[test]
     fn database_and_role_are_not_interchangeable() {
         for stage in ["dev", "staging", "prod"] {

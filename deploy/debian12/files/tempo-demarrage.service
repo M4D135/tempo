@@ -1,0 +1,15 @@
+[Unit]
+Description=TEMPO - installation locale et controle apres demarrage
+After=local-fs.target network.target docker.service
+RequiresMountsFor=/opt/tempo-amorcage /var/lib
+[Service]
+Type=simple
+ExecStart=/opt/tempo-amorcage/demarrage
+WorkingDirectory=/opt/tempo-amorcage
+UMask=0077
+RemainAfterExit=yes
+StandardInput=null
+StandardOutput=journal+console
+StandardError=journal
+[Install]
+WantedBy=multi-user.target

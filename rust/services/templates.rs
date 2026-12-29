@@ -88,6 +88,10 @@ fn service(mode: &str) -> Value {
     }
     let mut s = json!({"image":"@IMAGE@","platform":"linux/amd64","user":"1001:1001","init":true,"cap_drop":["ALL"],
       "security_opt":["no-new-privileges:true"],"environment":env,"command":command(mode),"restart":"no"});
+    // L’image commune sonde le serveur HTTP. Les autres processus n’écoutent sur aucun port.
+    if mode != "web" {
+        s["healthcheck"] = json!({"disable": true});
+    }
     match mode {
         "web" => {
             s["volumes"] = json!(["uploads:/app/uploads"]);

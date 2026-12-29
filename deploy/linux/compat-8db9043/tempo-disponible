@@ -1,0 +1,21 @@
+#!/bin/sh
+set -eu
+root=/var/lib/tempo-linux
+tool="$root/current-package/tempo"
+test -f "$root/instance.json"
+# Le suivi des adresses et les minuteries utilisent le même verrou que les sondes.
+# Le libérer avant d'appeler Rust et ne réessayer que les sondes sans effet de gestion.
+test -x "$tool"
+echo "TEMPO - Attente des conteneurs et verification des identites."
+debut=$(cut -d. -f1 /proc/uptime)
+while [ "$(($(cut -d. -f1 /proc/uptime)-debut))" -lt 600 ]; do
+    if systemctl is-active --quiet docker && flock -w 15 "$root" true &&
+       "$tool" linux instance validate --state-dir "$root" >/dev/null 2>&1 &&
+       "$tool" linux instance identity-check --state-dir "$root" --phase all >/dev/null 2>&1; then
+        echo "TEMPO - Serveur pret. HTTPS et identites verifies."
+        exit 0
+    fi
+    sleep 5
+done
+echo "TEMPO - Echec du controle apres demarrage. Verifier Docker et les conteneurs."
+exit 1

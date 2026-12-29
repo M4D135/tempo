@@ -24,6 +24,9 @@ mod scheduler;
 mod site;
 mod templates;
 pub use scheduler::scheduler;
+pub async fn start_web() -> Result<()> {
+    control::startup("web").await
+}
 pub async fn execute(args: &[String]) -> Result<()> {
     match args {
         [cmd, opts @ ..] if cmd == "guide" => guide::write(opts),

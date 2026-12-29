@@ -1,0 +1,22 @@
+#!/bin/sh
+set -eu
+test -s /tmp/tempo-disque
+cd /cdrom/tempo
+sha256sum -c SHA256SUMS >/dev/null
+mode=dedie
+case " $(cat /proc/cmdline) " in *" tempo.mode=services "*) mode=services;; esac
+dest=/target/opt/tempo-amorcage
+mkdir -p "$dest" /target/etc/systemd/system/multi-user.target.wants
+cp demarrage tempo-demarrage.service "$dest/"
+echo "$mode" >"$dest/mode"
+if [ "$mode" = services ]; then
+    cp Tempo-services-amd64.tar.gz* "$dest/"
+else
+    cp installation installation.sha256 "$dest/"
+    chmod 750 "$dest/installation"
+fi
+chmod 750 "$dest/demarrage"
+cp tempo-demarrage.service /target/etc/systemd/system/
+ln -s ../tempo-demarrage.service /target/etc/systemd/system/multi-user.target.wants/tempo-demarrage.service
+cp motd /target/etc/motd
+echo "TEMPO - Debian installe. Parcours $mode prepare." >/dev/console

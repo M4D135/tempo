@@ -1,0 +1,47 @@
+#!/bin/sh
+set -eu
+umask 077
+cd /opt/tempo-amorcage
+root=/var/lib/tempo-linux
+tool="$root/current-package/tempo"
+case "$(cat mode)" in
+services)
+    sha256sum -c Tempo-services-amd64.tar.gz.sha256 >/dev/null
+    if ! test -f verifie; then
+        scratch=$(mktemp -d)
+        trap 'rm -r "$scratch"' EXIT
+        tar -xzf Tempo-services-amd64.tar.gz -C "$scratch"
+        (cd "$scratch/Tempo-services" && sha256sum -c SHA256SUMS >/dev/null && ./tempo services test-pack . >/dev/null)
+        touch verifie
+    fi
+    echo "TEMPO - Kit de services separes verifie. Transfert SI depuis /opt/tempo-amorcage."
+    exit 0;;
+dedie) ;;
+*) exit 2;;
+esac
+if ! test -f installe; then
+    echo "TEMPO - Installation hors ligne en cours. Ne pas interrompre."
+    sha256sum -c installation.sha256 >/dev/null
+    # Le lanceur officiel sait reprendre une installation interrompue.
+    ./installation --install --state-dir "$root" --lan-host tempo-serveur >/dev/null 2>&1 || {
+        echo "TEMPO - Installation inachevee. Verifier l'espace et relancer systemctl restart tempo-demarrage."
+        exit 1
+    }
+    touch installe
+fi
+# Le suivi des adresses et les minuteries utilisent le même verrou que les sondes.
+# Le libérer avant d'appeler Rust et ne réessayer que les sondes sans effet de gestion.
+test -x "$tool"
+echo "TEMPO - Attente des conteneurs et verification des identites."
+debut=$(cut -d. -f1 /proc/uptime)
+while [ "$(($(cut -d. -f1 /proc/uptime)-debut))" -lt 600 ]; do
+    if systemctl is-active --quiet docker && flock -w 15 "$root" true &&
+       "$tool" linux instance validate --state-dir "$root" >/dev/null 2>&1 &&
+       "$tool" linux instance identity-check --state-dir "$root" --phase all >/dev/null 2>&1; then
+        echo "TEMPO - Serveur pret. HTTPS et identites verifies."
+        exit 0
+    fi
+    sleep 5
+done
+echo "TEMPO - Echec du controle apres demarrage. Verifier Docker et les conteneurs."
+exit 1

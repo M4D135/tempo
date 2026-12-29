@@ -1,0 +1,29 @@
+# Compatibilité 8db9043. Attendre la base sans répéter la migration ni exécuter de tâche.
+# Les commandes, identités et permissions du modèle restent inchangées.
+x-attente: &attente
+  - /bin/sh
+  - -ec
+  - |
+    case "$$3" in
+      web) mode=web ;;
+      scheduler) mode=taches ;;
+      *) exec "$$@" ;;
+    esac
+    n=0
+    while [ "$$n" -lt 8 ]; do
+      if diagnostic=$$(/app/tempo services check "$$mode" 2>&1); then break; fi
+      case "$$diagnostic" in
+        *"Connexion PostgreSQL indisponible."*) ;;
+        *) break ;;
+      esac
+      n=$$((n+1))
+      echo "TEMPO - Attente de PostgreSQL ($$n/8)." >&2
+      sleep 3
+    done
+    exec "$$@"
+  - tempo-attente
+services:
+  tempo-web:
+    entrypoint: *attente
+  planificateur:
+    entrypoint: *attente
