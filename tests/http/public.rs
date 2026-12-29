@@ -110,7 +110,14 @@ async fn public_request_is_idempotent_and_host_creation_atomic() {
     let cookie = login.cookie();
     let queue = "/admin/comptes";
     let url = format!("{queue}/{}", requests[0]);
-    assert!(get(&host, queue, &cookie).await.body.contains(&email));
+    let body = get(&host, queue, &cookie).await.body;
+    assert!(body.contains(&email));
+    let card = body.split_once(r#"<section class="account-request">"#).unwrap().1.split_once("</section>").unwrap().0;
+    let (approval, rejection) = card.split_once(r#"<details class="refusal-fallback">"#).unwrap();
+    assert!(approval.contains(r#"value="approve""#) && !approval.contains(r#"value="reject""#));
+    assert!(approval.contains(r#"class="secondary open-refusal" type="button""#));
+    assert!(rejection.contains("Note interne (facultative)") && rejection.contains("Confirmer le refus"));
+    assert!(rejection.contains(r#"name="decision" value="reject""#) && !rejection.contains(r#"name="teamId""#));
     assert_eq!(get(&t.app, queue, &t.cookie).await.status, 403);
     let approve = |team: &str| post(&host, &url, &cookie, format!("decision=approve&teamId={team}"));
     assert_eq!(approve(&other.org).await.status, 422);
@@ -139,6 +146,35 @@ async fn public_request_is_idempotent_and_host_creation_atomic() {
             .unwrap(),
         1
     );
+
+    // Un refus confirmé conserve la note de décision sans créer de compte.
+    let denied = format!("{}@example.invalid", id());
+    let request = format!("firstName=Anne&lastName=Dupont&email={denied}&workspace={}", t.org);
+    assert_eq!(post(&t.app, path, "", request).await.status, 200);
+    let request_id: String =
+        sqlx::query_scalar(r#"SELECT id FROM "AccountRequest" WHERE "organizationId"=$1 AND email=$2"#)
+            .bind(&t.org)
+            .bind(&denied)
+            .fetch_one(&t.db)
+            .await
+            .unwrap();
+    let denied_url = format!("{queue}/{request_id}");
+    let reject = || post(&host, &denied_url, &cookie, "decision=reject&note=Doublon".to_owned());
+    assert_eq!(reject().await.status, 303);
+    assert_eq!(reject().await.status, 409);
+    let decision: (String, String, String, bool, i64) = sqlx::query_as(
+        r#"SELECT status::text, "decisionNote", "decidedById",
+           EXISTS(SELECT FROM "IdentitySubject" WHERE email=$2) OR EXISTS(SELECT FROM "User" WHERE email=$2),
+           (SELECT count(*) FROM "AuditEvent" WHERE "subjectId"=$1 AND "organizationId"=$3 AND action='account_request.reject')
+           FROM "AccountRequest" WHERE id=$1 AND "organizationId"=$3"#,
+    )
+    .bind(&request_id)
+    .bind(&denied)
+    .bind(&t.org)
+    .fetch_one(&t.db)
+    .await
+    .unwrap();
+    assert_eq!(decision, ("REJECTED".into(), "Doublon".into(), t.manager.clone(), false, 1));
 }
 
 #[tokio::test]

@@ -95,10 +95,10 @@ pub(super) struct Period {
     du: String,
     au: String,
 }
-fn export_card(url: &str, title: &str, description: &str) -> maud::Markup {
+fn export_card(icon: &str, url: &str, title: &str, description: &str) -> maud::Markup {
     html! {
         a download href=(url){
-            (icons::icon("FileDown"))
+            (icons::icon(icon))
             span{strong{(title)}(description)}
         }
     }
@@ -158,19 +158,19 @@ pub(super) async fn exports(
             }
             div.export-files{
                 @if enabled{
-                    (export_card(&format!("/api/v1/exports/demandes?{requests}"),"Toutes les demandes (CSV)",
+                    (export_card("FileDown",&format!("/api/v1/exports/demandes?{requests}"),"Toutes les demandes (CSV)",
                         "Demandes de toute l’organisation, sans motifs privés ni commentaires."))
-                    (export_card(&format!("/api/v1/exports/demandes?{requests}&format=interop-v1"),"Données détaillées (.csv)",
+                    (export_card("FileDown",&format!("/api/v1/exports/demandes?{requests}&format=interop-v1"),"Données détaillées (.csv)",
                         "Demandes avec identifiants, codes et demi-journées, sans commentaire ni motif privé."))
-                    (export_card("/api/v1/exports/soldes","Soldes de l’année (CSV)",
+                    (export_card("Wallet","/api/v1/exports/soldes","Soldes de l’année (CSV)",
                         "Droits, réservations, consommations et disponibles par collaborateur."))
-                    (export_card("/api/v1/exports/provision","Provision comptable (CSV)",
+                    (export_card("Landmark","/api/v1/exports/provision","Provision comptable (CSV)",
                         "Droits acquis et provision disponible à la date d’arrêté, avec totaux."))
-                    (export_card("/api/v1/exports/calendrier","Calendrier des absences (ICS)",
+                    (export_card("CalendarDays","/api/v1/exports/calendrier","Calendrier des absences (ICS)",
                         "Absences approuvées, titres « Prénom Nom — Absent » respectueux de la confidentialité."))
                 }
                 @if perms.contains("audit.view"){
-                    (export_card(&format!("/api/v1/exports/audit?{period}"),"Journal d’audit (CSV)",
+                    (export_card("ScrollText",&format!("/api/v1/exports/audit?{period}"),"Journal d’audit (CSV)",
                         "Tous les événements dans la période choisie, avec refus explicite si le volume est trop grand."))
                 }
             }

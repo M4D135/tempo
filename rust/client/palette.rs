@@ -180,10 +180,18 @@ pub(super) fn setup(doc: &Document) -> Result {
     };
     let show = open.clone();
     listen(&trigger, "click", move |_: Event| show())?;
-    let back = trigger.clone();
+    let (page, closed, back) = (doc.clone(), dialog.clone(), trigger.clone());
     listen(&dialog, "close", move |_: Event| {
+        // Le navigateur a déjà rendu le focus. Une tabulation ou une nouvelle
+        // recherche peut avoir eu lieu avant la livraison de cet événement.
+        if closed.open() {
+            return Ok(());
+        }
         GENERATION.with(|g| g.set(g.get() + 1));
-        back.focus()
+        if page.active_element().is_none_or(|el| el.tag_name() == "BODY") {
+            back.focus()?;
+        }
+        Ok(())
     })?;
     let (page, input) = (doc.clone(), query.clone());
     listen(&query, "input", move |_: Event| filter(&page, &input.value()))?;

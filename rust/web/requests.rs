@@ -142,12 +142,26 @@ pub(super) async fn queue(State(app): State<App>, Extension(u): Extension<Option
                         }
                         @if let Some(message)=row.try_get::<Option<&str>,_>("message")?{blockquote{"« "(message)" »"}}
                     }
-                    form method="post" action=(format!("/admin/comptes/{}",row.try_get::<&str,_>("id")?)){
+                    @let action=format!("/admin/comptes/{}",row.try_get::<&str,_>("id")?);
+                    form method="post" action=(&action){
                         label{"Équipe : " select name="teamId"{option value=""{"— À rattacher plus tard —"} @for (id,name) in &teams{option value=(id){(name)}}}}
                         button name="decision" value="approve"{(icons::icon("Check"))"Approuver et créer le compte"}
-                        button.secondary name="decision" value="reject"{(icons::icon("X"))"Refuser"}
+                        button.secondary.open-refusal type="button" aria-haspopup="dialog" hidden{(icons::icon("X"))"Refuser"}
                         details{summary{"Note de décision"}label{"Note" textarea name="note" maxlength="2000"{}}}
                     }
+                    details.refusal-fallback{
+                        summary{"Refuser"}
+                        form.refusal-form method="post" action=(&action){
+                            h3{"Refuser cette demande de compte ?"}
+                            p{"La personne ne recevra aucun accès à Tempo."}
+                            label{"Note interne (facultative)" textarea name="note" maxlength="2000" rows="2"{}}
+                            div{
+                                button.secondary.cancel-refusal type="button" hidden{"Annuler"}
+                                button.danger name="decision" value="reject" type="submit"{"Confirmer le refus"}
+                            }
+                        }
+                    }
+                    dialog.account-refusal aria-label="Confirmer le refus de la demande de compte"{}
                 }
             }
             @if !decided.is_empty(){h2{"Décisions récentes"}ul{@for (email,state,note) in decided{li{(email)" · "@if state=="APPROVED"{"Acceptée"}@else{"Refusée"}@if let Some(n)=note{" · "(n)}}}}}

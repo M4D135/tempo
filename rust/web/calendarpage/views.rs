@@ -308,7 +308,7 @@ fn table(v: &View, links: &[String]) -> Result<Markup> {
         }}
     }
     thead{
-    @if wide{tr.month-row{th scope="col"{(&v.win.start[..4])} @for (name,n) in groups{th scope="colgroup" colspan=(n){@if per_day && !compact{span{(name.to_lowercase())}}@else{(name)}}}}}
+    @if wide{tr.month-row{th scope="col"{(&v.win.start[..4])} @for (name,n) in groups{th scope="colgroup" colspan=(n){span{@if per_day && !compact{(name.to_lowercase())}@else{(name)}}}}}}
     @if per_day{
         tr.week-row{th scope="row"{"Semaine"}
             @for week in &weeks{
@@ -669,7 +669,7 @@ fn calendar_day(v: &View, i: usize, link: &str) -> Markup {
     }
     html! {
         div.day.weekend[date.weekday().number_from_monday()>=6].holiday[holiday].vacation[vacation].today[date==v.today].shortage[shortage]{
-            a data-date=(&v.win.days[i]) href=(link) aria-label={(home::long_date(date))" · "(heat(v,i,None).1)}{(date.day())}
+            a data-date=(&v.win.days[i]) data-weekday=(weekday(date)) href=(link) aria-label={(home::long_date(date))" · "(heat(v,i,None).1)}{(date.day())}
             @for m in markers{
                 @if m.kind=="Anniversaire"{a.birthday href=(link) title={"Anniversaire de "(&m.label)}{"🎂 "(m.label.split_whitespace().next().unwrap_or_default())}}
                 @else if m.kind!="Vacances scolaires"{div.marker title=[m.text.as_deref()]{(&m.label)}}
@@ -733,7 +733,7 @@ fn months(v: &View, links: &[String]) -> Result<Markup> {
             div.months.dense[v.dense].member-months[person.is_some()]{
                 @for layout in &layouts{
                     section{
-                        div.month-heading{h3{(month_name(&layout.month))}span{(&layout.month)}}
+                        div.month-heading{h3{(month_name(&layout.month))}time datetime=(&layout.month){(&layout.month[..4])}}
                         div.month{
                             @for name in ["lu","ma","me","je","ve","sa","di"]{strong{(name)}}
                             @for week in &layout.weeks{
@@ -748,14 +748,21 @@ fn months(v: &View, links: &[String]) -> Result<Markup> {
                                         @let outside=person.is_some_and(|j|v.data.cells[j][i].iter().all(|c|c.state==Presence::OutsideMembership));
                                         @let away=person.is_some_and(|j|v.data.cells[j][i].iter().any(|c|c.state==Presence::Away));
                                         @let title=format!("{} · {}{}",pages::date_fr(key),if outside{"Hors équipe"}else if rest{"Non travaillé"}else{&text},if pending{" · NV"}else{""});
-                                        a.day.(format!("w{level}")).today[d==v.today].rest[rest].outside[outside].pending[pending].away[away].holiday[markers.clone().any(|m|m.kind=="Férié")].vacation[markers.clone().any(|m|m.kind=="Vacances scolaires")] data-date=(key) aria-label=(&title) href=(&links[i]) title=(&title){@if pending{span aria-hidden="true"{@if person.is_some(){"NV"}}}}
+                                        a.day.(format!("w{level}")).today[d==v.today].rest[rest].outside[outside].pending[pending].away[away].holiday[markers.clone().any(|m|m.kind=="Férié")].vacation[markers.clone().any(|m|m.kind=="Vacances scolaires")] data-date=(key) aria-label=(&title) href=(&links[i]) title=(&title){
+                                            @if !v.dense{time datetime=(key){(d.day())}}
+                                            @if pending{span aria-hidden="true"{@if person.is_some(){"NV"}}}
+                                        }
                                     }@else{span{}}
                                 }
                             }
                         }
-                        div.heat-caption{
-                            @if v.today.to_string().starts_with(&layout.month){(v.today.format("%d"))" = aujourd’hui"}
-                            @else{(&layout.month[5..])"/"(&layout.month[..4])}
+                        @let mut dates=layout.weeks.iter().flatten().filter(|d|v.win.days.binary_search(d).is_ok());
+                        @if let Some(first)=dates.next(){
+                            @let last=dates.next_back().unwrap_or(first);
+                            div.heat-caption{
+                                (french_day_range(first,last))
+                                @if v.today.to_string().starts_with(&layout.month){" · "(v.today.format("%d"))" = aujourd’hui"}
+                            }
                         }
                     }
                 }

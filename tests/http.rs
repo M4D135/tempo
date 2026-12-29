@@ -3662,6 +3662,9 @@ async fn calendar_displays_markers_and_privacy() {
             if display == "calendrier" {
                 assert_eq!(r.body.matches("chiffre = absents").count(), if period == "annee" { 12 } else { 0 });
                 assert!(r.body.contains(r#"data-date="2031-02-11""#));
+                if period != "annee" {
+                    assert!(r.body.contains(r#"data-date="2031-02-11" data-weekday="Mar""#));
+                }
             }
             if display == "chaleur" {
                 assert!(r.body.contains("Une case = une journée."));
@@ -3671,6 +3674,14 @@ async fn calendar_displays_markers_and_privacy() {
                 assert!(r.body.contains(r#"<a class="day w"#));
                 assert!(r.body.contains(r#"data-date="2031-02-11""#));
                 assert!(r.body.contains(r#"class="heat-caption""#));
+                let day = r#"<time datetime="2031-02-11">11</time>"#;
+                assert!(r.body.contains(day));
+                if period == "mois" {
+                    let dense = get(&t.app, &format!("{path}&densite=compacte"), &viewer).await;
+                    assert_eq!(dense.status, 200);
+                    assert!(dense.body.contains(r#"data-date="2031-02-11""#));
+                    assert!(!dense.body.contains(day));
+                }
             }
             if display != "liste" {
                 assert!(r.body.contains("Repères de la période"));

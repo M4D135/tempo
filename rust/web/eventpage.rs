@@ -66,7 +66,7 @@ fn edit_reminder(r: &ReminderRow) -> Markup {
     html! {form.event-editor.reminder method="post"{
         @if r.id.is_empty(){
             div.event-intro{h3{"Nouvelle option de rappel"}p{"Le délai est exprimé en jours avant chaque occurrence."}}
-        }@else{h3{span{(icons::icon("Bell"))}div{(&r.label)small{@if r.days_before==0{"Le jour de l’événement"}@else{(r.days_before)" jour"@if r.days_before>1{"s"}" avant"}}}b.active[r.active]{(if r.active{"Actif"}else{"Inactif"})}}}
+        }@else{h3{span{(icons::icon("BellRing"))}div{(&r.label)small{@if r.days_before==0{"Le jour de l’événement"}@else{(r.days_before)" jour"@if r.days_before>1{"s"}" avant"}}}b.active[r.active]{(if r.active{"Actif"}else{"Inactif"})}}}
         input type="hidden" name="kind" value="reminder";
         label{"Jours avant" input required type="number" min="0" max="366" name="daysBefore" value=[(!r.id.is_empty()).then_some(r.days_before)];}
         label{"Libellé" input name="label" required maxlength="80" value=(&r.label);}
@@ -113,7 +113,7 @@ pub(super) async fn config(State(app): State<App>, Extension(u): Extension<Optio
             @for t in &types{(edit_type(t))}
         }
         div.event-config{
-            h2{(icons::icon("Bell"))"Options de rappel"}
+            h2{(icons::icon("BellRing"))"Options de rappel"}
             p{"Délais proposés lors de la création d’un événement."}
             span{(reminders.len())" rappel"@if reminders.len()>1{"s"}}
             details.event-add{summary{(icons::icon("Plus"))"Ajouter un rappel"}(edit_reminder(&new_reminder))}

@@ -207,7 +207,7 @@ pub(super) async fn page(
             }
             @if enabled("exports"){
                 button id="add-calendar" type="button" aria-label="Ajouter à mon calendrier" hidden{(icons::icon("CalendarPlus"))span.event-short{"Ajouter"}span.event-full{"Ajouter à mon calendrier"}}
-                a id="download-ics" href="/api/v1/exports/calendrier" download{(icons::icon("CalendarArrowDown")) span.event-short{"ICS"}span.event-full{"Exporter (ICS)"}}
+                a id="download-ics" href="/api/v1/exports/calendrier" download{(icons::icon("CalendarArrowDown")) span.event-short{"Exporter ICS"}span.event-full{"Exporter (ICS)"}}
                 (export_form(&v))
             }
             button.secondary id="print-page" type="button" aria-label="Imprimer ou exporter en PDF" hidden{(icons::icon("Printer")) span{"Imprimer"}}
@@ -299,7 +299,14 @@ fn controls(v: &View) -> Markup {
         div.period-range{
         a href=(&v.nav.previous) title=(labels.previous) aria-label=(labels.previous){(icons::icon("ChevronLeft"))}
         details.month-picker{
-            summary title="Aller à un mois ou mémoriser la vue" aria-label="Aller à un mois ou mémoriser la vue"{h2 aria-label="Période affichée"{(calendar_period_label(&v.win))}}
+            @let period=calendar_period_label(&v.win);
+            summary title="Aller à un mois ou mémoriser la vue" aria-label={(&period)" · Aller à un mois ou mémoriser la vue"}{
+                h2 aria-label="Période affichée"{
+                    @if v.win.period==CalendarPeriod::Semaine && let Some((start,end))=period.split_once(" – "){
+                        span{(start)" –"}" "span{(end)}
+                    }@else{(period)}
+                }
+            }
             div.month-controls{
             label{"Mois" input name="mois" type="month" value=(&b.month) min=(CALENDAR_MONTH_BOUNDS_MIN) max=(CALENDAR_MONTH_BOUNDS_MAX);}
             button{"Afficher"}
@@ -312,7 +319,7 @@ fn controls(v: &View) -> Markup {
     }
     div.calfilters{
     (view_inputs(c))
-    @if v.create&&supports_half_day_selection(c){label.select-dates{input type="checkbox" name="selection" value="1" checked[b.selection];(icons::icon("Gamepad2"))"Sélectionner"}}
+    @if v.create&&supports_half_day_selection(c){label.select-dates{input type="checkbox" name="selection" value="1" checked[b.selection];(icons::icon("CheckSquare"))"Sélectionner"}}
     (team_input(&v.scope))
     @if !v.scope.teams.is_empty() {
         div.team-choices role="group" aria-label="Choisir une équipe" hidden{
@@ -335,11 +342,11 @@ fn controls(v: &View) -> Markup {
     }
     div.calbar{
         label{span{"Rechercher un collaborateur"} input name="recherche" type="search" maxlength="120" value=(b.search.as_deref().unwrap_or_default());}
-        label{input type="checkbox" name="filtre_nv" value="1" checked[b.pending_only];" Personnes avec demandes NV"}
+        label title="Afficher uniquement les personnes ayant une demande en attente"{input type="checkbox" name="filtre_nv" value="1" checked[b.pending_only];" Demandes en attente"}
         button{"Filtrer"}
         span.meta title="Les effectifs restent ceux du périmètre complet."
             aria-label=(format!("{} personne(s) affichée(s) sur {}",v.visible.len(),v.data.members.len())){
-            (v.visible.len())" personne(s) sur "(v.data.members.len())}
+            (v.visible.len())" personne"@if v.visible.len()>1{"s"}" sur "(v.data.members.len())}
     }
     @if c.display==CalendarDisplay::Chaleur{
         input type="hidden" name="mode" value=(if v.by_member{"membres"}else{"equipe"});
@@ -461,7 +468,7 @@ pub(super) async fn subscription(
 
 fn export_form(v: &View) -> Markup {
     html! {details.visual-export{
-    summary aria-label="Exporter PDF / PNG"{(icons::icon("FileDown"))span.event-short{"Export"}span.event-full{"Exporter PDF / PNG"}}
+    summary aria-label="Exporter PDF / PNG"{(icons::icon("FileDown"))span.event-short{"PDF / PNG"}span.event-full{"Exporter PDF / PNG"}}
     div.export-options{
     @if let Ok(year)=v.win.month[..4].parse::<i32>()&&(2000..=2100).contains(&year){a href={"/api/v1/exports/calendrier-sauge?annee="(year)} download{"Classeur SAUGE "(year)}}
     form method="get" action="/calendrier/export"{

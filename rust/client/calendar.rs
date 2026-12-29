@@ -288,28 +288,68 @@ pub(super) fn setup(doc: &Document) -> Result {
     }
     if let Some(today) = calendar.query_selector("table.cal th.today")?
         && let Some(viewport) = today.closest(".scroll")?
-        && let Some(button) = doc.get_element_by_id("grid-today")
     {
-        let sticky = viewport.query_selector("thead th:first-child")?;
+        let sticky = today.parent_element().and_then(|row| row.first_element_child()).ok_or(JsValue::NULL)?;
+        let table = today.closest("table")?.ok_or(JsValue::NULL)?.dyn_into::<HtmlElement>()?;
         let link = today.query_selector("a")?;
-        let show_today = move || {
+        let show_today = move || -> Result {
+            // Les largeurs changent avec la période, le zoom et la marge du mode compact.
+            table.style().remove_property("margin-inline-end")?;
+            let end = viewport.scroll_width() - viewport.client_width();
+            if end <= 0 {
+                return Ok(());
+            }
+            let left = sticky.get_bounding_client_rect().right();
+            let right = viewport.get_bounding_client_rect().left() + f64::from(viewport.client_width());
             let rect = today.get_bounding_client_rect();
-            let left = rect.left() - viewport.get_bounding_client_rect().left() + f64::from(viewport.scroll_left());
-            let fixed = sticky.as_ref().map_or(0.0, |col| col.get_bounding_client_rect().width());
-            let context = (f64::from(viewport.client_width()) / 4.0).min(rect.width() * 6.0);
-            viewport.set_scroll_left((left - fixed - context).max(0.0).round() as i32);
+            let context = ((right - left) / 4.0).min(rect.width() * 6.0).min((right - left - rect.width()).max(0.0));
+            let current = f64::from(viewport.scroll_left());
+            let limit = (rect.left() - context).min(left + f64::from(end) - current);
+            // Commencer sur une vraie colonne, même en cas de première semaine partielle.
+            let mut first = today.clone();
+            while let Some(prev) = first.previous_element_sibling() {
+                if prev == sticky || prev.get_bounding_client_rect().left() < limit - 0.5 {
+                    break;
+                }
+                first = prev;
+            }
+            // Si le reliquat du mois précédent ne permet pas de lire son nom,
+            // commencer sur la prochaine colonne entière, sans dépasser aujourd’hui.
+            let labels = table.query_selector_all(".month-row th span")?;
+            for i in 0..labels.length() {
+                let Some(label) = labels.get(i).and_then(|n| n.dyn_into::<Element>().ok()) else { continue };
+                let Some(month) = label.parent_element() else { continue };
+                let edge = month.get_bounding_client_rect().right();
+                let room = edge - first.get_bounding_client_rect().left();
+                if room > 0.5 && room + 0.5 < label.get_bounding_client_rect().width() && edge <= rect.left() + 0.5 {
+                    while first != today && first.get_bounding_client_rect().left() < edge - 0.5 {
+                        let Some(next) = first.next_element_sibling() else { break };
+                        first = next;
+                    }
+                    break;
+                }
+            }
+            let delta = first.get_bounding_client_rect().left() - left;
+            if current + delta > f64::from(end) {
+                // Sans ce reliquat, le navigateur force le retour à une fraction de colonne.
+                let margin = (right + delta - table.get_bounding_client_rect().right()).ceil();
+                table.style().set_property("margin-inline-end", &format!("{margin}px"))?;
+            }
+            viewport.set_scroll_left((current + delta).max(0.0).round() as i32);
+            Ok(())
         };
         if doc.get_element_by_id("jour").is_none() {
-            show_today();
+            show_today()?;
         }
-        listen(&button, "click", move |_: Event| {
-            if let Some(link) = link.as_ref().and_then(|el| el.dyn_ref::<HtmlElement>()) {
-                link.focus()?;
-            }
-            show_today();
-            Ok(())
-        })?;
-        button.remove_attribute("hidden")?;
+        if let Some(button) = doc.get_element_by_id("grid-today") {
+            listen(&button, "click", move |_: Event| {
+                if let Some(link) = link.as_ref().and_then(|el| el.dyn_ref::<HtmlElement>()) {
+                    link.focus()?;
+                }
+                show_today()
+            })?;
+            button.remove_attribute("hidden")?;
+        }
     }
     Ok(())
 }

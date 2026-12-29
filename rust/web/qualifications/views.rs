@@ -1,5 +1,6 @@
 use super::*;
 use crate::coverage::skill_valid_on;
+use indexmap::IndexMap;
 use maud::{Markup, html};
 
 struct Skill {
@@ -10,7 +11,7 @@ struct Skill {
     minimum: i32,
     mode: String,
     active: bool,
-    holders: BTreeMap<String, Holder>,
+    holders: IndexMap<String, Holder>,
 }
 struct Holder {
     name: String,
@@ -246,8 +247,8 @@ pub(in crate::web) async fn page(State(app): State<App>, Extension(u): Extension
     access(&mut tx, &u).await?;
     let people=sqlx::query_as::<_,(String,String)>(r#"SELECT id,coalesce("displayName",concat_ws(' ',"firstName","lastName")) FROM "User" WHERE "organizationId"=$1 AND status='ACTIVE' AND "deletedAt" IS NULL ORDER BY "firstName","lastName",id"#)
         .bind(&u.org).fetch_all(&mut *tx).await?;
-    let mut holders = BTreeMap::<String, BTreeMap<String, Holder>>::new();
-    let rows=sqlx::query(r#"SELECT s.id,u.id AS person,coalesce(u."displayName",concat_ws(' ',u."firstName",u."lastName")) AS name, u.status='ACTIVE' AND u."deletedAt" IS NULL AS active,u."deletedAt" IS NOT NULL AS deleted,a.version,a.validity FROM "UserSkill" a JOIN "Skill" s ON a."skillId"=s.id JOIN "User" u ON u.id=a."userId" AND u."organizationId"=s."organizationId" WHERE s."organizationId"=$1"#)
+    let mut holders = BTreeMap::<String, IndexMap<String, Holder>>::new();
+    let rows=sqlx::query(r#"SELECT s.id,u.id AS person,coalesce(u."displayName",concat_ws(' ',u."firstName",u."lastName")) AS name, u.status='ACTIVE' AND u."deletedAt" IS NULL AS active,u."deletedAt" IS NOT NULL AS deleted,a.version,a.validity FROM "UserSkill" a JOIN "Skill" s ON a."skillId"=s.id JOIN "User" u ON u.id=a."userId" AND u."organizationId"=s."organizationId" WHERE s."organizationId"=$1 ORDER BY lower(u."lastName"),lower(u."firstName"),u.id"#)
         .bind(&u.org).fetch_all(&mut *tx).await?;
     for r in rows {
         holders.entry(r.try_get("id")?).or_default().insert(
@@ -286,7 +287,7 @@ pub(in crate::web) async fn page(State(app): State<App>, Extension(u): Extension
         minimum: 1,
         mode: "WARN".to_owned(),
         active: true,
-        holders: BTreeMap::new(),
+        holders: IndexMap::new(),
     }];
     for r in rows {
         let id: String = r.try_get("id")?;

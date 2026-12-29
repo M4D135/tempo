@@ -238,7 +238,50 @@ fn preview_event(event: Event) -> Result {
     Ok(())
 }
 
+// Sans le module, la confirmation reste un formulaire distinct dans un accordéon.
+fn account_refusals(doc: &Document) -> Result {
+    use web_sys::{HtmlDialogElement, HtmlTextAreaElement};
+    let rows = doc.query_selector_all("section.account-request")?;
+    for i in 0..rows.length() {
+        let row = rows.get(i).ok_or(JsValue::NULL)?.dyn_into::<Element>()?;
+        let find = |s: &str| row.query_selector(s)?.ok_or(JsValue::NULL);
+        let dialog = find(".account-refusal")?.dyn_into::<HtmlDialogElement>()?;
+        let open = find(".open-refusal")?;
+        let cancel = find(".cancel-refusal")?;
+        let note = find(".refusal-form textarea")?.dyn_into::<HtmlTextAreaElement>()?;
+        let show = dialog.clone();
+        let draft = note.clone();
+        listen(&open, "click", move |_: Event| {
+            if !show.open() {
+                draft.set_value("");
+                show.show_modal()?;
+            }
+            Ok(())
+        })?;
+        let dismiss = dialog.clone();
+        listen(&cancel, "click", move |_: Event| {
+            dismiss.close();
+            Ok(())
+        })?;
+        // L’événement close peut arriver après la réouverture au clavier.
+        let closed = dialog.clone();
+        listen(&dialog, "close", move |_: Event| {
+            if !closed.open() {
+                note.set_value("");
+            }
+            Ok(())
+        })?;
+        let form = find(".refusal-form")?;
+        dialog.append_child(&form)?;
+        find(".refusal-fallback")?.remove();
+        cancel.remove_attribute("hidden")?;
+        open.remove_attribute("hidden")?;
+    }
+    Ok(())
+}
+
 pub(super) fn setup(doc: &Document) -> Result {
+    account_refusals(doc)?;
     if doc.query_selector("form.event-editor")?.is_some() {
         listen(doc, "input", preview_event)?;
     }
