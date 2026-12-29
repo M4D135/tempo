@@ -21,9 +21,12 @@ pub(super) fn balances(items: &[api::Balance]) -> Markup {
             article.amount{
                 h3{(a.leave_type.label)}
                 div{strong{(number(s.available))}" "(if a.leave_type.unit=="DAYS"{"j"}else{"h"})}
-                svg.code width="32" height="32" aria-hidden="true" fill=(color){
-                    rect width="32" height="32" rx="11" fill-opacity="0.15"{}
-                    text x="16" y="16" text-anchor="middle" dominant-baseline="central"{(a.leave_type.code.chars().take(2).collect::<String>())}
+                @let short=a.leave_type.code.chars().take(2).collect::<String>();
+                span.code aria-hidden="true" data-color=(color) data-code=(&short){
+                    svg width="32" height="32" fill=(color){
+                        rect width="32" height="32" rx="11" fill-opacity="0.15"{}
+                        text x="16" y="16" text-anchor="middle" dominant-baseline="central"{(&short)}
+                    }
                 }
                 dl.balance-breakdown{
                     div{dt{"Réservés "}dd{(number(s.reserved))}}
@@ -101,7 +104,7 @@ pub(super) async fn next(tx: &mut PgConnection, u: &User, today: NaiveDate) -> R
         .fetch_optional(&mut *tx)
         .await?;
         if let Some(row) = face {
-            Some((profile::portrait(&row, false)?, row.try_get::<String, _>("name")?))
+            Some((profile::menu_portrait(&row)?, row.try_get::<String, _>("name")?))
         } else {
             None
         }

@@ -58,7 +58,8 @@ async fn display(c: &Config, u: &User, message: Option<&str>) -> Result<Response
                     ul{@for (id,name,updated) in &sample{
                         li{
                             a href=(format!("/admin/utilisateurs?personne={id}")){(name)}
-                            span{"Dernière activité : "(crate::web::home::short_date(updated.0.and_utc().with_timezone(&u.zone).date_naive()))}
+                            @let date=updated.0.and_utc().with_timezone(&u.zone).date_naive();
+                            span{"Dernière activité : " time datetime=(date.to_string()){(crate::web::home::short_date(date))}}
                         }
                     }}
                     @if total-linked>10{p{(total-linked-10)" autre(s) compte(s) non rattaché(s), liste limitée aux dix premiers."}}

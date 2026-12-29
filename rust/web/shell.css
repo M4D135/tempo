@@ -35,7 +35,7 @@ body:not(.connected,.landing):not(:has(main>:is(.auth,.missing))){
 .topactions>:is(a,button):hover,.sidemenu .navtools button:hover{background:var(--sunken);color:var(--ink)}
 html[data-scheme=light] .scheme .glyph:first-child,html:not([data-scheme=light]) .scheme .glyph:last-child,#fullscreen[aria-pressed=true] .glyph:first-child,#fullscreen:not([aria-pressed=true]) .glyph:last-child{display:none}
 .topactions>:is(.phoneonly,.bell) .glyph{width:1.15rem;height:1.15rem}
-.topactions>:is(.scheme,#fullscreen):not([hidden]){min-width:2.25rem;width:2.25rem;height:2.25rem}
+.topactions>:is(.scheme,#fullscreen):not([hidden]){position:static;min-width:2.25rem;width:2.25rem;height:2.25rem}
 .topactions>#fullscreen[aria-pressed=true]{color:var(--accent)}
 .bell .count{display:grid;place-items:center;position:absolute;top:-.125rem;right:-.125rem;border-radius:1rem;min-width:1.125rem;height:1.125rem;padding:0 .25rem;background:var(--coral);color:var(--on-coral);font-size:.65rem;font-weight:600;line-height:1.5}
 .topactions #account-menu{font-size:.875rem;height:2.5rem;line-height:1.25rem;border-radius:2rem;gap:.375rem;font-weight:500;color:var(--ink);padding:0 .5rem 0 .25rem}
@@ -88,8 +88,16 @@ html[data-scheme=light] .scheme .glyph:first-child,html:not([data-scheme=light])
 .navitems summary{font-weight:400;padding:.25rem 0;font-size:.875rem;line-height:1.25rem}
 .shell[data-collapsed] .sidemenu{padding-inline:.5rem}
 .shell[data-collapsed] .sidemenu :is(a,button){justify-content:center;position:relative;padding-inline:0;margin-inline:auto}
-.shell[data-collapsed] .sidemenu :is(span:not(.count),.navgroup,details){display:none}
-.shell[data-collapsed] .sidemenu .count{position:absolute;right:0;top:0}
+.shell[data-collapsed] .sidemenu :is(span:not(.count),.navgroup),.navitems details .glyph{display:none}
+.shell[data-collapsed] .sidebrand{padding:0}
+.shell[data-collapsed] .sidemenu .brand,.shell[data-collapsed] .sidebrand .brand svg{height:2rem;min-height:2rem}
+.shell[data-collapsed] .sidemenu .newleave{width:3rem}
+.shell[data-collapsed] .navitems>a{margin-inline:0 .25rem}
+.shell[data-collapsed] .sidemenu .count{position:absolute;right:-.125rem;top:-.125rem;font-size:.6rem}
+.shell[data-collapsed] .navitems details .glyph{display:block}
+.shell[data-collapsed] .navitems summary{list-style:none}
+.shell[data-collapsed] .navitems summary .glyph{width:1.25rem;height:1.25rem;margin-inline:auto}
+.shell[data-collapsed] .navitems details a{width:100%;margin-inline:0}
 .connected .workspace>main{width:100%;max-width:100rem;margin-inline:auto;padding:2.5rem 2.5rem 3rem}
 @media(min-width:96rem){.connected .workspace>main{padding-inline:3.5rem}}
 .connected main h1{font-size:2rem;font-weight:600;letter-spacing:-.035em;line-height:1.25;overflow-wrap:anywhere}
@@ -122,9 +130,13 @@ html[data-scheme=light] .scheme .glyph:first-child,html:not([data-scheme=light])
   .connected .mobilebar :is(a,button.secondary){margin:0;border:0;border-radius:0;background:transparent;height:4rem;padding:0;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:.125rem;color:var(--muted);font-family:inherit;font-size:.65rem;line-height:1.5;font-weight:500}
   .connected .mobilebar span[aria-hidden]{display:flex}
   .connected .mobilebar a[aria-current]{color:var(--accent);box-shadow:none}
-  .connected .mobilebar a[href="/poser"] span{display:grid;place-items:center;position:absolute;top:-.5rem;background:var(--button);color:var(--on-button);border-radius:100%;width:3.5rem;height:3.5rem;padding:0;box-shadow:var(--primary-shadow)}
+  .connected .mobilebar>a{position:relative}
+  .connected .mobilebar .mobile-primary{display:flex;justify-content:center;align-self:center}
+  .connected .mobilebar .mobile-primary>a{display:inline-flex;flex-direction:row;margin-top:-1.5rem;height:3.5rem;width:3.5rem;border-radius:100%}
+  .connected .mobilebar .mobile-primary>a[href="/poser"]{background:var(--button);color:var(--on-button);box-shadow:var(--primary-shadow)}
+  .connected .mobilebar .mobile-primary>a[href="/profil"]{border:1px solid var(--edge);background:var(--paper);color:var(--muted);box-shadow:var(--pop-shadow)}
   .connected .mobilebar .glyph{width:1.25rem;height:1.25rem}
-  .connected .mobilebar a[href="/poser"] svg{width:1.5rem;height:1.5rem}
+  .connected .mobilebar .mobile-primary .glyph{width:1.5rem;height:1.5rem}
 }
 @media(max-width:40rem){
   .connected button.find:not([hidden]){width:2.75rem;height:2.75rem;flex:none;color:var(--muted);justify-content:center;border:none;background:transparent;padding:0}
@@ -196,14 +208,16 @@ main>.auth.signup h1{margin-top:0}
 .avatar[open]>summary svg{display:none}
 .avatar .studio{display:grid;grid-template-columns:9rem minmax(0,1fr);align-items:center}
 .avatar .studio>div:first-child{text-align:center}
-.avatar .preview{position:relative;isolation:isolate;transform:translateZ(0);margin:.5rem auto 0;width:min(100%,7rem);touch-action:none;user-select:none;cursor:grab}
+.avatar .preview{padding:.5rem;margin:0 auto;width:min(100%,8rem);touch-action:none;user-select:none;cursor:grab}
+.avatar .preview-frame{position:relative;isolation:isolate;transform:translateZ(0);border-radius:100%}
 .avatar .image-status:empty{display:none}
 .avatar .preview:active{cursor:grabbing}
 .avatar .preview svg{display:block;width:100%;height:auto;border-radius:100%}
 .avatar .preview svg.emoji-face text{font-size:82.86px;transform:translateY(-3%)}
 .avatar .preview .aura{position:absolute;inset:-.5rem;pointer-events:none;width:calc(100% + 1rem);opacity:.25;filter:blur(24px);z-index:-1;overflow:visible}
 @supports(background-color:attr(data-color type(<color>))){
-  .avatar .preview:has(.emoji-face){background-color:color-mix(in srgb,attr(data-color type(<color>),var(--accent)) 30%,var(--sunken))}
+  .avatar .preview:has(.emoji-face){--fond-avatar:color-mix(in srgb,attr(data-color type(<color>),var(--accent)) 30%,var(--sunken))}
+  .avatar .preview-frame:has(.emoji-face){background-color:var(--fond-avatar)}
   .avatar .preview .portrait.emoji-face{background:none}
   .avatar .preview .emoji-face>rect,.avatar .preview-crop.personal .emoji-face text{display:none}
   .avatar .preview-crop.personal:has(.emoji-face):not(:has(image[data-local]))::after{
@@ -253,7 +267,7 @@ main>.auth.signup h1{margin-top:0}
 .connected main .appearance-options section{margin:0}
 .profile-card .portrait.emoji-face text{font-size:88px}
 .avatar .preview-crop{position:relative;overflow:hidden;border-radius:100%}
-.avatar .preview{box-shadow:0 0 0 1px var(--edge),0 1px 3px #16181d1a}
+.avatar .preview-frame{box-shadow:0 0 0 1px var(--edge),0 1px 3px #16181d1a}
 .avatar .preview .portrait{box-shadow:none}
 @media(max-width:39.99rem){.profile-card+.appearance-options{margin-top:1.25rem}}
 @media(min-width:75rem){
@@ -757,7 +771,7 @@ a.back,.leave-impact h2{display:inline-flex;align-items:center;gap:.45rem;color:
 
 .avatar .studio{padding:1.25rem;background:color-mix(in oklab,var(--sunken) 40%,transparent);border:1px solid var(--edge);border-radius:1.125rem;gap:1.25rem}
 .connected main .avatar .preview+p .glyph{width:.875rem;height:.875rem}
-.connected main .avatar .preview+p{color:var(--faint);display:flex;align-items:center;justify-content:center;gap:.25rem;margin:1rem 0 0;font-size:.75rem;line-height:1rem}
+.connected main .avatar .preview+p{color:var(--faint);display:flex;align-items:center;justify-content:center;gap:.25rem;margin:.5rem 0 0;font-size:.75rem;line-height:1rem}
 .avatar .frame-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem .75rem;line-height:1rem}
 .connected main .avatar .frame-controls label{font-size:.75rem;margin:0;color:var(--muted)}
 .avatar .frame-controls label:first-child .glyph{color:var(--muted);float:left;margin:.125rem .375rem 0 0}
@@ -913,7 +927,7 @@ a.back,.leave-impact h2{display:inline-flex;align-items:center;gap:.45rem;color:
 .delivery-counts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem;margin:1.5rem 0}
 .delivery-counts div{border-radius:1.125rem;background:var(--paper);border:1px solid var(--edge);padding:1.25rem;box-shadow:var(--card-shadow)}
 .delivery-counts dt{font-size:.75rem;color:var(--muted);font-weight:500;line-height:1.625}
-.delivery-counts dd{font-weight:600;letter-spacing:-.03em;font-variant-numeric:tabular-nums;font-size:2rem;line-height:1.25;margin:.5rem 0 0}
+.delivery-counts dd{font-weight:600;letter-spacing:-.025em;font-variant-numeric:tabular-nums;font-size:2rem;line-height:1.25;margin:.5rem 0 0}
 .connected main #delivery-events{letter-spacing:normal;margin:0 0 .75rem;line-height:1.5rem}
 .connected main section.delivery-events{margin:0 0 1.5rem}
 .delivery-events>div{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.5rem;padding:1rem;font-size:.875rem;line-height:1.25rem}
@@ -1055,12 +1069,13 @@ main:has(>.missing){width:min(100%,28rem)}
 .connected main section.banner-switch{padding:1.25rem 1.25rem 2rem}
 .banner-switch form{display:flex;align-items:center;margin:0;gap:1rem}
 .banner-switch form>div:nth-last-child(2){flex:1}
-.banner-switch .banner-icon{border-radius:.75rem;padding:.75rem;line-height:1;background:var(--sunken);color:var(--muted)}
+.banner-switch .banner-icon{border-radius:11px;padding:.75rem;line-height:1;background:var(--sunken);color:var(--muted)}
 .banner-switch .glyph{display:block;width:1.25rem;height:1.25rem}
 .connected main .banner-switch :is(h2,p){margin:0;line-height:1.5rem}
 .connected main .banner-switch p{margin-top:.25rem;line-height:1.25rem}
 .banner-switch h2{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
-.banner-switch h2 span{font-size:.75rem;line-height:1.375;letter-spacing:normal;font-weight:500;border-radius:9999px;background:var(--sunken);color:var(--muted);padding:.25rem .625rem}
+.banner-switch.enabled :is(.banner-icon,h2 span){background:light-dark(#e6f6ee,#143327);color:light-dark(#157a4a,#4cc98a)}
+.banner-switch h2 span{box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 12%,transparent);font-size:.75rem;line-height:1.375;letter-spacing:normal;font-weight:500;border-radius:9999px;background:var(--sunken);color:var(--muted);padding:.25rem .625rem}
 .connected main .banner-switch button{border-color:transparent;box-shadow:var(--primary-shadow);font-weight:600;font-size:.875rem;line-height:1.25rem;display:inline-flex;align-items:center;justify-content:center;gap:.5rem;min-height:2.5rem;padding:.5rem 1rem;margin:0}
 .banner-switch button .glyph{height:1rem;width:1rem}
 .connected .banner-heading{letter-spacing:normal;display:flex;align-items:center;gap:.5rem;font-size:1.125rem;margin:2rem 0 0}
@@ -1782,6 +1797,7 @@ main>.mail-decision.confirm form+p{font-size:.75rem;line-height:1rem;margin-top:
 .order-list :is(td,th){text-align:left;padding:.5rem 1rem .5rem 0;overflow-wrap:normal}
 .order-list th{font-weight:700;color:var(--muted)}
 .order-list td{border-top:1px solid var(--edge)}
+.order-list .entry-count{font-variant-numeric:tabular-nums}
 
 .accounts-search{display:flex;flex-wrap:wrap;align-items:start;gap:.5rem;margin-bottom:1rem}
 .accounts-search form{margin:0;flex:1 1 17rem}
@@ -2143,6 +2159,17 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 .connected main .personal-actions a[href="/poser"]{padding:0 1.25rem;color:var(--on-button);border:0;box-shadow:var(--card-shadow)}
 .connected main .personal-export{padding:1rem;border-radius:.6875rem}
 .connected main .personal-export summary{color:var(--ink);font-weight:500;line-height:1.25rem}
+#personal-download{display:grid;grid-template-columns:minmax(0,1fr);gap:1rem;margin:1rem 0 0;font-size:.875rem;line-height:1.25rem}
+#personal-download p{margin:0;color:var(--muted);line-height:inherit}
+#personal-download div{display:flex;flex-wrap:wrap;align-items:end;gap:.75rem}
+#personal-download label{margin:0;font:inherit;min-width:0}
+#personal-download input{display:block;width:auto;max-width:100%;margin:.25rem 0 0;height:2.5rem;padding:0 .75rem;border-radius:.6875rem;background:var(--paper);border-color:var(--edge);font:inherit}
+#personal-download #download-error{color:var(--danger)}
+#personal-download #download-hint{font-size:.75rem;line-height:1rem}
+#personal-download button{display:inline-flex;align-items:center;justify-self:start;gap:.5rem;max-width:100%;min-height:2.5rem;margin:0;padding:.5rem .875rem;font:inherit;font-weight:500;white-space:normal}
+#personal-download button:not(:hover){color:var(--ink)}
+#personal-download button .glyph{width:1rem;height:1rem}
+#personal-download button:disabled{opacity:.5;cursor:default}
 .connected main .personal-forecast{padding:1.25rem;margin:1.5rem 0}
 .connected main .personal-forecast h2{color:var(--muted);font-size:.75rem;letter-spacing:.025em;text-transform:uppercase;margin:0;line-height:1rem}
 .personal-forecast strong{display:block;font-variant-numeric:tabular-nums;font-weight:600;font-size:1.5rem;line-height:2rem}
@@ -2400,10 +2427,16 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 .event-config>span{display:block;font-size:.75rem;line-height:1.03125rem;font-weight:500;box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 12%,transparent);border-radius:1rem;background:var(--sunken);color:var(--muted);padding:.25rem .625rem}
 .event-editor{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr));align-items:end;gap:.75rem;padding:1rem;border:1px solid var(--edge);background:var(--paper);border-radius:1.125rem;margin:1rem 0;box-shadow:var(--card-shadow)}
 .event-editor h3{display:flex;align-items:center;gap:.75rem;margin:0 0 .25rem;grid-column:1/-1;font-weight:600;font-size:1rem;line-height:1.5rem;letter-spacing:-.015em}
-.event-editor h3>span{display:grid;place-items:center;flex:none;width:2.75rem;height:2.75rem;background:color-mix(in srgb,var(--button) 20%,var(--paper));font-size:1.5rem;font-weight:400;line-height:2rem;border-radius:11px;border:1px solid var(--edge)}
+.event-editor .event-intro{grid-column:1/-1}
+.connected main .event-intro p{margin:.125rem 0 0;color:var(--muted);line-height:1.25rem}
+.event-editor h3>span{letter-spacing:normal;display:grid;place-items:center;flex:none;width:2.75rem;height:2.75rem;background:color-mix(in srgb,var(--button) 20%,var(--paper));font-size:1.5rem;font-weight:400;line-height:2rem;border-radius:11px;border:1px solid var(--edge)}
+@supports(background-color:attr(data-color type(<color>))){
+  .event-editor h3>span[data-color]:has(.badge-tint){background-color:color-mix(in srgb,attr(data-color type(<color>),var(--button)) 22%,var(--paper))}
+  .event-editor h3>span[data-color] .badge-tint{display:none}
+}
 .event-editor.reminder h3>span{background:var(--soft);color:var(--accent);border:0}
 .event-editor h3 small{display:block;line-height:1rem;text-transform:none;letter-spacing:normal;font-size:.75rem;color:var(--muted);font-weight:400}
-.event-editor h3 b{margin-left:auto;line-height:1.03125rem;letter-spacing:normal;background:var(--soft);border-radius:1rem;padding:.25rem .625rem;font-weight:500;font-size:.75rem}
+.event-editor h3 b{box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 12%,transparent);margin-left:auto;line-height:1.03125rem;letter-spacing:normal;background:var(--soft);border-radius:1rem;padding:.25rem .625rem;font-weight:500;font-size:.75rem}
 .connected .event-editor label,.connected .event-editor button{margin:0;line-height:1.25rem;font-size:.875rem}
 .event-editor label>span{display:flex;align-items:center;gap:.5rem;height:2.5rem;margin-top:.25rem}
 .event-config{position:relative}
@@ -2461,7 +2494,7 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
   box-shadow:
     inset 0 1px 0 #ffffff1a,
     inset 0 -1px 0 #0000008c,
-    0 7px 24px rgb(4 6 9 / 0.16);
+    0 7px 24px #04060929;
 }
 .banner-preview::before {
   content: ""; position: absolute; z-index: -1; inset: 0; pointer-events: none;
@@ -2539,13 +2572,13 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 }
 .connected .banner-panels small{display:block;color:var(--muted);font-size:.75rem;line-height:1rem;font-weight:400;text-transform:none;letter-spacing:normal}
 .banner-title small{margin-top:.375rem}
-.connected .banner-panels .banner-ink>div{display:flex;align-items:center;gap:.5rem;border:1px solid var(--edge);border-radius:.7rem;background:var(--paper);margin-top:.375rem;padding:0 .5rem;min-height:2.5rem}
+.connected .banner-panels .banner-ink>div{display:flex;align-items:center;gap:.5rem;border:1px solid var(--edge);border-radius:11px;background:var(--paper);margin-top:.375rem;padding:0 .5rem;min-height:2.5rem}
 .connected .banner-ink input{margin:0;min-width:0;border:0;padding:0;min-height:0;height:2rem}
 .connected .banner-ink input[type=color]{width:2.25rem;height:1.75rem;flex:none;border-radius:.25rem;background:transparent}
 .connected .banner-ink input:not([type=color]){height:2.375rem;flex:1;background:transparent;border-radius:0}
 .connected .banner-ink button.secondary{margin:0;font-size:.75rem;line-height:1rem;font-weight:500;color:var(--muted);padding:0;min-height:2rem;border:0;background:transparent;flex:none;width:auto}
 .connected .banner-ink [hidden]{display:none}
-.connected .banner-scale output{float:right;color:var(--muted);font-weight:400}
+.connected .banner-scale output{font-variant-numeric:tabular-nums;float:right;color:var(--muted);font-weight:400}
 .connected .banner-scale input[type=range]{accent-color:var(--button);padding:0;margin:.4375rem 0;min-height:1rem;height:1rem;display:block;width:100%}
 .connected .shared-banner .form>p{grid-column:1/-1;order:2;margin:0}
 .connected .shared-banner .form>button:disabled{opacity:.5;cursor:default}
@@ -2997,6 +3030,10 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 #allocation-users [hidden],#allocation-users:not([data-ready])>:is(label,button),.allocation-bulk form:not(:has(option[value=selection]:checked)) #allocation-users{display:none}
 #allocation-users>div label{margin:0;cursor:pointer}
 #allocation-users button{font-size:.75rem;margin:.5rem .25rem .5rem 0}
+/* Les cinq champs sont espacés de 12 px. Les groupes suivants conservent 16 px. */
+@media(max-width:77.99rem){
+ .allocation-bulk form>label:has([name=reason]),.allocation-actions,#allocation-users{margin-top:.25rem}
+}
 @media(min-width:78rem){.allocation-bulk form{column-gap:.75rem;row-gap:1rem}}
 @media(max-width:39.99rem){.allocation-actions{flex-direction:column;align-items:stretch}.allocation-actions>div{flex-wrap:wrap}}
 .ledger-picker,.ledger-content{min-width:0}

@@ -29,11 +29,16 @@ fn payload(f: &Fields) -> Value {
     v["active"] = json!(field(f, "active") == "on");
     v
 }
+fn next_sort_order(orders: impl Iterator<Item = i64>) -> i64 {
+    orders.fold(0, i64::max).saturating_add(10).min(10_000)
+}
 fn config_actions(id: &str, order: i64, active: bool) -> Markup {
     html! {
         input type="hidden" name="id" value=(id);
         label{"Ordre" input name="sortOrder" type="number" min="0" max="10000" required value=(order);}
-        label{"Disponibilité" span{input type="checkbox" name="active" checked[active];" Actif"}}
+        label{"Disponibilité" span{input type="checkbox" name="active" checked[active];
+            span.active-label aria-hidden="true"{(if active{"Actif"}else{"Inactif"})}
+        }}
         div.event-buttons{
             button.secondary type="submit" name="action" value="save"{@if id.is_empty(){(icons::icon("Plus"))"Ajouter"}@else{(icons::icon("Save"))"Enregistrer"}}
             @if !id.is_empty(){details{summary{(icons::icon("Trash2"))"Supprimer"}
@@ -43,11 +48,13 @@ fn config_actions(id: &str, order: i64, active: bool) -> Markup {
 }
 fn edit_type(t: &TypeRow) -> Markup {
     html! {form.event-editor method="post"{
-        @if !t.id.is_empty(){h3{span{
+        @if t.id.is_empty(){
+            div.event-intro{h3{"Nouveau type"}p{"Son libellé, son symbole et sa couleur seront proposés dans le calendrier."}}
+        }@else{h3{span aria-hidden="true" data-color=(&t.color){
             @if let Ok(Some(color))=crate::daily::normalize_hex_color(Some(&t.color)){
                 svg.badge-tint width="44" height="44" aria-hidden="true"{rect width="44" height="44" rx="11" fill=(color) fill-opacity="0.22"{}}
             }
-            (&t.emoji)}div{(&t.label)small{"Ordre "(t.sort_order)}}b.active[t.active]{(if t.active{"Actif"}else{"Inactif"})}}}
+            span.event-glyph{(&t.emoji)}}div{(&t.label)small{"Ordre "(t.sort_order)}}b.active[t.active]{(if t.active{"Actif"}else{"Inactif"})}}}
         input type="hidden" name="kind" value="type";
         label{"Libellé" input name="label" required maxlength="80" value=(&t.label);}
         label{"Emoji" input required maxlength="16" name="emoji" value=(&t.emoji);}
@@ -57,9 +64,11 @@ fn edit_type(t: &TypeRow) -> Markup {
 }
 fn edit_reminder(r: &ReminderRow) -> Markup {
     html! {form.event-editor.reminder method="post"{
-        @if !r.id.is_empty(){h3{span{(icons::icon("Bell"))}div{(&r.label)small{@if r.days_before==0{"Le jour de l’événement"}@else{(r.days_before)" jour"@if r.days_before>1{"s"}" avant"}}}b.active[r.active]{(if r.active{"Actif"}else{"Inactif"})}}}
+        @if r.id.is_empty(){
+            div.event-intro{h3{"Nouvelle option de rappel"}p{"Le délai est exprimé en jours avant chaque occurrence."}}
+        }@else{h3{span{(icons::icon("Bell"))}div{(&r.label)small{@if r.days_before==0{"Le jour de l’événement"}@else{(r.days_before)" jour"@if r.days_before>1{"s"}" avant"}}}b.active[r.active]{(if r.active{"Actif"}else{"Inactif"})}}}
         input type="hidden" name="kind" value="reminder";
-        label{"Jours avant" input required type="number" min="0" max="366" name="daysBefore" value=(r.days_before);}
+        label{"Jours avant" input required type="number" min="0" max="366" name="daysBefore" value=[(!r.id.is_empty()).then_some(r.days_before)];}
         label{"Libellé" input name="label" required maxlength="80" value=(&r.label);}
         (config_actions(&r.id,r.sort_order,r.active))
     }}
@@ -79,13 +88,18 @@ pub(super) async fn config(State(app): State<App>, Extension(u): Extension<Optio
     let new_type = TypeRow {
         id: String::new(),
         label: String::new(),
-        emoji: "📅".into(),
-        color: "#0c7067".into(),
-        sort_order: 0,
+        emoji: String::new(),
+        color: "#5B5BD6".into(),
+        sort_order: next_sort_order(types.iter().map(|t| t.sort_order)),
         active: true,
     };
-    let new_reminder =
-        ReminderRow { id: String::new(), label: String::new(), days_before: 1, sort_order: 0, active: true };
+    let new_reminder = ReminderRow {
+        id: String::new(),
+        label: String::new(),
+        days_before: 0,
+        sort_order: next_sort_order(reminders.iter().map(|r| r.sort_order)),
+        active: true,
+    };
     Ok(pages::layout(
         "Événements du calendrier",
         html! {

@@ -58,18 +58,21 @@
 #carte-soldes .amount{position:relative;margin:0;display:block;padding:1.25rem;background:var(--paper);border:1px solid var(--edge);border-radius:1.125rem;box-shadow:var(--card-shadow);color:var(--muted)}
 #carte-soldes .amount h3{font-size:.68rem;line-height:1.5;text-transform:uppercase;font-weight:600;letter-spacing:.025em;margin:0 2.5rem .375rem 0}
 #carte-soldes .amount>div{line-height:1.25rem}
-#carte-soldes .amount>div:has(strong){letter-spacing:-.0375rem}
+#carte-soldes .amount>div:has(strong){letter-spacing:-.0375rem;font-variant-numeric:tabular-nums}
 #carte-soldes .amount strong{font-size:1.5rem;line-height:2rem;color:var(--ink);font-weight:600;letter-spacing:-.025em;font-variant-numeric:tabular-nums}
 #carte-soldes .amount small{font-size:.68rem;line-height:1.5;letter-spacing:0;text-transform:none;margin-top:.75rem}
 #carte-soldes .balance-breakdown{display:flex;flex-wrap:wrap;gap:.25rem 1rem;margin:.75rem 0 0;font-size:.68rem;line-height:1.5;color:var(--muted)}
 #carte-soldes .balance-breakdown :is(dt,dd){display:inline;margin:0}
 #carte-soldes .balance-breakdown dd{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
-#carte-soldes .code{position:absolute;top:1.25rem;right:1.25rem;font-size:.65rem;font-weight:700}
+#carte-soldes .code{display:inline-flex;align-items:center;justify-content:center;width:2rem;height:2rem;line-height:1.5;border-radius:11px;position:absolute;top:1.25rem;right:1.25rem;font-size:.65rem;font-weight:700}
 #carte-soldes .balance-bar{display:block;margin-top:.875rem;border-radius:1rem;overflow:hidden;background:var(--sunken)}
 .upcoming{font-size:1rem;gap:.75rem}
-.upcoming>span{display:grid;place-items:center;width:2.5rem;height:2.5rem;border-radius:.7rem;background:var(--soft);color:var(--accent)}
+.upcoming>span{display:inline-flex;align-items:center;justify-content:center;flex:none;width:2.5rem;height:2.5rem;border-radius:11px;background:var(--soft);color:var(--accent)}
 .upcoming>span .glyph{width:1.25rem;height:1.25rem}
 @supports(background-color:attr(data-color type(<color>))){
+ #carte-soldes .code{color:attr(data-color type(<color>),var(--accent));background:color-mix(in srgb,currentColor 15%,transparent)}
+ #carte-soldes .code::before{content:attr(data-code)}
+ #carte-soldes .code>svg{display:none}
  .upcoming>span[data-color]{color:attr(data-color type(<color>));background:color-mix(in srgb,currentColor 18%,transparent)}
 }
 .upcoming p{margin:0}
@@ -115,6 +118,7 @@
 
 #carte-prochaine-absence .backup{display:flex;align-items:center;gap:.5rem}
 #carte-prochaine-absence .backup .portrait{width:1.5rem;height:1.5rem;flex:none}
+#carte-prochaine-absence .backup .menu-portrait{font-size:1.2rem}
 #carte-demandes>h2{margin-bottom:.75rem}
 #carte-demandes .dashboard-requests{margin:.75rem 0 0;padding:0;list-style:none}
 .dashboard-requests li+li{border-top:1px solid var(--edge)}

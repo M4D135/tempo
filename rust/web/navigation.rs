@@ -288,17 +288,17 @@ pub(super) async fn panel(c: &Config, u: &User, h: &HeaderMap, path: &str) -> Re
     let mut rows = ITEMS;
     rows.sort_by_key(|r| ranks.iter().position(|k| *k == r.0));
     let history = [
-        ("/mes-conges", "Congés et soldes enregistrés"),
-        ("/relais", "Relais enregistrés"),
-        ("/releve", "Relèves enregistrées"),
-        ("/planning-equipe", "Horaires enregistrés"),
-        ("/planning-equipe/echanges", "Échanges enregistrés"),
-        ("/pointage", "Mes pointages enregistrés"),
-        ("/messagerie", "Conversations enregistrées"),
-        ("/equipe-maintenant", "Suivi d’équipe enregistré"),
+        ("/mes-conges", "Congés et soldes enregistrés", "CalendarRange"),
+        ("/relais", "Relais enregistrés", "Handshake"),
+        ("/releve", "Relèves enregistrées", "BookOpen"),
+        ("/planning-equipe", "Horaires enregistrés", "CalendarClock"),
+        ("/planning-equipe/echanges", "Échanges enregistrés", "ArrowLeftRight"),
+        ("/pointage", "Mes pointages enregistrés", "Clock3"),
+        ("/messagerie", "Conversations enregistrées", "Mail"),
+        ("/equipe-maintenant", "Suivi d’équipe enregistré", "UsersRound"),
     ]
     .into_iter()
-    .filter(|(p, _)| !a.visible(p) && (*p != "/equipe-maintenant" || a.manager))
+    .filter(|(p, ..)| !a.visible(p) && (*p != "/equipe-maintenant" || a.manager))
     .collect::<Vec<_>>();
     let can_create = a.enabled("leave_requests") && a.permissions.contains("request.create.self");
     let actions = html! {
@@ -328,7 +328,14 @@ pub(super) async fn panel(c: &Config, u: &User, h: &HeaderMap, path: &str) -> Re
             a href=(url) title=(label) aria-current=[selected(path,url).then_some("page")]{(icon(glyph))span{(label)} @if count>0{span.count{(count)}}}
         }
         @if !history.is_empty(){
-            details{summary title="Historiques conservés"{"Historiques conservés"} @for (url,label) in &history{a href=(url){(label)}}}
+            details{
+              summary title="Historiques conservés" aria-label="Historiques conservés"{
+                (icon("ScrollText"))span{"Historiques conservés"}
+              }
+              @for (url,label,mark) in &history{
+                a href=(url) title=(label) aria-label=(label){(icon(mark))span{(label)}}
+              }
+            }
         }
         @for (label,url) in &shortcuts{@if a.visible(url){a.shortcut href=(url) title=(label){(icon("ExternalLink"))span{(label)}}}}
         }
@@ -353,7 +360,7 @@ pub(super) async fn panel(c: &Config, u: &User, h: &HeaderMap, path: &str) -> Re
                 @for (url,label) in [("/planning-equipe/echanges","Échanges et remplacements"),("/profil","Profil et préférences"),("/notifications","Notifications")]{
                     @if a.visible(url){a tabindex="-1" role="option" href=(url){(label)}}
                 }
-                @for (url,label) in &history {a tabindex="-1" role="option" href=(url){(label)}}
+                @for (url,label,_) in &history {a tabindex="-1" role="option" href=(url){(label)}}
                 button tabindex="-1" role="option" type="button" id="switch-theme"{"Basculer le mode sombre"}
                 div id="people" role="group" aria-label="Collaborateurs"{}
             }
@@ -389,10 +396,17 @@ pub(super) async fn panel(c: &Config, u: &User, h: &HeaderMap, path: &str) -> Re
           @for (id,url,label,mark) in [
             ("accueil","/accueil","Accueil","House"),
             ("mes-conges","/mes-conges",if a.visible("/mes-conges"){"Congés"}else{"Historique"} , "CalendarRange"),
-            if can_create{("poser","/poser","Poser","Plus")}else{("profil","/profil","Profil","UserCircle")},
+            if can_create{("poser","/poser","Poser un congé","Plus")}else{("profil","/profil","Ouvrir le profil","UserCircle")},
             if fourth=="pointage"{("pointage",a.mobile_clock.as_deref().unwrap_or("/pointage"),"Badgeuse","Clock3")}else{("calendrier","/calendrier","Calendrier","CalendarDays")}
           ]{
-            a href=(url) aria-label=[(id=="poser").then_some("Poser un congé")] aria-current=[selected(path,url).then_some("page")]{span aria-hidden="true"{(icon(mark))} @if id!="poser"{(label)}}
+            @let current=selected(path,url).then_some("page");
+            @if matches!(id,"poser"|"profil"){
+              div.mobile-primary{
+                a href=(url) aria-label=(label) aria-current=[current]{(icon(mark))}
+              }
+            }@else{
+              a href=(url) aria-current=[current]{span aria-hidden="true"{(icon(mark))}(label)}
+            }
           }
           button.secondary.active[more_active] type="button" aria-controls="more-nav" aria-haspopup="dialog" aria-expanded="false"{
               span aria-hidden="true"{(icon("Menu"))}"Plus"
@@ -409,7 +423,7 @@ pub(super) async fn panel(c: &Config, u: &User, h: &HeaderMap, path: &str) -> Re
             }
           }
           @for (label,url) in &shortcuts{@if a.visible(url){a href=(url){(label)}}}
-          @for (url,label) in &history {a href=(url){(label)}}
+          @for (url,label,_) in &history {a href=(url){(label)}}
           a href="/profil/navigation"{"Personnaliser le menu"}
         }
     };

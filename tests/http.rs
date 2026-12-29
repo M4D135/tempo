@@ -274,7 +274,10 @@ async fn create_personal_draft() {
         send(&app, endpoint, &cookie, Some(body.to_string()), Some("https://example.invalid")).await.status,
         403
     );
-    assert_eq!(get(&app, "/poser", &cookie).await.status, 200);
+    let draft = get(&app, "/poser", &cookie).await;
+    assert_eq!(draft.status, 200);
+    assert!(draft.body.contains(r#"href="/poser" aria-label="Poser un congé""#));
+    assert!(!draft.body.contains(r#"aria-label="Ouvrir le profil""#));
     assert_eq!(write(body.clone()).await.json()["code"], "holiday_calendar_missing");
     sqlx::query(r#"INSERT INTO "HolidayCalendar"(id,"organizationId",name) VALUES($1,$1,'Métropole')"#)
         .bind(&org)
@@ -329,6 +332,10 @@ async fn create_personal_draft() {
     assert_eq!(write(body.clone()).await.json()["code"], "feature_disabled");
     assert_eq!(get(&app, endpoint, &cookie).await.status, 200);
     assert_eq!(get(&app, "/poser", &cookie).await.status, 403);
+    let profile = get(&app, "/profil", &cookie).await;
+    assert_eq!(profile.status, 200);
+    assert!(profile.body.contains(r#"href="/profil" aria-label="Ouvrir le profil""#));
+    assert!(!profile.body.contains(r#"href="/poser" aria-label="Poser un congé""#));
     sqlx::query(r#"INSERT INTO "UserPermissionOverride"(id,"userId",permission,"updatedAt") VALUES($1,$1,'request.create.self',now())"#).bind(&a).execute(&db).await.unwrap();
     assert_eq!(write(body).await.json()["code"], "forbidden");
     let events: i64 =
@@ -3419,6 +3426,21 @@ impl LeaveCase {
         );
         let r = get(&self.app, TYPES, admin).await;
         assert!(r.body.contains("Chantier") && r.body.contains("Trois jours"));
+        let additions: Vec<_> = r
+            .body
+            .split(r#"<details class="event-add">"#)
+            .skip(1)
+            .map(|form| form.split("</details>").next().unwrap())
+            .collect();
+        assert_eq!(additions.len(), 2);
+        let kind_form = additions[0];
+        let reminder_form = additions[1];
+        assert!(
+            kind_form.contains(r#"name="emoji" value="""#) && kind_form.contains(r##"name="color" value="#5B5BD6""##)
+        );
+        assert!(kind_form.contains(r#"name="sortOrder" type="number" min="0" max="10000" required value="12""#));
+        assert!(!reminder_form.contains(r#"name="daysBefore" value="#));
+        assert!(reminder_form.contains(r#"name="sortOrder" type="number" min="0" max="10000" required value="11""#));
         let (kind,reminder):(String,String)=sqlx::query_as(r#"SELECT t.id,r.id FROM "TeamEventType" t JOIN "TeamEventReminderOption" r USING ("organizationId") WHERE t."organizationId"=$1"#).bind(&self.org).fetch_one(&self.db).await.unwrap();
         let data = format!(
             "action=save&teamId={}&eventTypeId={kind}&reminderOptionId={reminder}&title=Atelier&description=Plan+interne&startDate=2031-02-11&endDate=2031-02-11&startPart=MORNING&endPart=MORNING&recurrence=WEEKLY&recurrenceInterval=1&recurrenceUntil=2031-02-25",
@@ -4070,6 +4092,13 @@ async fn navigation_scopes_preferences_and_disabled_history() {
     );
     let r = get(&t.app, "/profil", &t.cookie).await;
     assert!(r.body.contains("Conversations enregistrées"));
+    let folded = format!("{}; tempo:pref:sidebar=collapsed", t.cookie);
+    let account = get(&t.app, "/profil", &folded).await;
+    assert!(account.body.contains(r#"data-collapsed="true""#));
+    let sidebar = account.body.split(r#"aria-label="Rubriques""#).nth(1).unwrap().split("</nav>").next().unwrap();
+    assert!(sidebar.contains(r#"aria-label="Historiques conservés""#));
+    assert!(sidebar.contains(r#"aria-label="Conversations enregistrées""#));
+    assert!(!sidebar.contains(r#"title="Messagerie""#));
     assert!(!r.body.contains("href=\"/messagerie\">Messagerie"));
 }
 
@@ -4650,6 +4679,13 @@ async fn april_period_split_keeps_civil_history_and_reverses_both_halves() {
             assert_eq!(civil.status, 200);
             assert_eq!(civil.body.matches(&format!(r#"href="/demandes/{request}""#)).count(), 1);
             assert!(civil.body.contains("Congés payés · 1 jour"));
+            assert!(civil.body.contains(r#"id="personal-download""#));
+            assert!(civil.body.contains("tout ou partie de cette période"));
+            let inverted = get(&t.app, "/api/v1/exports/demandes?du=2027-04-02&au=2027-04-01", &t.cookie).await;
+            assert_eq!(inverted.status, 400);
+            let overlap = get(&t.app, "/api/v1/exports/demandes?du=2027-04-01&au=2027-04-01", &t.cookie).await;
+            assert_eq!(overlap.status, 200);
+            assert!(overlap.body.contains("2027-03-31;2027-04-01"));
             let export = get(&t.app, "/api/v1/exports/soldes", &t.manager_cookie).await;
             assert_eq!(export.status, 200);
             assert!(export.body.contains(&format!(";{current};{current}-04-01;{}-03-31;", current + 1)));

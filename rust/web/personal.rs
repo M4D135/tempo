@@ -261,10 +261,16 @@ pub(super) async fn page(
             @if year.exports{
                 details.periodgroup.personal-export{
                     summary{"Exporter mes demandes"}
-                    form.calbar action="/api/v1/exports/demandes" method="get"{
-                        label{"Du" input type="date" name="du";}
-                        label{"Au" input type="date" name="au";}
-                        button type="submit"{"Exporter mes demandes (.csv)"}
+                    form id="personal-download" action="/api/v1/exports/demandes" method="get" aria-describedby="download-hint"{
+                        p{"Téléchargez une copie de vos demandes au format CSV."}
+                        div{
+                            label{"Début de la période, à partir du" input type="date" id="download-from" name="du";}
+                            label{"Jusqu’au" input type="date" id="download-to" name="au" aria-describedby="download-error";}
+                        }
+                        p id="download-error" role="alert" hidden{}
+                        p id="download-status" role="status" hidden{"Préparation du fichier…"}
+                        button.secondary type="submit"{(icons::icon("FileDown"))"Exporter mes demandes (.csv)"}
+                        p id="download-hint"{"Les demandes couvrant tout ou partie de cette période sont incluses. Sans dates, elles le sont toutes. Au-delà de 10 000 demandes, aucun fichier partiel n’est créé."}
                     }
                 }
             }

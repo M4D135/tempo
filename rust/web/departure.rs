@@ -345,7 +345,7 @@ pub(super) async fn list(State(app): State<App>, Extension(u): Extension<Option<
                             td{a href=(link(row.try_get("id")?)){(row.try_get::<&str,_>("name")?)}}
                             td{(actions::range(row.try_get("periodStart")?,row.try_get("periodEnd")?)?)}
                             td{(status(row.try_get("status")?))}
-                            td{(row.try_get::<i64,_>("n")?)}
+                            td.entry-count{(row.try_get::<i64,_>("n")?)}
                             td{(row.optional_civil::<chrono::NaiveDateTime>("publishedAt")?.map_or_else(||"—".into(),|dt|pages::instant_fr(dt.and_utc(),u.zone)))}
                         }
                     }}

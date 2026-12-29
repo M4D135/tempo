@@ -245,7 +245,8 @@ async fn dev_identity_management_requires_founder_and_matching_configuration() {
     let local = post(&dev, path, c, "action=probe".into()).await;
     assert_eq!(local.status, 200);
     assert!(local.body.contains("Aucune autorité commune n’est active"));
-    assert!(local.body.contains("Comptes non rattachés") && local.body.contains("Dernière activité"));
+    assert!(local.body.contains("Comptes non rattachés"));
+    assert!(local.body.contains(r#"Dernière activité : <time datetime=""#));
     assert!(!local.body.contains("127.0.0.1") && !local.body.contains("TEMPO_IDENTITY"));
     let form = || "action=provision".to_owned();
     assert_eq!(post(&dev, path, c, form()).await.status, 403);

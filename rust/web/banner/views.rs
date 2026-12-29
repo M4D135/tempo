@@ -127,7 +127,7 @@ fn form(d: &Library, t: Option<&Team>) -> Markup {
                 label{"Hauteur" select name="height"{@for (k,label) in LED_BANNER_HEIGHT_LABELS{option value=(k) selected[json!(a.height)==k]{(label)}}}}
                 }
                 label.banner-scale{"Corps du texte" output{(a.font_scale)" %"}
-                    input type="number" min="70" max="160" name="fontScale" value=(a.font_scale);
+                    input type="number" min="70" max="160" name="fontScale" value=(a.font_scale) step=(if a.font_scale%5==0{5}else{1});
                     small{"Entre 70 et 160 %. Une paire texte/fond illisible est automatiquement remplacée par l’encre calculée."}
                 }
                 div.banner-preview aria-label="Aperçu en direct du bandeau" data-team-color=(preview_team_color) hidden {
@@ -242,7 +242,7 @@ pub(super) fn management(d: &Library) -> Markup {
         (crate::web::pages::back_to_admin())h1{"Messages du jour"}
         p{"Un panneau par équipe, avec titre facultatif, alimenté par un catalogue commun ou par vos propres contenus. Le tirage quotidien reste stable toute la journée."}
         @if d.all{
-            section.banner-switch{
+            section.banner-switch.enabled[d.enabled]{
                 form method="post" action=(PATH){
                     input type="hidden" name="version" value=(d.version);
                     @if !d.enabled{input type="hidden" name="enabled" value="1";}

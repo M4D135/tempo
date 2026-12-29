@@ -109,7 +109,140 @@ fn installation(doc: &Document) -> Result {
     button.remove_attribute("hidden")
 }
 
+// Conserver le formulaire GET natif lorsque le client WebAssembly est indisponible.
+fn personal_download(doc: &Document) -> Result {
+    use web_sys::{HtmlButtonElement, HtmlInputElement};
+    let Some(form) = doc.get_element_by_id("personal-download") else { return Ok(()) };
+    let from = element(doc, "download-from")?.dyn_into::<HtmlInputElement>()?;
+    let to = element(doc, "download-to")?.dyn_into::<HtmlInputElement>()?;
+    let status = element(doc, "download-status")?;
+    let error = element(doc, "download-error")?;
+    let button = form.query_selector("button[type=submit]")?.ok_or(JsValue::NULL)?.dyn_into::<HtmlButtonElement>()?;
+    let refresh = {
+        let (from, to, button, error) = (from.clone(), to.clone(), button.clone(), error.clone());
+        move |_: Event| {
+            // Si une borne est vide, valueAsNumber renvoie NaN et la période reste ouverte.
+            let invalid = from.value_as_number() > to.value_as_number();
+            let message = if invalid { "La fin de la période doit suivre son début." } else { "" };
+            error.set_text_content(Some(message));
+            error.toggle_attribute_with_force("hidden", !invalid)?;
+            button.set_disabled(invalid || button.get_attribute("aria-busy").as_deref() == Some("true"));
+            to.set_custom_validity(message);
+            Ok(())
+        }
+    };
+    refresh(Event::new("input")?)?;
+    listen(&form, "input", refresh)?;
+    listen(&form, "submit", move |event: Event| {
+        event.prevent_default();
+        if button.disabled() {
+            return Ok(());
+        }
+        let params = web_sys::UrlSearchParams::new()?;
+        for field in [&from, &to] {
+            if !field.value().is_empty() {
+                params.append(&field.name(), &field.value());
+            }
+        }
+        let query = String::from(params.to_string());
+        button.set_attribute("aria-busy", "true")?;
+        button.set_disabled(true);
+        error.set_attribute("hidden", "")?;
+        status.remove_attribute("hidden")?;
+        let (button, status, error, to) = (button.clone(), status.clone(), error.clone(), to.clone());
+        wasm_bindgen_futures::spawn_local(async move {
+            let result = request_csv(&query).await;
+            button.set_disabled(!to.validity().valid());
+            let _ = button.set_attribute("aria-busy", "false");
+            let _ = status.set_attribute("hidden", "");
+            if let Err(cause) = result
+                && !button.disabled()
+            {
+                error.set_text_content(Some(
+                    cause.as_string().as_deref().unwrap_or("Le téléchargement a échoué. Réessayez."),
+                ));
+                let _ = error.remove_attribute("hidden");
+            }
+        });
+        Ok(())
+    })
+}
+
+async fn request_csv(query: &str) -> Result {
+    use wasm_bindgen_futures::JsFuture;
+    use web_sys::{Blob, HtmlElement, Request, RequestInit, RequestMode, RequestRedirect, Response, Url};
+    let window = web_sys::window().ok_or(JsValue::NULL)?;
+    let init = RequestInit::new();
+    init.set_mode(RequestMode::SameOrigin);
+    init.set_redirect(RequestRedirect::Error);
+    let req = Request::new_with_str_and_init(&format!("/api/v1/exports/demandes?{query}"), &init)?;
+    let response: Response = JsFuture::from(window.fetch_with_request(&req)).await?.dyn_into()?;
+    if !response.ok() {
+        let body = JsFuture::from(response.text()?).await?.as_string().unwrap_or_default();
+        let problem: serde_json::Value = serde_json::from_str(&body).unwrap_or_default();
+        return Err(JsValue::from_str(
+            problem["detail"].as_str().unwrap_or("L’export est indisponible. Réessayez dans un instant."),
+        ));
+    }
+    let kind = response.headers().get("content-type")?.unwrap_or_default();
+    if kind.split(';').next() != Some("text/csv") {
+        return Err(JsValue::NULL);
+    }
+    let blob: Blob = JsFuture::from(response.blob()?).await?.dyn_into()?;
+    let link = window.document().ok_or(JsValue::NULL)?.create_element("a")?.dyn_into::<HtmlElement>()?;
+    link.set_attribute("download", "tempo-demandes-personnelles.csv")?;
+    let url = Url::create_object_url_with_blob(&blob)?;
+    let download = link.set_attribute("href", &url).map(|_| link.click());
+    let cleanup = url.clone();
+    let later = Closure::once_into_js(move || {
+        let _ = Url::revoke_object_url(&cleanup);
+    });
+    if window.set_timeout_with_callback_and_timeout_and_arguments_0(later.unchecked_ref(), 1000).is_err() {
+        Url::revoke_object_url(&url)?;
+    }
+    download
+}
+
+fn preview_event(event: Event) -> Result {
+    let Some(input) = event.target().and_then(|e| e.dyn_into::<web_sys::HtmlInputElement>().ok()) else {
+        return Ok(());
+    };
+    let Some(form) = input.closest("form.event-editor")? else { return Ok(()) };
+    match input.name().as_str() {
+        "active" => {
+            let active = input.checked();
+            let text = if active { "Actif" } else { "Inactif" };
+            if let Some(label) = form.query_selector(".active-label")? {
+                label.set_text_content(Some(text));
+            }
+            if let Some(pill) = form.query_selector("h3 b")? {
+                pill.set_text_content(Some(text));
+                pill.class_list().toggle_with_force("active", active)?;
+            }
+        }
+        "emoji" => {
+            if let Some(glyph) = form.query_selector(".event-glyph")? {
+                glyph.set_text_content(Some(&input.value()));
+            }
+        }
+        "color" => {
+            if let Some(icon) = form.query_selector("h3 [data-color]")? {
+                icon.set_attribute("data-color", &input.value())?;
+                if let Some(rect) = icon.query_selector("rect")? {
+                    rect.set_attribute("fill", &input.value())?;
+                }
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
 pub(super) fn setup(doc: &Document) -> Result {
+    if doc.query_selector("form.event-editor")?.is_some() {
+        listen(doc, "input", preview_event)?;
+    }
+    personal_download(doc)?;
     installation(doc)?;
     allocation(doc)?;
     if let Some(board) = doc.get_element_by_id("draft-grid") {

@@ -82,7 +82,13 @@ async fn daily_catalog_permissions_selection_copy_and_disabled_teams() {
     assert_eq!(count().await.unwrap(), 1);
     assert_eq!(save(&format!("action=copy&id={}", t.org)).await.status, 303);
     assert_eq!(count().await.unwrap(), 1);
-    assert_eq!(get(&t.app, path, c).await.status, 200);
+    let editor = get(&t.app, path, c).await;
+    assert_eq!(editor.status, 200);
+    assert!(editor.body.contains(r#"class="banner-switch enabled""#));
+    assert!(editor.body.contains(r#"name="fontScale" value="110" step="5""#));
+    assert_eq!(save("action=shared&label=Les+infos&enabled=1&mode=DAILY_RANDOM&fontScale=113").await.status, 303);
+    let custom = get(&t.app, path, c).await;
+    assert!(custom.body.contains(r#"name="fontScale" value="113" step="1""#));
     assert_eq!(save(&format!("action=delete&id={message}")).await.status, 303);
     assert!(!home().await.body.contains("Bonjour du catalogue"));
 }
