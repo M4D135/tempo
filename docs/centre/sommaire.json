@@ -7,17 +7,17 @@
   {
     "slug": "guide-utilisateurs",
     "label": "Guide utilisateurs",
-    "summary": "Connexion, poser un congé, lire le calendrier, messagerie, profil, décors."
+    "summary": "Connexion, demandes d’absence, plannings, pointage, messagerie et profil."
   },
   {
     "slug": "guide-administration",
     "label": "Guide d’administration",
-    "summary": "Rôles et surcharges, équipes et cessions, modules, LED, SSO, audit."
+    "summary": "Comptes, droits, équipes, compétences, politiques d’absence, soldes et journal."
   },
   {
     "slug": "guide-developpement",
     "label": "Guide de développement",
-    "summary": "Reprendre le projet : carte du code, règles d’or, recettes, pièges."
+    "summary": "Structure du code Rust, scénarios métier, tests des interfaces et de l’aide intégrée."
   },
   {
     "slug": "architecture",

@@ -27,6 +27,13 @@ Une fiche par instance. Conserver les preuves dans l’outil d’exploitation du
 - [ ] Le relais SMTP est testé ou la désactivation des courriels est acceptée.
 - [ ] Sauvegarde, alerte en cas d’échec et restauration sur copie sont opérationnelles.
 
+## Après une mise à jour
+
+- [ ] Les identifiants des images correspondent au manifeste fourni. Les tâches et le web utilisent la même livraison.
+- [ ] Les utilisateurs existants retrouvent leurs fichiers et leur périmètre. La configuration initiale reste fermée.
+- [ ] Les dates et les noms restent lisibles sur mobile et sur ordinateur. Une sélection de demi-journées reste correcte après défilement.
+- [ ] Le retour applicatif a été répété sur une copie avec le schéma cible. La version précédente et son point de reprise sont conservés.
+
 ## Décision de mise en service
 
 Consigner le responsable, la date d’ouverture, le traitement des écarts et la procédure de repli. Après la première journée puis après la première échéance mensuelle, vérifier les traitements restants dans `site/recette.sql`. Une tâche mensuelle n’a pas d’historique avant son premier passage.

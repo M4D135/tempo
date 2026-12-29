@@ -4,15 +4,21 @@ Contrôles en lecture, gestion des tâches, sauvegardes et traitement des incide
 
 ## Reconnaître le contexte
 
-Identifier le site, la révision et l’environnement avant toute opération. Sur le VPS, le binaire sous `current/prod` correspond à la version active. Les commandes `vps` contrôlent le compte et les chemins autorisés. Pour une instance Linux autonome, utiliser la famille `linux instance` et son répertoire d’état privé.
+Sur le [VPS partagé](deployment.md), DEV, STAGING et PROD exécutent une même version. Le lien unique `current` pointe sur la livraison active. Relever `current/source-commit` et vérifier la concordance avec `repo-jobs` via `./current/prod/tempo vps assert-active-source` depuis le répertoire d’exploitation. Chaque environnement conserve ses données et ses paramètres.
+
+Une installation par [lanceur Linux](deployment/linux/INSTALLATION.md) utilise les commandes `linux instance` et son propre répertoire d’état. Pour les [services séparés](../deploy/services/README.md), repérer les volumes, la base et l’ordonnanceur de l’instance concernée.
 
 ## Changer de version
 
-Suivre le guide de déploiement. Vérifier le schéma, les migrations, l’espace disque, la sauvegarde restaurée et les identifiants de livraison. Installer et vérifier les environnements de validation avant la production. Conserver les preuves d’activation.
+Sur le VPS, la livraison standard publie `main` et met à jour les trois environnements. Vérifier les autorisations, l’espace, le schéma et la compatibilité avec la version de repli. Conserver un point de reprise **avant toute migration**. La sauvegarde interne de l’installation arrive après les migrations DEV et STAGING.
+
+Après la bascule, comparer le code source actif, la copie des tâches et les unités. Vérifier les bases, les réponses de santé et les minuteurs séparément. Une publication Git peut avoir réussi alors que le site sert encore la version précédente. Une erreur de synchronisation des tâches peut aussi survenir après le redémarrage du web.
 
 ## Sauvegardes
 
-Contrôler l’âge, la complétude, les empreintes et les droits des archives. Tester la restauration dans une copie avec `tempo vps restore-test`. Une sauvegarde de la base seule ne remplace pas les téléversements. Le transfert hors site par `tempo vps backup-offsite` a besoin d’une destination et d’une configuration explicites.
+Contrôler l’âge, les empreintes, les accès et la présence des dumps et des téléversements. Pour le VPS, `tempo vps backup` crée un jeu pour les trois environnements. `tempo vps restore-test` vérifie les trois archives de téléversements et restaure le dump PROD dans une base temporaire. Tester séparément les dumps DEV et STAGING si leur restauration doit être démontrée. L’option `--migrate` applique à la copie les migrations du binaire exécuté.
+
+Conserver une copie indépendante du serveur. Le transfert hors site par `tempo vps backup-offsite` a besoin d’une destination et d’une configuration explicites.
 
 ## Tâches
 
@@ -21,6 +27,22 @@ Les calendriers et noms d’opération sont dans `rust/jobs.rs`. Contrôler les 
 ## Diagnostic
 
 Comparer l’environnement attendu avec la réponse de `/api/ready`, puis contrôler `/api/health` qui interroge PostgreSQL. Relever le statut et l’identifiant de requête. Vérifier l’espace du volume, l’état de l’unité, le journal de migrations et le dernier passage des tâches. Ne pas copier de données personnelles dans un rapport.
+
+### Vérifier la rétention
+
+Dans **Rétention RGPD**, rapprocher la **Prévisualisation de la purge** des **Dates limites de suppression**. Vérifier le fuseau affiché et la date civile des jours de travail. **Dernières purges** reprend jusqu’à cinq opérations enregistrées pour l’organisation. Comparer les volumes au journal de la tâche. La consultation et la simulation ne suppriment rien. Toute suppression réelle requiert une décision distincte.
+
+### Recette après mise à jour
+
+Sur des données fictives, dans une instance isolée et sans courrier sortant, effectuer les contrôles suivants.
+
+| Parcours | Résultat attendu |
+| --- | --- |
+| Planning et frise compacte sur téléphone et ordinateur | Les noms longs restent lisibles. Les demi-journées suivent la hauteur des rangées. Au mois, le premier jour entier reste à côté des noms au retour à aujourd’hui. Sur l’année, les semaines restent accessibles. |
+| Carte de chaleur | Le jour ouvert correspond à la case sélectionnée, y compris au clavier. |
+| Demande de compte | Annuler le refus puis le rouvrir affiche une note interne vide. La note d’approbation est conservée. La demande reste en attente. |
+| Catalogue des événements familiaux | Ouvrir puis annuler la confirmation conserve les types et les politiques. |
+| Correction de pointage | La comparaison avant transmission ne crée aucune demande. L’historique d’origine reste disponible après une correction approuvée. |
 
 ## Incident
 

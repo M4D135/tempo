@@ -40,6 +40,19 @@ compte sensible. Chaque changement est journalisé (audit) et effectif à la
 requête suivante. Le compte fondateur (plateforme) ignore les surcharges :
 il contourne déjà toute l'ACL.
 
+### Traiter une demande de compte
+
+Dans **Demandes de compte**, vérifiez le nom et l’adresse du demandeur. Pour
+accepter, choisissez une équipe ou laissez le rattachement pour plus tard.
+Utilisez **Approuver et créer le compte**.
+
+Pour refuser, ouvrez **Refuser** et vérifiez la personne concernée. La note
+interne est facultative et indépendante de la note d’approbation. **Annuler**
+referme la boîte de dialogue sans décision. Si les commandes interactives
+sont indisponibles, développez **Refuser** pour voir le formulaire. Seul
+**Confirmer le refus** enregistre ce choix. En cas de doute, consultez
+**Décisions récentes** avant de réessayer.
+
 ### Cycle de vie des comptes
 
 Création (mot de passe provisoire transmis à part), édition, désactivation
@@ -150,7 +163,9 @@ portée. Le bandeau commun utilise uniquement des messages communs.
 - **Laboratoire** (Administration → Ambiances) : prévisualisez chaque
   ambiance, la carte anniversaire et le bandeau LED avec tous ses réglages.
 
-## 7. Jours fériés et vacances scolaires
+## 7. Calendriers et règles d’absence
+
+### Jours fériés et vacances scolaires
 
 - **Jours fériés** : calendriers par site, générateur officiel français
   embarqué (métropole, Alsace-Moselle, outre-mer), ajout manuel protégé.
@@ -163,6 +178,40 @@ portée. Le bandeau commun utilise uniquement des messages communs.
   Les jours
   apparaissent teintés dans les calendriers avec légende — purement
   informatifs : rien n'est décompté ni bloqué.
+
+### Régler les types d’absence et les politiques
+
+Dans **Types d’absence & politiques**, sélectionnez un type pour afficher
+sa fiche. L’enregistrement nécessite les droits de modification des types et
+des politiques. Un nouveau type reçoit une politique par défaut. Sélectionnez
+ensuite ce type pour ajuster ses règles.
+
+- **Suivi de solde** détermine si les absences débitent un compte.
+  Vérifiez séparément **Solde requis pour soumettre** et **Réserver dès la soumission**.
+- **Compter comme pause planifiée** est réservé aux repos publics. Gardez cette
+  option désactivée pour une maladie, une formation ou un événement familial.
+- Pour le **Plafond de report à la clôture**, laissez le champ vide pour
+  reporter tout le reliquat. Indiquez zéro pour le faire expirer. Si vous
+  autorisez un solde négatif, renseignez le découvert maximal en jours.
+- Validez par **Enregistrer le type et sa politique**.
+
+**Charger le catalogue légal (événements familiaux)** ouvre une confirmation.
+Vérifiez les durées, puis choisissez **Annuler** pour revenir sans changement
+ou **Oui, charger** pour lancer le chargement. Les types absents sont créés
+masqués et sans suivi de solde. Pour un code existant, le chargement peut
+relever une durée maximale consécutive inférieure à celle du catalogue dans
+une politique active. Une nouvelle exécution conserve les codes existants.
+Le journal d’audit récapitule les créations et les relèvements.
+
+### Consigner l’ordre des départs
+
+Définissez le régime dans **Règles de congés applicables**. Dans **Ordre des
+départs**, ouvrez un brouillon, enregistrez l’ordre décidé par l’organisation
+et vérifiez les demandes avant de publier. Après avoir informé chaque
+personne, utilisez **Consigner l’information** pour enregistrer la date réelle.
+Tempo ne classe personne, n’envoie aucun avis et ne conserve aucune preuve
+de réception. Pour corriger une décision publiée, archivez-la puis créez une
+nouvelle décision.
 
 ## 8. Soldes, clôture, exports
 
@@ -177,39 +226,41 @@ portée. Le bandeau commun utilise uniquement des messages communs.
 - **Exports** : CSV (demandes, soldes, audit) et ICS — journalisés.
 - **Projections** : simulation des soldes au fil de l'acquisition.
 
-## 9. Connexion SSO (OIDC)
+Le premier jour de l’exercice doit être choisi avant de créer les comptes.
+Une clôture ou un compte existant bloque le changement. Pour une période à
+cheval sur deux exercices, vérifiez les deux comptes et les dates de l’export.
+Le [guide de maintenance](maintenance.md) détaille un contrôle au 1er avril.
 
-Variables d'environnement (fichier `env` du service) :
+## 9. Connexion SSO avec OIDC
 
-```
-OIDC_ISSUER_URL=https://login.microsoftonline.com/VOTRE-TENANT/v2.0
-OIDC_CLIENT_ID=…
-OIDC_CLIENT_SECRET=…
-OIDC_SCOPES="openid email profile"   # optionnel
-```
+Dans **Connexion SSO**, vérifiez l’émetteur, l’identifiant du client, la
+présence du secret et les portées demandées, dont `openid`. Déclarez chez le
+fournisseur l’adresse de retour exacte indiquée par Tempo. Préparez d’abord
+les comptes de l’organisation avec les adresses utilisées par le fournisseur.
 
-- Sans ces variables : rien n'est exposé, connexion 100 % locale.
-- Avec : bouton SSO sur la page de connexion. Flux code d'autorisation +
-  PKCE S256, jeton ID vérifié (signature JWKS, émetteur, audience,
-  expiration, nonce anti-rejeu).
-- L'appariement se fait par **adresse email** (unique par compte) ; l'email
-  doit être vérifié côté fournisseur lorsque le fournisseur publie ce statut.
-- Créez d'abord les comptes Tempo avec les emails du fournisseur — le SSO
-  facilite la connexion, il ne provisionne pas.
+Une configuration active et valide de l’organisation est prioritaire. Si
+plusieurs organisations activent le SSO sur la même instance, le fournisseur
+ne peut pas être choisi automatiquement. Le repli sur la configuration
+d’environnement exige une seule organisation. Ne consignez jamais les secrets
+ou les jetons dans un compte rendu.
 
-## 10. Journal d'audit
+## 10. Journal d’audit et conservation
 
-Toute action significative y passe : connexions (locales et SSO), décisions,
-écritures de grand livre, changements de rôles, surcharges individuelles,
-prises et cessions d'équipe, bascules de modules, générations de vacances
-scolaires… Filtrable par action, acteur, objet, période.
+Recherchez les décisions, écritures de solde et changements de droits dans le
+journal. Vérifiez l’organisation, la période et l’acteur avant de conclure
+qu’une opération manque. Ne recopiez pas les motifs privés.
 
-## 11. Bonnes pratiques
+Dans **Rétention RGPD**, examinez **Prévisualisation de la purge** puis
+**Dates limites de suppression**. Lisez les heures dans le fuseau affiché.
+Les jours de travail disposent de leur propre date limite. La consultation
+ne supprime rien. **Dernières purges** reprend jusqu’à cinq opérations de
+l’organisation lorsqu’un historique existe. Une suppression définitive
+nécessite une confirmation séparée. Consultez le [guide de maintenance](maintenance.md).
 
-- Un refus individuel plutôt qu'un rôle bananié « juste pour un cas ».
-- Une équipe = un responsable clair ; passez par les cessions, pas par les
-  changements silencieux en base.
-- Coupez ce que vous n'utilisez pas (messagerie, messages du jour) : le
-  fail-closed est la philosophie maison.
-- Après chaque évolution de rôles : testez avec un vrai compte de chaque
-  profil — la matrice se lit, l'écran se vérifie.
+## 11. Vérifier une configuration
+
+Après modification, contrôlez sur une instance isolée et des comptes fictifs
+ce qui est permis et ce qui doit rester refusé. Vérifiez les permissions
+individuelles, l’équipe, ses dates de rattachement et les modules actifs.
+Après une décision, relisez la fiche et le journal avant toute nouvelle
+tentative.

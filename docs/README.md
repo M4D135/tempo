@@ -3,17 +3,25 @@
 La documentation affichée dans **Administration → Documentation** provient des
 blocs typés de `docs/centre/`, chargés par `rust/web/help.rs` et rendus
 par les vues Maud de ce module. Les fichiers Markdown de ce dossier restent
-des ressources pour les mainteneurs et des archives ; ils ne sont ni lus comme
-source du centre de documentation ni copiés sous `public/`, dont chaque fichier
-est servi sans connexion (un test refuse tout Markdown à cet endroit).
+des guides autonomes et des archives. Le serveur lit les documents intégrés
+depuis le binaire. Les captures de l’aide passent par la même vérification
+d’accès que les guides. Garder les fichiers Markdown hors de `public/`.
+
+## Choisir son guide
+
+- [Guide utilisateur](guide-utilisateurs.md) pour poser une demande, lire les demi-journées, corriger un pointage et envoyer un message.
+- [Guide d’administration](guide-administration.md) pour traiter les demandes de compte, régler les types d’absence et préparer les décisions.
+- [Pointage](pointage.md) et [compétences datées](releve-et-competences.md) pour les cas métier détaillés.
+- [Maintenance](maintenance.md) pour la vérification d’une mise à jour et les exercices de reprise.
+- [VPS partagé](deployment.md), [lanceur Linux](deployment/linux/INSTALLATION.md) et [services séparés](../deploy/services/README.md) pour installer ou mettre à jour le site.
 
 ## Documentation intégrée
 
 | Source dans `docs/centre/` | Contenu |
 |---|---|
 | `readme.json` | Présentation et organisation de la documentation. |
-| `guide-utilisateurs.json` | Connexion, brouillons, suggestions de dates et relais, calendrier, notifications. |
-| `guide-administration.json` | Rôles, équipes, pilotage à quatorze jours, suivi des emails, modules, SSO et audit. |
+| `guide-utilisateurs.json` | Connexion, demandes, calendrier, pointage, messagerie et profil. |
+| `guide-administration.json` | Comptes, droits, équipes, compétences, politiques, soldes et audit. |
 | `guide-developpement.json` | Carte du code, règles et recettes de développement. |
 | `architecture.json` | Couches, moteur métier, grand livre, ACL et isolation. |
 | `business-rules.json` | Calculs, demi-journées, fériés, couverture et confidentialité. |
@@ -46,6 +54,7 @@ les sources et les fichiers réellement déployés avant une opération.
 2. Pour une procédure d’exploitation détaillée, mettre à jour le guide mainteneur
    correspondant et les paragraphes intégrés qui en résument le comportement.
 3. Garder les captures dans `public/screenshots/`, avec un bloc image légendé.
-4. Vérifier les tests existants de documentation et le rendu de la page. Une
-   modification des sources typées est intégrée au prochain build ; aucune copie
-   n’est nécessaire, et aucun Markdown ne doit être placé sous `public/`.
+4. Vérifier la concordance du titre, du résumé et de l’identifiant avec
+   `sommaire.json`. Conserver les identifiants de section pour les liens existants.
+5. Recompiler et contrôler le rendu des documents et les refus d’accès selon
+   le [guide de développement](guide-developpement.md).

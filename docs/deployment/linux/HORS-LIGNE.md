@@ -12,7 +12,7 @@ tempo linux offline installer PAQUET HORS_LIGNE SORTIE_LANCEUR
 tempo linux offline inspect LANCEUR --verify
 ```
 
-Utiliser le répertoire de données produit par la construction pour `HORS_LIGNE`. L’inspection vérifie l’archive et le contenu avant toute extraction. Les contrôles portent sur l’architecture, l’identité et les couches des images applicative, PostgreSQL et Caddy, les archives du moteur Docker et les sommes de contrôle. Pour une extraction de contrôle, choisir un dossier neuf avec `--extract-to DOSSIER`.
+Utiliser le répertoire de données produit par la construction pour `HORS_LIGNE`. L’inspection vérifie l’archive et le contenu avant toute extraction. Les contrôles portent sur l’architecture, l’identité et les couches des images applicative, PostgreSQL et Caddy, les archives du moteur Docker et les sommes de contrôle. Pour une extraction de contrôle, choisir un chemin absolu vers un dossier inexistant avec `--extract-to DOSSIER`.
 
 L’option de fabrication `tempo linux offline media LANCEUR FICHE_PDF GUIDE_PDF SORTIE` nécessite les deux documents et l’outil xorriso pour le support ISO. Conserver les sommes de contrôle séparément. Vérifier le support sur un hôte isolé de même architecture avant sa remise.
 
@@ -21,6 +21,22 @@ L’option de fabrication `tempo linux offline media LANCEUR FICHE_PDF GUIDE_PDF
 Vérifier la provenance et la somme du support avant d’exécuter le lanceur. Examiner `--bundle-info`, `--verify-bundle` et le plan d’installation. L’assistant peut réutiliser un moteur Docker local compatible. Le mode hors ligne doit refuser les composants absents ou altérés. Ne pas compenser un paquet incomplet par une ouverture réseau improvisée.
 
 Suivre la [procédure d’installation](INSTALLATION.md) pour le premier compte, l’accès depuis les postes, la vérification des certificats et des identités, puis les sauvegardes et minuteurs. Le serveur n’a pas besoin d’Internet pour les fonctions locales. Les services tiers configurés par l’exploitant exigent leurs propres accès et restent à qualifier séparément.
+
+## Mettre à jour sans connexion
+
+Vérifier le nouveau lanceur autonome et sa somme avant exécution. Préserver le paquet actif, les images locales, les clés et une sauvegarde testée. Redéfinir `LANCEUR` avec le chemin absolu du fichier vérifié, `ETAT` avec celui de l’instance active et `RACINE` avec une destination neuve. Le lanceur hors ligne est un exécutable Linux.
+
+```sh
+RACINE="$PWD/inspection-hors-ligne"
+"$LANCEUR" --verify-bundle
+"$LANCEUR" --extract-to "$RACINE"
+N="$RACINE/tempo/tempo"
+"$N" linux offline verify "$RACINE/tempo" "$RACINE/offline"
+sudo "$N" linux instance update --state-dir "$ETAT" \
+  --package "$RACINE/tempo" --offline-dir "$RACINE/offline" --plan
+```
+
+Le dossier `tempo/` contient le paquet et sa documentation sous `docs/deployment/linux/`. Le dossier `offline/` fournit les images et les composants locaux. Vérifier le plan de migration et le retour possible avant de reprendre la commande de mise à jour sans `--plan`, dans la fenêtre autorisée. Garder les deux dossiers associés à la même livraison. Suivre ensuite les contrôles et les règles de retour de la [procédure d’exploitation](INSTALLATION.md).
 
 ## Contrôles à réaliser sur la cible
 

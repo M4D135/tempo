@@ -2,7 +2,7 @@
   "slug": "guide-administration",
   "label": "Guide d’administration",
   "audience": "Administrateurs, managers",
-  "summary": "Rôles et surcharges, équipes et cessions, modules, LED, SSO, audit.",
+  "summary": "Comptes, droits, équipes, compétences, politiques d’absence, soldes et journal.",
   "sections": [
     {
       "id": "configuration-equipe",
@@ -39,6 +39,10 @@
         {
           "kind": "p",
           "text": "**Administration → Compétences** permet de définir des périodes de validité par personne, avec historique des modifications et visibilité des échéances. Une compétence historique sans période reste sans limite. Le planning, la couverture et les suggestions vérifient la validité pendant le service, y compris pour une nuit qui passe au jour suivant."
+        },
+        {
+          "kind": "p",
+          "text": "Dans **Validité et renouvellements**, le filtre **À renouveler dans les 30 jours** inclut les échéances du jour. **Sans validité aujourd’hui** repère les qualifications hors période. Décochez **Qualification sans limite de date** pour dater une qualification illimitée. **Ajouter un renouvellement** propose le lendemain de la dernière fin. Les deux dates sont incluses. Décalez le début si la validité a été interrompue, puis contrôlez **Historique des dates**."
         },
         {
           "kind": "p",
@@ -244,7 +248,7 @@
       "blocks": [
         {
           "kind": "p",
-          "text": "Administration → Types & politiques. Chaque type se crée avec un code court unique, un libellé, une couleur, une confidentialité, et vit avec une **politique** que vous éditez champ par champ :"
+          "text": "Dans **Types d’absence & politiques**, choisissez un type pour afficher sa fiche. Il faut les droits de modification des types et des politiques pour enregistrer. Un nouveau type reçoit une politique par défaut. Sélectionnez-le ensuite pour l’affiner."
         },
         {
           "kind": "list",
@@ -256,10 +260,16 @@
           ]
         },
         {
-          "kind": "callout",
-          "tone": "info",
-          "title": "Politiques datées",
-          "text": "Les politiques portent une validité (depuis / jusqu’à) : la plus récente applicable à une date fait foi, et les demandes matérielisées conservent le workflow réellement appliqué même si la configuration change ensuite."
+          "kind": "p",
+          "text": "Le **Plafond de report à la clôture** accepte une valeur en jours. Un champ vide permet de reporter tout le reliquat. La valeur zéro le fait expirer. En cas de découvert autorisé, vérifiez le plafond négatif. Terminez par **Enregistrer le type et sa politique**."
+        },
+        {
+          "kind": "p",
+          "text": "Pour les congés familiaux, dépliez le catalogue afin de vérifier les durées. **Charger le catalogue légal (événements familiaux)** ouvre une confirmation. **Annuler** la referme sans modification. Seul **Oui, charger** lance le chargement."
+        },
+        {
+          "kind": "p",
+          "text": "Le catalogue crée les types absents, masqués et sans suivi de solde. Pour un code existant, il peut relever la durée maximale consécutive d’une politique active inférieure au minimum du catalogue. Le chargement ne crée pas de doublon. Le journal récapitule les créations et relèvements."
         }
       ]
     },
@@ -326,6 +336,10 @@
             "**Appliquer à toutes les équipes** : depuis un bandeau d’équipe, copie en un clic la configuration d’un bandeau (activation, titre, registre, filtres, apparence LED) sur toutes les équipes actives — le mode et le message manuel ne suivent que si le message choisi est commun à l’organisation. Réservé à la gestion de tous les messages du jour, avec confirmation et journalisation.",
             "**Apparence LED** (par équipe) : couleur de fond et de texte (le rendu vérifie le contraste réel et retombe sur l’encre calculée si la paire est illisible), police (application, serif, monospace, arrondie), corps de soixante-dix à cent soixante pour cent, hauteur compacte / normale / haute. **Prévisualisation en direct** sous les réglages."
           ]
+        },
+        {
+          "kind": "p",
+          "text": "Dans **Filtres du tirage**, plusieurs choix d’un même critère élargissent la sélection. Un autre critère la restreint. **Une idée au hasard** passe au **Choix manuel**. Relisez le texte puis enregistrez pour conserver le choix. Le catalogue inclut aussi les messages inactifs."
         }
       ]
     },
@@ -389,6 +403,14 @@
             "**Période CP & acquisitions** : mois/jour de début de la période (une période en cours d’année s’étend sur l’année suivante), fenêtre d’alerte « sans congé », et taux d’acquisition mensuel par politique (zéro = pas d’acquisition).",
             "**Projections** : simulation des soldes fin de période avec acquisitions futures, jours à perdre au-delà du plafond de report, alerte inactivité — pour vous, vos équipes ou l’organisation selon les droits."
           ]
+        },
+        {
+          "kind": "p",
+          "text": "Fixez le premier jour de l’exercice avant d’ouvrir les comptes de congés. Un compte ou une clôture existante bloque le changement. Si l’exercice commence le 1er avril, le 31 mars 2027 après-midi relève de 2026 et le 1er avril 2027 matin de 2027. Une seule demande peut donc concerner deux comptes."
+        },
+        {
+          "kind": "p",
+          "text": "Pour **Ordre des départs**, définissez d’abord le régime dans **Règles de congés applicables**. Créez un brouillon, enregistrez l’ordre décidé par votre organisation puis publiez-le. Après avoir informé chaque personne, utilisez **Consigner l’information** pour enregistrer la date réelle. Tempo ne classe personne, n’envoie aucun avis et ne conserve aucune preuve de réception."
         }
       ]
     },
@@ -403,17 +425,15 @@
         {
           "kind": "list",
           "items": [
-            "Sans configuration : rien n’est exposé, connexion cent pour cent locale.",
+            "En l’absence de fournisseur SSO actif, utilisez le moyen de connexion prévu par votre organisation.",
             "Avec : bouton SSO sur la page de connexion. Flux code d’autorisation + PKCE, jeton ID vérifié (signature JWKS, émetteur, audience, expiration, nonce anti-rejeu).",
             "L’appariement se fait par **adresse email** (unique par compte) ; l’email doit être vérifié côté fournisseur lorsque le fournisseur publie ce statut.",
             "Créez d’abord les comptes avec les emails du fournisseur — le SSO facilite la connexion, il ne provisionne pas."
           ]
         },
         {
-          "kind": "callout",
-          "tone": "info",
-          "title": "Secours",
-          "text": "La base prime sur l’environnement ; le mot de passe local reste toujours disponible, y compris pour débloquer une mauvaise configuration SSO."
+          "kind": "p",
+          "text": "Une configuration active et valide de l’organisation est prioritaire. Si plusieurs organisations ont activé le SSO sur la même instance, le fournisseur ne peut pas être choisi automatiquement. Le repli sur la configuration d’environnement exige une seule organisation."
         }
       ]
     },
@@ -423,7 +443,15 @@
       "blocks": [
         {
           "kind": "p",
-          "text": "Un formulaire public permet de demander un compte (avec code d’espace de l’organisation). Chaque demande se traite dans Administration → Demandes de compte : refus avec note, ou approbation avec choix de l’équipe — le compte est créé avec le profil Collaborateur, rattaché au responsable de l’équipe, mot de passe provisoire affiché une fois. La réponse publique est identique que l’email existe ou non (anti-énumération), et chaque décision est journalisée."
+          "text": "Dans **Demandes de compte**, vérifiez la personne et la demande avant de décider. Pour accepter, choisissez une équipe ou laissez le rattachement pour plus tard, puis utilisez **Approuver et créer le compte**."
+        },
+        {
+          "kind": "p",
+          "text": "**Refuser** ouvre une confirmation. Vérifiez la personne et ajoutez éventuellement une note interne. **Annuler** ferme la boîte de dialogue sans décision. Seul **Confirmer le refus** enregistre le refus. Si les commandes interactives sont indisponibles, développez **Refuser** pour accéder au formulaire de confirmation."
+        },
+        {
+          "kind": "p",
+          "text": "La note du refus est indépendante de la note d’approbation. Vérifiez les **Décisions récentes** si vous ignorez si la décision a été prise."
         }
       ]
     },
@@ -438,6 +466,10 @@
         {
           "kind": "p",
           "text": "**Journal d’audit** : toute action significative — connexions locales et SSO, décisions, écritures de grand livre, gestion des comptes et des rôles, surcharges, cessions d’équipe, modules, fériés, exports… — filtrable par famille (demandes, soldes, utilisateurs, comptes, configuration, connexions), paginé, exportable. Sans données sensibles, sans adresse IP brute."
+        },
+        {
+          "kind": "p",
+          "text": "Sous **Rétention RGPD**, contrôlez la **Prévisualisation de la purge** et les **Dates limites de suppression** dans le fuseau indiqué. La consultation ne supprime rien. **Dernières purges** reprend jusqu’à cinq opérations enregistrées pour cette organisation. La suppression définitive demande une confirmation distincte."
         }
       ]
     },
@@ -448,11 +480,9 @@
         {
           "kind": "list",
           "items": [
-            "Un refus individuel plutôt qu’un rôle ad hoc « juste pour un cas ».",
-            "Une équipe = un responsable clair ; passez par les cessions, jamais par les changements silencieux en base.",
-            "Coupez ce que vous n’utilisez pas (messagerie, messages du jour) : le fail-closed est la philosophie maison.",
-            "Après chaque évolution de rôles : testez avec un vrai compte de chaque profil — la matrice se lit, l’écran se vérifie.",
-            "Préparez vos clôtures avec le dry-run, et vérifiez après coup l’état des comptes verrouillés."
+            "Attribuez uniquement les permissions nécessaires. Vérifiez chaque profil sur un compte fictif dans un environnement isolé.",
+            "Utilisez les cessions pour transférer une équipe et vérifiez les responsabilités de continuité.",
+            "Avant une opération irréversible, contrôlez son périmètre et conservez une preuve de reprise."
           ]
         }
       ]

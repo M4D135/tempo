@@ -42,9 +42,13 @@ signée** de transactions immuables — rien n'est jamais écrasé :
 | ADJUSTMENT | ± | ajustement manuel d'un administrateur (justification obligatoire), ou crédit décidé d'un dossier de report maladie ou de fractionnement (une seule écriture par dossier) |
 | EXPIRATION | − | péremption de droits |
 
-Cycle nominal : réservation −N à la soumission → à l'approbation, libération +N puis
-consommation −N. Une demande à cheval sur deux années réserve/consomme dans les deux
-comptes concernés, au prorata des jours réellement décomptés de chaque année.
+Avec réservation à la soumission, le compte enregistre −N à cette étape.
+L’approbation libère +N puis consomme −N. Une demande à cheval sur deux
+exercices répartit les journées réellement décomptées entre les deux comptes.
+Pour un exercice au 1er avril, le 31 mars 2027 après-midi relève de 2026 et
+le 1er avril 2027 matin de 2027. Si ces deux demi-journées sont travaillées,
+chaque compte consomme 0,5 jour. L’historique civil 2027 présente une seule
+demande. L’annulation approuvée restitue les deux parts.
 
 ## Règles à décision humaine
 

@@ -70,6 +70,8 @@ Les durées utilisent les millisecondes écoulées, y compris aux changements d�
 
 **Proposer une correction justifiée** décrit l’intégralité d’une journée, avec justification, via des lignes date/heure et types lisibles. Le fuseau de la journée est explicite ; une heure locale inexistante ou ambiguë est refusée. Une proposition vide signifie zéro réalisé. Bornes techniques : 64 événements corrigés, 36 heures de plage et 512 événements calculés par jour. Ces limites ne sont pas des règles de durée du travail.
 
+Dans **Avant / Après**, comparer le travail, les pauses et la durée entre 22 h et 6 h. Quand un service franchit minuit, dater la sortie du jour où elle a eu lieu. Au retour à l’heure d’hiver, conserver la ligne d’origine pour un instant ambigu déjà enregistré. Le contrôle de la proposition ne crée aucune demande. Saisir une justification puis choisir **Transmettre au responsable**. Si les sources changent, recharger la journée et comparer les nouvelles valeurs avant de recommencer.
+
 Les événements bruts ne sont jamais modifiés par les services. Une correction approuvée remplace les événements concernés dans le calcul ; les nouveaux pointages restent visibles. Une autre personne habilitée approuve ou refuse la proposition, sans auto-approbation. Une correction qui chevauche une autre présence est refusée.
 
 Une empreinte couvre événements bruts, dernière correction approuvée, règle et prévu. Une nouvelle source empêche l’approbation d’une proposition dépassée et rend caduque la validation de journée. L’ancienne proposition peut être refusée après relecture, puis renouvelée. Les traces d’origine restent consultables.
@@ -84,7 +86,9 @@ Les actions sont auditées sans justification privée ni secret dans l’audit. 
 
 ## Bilan de la semaine ou du mois
 
-**Bilan des heures** ouvre une synthèse individuelle ou de l’équipe autorisée.
+Dans **Bilan par semaine ou par mois**, choisir la période puis une date.
+Développer la ligne d’une personne et ouvrir le jour concerné pour lire la
+chronologie. La vue d’équipe requiert les droits sur le périmètre sélectionné.
 Le prévu connu, le temps enregistré, les pauses, les écarts et la validation
 restent distincts. Une journée sans prévu connu n’est pas un prévu à zéro ;
 une session ouverte reste provisoire. Le détail d’une personne renvoie à ses

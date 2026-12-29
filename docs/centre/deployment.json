@@ -10,7 +10,7 @@
       "blocks": [
         {
           "kind": "p",
-          "text": "Le compte Linux d’exploitation utilise le répertoire `/home/ddd/apps/tempo`. Les dépôts de construction et de tâches y sont séparés. Les versions applicatives sont immuables. Les liens sous `current` désignent la version active de chaque environnement. Les unités utilisateur systemd lancent le binaire de cet environnement avec `serve`. Les données et paramètres privés restent hors du dépôt."
+          "text": "Sur le VPS partagé, le lien unique `current` pointe sur une livraison sous `releases`. DEV, STAGING et PROD exécutent la même version. Chaque environnement garde sa base, ses comptes, ses sessions et ses téléversements. Les copies de construction et de tâches sont séparées. Pour le lanceur Linux ou les services séparés, suivez le guide fourni avec le paquet correspondant."
         }
       ]
     },
@@ -39,12 +39,18 @@
       "title": "Préparer et installer une version",
       "blocks": [
         {
-          "kind": "p",
-          "text": "Vérifier le commit source, les migrations additives, la place libre, les limites de ressources et la capacité de restauration. Le déploiement depuis le Mac est une opération de publication explicite. La commande `tempo vps deploy-from-mac` travaille sur une branche principale propre et pousse son contenu. Ne jamais l’utiliser pour une simple vérification."
+          "kind": "list",
+          "items": [
+            "Avant toute migration, contrôler la révision de repli, l’espace, les limites de ressources et la compatibilité des schémas. Obtenir et vérifier un point de reprise indépendant du déploiement.",
+            "Sur le Mac, la commande `tempo vps deploy-from-mac` publie d’abord la branche `main` propre. Confirmer l’autorisation de cette publication et de la mise à jour des trois environnements. Un échec ultérieur peut laisser Git en avance sur la version active.",
+            "Le déploiement appelle `tempo vps install` sur le serveur. Il vérifie les sources, construit et teste la version, valide le proxy puis migre DEV et STAGING avant sa sauvegarde interne.",
+            "Après restauration et essai des migrations sur une copie de PROD, il migre PROD, contrôle son état et bascule `current`. Il redémarre DEV, STAGING puis PROD. Vérifier la santé, le routage, la révision des tâches et le calendrier sur mobile et ordinateur."
+          ],
+          "ordered": true
         },
         {
           "kind": "p",
-          "text": "Sur le serveur, `tempo vps install` contrôle les sources, compile, vérifie les tests et la restauration puis active dans l’ordre DEV, STAGING et PROD. Les options `--provision-only` et `--initialize-prod` sont réservées au provisionnement et à la toute première installation. Ne jamais initialiser une production utilisée."
+          "text": "Ne relancez pas manuellement l’installation après une livraison achevée. Les options `--provision-only` et `--initialize-prod` sont réservées à la préparation de l’hôte et à la toute première installation sur une production vide."
         }
       ]
     },
@@ -54,7 +60,7 @@
       "blocks": [
         {
           "kind": "p",
-          "text": "La commande `tempo vps backup` produit un jeu vérifiable pour les trois environnements. `tempo vps restore-test` contrôle la restauration sur une copie. `--migrate` éprouve aussi les migrations de la version cible sur cette copie. L’option `--expect-empty` est réservée au contrôle d’une installation vierge."
+          "text": "Avant la publication, `tempo vps backup` crée un jeu pour les trois environnements. Vérifiez dumps, téléversements et empreintes. `tempo vps restore-test` contrôle les trois archives de téléversements et restaure le dump PROD dans une base temporaire. Il faut tester séparément la restauration SQL de DEV et STAGING. L’option `--migrate` applique à la copie les migrations du binaire exécuté. Réservez `--expect-empty` à une installation vierge."
         }
       ]
     },
@@ -64,7 +70,7 @@
       "blocks": [
         {
           "kind": "p",
-          "text": "Conserver la dernière version validée, la preuve du schéma et les sauvegardes. Une erreur pendant l’activation déclenche la remise en place des liens et unités concernés. La compatibilité du binaire précédent avec le schéma actif doit être établie avant tout retour applicatif. Une restauration de données est une opération distincte, à préparer et autoriser séparément."
+          "text": "Si l’activation échoue, vérifiez les liens, fichiers et unités des trois environnements après la tentative de rétablissement automatique. Une erreur de synchronisation des tâches peut survenir alors que le web est déjà à jour. Le retour applicatif conserve la publication Git et les migrations SQL. Si le schéma est incompatible, maintenez les écritures suspendues et faites autoriser une restauration coordonnée des bases, fichiers et clés. Évaluez les données intervenues depuis la sauvegarde."
         }
       ]
     },
@@ -85,6 +91,10 @@
         {
           "kind": "p",
           "text": "Conserver les tâches métier en production uniquement. `tempo vps assert-active-source` contrôle la révision active, `tempo vps sync-jobs-checkout` réaligne la copie des tâches sous verrou. Les services de sauvegarde sont distincts des tâches métier. Les unités et minuteurs de référence sont dans `deploy/vps/`."
+        },
+        {
+          "kind": "p",
+          "text": "Comparez `current/source-commit` à la révision de `repo-jobs`. Sur chaque environnement, vérifiez le statut HTTP 200 et le champ `environment` de `/api/health`. En recette, utilisez des données fictives pour contrôler la lisibilité et la navigation du calendrier."
         }
       ]
     },

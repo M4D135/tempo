@@ -33,9 +33,17 @@ fn git(args: &[&str]) -> Result<Vec<u8>> {
 fn line(args: &[&str]) -> Result<String> {
     Ok(String::from_utf8(git(args)?).map_err(|_| GIT)?.trim().to_owned())
 }
+const LINUX_GUIDES: &[&str] = &[
+    "docs/deployment/linux/README.md",
+    "docs/deployment/linux/INSTALLATION.md",
+    "docs/deployment/linux/HORS-LIGNE.md",
+    "docs/deployment/linux/Tempo-guide-de-deploiement.pdf",
+];
+
 pub(super) fn allowed(key: &str) -> bool {
     release::safe_name(key)
         && (source::included(key)
+            || LINUX_GUIDES.contains(&key)
             || matches!(
                 key,
                 ".dockerignore"
@@ -113,6 +121,7 @@ fn sources(revision: &str) -> Result<(String, DateTime<Utc>, Files)> {
     let timestamp = DateTime::from_timestamp(epoch, 0).filter(|_| epoch >= 0).ok_or(GIT)?;
     let mut args = vec!["archive", "--format=tar", &sha, "--", ".dockerignore", "deploy/linux"];
     args.extend_from_slice(source::INPUTS);
+    args.extend_from_slice(LINUX_GUIDES);
     for name in ["LICENSE", "LICENCE", "NOTICE"] {
         if !git(&["ls-tree", "--name-only", &sha, "--", name])?.is_empty() {
             args.push(name);

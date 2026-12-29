@@ -17,13 +17,13 @@
           "items": [
             "**Décomptes exacts** : granularité demi-journée, jours fériés du site, rythmes de travail, franchissement d’année — un grand livre immuable plutôt qu’un solde qui « bouge tout seul ».",
             "**Visibilité maîtrisée** : calendriers partagés, types d’absence confidentiels, motifs privés facultatifs.",
-            "**Pilotage** : couverture d’équipe, fenêtres à risque, validations hiérarchiques, exports CSV et ICS.",
+            "**Pilotage**. Consultez la couverture des équipes, les décisions à traiter, les plannings et les exports disponibles selon vos droits.",
             "**Discrétion configurable** : modules optionnels (messagerie, messages du jour, vacances scolaires), célébrations et décorations désactivables."
           ]
         },
         {
           "kind": "p",
-          "text": "L’application expose une interface web unique ; les administrateurs règlent tout depuis le menu Administration, sans redéploiement."
+          "text": "Les réglages accessibles dans **Administration** dépendent de vos droits. Consultez le guide utilisateur pour les demandes, le calendrier et la badgeuse, et le guide d’administration pour les comptes, les politiques et les équipes."
         }
       ]
     },

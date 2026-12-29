@@ -50,6 +50,12 @@ Le filtre **À renouveler dans les 30 jours** montre les échéances proches ;
 **Sans validité aujourd’hui** inclut les expirations, interruptions et périodes
 futures. Ces indicateurs n’envoient aucun nouveau rappel email automatique.
 
+Pour renouveler une qualification, ouvrez sa fiche. Décochez **Qualification
+sans limite de date** si elle était illimitée. **Ajouter un renouvellement**
+propose le lendemain de la dernière fin renseignée. Décalez le début si une
+interruption a eu lieu et vérifiez **Historique des dates** après enregistrement.
+Si la fiche change pendant la saisie, rechargez-la avant de reprendre.
+
 Planning, remplacement et couverture utilisent la qualification à la date du
 service, au lieu de supposer qu’une qualification est valable indéfiniment. Un
 service traversant minuit exige une validité continue jusqu’à son dernier jour.

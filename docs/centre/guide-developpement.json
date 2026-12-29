@@ -2,7 +2,7 @@
   "slug": "guide-developpement",
   "label": "Guide de développement",
   "audience": "Développeuses et développeurs",
-  "summary": "Reprendre le projet : carte du code, règles d’or, recettes, pièges.",
+  "summary": "Structure du code Rust, scénarios métier, tests des interfaces et de l’aide intégrée.",
   "sections": [
     {
       "id": "ouvrir",
@@ -21,6 +21,10 @@
         {
           "kind": "p",
           "text": "Le binaire démarre dans `rust/main.rs`. Le routeur est dans `rust/web.rs`. Les règles pures sont dans `rust/`, les accès PostgreSQL et les pages Maud dans `rust/web/`, le client WebAssembly dans `rust/client/` et les migrations SQL dans `prisma/migrations/`."
+        },
+        {
+          "kind": "p",
+          "text": "Pour le calendrier, suivre les règles de période dans `rust/calendar.rs`, les vues dans `rust/web/calendarpage/views.rs` et les interactions dans `rust/client/calendar.rs`. Le serveur rend les formulaires. Le client WebAssembly apporte le déplacement au clavier, le défilement et l’ouverture des confirmations."
         }
       ]
     },
@@ -65,6 +69,14 @@
         {
           "kind": "p",
           "text": "Commencer par le test du cas nominal et du refus attendu. Pour une mutation, couvrir la concurrence et les identifiants d’une autre organisation. Intégrer le formulaire au rendu serveur et les interactions dans le module Rust du navigateur. Vérifier la lisibilité, le mobile, les libellés et la navigation au clavier."
+        },
+        {
+          "kind": "p",
+          "text": "Sur données fictives, vérifier les cinq périodes du planning et de la frise, sur téléphone et ordinateur. Contrôler les noms longs, les demi-journées, les semaines partielles et le retour à aujourd’hui après un défilement dans chaque sens. Tester aussi le refus de compte annulé puis rouvert, le catalogue familial sans confirmation et la correction de pointage avant transmission."
+        },
+        {
+          "kind": "p",
+          "text": "Le centre d’aide charge les neuf documents JSON de `docs/centre/` à la compilation. Conserver les identifiants de section et les métadonnées du sommaire. Le test `all_sections_and_screenshots` vérifie le rendu et les images. Le test HTTP `docs_and_calendar_preferences_obey_live_rights` vérifie également les restrictions d’accès."
         }
       ]
     },

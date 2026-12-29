@@ -6,7 +6,7 @@ Le [mode opératoire](LISEZ-MOI.md) et la [fiche de recette](RECETTE.md) accompa
 
 ## Déployer sur Proxmox VE
 
-Utiliser l’archive `Tempo-services-amd64.tar.gz`, son empreinte et le [guide PDF](../../docs/deployment/services/Tempo-guide-administration.pdf) de la même livraison. La recette du 15 décembre documente l’ancien pack.
+Utiliser l’archive `Tempo-services-amd64.tar.gz`, son empreinte et le [guide PDF](../../docs/deployment/services/Tempo-guide-administration.pdf) de la même livraison. Le générateur Rust insère dans le mode opératoire de chaque archive la référence de son image et son numéro de révision. Exécuter les exemples depuis le guide extrait de cette archive. Les marqueurs du modèle du dépôt sont remplacés pendant la fabrication.
 
 L’équipe infrastructure peut installer le projet sur sa VM Linux amd64 mutualisée avec Docker Compose, ou fournir un espace Kubernetes. L’équipe applicative utilise l’URL du site sans accès à la VM. Si la plateforme fournit uniquement des conteneurs LXC, préciser d’abord le moteur disponible et les règles de montage et de sauvegarde. Aucun modèle de conteneur LXC ou de VM Proxmox n’est fourni.
 

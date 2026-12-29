@@ -44,6 +44,8 @@ fn reproducible_source_and_elf() {
         "deploy/linux/secrets/env.app.example",
         "x/../../file",
         "rust/../lib.rs",
+        "docs/deployment/linux/autre.pdf",
+        "docs/deployment/linux/notes.md",
         "server.js",
         "deploy/linux/bin/tempo.sh",
         "deploy/linux/foo.sh.in",
@@ -92,4 +94,17 @@ fn shell_preserves_binary_and_rejects_bad_architecture() {
         assert!(header.ends_with("\"$dir/tempo\" \"$@\"\nexit 0\n"));
     }
     assert!(shell_launcher(payload, "ppc").is_err());
+}
+
+#[test]
+fn installer_includes_reviewed_linux_guides_in_the_verified_archive() {
+    let (mut files, tool) = sample();
+    for doc in ["README.md", "INSTALLATION.md", "HORS-LIGNE.md", "Tempo-guide-de-deploiement.pdf"] {
+        let path = format!("docs/deployment/linux/{doc}");
+        assert!(allowed(&path));
+        files.insert(path, doc.as_bytes().to_vec());
+    }
+    let (_, bytes) = assemble(files, &"a".repeat(40), DateTime::from_timestamp(1798300000, 0).unwrap(), &tool).unwrap();
+    let (contents, _) = validated(&bytes).unwrap();
+    assert_eq!(contents["docs/deployment/linux/INSTALLATION.md"], b"INSTALLATION.md");
 }

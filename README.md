@@ -2,6 +2,8 @@
 
 Tempo gère les congés, les soldes, les horaires et le pointage d’équipes. L’application se compile avec Cargo. Le binaire sert les pages, les API et les fichiers publics. Il exécute aussi les migrations, les tâches et les commandes d’administration.
 
+Pour commencer, consultez le [guide utilisateur](docs/guide-utilisateurs.md) ou le [guide d’administration](docs/guide-administration.md). Les personnes habilitées retrouvent ces parcours dans **Administration → Documentation**. Les guides intégrés sont embarqués à la compilation.
+
 ## Choisir une installation
 
 | Infrastructure | Livraison | Première vérification |
@@ -41,9 +43,9 @@ Ne lancer les opérations qui démarrent un service ou modifient une base que da
 
 - Demande en cinq étapes, brouillons, relais, approbations, délégations, annulation et raccourcissement.
 - Soldes, acquisition, rattrapage, reports, ajustements, clôture, droits et projections.
-- Calendrier d’équipe, couverture, jours fériés, vacances scolaires, événements et abonnements iCalendar.
+- Calendrier d’équipe de la semaine à l’année, planning par personne, frise compacte, calendrier mural, liste et carte de chaleur. Jours fériés, vacances scolaires, couverture, événements et abonnements iCalendar.
 - Configuration des cycles, simulations, publication, échanges, compétences et cahier de relève.
-- Badgeuse, corrections, bilans et suivi des présences.
+- Badgeuse, comparaison avant correction, bilan hebdomadaire ou mensuel et suivi des présences.
 - Messagerie, notifications, profils, permissions, identités partagées et connexion fédérée.
 - Imports, rapprochements Excel, exports CSV, XLSX, PNG, PDF et données personnelles.
 
@@ -52,7 +54,7 @@ Ne lancer les opérations qui démarrent un service ou modifient une base que da
 | Besoin | Lecture |
 | --- | --- |
 | Utiliser Tempo | [Guide utilisateur](docs/guide-utilisateurs.md) et [guide d’administration](docs/guide-administration.md) |
-| Développer | [Architecture](docs/architecture.md), [règles métier](docs/business-rules.md) et [conventions](AGENTS.md) |
+| Développer | [Architecture](docs/architecture.md), [règles métier](docs/business-rules.md), [guide de développement](docs/guide-developpement.md) et [conventions](AGENTS.md) |
 | Vérifier le portage | [Périmètre et limites](docs/portage-rust.md) et [correspondance des contrôles](docs/validation-rust.md) |
 | Exploiter | [Maintenance](docs/maintenance.md), [VPS](docs/deployment.md), [Linux](docs/deployment/linux/README.md) et [pack services](deploy/services/README.md) |
 | Retrouver un sujet | [Index de la documentation](docs/README.md) |

@@ -2,11 +2,13 @@
 
 Le binaire `tempo` assure la fabrication, la vérification et le pilotage des instances. Le lanceur est un exécutable Linux contenant le paquet de la révision choisie. Le paquet conserve les définitions Compose, les modèles Caddy, les entrées de compilation, les migrations SQL et les ressources de Tempo.
 
-- [Guide illustré du lanceur connecté Linux amd64, révision f3cca39](Tempo-guide-de-deploiement.pdf)
+Après extraction, retrouver ce fichier et les trois documents suivants dans `docs/deployment/linux/`.
+
+- [Guide illustré du lanceur connecté Linux amd64](Tempo-guide-de-deploiement.pdf)
 - [Installer et exploiter une instance](INSTALLATION.md)
 - [Préparer une livraison hors ligne](HORS-LIGNE.md)
-- [Déployer par services](../../../deploy/services/README.md)
-- [Administrer le VPS](../../deployment.md)
+
+Dans le dépôt complet, les procédures des autres modes figurent dans `deploy/services/README.md` et `docs/deployment.md`. Pour une instance sur un moteur de conteneurs géré par la plateforme, choisir le pack de services et son guide d’administration.
 
 ## Construire
 
@@ -33,4 +35,6 @@ Le contrôle recalcule les empreintes des fichiers, vérifie les chemins, l’ar
 
 Une livraison connectée requiert un hôte Linux et un moteur Docker local compatible avec Compose. Les références du fichier `deploy/linux/images.lock` doivent correspondre à la recette Docker. Les environnements DEV, STAGING et PROD ont des comptes et des bases distincts. L’initialisation des rôles et les migrations passent par les commandes Rust `linux db-init` et `linux db-migrate` dans les services prévus.
 
-Les contrôles locaux couvrent la fabrication de l’archive, son extraction, sa cohérence et le rejet de modifications. Les tests de politique et de données utilisent des répertoires isolés, des flux en mémoire et une base jetable. Une recette sur Linux doit encore confirmer le démarrage réel, le réseau, les certificats, les minuteurs et la restauration dans la topologie retenue. Les procédures antérieures de la révision `07afb3b` concernent son ancien format de livraison.
+`tempo linux source` indique l’empreinte des sources embarquées dans l’exécutable. Pour identifier la livraison complète, relever aussi `sourceSha`, `version` et `architecture` dans le manifeste vérifié du paquet. Remettre ensemble le lanceur, sa somme et la documentation issue du même paquet.
+
+Avant remise, comparer la copie extraite du guide et les trois fichiers Markdown avec les sources de la révision choisie. Sur un site pilote contrôlé, vérifier les certificats, le premier compte, le calendrier, le redémarrage, les minuteurs et la restauration d’un point de reprise. Pour une instance existante, tester la mise à jour et vérifier les conditions de retour de la [procédure d’exploitation](INSTALLATION.md).

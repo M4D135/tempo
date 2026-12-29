@@ -189,8 +189,8 @@ fn assemble(root: &Path, data: &Value, tool: &Path, guide: Option<&Path>) -> Res
     let pg = data["images"]["postgres"]["ref"].as_str().ok_or(INVALID)?;
     let tag = reference.rsplit_once(':').ok_or(INVALID)?.1;
     let docs = include_str!("../../deploy/services/LISEZ-MOI.md")
-        .replace("tempo-bundle/app:be430f5628a2", reference)
-        .replace("be430f5628a2", tag);
+        .replace("{{TEMPO_IMAGE}}", reference)
+        .replace("{{TEMPO_TAG}}", tag);
     write(&root.join("LISEZ-MOI.md"), docs.as_bytes())?;
     write(&root.join("RECETTE.md"), include_bytes!("../../deploy/services/RECETTE.md"))?;
     write(&root.join("images.json"), &serde_json::to_vec_pretty(data).map_err(|_| INVALID)?)?;

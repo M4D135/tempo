@@ -16,14 +16,14 @@ Sur un poste d’administration disposant du client du moteur retenu, sous Linux
 sha256sum -c SHA256SUMS
 ./tempo services test-pack .
 docker load -i images/app.tar.gz
-docker image inspect tempo-bundle/app:be430f5628a2 --format '{{.Id}} {{.Os}}/{{.Architecture}}'
+docker image inspect {{TEMPO_IMAGE}} --format '{{.Id}} {{.Os}}/{{.Architecture}}'
 ```
 
 Le résultat doit se terminer par `linux/amd64`. Comparez l’ID complet aux deux champs de l’image dans `images.json`. Le moteur du banc de recette affiche `manifest_digest` (manifeste OCI). Un moteur qui identifie l’image par sa configuration affiche `config_digest`. Arrêtez la procédure si aucune valeur ne correspond. Appliquez le même contrôle à PostgreSQL si vous utilisez cette option. Après publication dans un registre, relevez le digest fourni par ce registre. Pour Kubernetes, importez ou recopiez l’image dans le registre interne autorisé, puis utilisez sa référence immuable. Exemple avec un registre à remplacer, depuis le poste d’import autorisé.
 
 ```sh
-REG=registre.exemple.fr/equipe/tempo:be430f5628a2
-docker tag tempo-bundle/app:be430f5628a2 "$REG"
+REG=registre.exemple.fr/equipe/tempo:{{TEMPO_TAG}}
+docker tag {{TEMPO_IMAGE}} "$REG"
 docker push "$REG"
 ./tempo services configure --url https://tempo.exemple.fr --image "$REG"
 ```
@@ -175,6 +175,13 @@ docker compose -f site/compose.yaml stop tempo-web
 En Kubernetes, archiver l’état des anciens Jobs terminés et supprimer uniquement le Job de migration terminé pour recréer celui de la nouvelle version. Appliquer la nouvelle configuration, la migration puis le web. Forcer le redémarrage si seule la configuration change. Sous Compose, injecter à nouveau les variables, lancer uniquement la migration puis recréer le web. Ne pas réarmer l’assistant. Refaire la recette avant réactivation. Sur Kubernetes, contrôler explicitement que `spec.suspend` vaut false après avoir appliqué les nouveaux CronJobs, en remplaçant true par false dans la boucle si nécessaire. Examiner les créneaux manqués. Restaurer l’ensemble du point de retour si la nouvelle base n’est pas compatible avec l’image précédente.
 
 Les installations VM existantes utilisent potentiellement des identités partagées. Ce pack ne transfère ni comptes, ni données, ni clés de ces installations. Prévoir une reprise sur copie et valider les identités avant toute bascule.
+
+### Vérifier la mise à jour avant de rouvrir
+
+1. Comparer les références chargées avec `images.json` et celles des nouveaux conteneurs. Vérifier la version du web et de chaque tâche, y compris les tâches suspendues.
+2. Contrôler la santé, la connexion et les droits avec un compte de recette. Vérifier les écrans sur ordinateur et téléphone. Dans le planning, contrôler les noms longs, les jours entiers au bord de la colonne des noms et les cases matin et après-midi.
+3. Vérifier la persistance des fichiers et des préférences. Confirmer que le premier démarrage reste fermé. Réactiver uniquement les tâches précédemment actives et vérifier leur prochaine échéance.
+4. Si un contrôle échoue, garder les écritures suspendues. Revenir aux images et à la configuration précédentes uniquement si le schéma est compatible. En cas de doute, répéter la reprise sur une copie isolée et demander une décision avant toute restauration de données.
 
 ## 7. Sauvegardes et contrôle de restauration
 

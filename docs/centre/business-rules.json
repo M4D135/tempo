@@ -254,6 +254,10 @@
         {
           "kind": "p",
           "text": "Comptes protégés : **verrouillé** (clôture passée — plus d’écriture hors correction exceptionnelle explicite) et **gelé** (offboarding — solde conservé, plus d’acquisition)."
+        },
+        {
+          "kind": "p",
+          "text": "Pour un exercice commençant le 1er avril, une demande du 31 mars 2027 après-midi au 1er avril 2027 matin, sur deux journées travaillées, concerne les exercices 2026 et 2027. Avec réservation dès la soumission, chaque compte réserve puis consomme une demi-journée après approbation. L’annulation approuvée restitue les deux parts. L’historique civil 2027 garde une seule demande."
         }
       ]
     },
@@ -374,11 +378,15 @@
     },
     {
       "id": "risque",
-      "title": "Fenêtres à risque (vue Année)",
+      "title": "Interpréter la carte de chaleur",
       "blocks": [
         {
           "kind": "p",
-          "text": "La vue Année détecte les fenêtres de sous-effectif : un jour est à risque si le ratio d’absents atteint le seuil (ou si la couverture passe sous le minimum), les jours sans créneau travaillé restent neutres, des segments proches fusionnent, les fenêtres trop courtes s’ignorent. La sévérité (haute / moyenne / faible) combine le ratio, la couverture et le chevauchement avec les vacances scolaires. Un **éclairage pour anticiper** — jamais une décision automatique."
+          "text": "En mode **Équipe**, l’intensité correspond à la part des demi-journées d’absence confirmée sur les demi-journées planifiées. Les jours sans créneau ou sans absence restent neutres. Les trois niveaux distinguent moins de 50 %, de 50 % à moins de 80 %, puis 80 % ou plus. Les demandes en attente sont indiquées séparément."
+        },
+        {
+          "kind": "p",
+          "text": "Pour vérifier un manque de couverture, ouvrez le jour et consultez les effectifs du matin et de l’après-midi. La couleur de la carte ne suffit pas à déterminer si un seuil de présence est respecté."
         }
       ]
     },

@@ -60,8 +60,8 @@
       },
       {
         "type": "notice",
-        "title": "Référence de la livraison",
-        "text": "Tempo Rust   •   Linux amd64   •   PostgreSQL 16.15. Utiliser uniquement l’archive des services pour ce parcours. Le lanceur .sh installe une instance distincte. Pour Proxmox VE, voir page 10.",
+        "title": "Identifier la livraison",
+        "text": "Linux amd64 et PostgreSQL 16.15. Relever la version du pack et les identifiants des images dans images.json. Le lanceur .sh installe une instance distincte. Pour Proxmox VE, voir page 10.",
         "ok": true
       }
     ]
@@ -135,9 +135,13 @@
       },
       {
         "type": "notice",
-        "title": "Critère de passage",
-        "text": "Vérifier la réussite de chaque commande. Après le chargement, comparer les identifiants des images à images.json avant toute migration.",
+        "title": "Vérifier les images",
+        "text": "Après chargement, comparer l’ID retourné par docker image inspect au champ manifest_digest ou config_digest de la même image dans images.json. Exiger linux/amd64. Pour un registre privé, noter aussi la référence immuable fournie à l’import.",
         "ok": true
+      },
+      {
+        "type": "text",
+        "text": "Pour une répétition isolée, ajouter <b>--env staging</b> à configure et à verify. Utiliser une URL, une base, des volumes et des clés propres à cet environnement. Laisser le courrier et les tâches de production désactivés."
       },
       {
         "type": "link",
@@ -157,7 +161,7 @@
       },
       {
         "type": "text",
-        "text": "Depuis la base de maintenance, le DBA utilise <b>site/base.sql</b> pour créer la base vide <b>tempo_prod</b> et ses deux rôles. Les mots de passe sont gérés séparément."
+        "text": "Sur une installation neuve, le DBA exécute <b>site/base.sql</b> une seule fois depuis la base de maintenance. Ce fichier crée la base <b>tempo_prod</b> et ses deux rôles de connexion. Gérer les mots de passe dans le coffre."
       },
       {
         "type": "table",
@@ -237,8 +241,8 @@
       },
       {
         "type": "notice",
-        "title": "À conserver",
-        "text": "Conserver les versions des clés dans le coffre. Une nouvelle clé SSO ne déchiffrera pas les anciens réglages. Ne jamais placer de secrets dans les fichiers YAML ou dans les tickets."
+        "title": "Préserver l’accès aux données",
+        "text": "Conserver les versions des clés dans le coffre. Changer la clé SSO rend les anciens réglages illisibles. Exclure les secrets des fichiers YAML et des tickets. Lors d’une mise à jour, conserver les rôles existants et passer directement à la page 9."
       }
     ]
   },
@@ -261,7 +265,7 @@
       },
       {
         "type": "text",
-        "text": "Préparer la base et les Secrets de la page 3. Contrôler les droits de lecture du registre depuis cet espace et la classe de stockage dans 03-web.yaml. Vérifier que les quotas couvrent les traitements simultanés.",
+        "text": "Préparer la base et les Secrets de la page 3. Vérifier les droits de lecture du registre, la classe de stockage de 03-web.yaml et les quotas. Pour une mise à jour, suivre la page 9 afin de conserver le volume existant.",
         "size": 10.25
       },
       {
@@ -318,7 +322,7 @@
       },
       {
         "type": "text",
-        "text": "Les contrôles sont inclus dans le binaire Rust de l’image. Les conteneurs utilisent l’identifiant 1001. Aucun port de l’hôte n’est publié."
+        "text": "Si le moteur héberge plusieurs instances, réserver un nom de projet par site et répéter <b>-p NOM</b> après docker compose à chaque commande. Les conteneurs utilisent l’UID 1001. Aucun port de l’hôte n’est publié."
       },
       {
         "type": "h2",
@@ -349,7 +353,7 @@
       },
       {
         "type": "text",
-        "text": "Avec PostgreSQL en conteneur, ajouter <b>-f site/postgres.yaml</b> après <b>-f site/compose.yaml</b> à chaque commande. Contrôler le volume pgdata et le chiffrement des communications.",
+        "text": "Pour PostgreSQL en conteneur, conserver <b>-f site/postgres.yaml</b> après <b>-f site/compose.yaml</b> à chaque commande. Vérifier le volume pgdata. La configuration TLS relève du site.",
         "size": 10.15
       },
       {
@@ -358,7 +362,7 @@
       },
       {
         "type": "text",
-        "text": "Injecter les variables du coffre décrites page 3. Exécuter chaque commande séparément. Continuer seulement si le code de sortie est zéro et si les journaux confirment les étapes attendues.",
+        "text": "Pour un site neuf, injecter les variables du coffre décrites page 3. Vérifier le succès de chaque opération avant la suivante. Pour une mise à jour, suivre la page 9 sans exécuter initialisation.",
         "size": 10.2
       },
       {
@@ -458,13 +462,13 @@
       {
         "type": "point",
         "n": 3,
-        "title": "Vérifier la persistance",
-        "text": "Avec un compte de recette, déposer un avatar et redémarrer le service web. Retrouver le compte et le même fichier. Activer ensuite la planification de la page 7."
+        "title": "Vérifier le calendrier et la persistance",
+        "text": "Sur données fictives, ouvrir Calendrier sur mobile et ordinateur. Vérifier les noms, la date du jour et ses deux demi-journées. Après redémarrage du web, retrouver le compte et son avatar."
       },
       {
         "type": "notice",
-        "title": "Portée du compte",
-        "text": "Le premier compte administre son organisation. Il ne dispose pas des privilèges de superadministration de la plateforme. Les environnements séparés se rejoignent par leurs URL respectives.",
+        "title": "Accès au site",
+        "text": "Ce compte administre son organisation. Vérifier les droits d’un salarié, la fermeture de l’assistant et la connexion avant d’activer les tâches de la page 7.",
         "ok": true
       }
     ]
@@ -569,8 +573,8 @@
       },
       {
         "type": "notice",
-        "title": "Surveillance",
-        "text": "Après cinq à dix minutes, contrôler les trois tâches fréquentes. Exécuter site/recette.sql avec le DBA et suivre la dernière exécution de chaque tâche. Les statuts attendus apparaissent au fil des échéances. Alerter sur les échecs et les passages manquants."
+        "title": "Surveillance et reprise",
+        "text": "Après cinq à dix minutes, contrôler les trois tâches fréquentes avec site/recette.sql. Le planificateur Compose ne rejoue pas les créneaux manqués. Vérifier les dernières exécutions avant tout rattrapage ciblé. Alerter en cas d’échec ou d’absence de passage."
       },
       {
         "type": "link",
@@ -637,20 +641,20 @@
       {
         "type": "point",
         "n": 2,
-        "title": "Restaurer les composants du même point de reprise",
-        "text": "Restaurer la base, les fichiers et les clés du même point de reprise. Garder les adresses de la copie. Ne pas rejouer l’initialisation. Voir les exemples pg_dump et pg_restore de LISEZ-MOI.md."
+        "title": "Restaurer la base, les fichiers et les clés",
+        "text": "Utiliser les éléments du même point de reprise et les outils PostgreSQL 16 de LISEZ-MOI.md. Vérifier le montage de /app/uploads et ses droits pour l’UID 1001. Restaurer les clés dans un coffre isolé. Conserver les adresses de la copie et laisser l’assistant fermé."
       },
       {
         "type": "point",
         "n": 3,
         "title": "Comparer les résultats",
-        "text": "Comparer les sorties de site/recette.sql. Vérifier les droits, les compteurs d’organisations et de comptes, les migrations et les derniers traitements. Lancer le web seul et vérifier connexion, santé et avatars."
+        "text": "Comparer les sorties de site/recette.sql avant et après restauration. Vérifier les rôles, le nombre de comptes et d’organisations, les migrations et les derniers traitements. Lancer le web seul. Vérifier santé, connexion, avatar et soldes témoins."
       },
       {
         "type": "point",
         "n": 4,
-        "title": "Conclure l’exercice",
-        "text": "Consigner la durée, la date du point récupéré, les anomalies et les corrections. Retirer la copie selon les règles de conservation du site. Ne pas réarmer l’assistant."
+        "title": "Mesurer le délai de reprise",
+        "text": "Noter la date et l’heure du point restauré, la durée de l’exercice et les écarts. Comparer avec les objectifs du site. Conserver les preuves sans donnée personnelle. Retirer la copie selon les règles de conservation."
       },
       {
         "type": "notice",
@@ -668,7 +672,7 @@
   {
     "title": "Mettre à jour et dépanner",
     "section": "09    EXPLOITATION",
-    "lead": "Une mise à jour conserve les volumes, les clés, la base et les comptes. La migration du schéma est distincte de l’amorçage du premier compte.",
+    "lead": "Dans le nouveau pack, préparer la configuration avec <b>configure --dossier site-v2</b>. Conserver le même projet Compose ou le même espace Kubernetes, la base, les clés et les volumes.",
     "blocks": [
       {
         "type": "h2",
@@ -677,20 +681,20 @@
       {
         "type": "point",
         "n": 1,
-        "title": "Préparer une version de repli",
-        "text": "Noter les images et la configuration en service. Vérifier le nouveau pack dans un dossier neuf (page 2). Placer le site en maintenance, suspendre les tâches, attendre leur fin et sauvegarder."
+        "title": "Préparer le retour",
+        "text": "Vérifier le pack (page 2). Noter l’image et les réglages actuels, y compris la recharge. Suspendre les tâches, attendre leur fin et couper les écritures web. Sauvegarder et vérifier la reprise (page 8)."
       },
       {
         "type": "point",
         "n": 2,
-        "title": "Appliquer le schéma et remplacer le web",
-        "text": "Recréer uniquement le Job de migration terminé ou exécuter le service migration de Compose. Attendre son succès. Déployer le web avec la nouvelle image et le volume conservé. Ne pas lancer initialisation."
+        "title": "Migrer puis remplacer le web",
+        "text": "Recréer uniquement le Job de migration terminé ou exécuter le service migration de Compose. Après succès, remplacer le web en conservant ses volumes. Ne rejouer ni base.sql ni initialisation."
       },
       {
         "type": "point",
         "n": 3,
-        "title": "Valider avant réouverture",
-        "text": "Reprendre les contrôles de la page 6. Réactiver les tâches et vérifier les passages manqués. Si le schéma ne permet plus d’utiliser l’ancienne image, restaurer le point de reprise complet avant de rouvrir."
+        "title": "Valider ou revenir en arrière",
+        "text": "Reprendre les contrôles de la page 6. En cas d’échec, remettre l’image et la configuration précédentes si le schéma le permet. Sinon, faire autoriser une restauration complète du point de reprise avant réouverture."
       },
       {
         "type": "h2",
@@ -737,8 +741,8 @@
       },
       {
         "type": "notice",
-        "title": "Informations à joindre au ticket",
-        "text": "Indiquer l’heure avec fuseau, l’environnement, l’image, le nom du service, le statut HTTP ou le code d’erreur et le dernier changement. Exclure les URL de connexion, les codes, les cookies, les clés et les données personnelles."
+        "title": "Après validation",
+        "text": "Réactiver un seul ordonnanceur et conserver le choix de recharge. Contrôler les créneaux manqués. Consigner heure, environnement, image et résultat dans le ticket. Exclure tout secret et toute donnée personnelle."
       }
     ]
   },
@@ -808,12 +812,12 @@
         "type": "point",
         "n": 4,
         "title": "Vérifier la reprise avant ouverture",
-        "text": "Sur la recette, redémarrer le système invité avec l’accord de l’équipe. Vérifier la santé, la connexion, la présence d’un fichier et la reprise d’un seul planificateur. Contrôler aussi les adresses du frontal."
+        "text": "Redémarrer la VM de recette avec l’accord de l’équipe. Vérifier la connexion, la présence du fichier témoin, la santé et la reprise d’un seul planificateur. Contrôler les adresses du frontal."
       },
       {
         "type": "notice",
-        "title": "Portée de la validation",
-        "text": "Rejouer la recette Linux avec le binaire Rust et Docker Compose. Les règles réseau, le stockage, les sauvegardes et la haute disponibilité du site Proxmox restent à valider sur place.",
+        "title": "Preuve à conserver",
+        "text": "Noter les images déployées, les volumes et le résultat de la restauration testée. Les accès réseau, les sauvegardes et la disponibilité du site Proxmox restent à valider sur cette infrastructure.",
         "ok": true
       },
       {

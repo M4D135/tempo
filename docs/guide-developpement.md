@@ -49,6 +49,24 @@ Partir d’un cas observable. Écrire le test de règle au voisinage de la fonct
 
 Les scripts de migration sont numérotés et leurs sommes sont vérifiées. Tester chaque évolution sur une base locale jetable suffixée `_test`. Le contrôle du journal rejette les migrations inconnues, interrompues, dupliquées, modifiées ou appliquées en désordre. Toute remise à zéro est une opération distincte et destructive. Ne jamais la faire sur une base partagée.
 
+## Vérifier une modification d’interface
+
+Le calendrier sépare le choix de période et l’affichage dans `rust/calendar.rs`. Le serveur prépare les droits et les dates dans `rust/web/calendarpage.rs`, puis le HTML des grilles dans `rust/web/calendarpage/views.rs`. Le client `rust/client/calendar.rs` gère les raccourcis et l’ancrage horizontal. L’instant injecté par le banc de rendu reste une extension interne à la requête.
+
+1. Fixer la date, le fuseau, les données fictives et les droits. Comparer les mêmes états ouverts ou fermés, avec le même focus et les polices chargées.
+2. Essayer les cinq périodes de **Planning** et **Frise compacte** en clair et sombre, sur un téléphone étroit et un grand écran. Contrôler les lignes sous le premier écran, les noms longs, les deux demi-journées et la première semaine partielle.
+3. Déplacer la grille aux deux extrémités puis activer **Aller à aujourd’hui** au clavier lorsque la commande existe. Mesurer l’alignement de la première cellule visible avec le bord de la colonne fixe et vérifier que le jour actif est visible en entier.
+4. En **Calendrier** et **Carte de chaleur**, déplacer le focus avec les flèches et ouvrir une date. Vérifier le jour obtenu et la confidentialité des données.
+5. Pour les formulaires, ouvrir, annuler puis rouvrir. Une note de refus de compte ne doit pas être reprise à la réouverture ni effacer la note d’approbation. Déplier le catalogue familial ou examiner une correction de pointage ne doit déclencher aucune écriture métier.
+
+Les tests HTTP de `tests/http.rs` couvrent notamment `calendar_displays_markers_and_privacy`, `calendar_selection_and_night_planning`, `calendar_today_follows_the_local_midnight_in_paris` et les deux scénarios `april_period_`. Les mesures de lisibilité et les interactions ci-dessus complètent ces tests.
+
+## Mettre à jour l’aide intégrée
+
+Les guides Markdown du dépôt et les documents intégrés sont deux sources distinctes. Modifier le guide concerné et les blocs typés de `docs/centre/`. Garder les références de section stables. Aligner le titre, le résumé et le slug de chaque guide avec `sommaire.json`.
+
+`rust/web/help.rs` embarque les fichiers et les quatre captures autorisées. Après modification, recompiler le binaire et exécuter `cargo test --locked all_sections_and_screenshots`. Ce test attend neuf documents et 103 sections. Si le nombre de sections change volontairement, mettre à jour le contrôle associé. Le scénario PostgreSQL `docs_and_calendar_preferences_obey_live_rights` vérifie aussi le refus d’accès aux documents et aux images. Vérifier enfin la navigation sur mobile et l’impression.
+
 ## Maintenir les dépendances
 
 Le verrou Cargo fixe les versions du serveur, du moteur et de l’interface. Après une mise à jour, exécuter `cargo audit --deny warnings` avec une base RustSec récente et rejouer la vérification complète. Le pilote PostgreSQL de SQLx active uniquement le support JSON. Les noms d’import `chrono` et `chrono_tz` désignent les paquets `sad-chrono` et `sad-chrono-tz` déclarés dans le manifeste.

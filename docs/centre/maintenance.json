@@ -30,7 +30,7 @@
       "blocks": [
         {
           "kind": "p",
-          "text": "Contrôler l’âge, la complétude, les empreintes et les droits des archives. Tester la restauration dans une copie avec `tempo vps restore-test`. Une sauvegarde de la base seule ne remplace pas les téléversements. Le transfert hors site par `tempo vps backup-offsite` a besoin d’une destination et d’une configuration explicites."
+          "text": "Avant toute migration sur le VPS, obtenir un jeu complet avec `tempo vps backup`. Contrôler les empreintes des trois environnements. `tempo vps restore-test` éprouve les trois archives de téléversements et restaure le dump PROD dans une base temporaire. Vérifier séparément la restauration SQL de DEV et STAGING si elle est requise. Protéger une copie indépendante du serveur."
         }
       ]
     },
@@ -41,6 +41,10 @@
         {
           "kind": "p",
           "text": "Les calendriers et noms d’opération sont dans `rust/jobs.rs`. Contrôler les dernières exécutions, les retards, les erreurs et la durée. L’activation d’un minuteur se décide séparément. Éviter les déclenchements concurrents par deux ordonnanceurs. Utiliser `tempo email-outbox-status` pour les compteurs d’envoi et `tempo retention --dry-run` avant toute purge."
+        },
+        {
+          "kind": "p",
+          "text": "Dans **Rétention RGPD**, l’aperçu indique les volumes et les dates limites de suppression. Les horaires suivent le fuseau affiché. Consultez les cinq dernières purges disponibles et rapprochez-les du journal de la tâche. Une confirmation de suppression engage les données de l’organisation."
         }
       ]
     },
@@ -51,6 +55,10 @@
         {
           "kind": "p",
           "text": "Comparer l’environnement attendu avec la réponse de `/api/ready`, puis contrôler `/api/health` qui interroge PostgreSQL. Relever le statut et l’identifiant de requête. Vérifier l’espace du volume, l’état de l’unité, le journal de migrations et le dernier passage des tâches. Ne pas copier de données personnelles dans un rapport."
+        },
+        {
+          "kind": "p",
+          "text": "Après une mise à jour, vérifiez sur données fictives que la première date du planning est lisible à côté des noms et que **Aller à aujourd’hui** fonctionne après défilement. Testez le refus de compte annulé puis rouvert et l’ouverture du catalogue familial sans validation. Contrôlez séparément la révision active des tâches."
         }
       ]
     },
@@ -71,6 +79,10 @@
         {
           "kind": "p",
           "text": "Les contrôles de clôture et de cohérence passent par `tempo check-closed-accounts` et `tempo preflight-t4-integrity`. Utiliser les aperçus et les confirmations de l’administration pour les crédits groupés, acquisitions, départs et décisions. Ne pas rejouer une écriture dont l’issue est inconnue avant d’avoir examiné sa clé de reprise."
+        },
+        {
+          "kind": "p",
+          "text": "Pour un exercice commençant le 1er avril, utilisez une organisation fictive neuve et deux comptes crédités de quatre jours. Une demande du 31 mars 2027 après-midi au 1er avril 2027 matin sur deux jours travaillés réserve une demi-journée par exercice. Après approbation puis annulation approuvée, chaque compte retrouve quatre jours disponibles. Vérifiez l’historique civil, les dates exportées et le journal."
         }
       ]
     },
