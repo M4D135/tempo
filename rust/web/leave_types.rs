@@ -164,9 +164,22 @@ pub(super) async fn save(
     store::serializable(&app.config.pool, &(u, f), |tx, (u, f)| Box::pin(persist(tx, u, f))).await?;
     Ok(Redirect::to(PATH))
 }
-fn form(t: &Value, p: &Value, write: bool) -> Markup {
+fn type_option(index: usize, name: &str, title: &str, help: &str, checked: bool) -> Markup {
+    let help_id = format!("type-{index}-{name}-help");
+    html! {
+        label.type-option{
+            input type="checkbox" name=(name) checked[checked] aria-label=(title) aria-describedby=(&help_id);
+            span{(title) small.type-help id=(&help_id){(help)}}
+        }
+    }
+}
+
+fn form(t: &Value, p: &Value, write: bool, index: usize) -> Markup {
     let code = t["code"].as_str();
     let number = |k: &str| p[k].as_f64().map(|n| n.to_string()).unwrap_or_default();
+    // L’éditeur d’origine propose des demi-journées. Conserver les valeurs déjà saisies au centième.
+    let step = |k: &str| if p[k].as_f64().is_some_and(|n| (n * 2.).fract() != 0.) { "0.01" } else { "0.5" };
+    let carry_help = format!("type-{index}-carryover-help");
     html! {
         form.type-rule method="post" action=(PATH){
             fieldset disabled[!write]{
@@ -174,8 +187,9 @@ fn form(t: &Value, p: &Value, write: bool) -> Markup {
                     input type="hidden" name="id" value=(t["id"].as_str().unwrap_or_default());
 
                 }@else{
-                    label{"Code" input name="code" maxlength="12" required;}
-                    label{"Ordre" input type="number" name="sortOrder" min="0" max="999" value="100";}
+                    h3{"Nouveau type d’absence"}
+                    label{"Code (unique)" input name="code" maxlength="12" required;}
+                    label{"Ordre" input type="number" name="sortOrder" min="0" max="999" value=((index + 1).min(999));}
                 }
                 label{"Libellé" input name="label" maxlength="80" required value=(t["label"].as_str().unwrap_or_default());}
                 @let color=t["color"].as_str().unwrap_or("#5b5bd6");
@@ -184,19 +198,47 @@ fn form(t: &Value, p: &Value, write: bool) -> Markup {
                 label{"Confidentialité" select name="privacyLevel"{@for (k,label) in [("PUBLIC","Publique — l’équipe voit le type"),("MASKED","Masquée — l’équipe voit « Absent »"),("SENSITIVE","Sensible — masquée + motif réservé à l’administration")]{
                     option value=(k) selected[t["privacyLevel"]==k]{(label)}
                 }}}
-                @if code.is_some(){label{"Délai de prévenance (jours)" input type="number" name="minimumNoticeDays" min="0" max="365" required value=(p["minimumNoticeDays"].as_i64().unwrap_or_default());}}
-                label{input type="checkbox" name="requiresBalance" checked[t["requiresBalance"]==true];"Utilise un solde"}
-                label{input type="checkbox" name="countsAsRest" checked[t["countsAsRest"]==true];"Compter dans les pauses planifiées"}
                 @if code.is_some(){
-                    label{input type="checkbox" name="active" checked[t["active"]==true];"Type actif"}
-                    h3{"Politique"}
-                    label{input type="checkbox" name="balanceRequired" checked[p["balanceRequired"]!=false];"Contrôler le solde"}
-                    label{input type="checkbox" name="allowNegative" checked[p["allowNegative"]==true];"Autoriser un solde négatif"}
-                    label{input type="checkbox" name="reserveOnSubmit" checked[p["reserveOnSubmit"]!=false];"Réserver dès la soumission"}
-                    @for (k,label) in [("negativeLimit","Découvert maximal"),("maximumConsecutiveDays","Durée maximale consécutive"),("extraApprovalThresholdDays","Deuxième validation au-delà de"),("carryoverLimit","Plafond de report")]{label{(label)" (jours)" input name=(k) type="number" min="0" max="365" step=(if k=="carryoverLimit"{"0.5"}else{"0.01"}) value=(number(k));}}
-                    p{"Laissez le plafond de report vide pour un report illimité. Zéro interdit le report."}
+                    label{"Délai de prévenance (jours)" input type="number" name="minimumNoticeDays" min="0" max="365" required value=(p["minimumNoticeDays"].as_i64().unwrap_or_default());}
+                    @for (key,title) in [
+                        ("maximumConsecutiveDays","Durée maximale consécutive (jours, vide = illimitée)"),
+                        ("extraApprovalThresholdDays","Seuil de validation supplémentaire (jours, vide = jamais)")
+                    ]{
+                        label{(title) input name=(key) type="number" min="0" max="365" step=(step(key)) value=(number(key));}
+                    }
+                    (type_option(index,"active","Type actif",
+                        "Un type inactif n’apparaît plus dans le parcours de pose. L’historique est conservé.",t["active"]==true))
+                }
+                (type_option(index,"requiresBalance","Suivi de solde",
+                    "Cochez cette case pour déduire les jours d’absence du solde, par exemple pour les congés payés ou les RTT.",t["requiresBalance"]==true))
+                (type_option(index,"countsAsRest","Compter comme pause planifiée",
+                    "Réservé aux repos publics (CP, RTT, récupération), indépendamment du suivi de solde. Ne jamais activer pour maladie, formation ou événement familial.",t["countsAsRest"]==true))
+                p.type-help.private-rest{"Un type masqué ou sensible est toujours exclu des repères de pauses."}
+                @if code.is_some(){
+                    div.type-policy{
+                        h3{"Politique"}
+                        (type_option(index,"balanceRequired","Solde requis pour soumettre",
+                            "Si vous décochez cette case, la demande passe même sans solde suffisant. À utiliser avec prudence.",p["balanceRequired"]!=false))
+                        (type_option(index,"reserveOnSubmit","Réserver dès la soumission",
+                            "Les jours demandés sont réservés pendant la validation pour éviter de les utiliser deux fois.",p["reserveOnSubmit"]!=false))
+                        label{"Plafond de report à la clôture (jours)"
+                            input name="carryoverLimit" type="number" min="0" max="365" step="0.5" value=(number("carryoverLimit")) aria-describedby=(&carry_help);
+                            small.type-help id=(&carry_help){"Laissez vide pour reporter tout le reliquat. Indiquez 0 pour le faire expirer en fin d’exercice. Le plafond appliqué est celui en vigueur le jour de la clôture."}
+                        }
+                        (type_option(index,"allowNegative","Autoriser un solde négatif",
+                            "Permet l’anticipation dans la limite ci-dessous.",p["allowNegative"]==true))
+                        label.negative-limit{"Découvert maximal (jours)"
+                            input name="negativeLimit" type="number" min="0" max="365" step=(step("negativeLimit")) value=(p["negativeLimit"].as_f64().unwrap_or_default());
+                        }
+                    }
                     @if write{button name="action" value="update"{"Enregistrer le type et sa politique"}}
-                }@else{button name="action" value="create"{"Créer le type"}}
+                }@else{
+                    div.type-actions{
+                        button name="action" value="create"{"Créer le type"}
+                        a href=(PATH){"Annuler"}
+                    }
+                    p.type-help{"La politique par défaut sera créée. Vous pourrez l’affiner ensuite en sélectionnant ce type."}
+                }
             }
         }
     }
@@ -226,6 +268,24 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
             p{"Chaque règle est configurable — Tempo applique vos choix, il ne dit pas le droit."}
             div.type-settings{
                 div.type-choices{
+                    @if edit{
+                        div.type-catalog{
+                            details{summary title="Catalogue des congés familiaux"{"Le catalogue légal des congés pour événements familiaux (art. L3142-4 : mariage 4 j, naissance 3 j, deuil d’un enfant 12 j…) crée les types absents avec leur durée maximale — sans solde, masqués, sur justification. Rejouable sans doublon."}
+                                p{"Référence du "(FAMILY_LEAVE_VERIFIED_ON)". Les types existants sont conservés hors relèvement des plafonds."}
+                                ul{@for e in FAMILY_LEAVE_CATALOG{li{(e.code)" · "(e.label)" · "(e.max_days)" j"}}}
+                            }
+                            details.type-confirm{
+                                summary{
+                                    span{(icons::icon("BookOpenText"))"Charger le catalogue légal (événements familiaux)"}
+                                    span{"Annuler"}
+                                }
+                                p{"Charger les "(FAMILY_LEAVE_CATALOG.len())" types du catalogue (mariage, naissance, deuil…) ?"}
+                                form method="post" action=(PATH){
+                                    button.secondary type="submit" name="action" value="family"{"Oui, charger"}
+                                }
+                            }
+                        }
+                    }@else{p{"Consultation seule. Modifier les règles exige les droits sur les types et les politiques."}}
                     div.editor-pick.type-list role="group" aria-label="Type d’absence"{
                         @for (i,(t,p)) in rows.iter().enumerate(){
                             label title=[t["code"].as_str()]{
@@ -236,26 +296,47 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
                                 (t["label"].as_str().unwrap_or_default())@if t["active"]==false{" · inactif"}
                             }
                             section.record{
-                                (form(t,p.as_ref().unwrap_or(&Value::Null),edit))
+                                (form(t,p.as_ref().unwrap_or(&Value::Null),edit,i))
                             }
                         }
                         @if edit{
                             label{input type="radio" name="selected-type" value="new" checked[rows.is_empty()];(icons::icon("Plus"))"Nouveau type"}
-                            section.record{(form(&Value::Null,&Value::Null,true))}
+                            section.record{(form(&Value::Null,&Value::Null,true,rows.len()))}
                         }
                     }
-                    @if edit{
-                        div.type-catalog{
-                            details{summary title="Catalogue des congés familiaux"{"Le catalogue légal des congés pour événements familiaux (art. L3142-4 : mariage 4 j, naissance 3 j, deuil d’un enfant 12 j…) crée les types absents avec leur durée maximale — sans solde, masqués, sur justification. Rejouable sans doublon."}
-                                p{"Référence du "(FAMILY_LEAVE_VERIFIED_ON)". Les types existants sont conservés hors relèvement des plafonds."}
-                                ul{@for e in FAMILY_LEAVE_CATALOG{li{(e.code)" · "(e.label)" · "(e.max_days)" j"}}}
-                            }
-                            form method="post" action=(PATH){button.secondary name="action" value="family"{(icons::icon("BookOpenText"))"Charger le catalogue légal (événements familiaux)"}}
-                        }
-                    }@else{p{"Consultation seule. Modifier les règles exige les droits sur les types et les politiques."}}
                 }
             }
         },
         true,
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn absence_editor_preserves_read_only_access_and_fractional_limits() {
+        let t = json!({"code":"CP","active":true,"requiresBalance":false});
+        let p = json!({"negativeLimit":1.25,"maximumConsecutiveDays":2.5,"carryoverLimit":0});
+        let html = form(&t, &p, false, 3).into_string();
+        assert!(html.contains("<fieldset disabled>"));
+        assert!(!html.contains("<button"));
+        assert!(html.contains(r#"name="negativeLimit" type="number" min="0" max="365" step="0.01" value="1.25""#));
+        assert!(
+            html.contains(r#"name="maximumConsecutiveDays" type="number" min="0" max="365" step="0.5" value="2.5""#)
+        );
+        assert!(html.contains(r#"name="carryoverLimit" type="number" min="0" max="365" step="0.5" value="0""#));
+        assert!(html.contains(r#"aria-describedby="type-3-countsAsRest-help""#));
+        assert!(html.contains(r#"id="type-3-countsAsRest-help""#));
+    }
+
+    #[test]
+    fn absence_creation_suggests_next_position_within_bounds() {
+        for (len, order) in [(0, 1), (8, 9), (999, 999), (1000, 999)] {
+            let html = form(&Value::Null, &Value::Null, true, len).into_string();
+            assert!(html.contains(&format!(r#"name="sortOrder" min="0" max="999" value="{order}""#)));
+            assert!(!html.contains(r#"name="balanceRequired""#));
+        }
+    }
 }

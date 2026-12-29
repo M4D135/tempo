@@ -9,7 +9,15 @@ async fn absence_catalogue_and_policy_changes_are_scoped_and_atomic() {
     let fields = "label=Type+test&color=%23aabbcc&requiresBalance=1&countsAsRest=1";
     assert_eq!(save("action=family").await.status, 403);
     t.promote().await;
-    assert_eq!(get(&t.app, path, c).await.status, 200);
+    let page = get(&t.app, path, c).await;
+    assert_eq!(page.status, 200);
+    let dialog =
+        page.body.split_once(r#"<details class="type-confirm">"#).unwrap().1.split_once("</details>").unwrap().0;
+    let (trigger, confirm) = dialog.split_once("</summary>").unwrap();
+    assert!(trigger.contains("Charger le catalogue légal") && !trigger.contains("<form"));
+    assert!(confirm.contains(r#"method="post" action="/admin/types""#));
+    assert!(confirm.contains(r#"name="action" value="family">Oui, charger"#));
+    assert_eq!(page.body.matches(r#"value="family""#).count(), 1);
     assert_eq!(save(&format!("action=create&code=xx&{fields}&privacyLevel=MASKED")).await.status, 422);
     let add = format!("action=create&code=xx&{fields}&privacyLevel=PUBLIC");
     assert_eq!(save(&add).await.status, 303);
