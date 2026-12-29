@@ -113,6 +113,8 @@ pub(super) fn avatar(row: &PgRow, team: bool, expanded: bool) -> Result<Markup> 
     let zoom: f64 = row.try_get("avatarZoom")?;
     let x: i32 = row.try_get("avatarOffsetX")?;
     let y: i32 = row.try_get("avatarOffsetY")?;
+    // Garder le pas du studio d’origine sans arrondir un cadrage déjà enregistré au centième.
+    let zoom_step = if (zoom * 20.).fract() == 0. { "0.05" } else { "0.01" };
     let action = if team { format!("/profil/equipes/{id}/avatar") } else { "/profil/avatar".into() };
     Ok(html! {
         details.avatar open[expanded]{
@@ -130,7 +132,7 @@ pub(super) fn avatar(row: &PgRow, team: bool, expanded: bool) -> Result<Markup> 
                         p{(icons::icon("Move"))" Glissez pour cadrer"}
                     }
                     div.frame-controls{
-                        label{(icons::icon("ZoomIn"))" Zoom " output{((zoom*100.).round() as i32)" %"} input type="range" min="0.7" max="2.5" step="0.01" value=(zoom) name="zoom";}
+                        label{(icons::icon("ZoomIn"))" Zoom " output{((zoom*100.).round() as i32)" %"} input type="range" min="0.7" max="2.5" step=(zoom_step) value=(zoom) name="zoom";}
                         label{"Horizontal" input type="range" min="-100" max="100" value=(x) name="offsetX";}
                         label{"Vertical" input type="range" min="-100" max="100" value=(y) name="offsetY";}
                         div.frame-actions{

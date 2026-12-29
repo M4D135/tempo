@@ -1322,6 +1322,7 @@ async fn monthly_rates_catchup_approval_rechecks_policy_and_duplicates() {
     assert_eq!(exercise.status, 200);
     assert!(exercise.body.contains(r#"<select name="startMonth" disabled"#));
     assert!(exercise.body.contains(r#"type="hidden" name="startMonth" value="1""#));
+    assert!(exercise.body.contains(r#"type="date" name="validFrom" value="1970-01-01""#));
     assert!(exercise.body.contains("février") && exercise.body.contains("décembre"));
     let dates =
         |day, month| format!("startDay={day}&startMonth={month}&inactivityProjectionMonths=6&confirmPeriodChange=on");
@@ -1333,6 +1334,8 @@ async fn monthly_rates_catchup_approval_rechecks_policy_and_duplicates() {
     };
     assert_eq!(change("2.3").await.status, 422);
     assert_eq!(change("2.5").await.status, 303);
+    let updated = get(&t.app, base, admin).await;
+    assert!(updated.body.contains(r#"type="date" name="validFrom" value="2020-01-01""#));
     let months = format!("userId={}&leaveTypeId={}&fromMonth=2022-01&toMonth=2022-02", t.owner, t.org);
     let preview = || post(&t.app, path, admin, format!("action=preview&{months}"));
     let approve = |p: &Reply| {
@@ -2163,6 +2166,7 @@ async fn profile_birthday_and_notifications() {
     let page = get(&t.app, "/profil", &t.cookie).await;
     assert_eq!(page.status, 200);
     assert!(page.body.contains("notifyDecisions") && !page.body.contains("/profil/equipes/"));
+    assert!(page.body.contains(r#"step="0.05" value="1" name="zoom""#));
     for (date, status) in [("2026-02-29", 422), ("9999-12-31", 422), ("1992-02-29", 303), ("", 303)] {
         let r =
             post(&t.app, "/profil", &t.cookie, format!("action=birthday&birthdayVisible=true&birthDate={date}")).await;
@@ -2236,7 +2240,7 @@ async fn private_picture_lifecycle() {
     let picture = |path: &str, cookie: &str, action: &str, bytes: &[u8]| {
         let mut body = Vec::new();
         for (k, v) in
-            [("action", action), ("color", "#ab23ff"), ("offsetX", "-32"), ("zoom", "1.45"), ("emojiValue", "🦊")]
+            [("action", action), ("color", "#ab23ff"), ("offsetX", "-32"), ("zoom", "1.43"), ("emojiValue", "🦊")]
         {
             body.extend(format!("--tempo\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n").bytes());
         }
@@ -2282,6 +2286,8 @@ async fn private_picture_lifecycle() {
     };
     verify(&uri).await;
     assert_eq!(picture(personal, &t.cookie, "frame", b"").await, 303);
+    let profile = get(&app, "/profil", &t.cookie).await;
+    assert!(profile.body.contains(r#"step="0.01" value="1.43" name="zoom""#));
     verify(&uri).await;
     assert_eq!(picture(personal, &t.cookie, "emoji", b"").await, 303);
     assert_eq!(get(&app, &uri, &t.cookie).await.status, 404);

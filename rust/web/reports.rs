@@ -63,7 +63,7 @@ pub(super) async fn audit(
                 a href=(format!("/admin/audit?famille={family}")) aria-current=[(*family==key).then_some("page")]{(title)}
             }}
             @if rows.is_empty(){p{"Aucun événement dans cette famille."}}
-            @else{div.scroll.audit-list tabindex="0" role="region" aria-label="Événements du journal"{table{
+            @else{section.audit-list{div.scroll tabindex="0" role="region" aria-label="Événements du journal"{table{
                 thead{tr{
                     th scope="col" title="Heure de Paris"{"Horodatage"}
                     th scope="col"{"Acteur"}th scope="col"{"Action"}th scope="col"{"Objet"}th scope="col"{"Détails"}
@@ -80,7 +80,7 @@ pub(super) async fn audit(
                         }}
                     }
                 }}
-            }}}
+            }}}}
             @if count>1||page>1{nav aria-label="Pagination"{
                 @if page>1{a href=(link(page-1)){"Précédent"}}" Page "(page)" sur "(count)" "
                 @if page<count{a href=(link(page+1)){"Suivant"}}

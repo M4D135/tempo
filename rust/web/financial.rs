@@ -163,7 +163,7 @@ async fn period_forms(c: &Config, u: &User) -> Result<Markup> {
                         h3 title=(&label){(r.try_get::<&str,_>("code")?)" · "(r.try_get::<&str,_>("name")?)}
                         input type="hidden" name="policyId" value=(r.try_get::<&str,_>("id")?);
                         label{"Jours/mois" input type="number" step="0.5" min="0" max="31" name="accrualRate" value=(r.try_get::<Option<f64>,_>("accrualRate")?.unwrap_or_default()) required;}
-                        label{"Valide depuis" input type="date" name="validFrom" value=(r.try_get::<Option<&str>,_>("validFrom")?.unwrap_or("")) required;}
+                        label{"Valide depuis" input type="date" name="validFrom" value=(r.try_get::<Option<&str>,_>("validFrom")?.unwrap_or("1970-01-01")) required;}
                         label{"Jusqu’au" input type="date" name="validTo" value=(r.try_get::<Option<&str>,_>("validTo")?.unwrap_or(""));}
                         button{"Mettre à jour"}
                         label{input type="checkbox" name="confirmValidity";span{"Je confirme une période qui n’inclut pas aujourd’hui."}}

@@ -89,7 +89,8 @@ html[data-scheme=light] .scheme .glyph:first-child,html:not([data-scheme=light])
 .shell[data-collapsed] .sidemenu :is(a,button){justify-content:center;position:relative;padding-inline:0;margin-inline:auto}
 .shell[data-collapsed] .sidemenu :is(span:not(.count),.navgroup,details){display:none}
 .shell[data-collapsed] .sidemenu .count{position:absolute;right:0;top:0}
-.connected .workspace>main{width:100%;max-width:75rem;margin-inline:auto;padding:2.5rem 2.5rem 4rem}
+.connected .workspace>main{width:100%;max-width:100rem;margin-inline:auto;padding:2.5rem 2.5rem 3rem}
+@media(min-width:96rem){.connected .workspace>main{padding-inline:3.5rem}}
 .connected main h1{font-size:2rem;font-weight:600;letter-spacing:-.035em;line-height:1.25;overflow-wrap:anywhere}
 .connected main h2{font-size:1rem;font-weight:600;letter-spacing:-.015em;line-height:1.5;text-wrap:balance}
 .connected main :is(p,label,article span){font-size:.875rem}
@@ -105,7 +106,8 @@ html[data-scheme=light] .scheme .glyph:first-child,html:not([data-scheme=light])
 .connected main :where(input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=file],[type=hidden]),select,textarea):focus-visible{border-color:var(--accent);outline:2px solid var(--accent);outline-offset:2px}
 @media(max-width:63.99rem){
   .connected,.connected:has(.shell[data-collapsed]){--rail:0rem}
-  .connected .workspace>main{padding:1.5rem 1rem 3rem}
+  .connected .workspace>main{padding:1.5rem 1rem}
+  @media(min-width:40rem){.connected .workspace>main{padding:2rem 1.5rem 1.5rem}}
   .connected>header>nav{padding-inline:1rem;gap:.5rem}
   .connected>header .brand{display:flex;flex:none;margin-right:.25rem;width:2rem}
   .connected>header .brand svg{width:1.6rem;height:1.6rem;margin:auto}
@@ -573,9 +575,7 @@ main .permission-account{display:flex;align-items:center;gap:.75rem;padding:.75r
 .connected .clock-links{justify-content:flex-start;gap:1.25rem 2rem;line-height:1.5rem;margin:2rem 0}
 .connected .clock-links a{text-underline-offset:auto;text-decoration:underline;font-weight:400}
 .connected #clock{border-color:color-mix(in oklab,var(--button) 20%,transparent);border-top:4px solid var(--button);position:relative}
-.connected .workspace>main:has(>#journee,>.period-report){padding-bottom:3rem}
 @media(max-width:63.99rem){
-  html[data-tempo=ready] .workspace>main:has(>#journee,>.period-report){padding-bottom:1.5rem}
   html[data-tempo=ready]:has(main>.period-report){scroll-padding-top:6rem}
 }
 .connected main .recorded-day h2{font-weight:600;letter-spacing:-.015em;margin:0;font-size:1.125rem;line-height:1.75rem}
@@ -1085,7 +1085,7 @@ main:has(>.missing){width:min(100%,28rem)}
 .connected .audit-families a{font-size:.875rem;line-height:1.25rem;display:inline-flex;align-items:center;margin:0;height:2rem;padding:0 .75rem;color:var(--muted);font-weight:500;border-radius:3rem;text-decoration:none}
 .connected .audit-families a:hover{background:var(--sunken)}
 .connected .audit-families a[aria-current]{background:var(--soft);color:var(--accent)}
-.audit-list{width:100%;border:1px solid var(--edge);border-radius:1.125rem;background:var(--paper)}
+.connected main .audit-list{width:100%;padding:0;overflow:hidden;border:1px solid var(--edge);border-radius:1.125rem;background:var(--paper)}
 .audit-list table{border-collapse:collapse;line-height:1.25rem;width:100%;text-align:left}
 .audit-list :is(td,th){white-space:nowrap;overflow-wrap:normal;padding:.5rem .75rem;text-align:left;border-bottom:1px solid var(--edge)}
 .audit-list :is(td:first-child,th){color:var(--muted)}
@@ -2151,11 +2151,12 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
 .personal-forecast>div:last-child:not(:empty){display:flex;flex-wrap:wrap;gap:.75rem;margin-top:.5rem;line-height:1.25rem}
 .connected main .yearlinks{display:flex;flex-wrap:wrap;gap:.5rem;padding:0;margin:1.5rem 0}
 .connected main .yearlinks a{font-size:.875rem;padding:0 .875rem;min-height:2.25rem;font-weight:500;line-height:1.25rem;color:var(--muted)}
-.connected main .yearlinks a[aria-current]{background:var(--soft);border-color:var(--accent);color:var(--accent)}
+.connected main .yearlinks a[aria-current]{background:var(--soft);border-color:var(--button);color:var(--accent)}
 .connected main .period-tabs{width:fit-content;padding:.25rem;gap:.25rem;border-radius:.6875rem;border:1px solid var(--edge);background:var(--sunken);margin-bottom:1.25rem}
 .connected main .period-tabs a{display:flex;align-items:center;gap:.375rem;padding:0 1rem;background:none;border:0;border-radius:.375rem}
 .connected main .period-tabs a[aria-current]{background:var(--paper)}
-.period-tabs span{padding:0 .375rem;border-radius:1rem;background:var(--soft);font-size:.6125rem;line-height:.875rem;font-weight:600}
+.period-tabs a:not([aria-current]) span{background:var(--paper)}
+.period-tabs span{font-variant-numeric:tabular-nums;padding:0 .375rem;border-radius:1rem;background:var(--soft);font-size:.6125rem;line-height:.875rem;font-weight:600}
 .period-list{display:grid;gap:.75rem}
 .period-list+.periodgroup:not([open]){width:fit-content;background:none;border:0;padding:0}
 .period-list+.periodgroup:not([open]) summary{font-size:.875rem;font-weight:500}
@@ -2952,8 +2953,6 @@ ul.account-directory{box-shadow:var(--card-shadow);padding:0;margin:0;border:1px
  .rotation-summary h2,.rotation-summary h2+p{padding-right:13rem}
  .rotation-summary a+p{margin-top:2rem}
 }
-.connected .workspace>main:has(.calendar-list){padding-bottom:3rem}
-@media(max-width:63.99rem){html[data-tempo=ready] .workspace>main:has(.calendar-list){padding-bottom:1.5rem}}
 .connected main .calendar-list .list-day p{line-height:1.25rem;font-size:.875rem;margin:.5rem 0 0}
 .connected main .calendar-list .list-key{font-size:.75rem;line-height:1rem}
 .connected main .calendar-list .list-key span{font-size:.75rem;line-height:1rem}
@@ -3196,9 +3195,7 @@ body:has(main>.auth)>header .brand small{display:block;color:var(--faint);letter
 .period-status[data-mode=BLOCK]{color:var(--danger);background:color-mix(in srgb,var(--danger) 12%,transparent)}
 .period-summary.empty{text-align:center}
 .connected main section.holiday-card,.connected main .sensitive-periods+section.period-summary{margin-top:1.25rem}
-.connected .workspace>main:has(>.school-holidays,>.sensitive-periods){padding-bottom:3rem}
 @media(max-width:63.99rem){
- html[data-tempo=ready] .workspace>main:has(>.school-holidays,>.sensitive-periods){padding-bottom:1.5rem}
  .connected main section.period-summary{padding:1.25rem}
  .period-summary .period-title{align-items:flex-start;flex-wrap:nowrap}
  .period-summary .period-title h3{min-width:0;flex:1}
