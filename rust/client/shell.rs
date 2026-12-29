@@ -2,6 +2,20 @@ use super::*;
 use wasm_bindgen_futures::spawn_local;
 use web_sys::UrlSearchParams;
 
+// web-sys ne renvoie pas la promesse de ces deux méthodes. Lancer l’appel
+// pendant le clic et attendre sa réponse sans anticiper fullscreenchange.
+// Un refus du navigateur doit laisser le bouton dans son état courant.
+fn fullscreen(target: &JsValue, method: &str) -> Result {
+    let action = js_sys::Reflect::get(target, &method.into())?.dyn_into::<js_sys::Function>()?;
+    let result = action.call0(target)?;
+    if let Ok(promise) = result.dyn_into::<js_sys::Promise>() {
+        spawn_local(async move {
+            let _ = wasm_bindgen_futures::JsFuture::from(promise).await;
+        });
+    }
+    Ok(())
+}
+
 pub(super) fn setup(doc: &Document) -> Result {
     if let Some(print) = doc.get_element_by_id("print-page") {
         print.remove_attribute("hidden")?;
@@ -26,9 +40,9 @@ pub(super) fn setup(doc: &Document) -> Result {
         let d = doc.clone();
         listen(&full, "click", move |_: Event| {
             if d.fullscreen_element().is_some() {
-                d.exit_fullscreen();
+                fullscreen(&d, "exitFullscreen")?;
             } else if let Some(target) = d.get_element_by_id("calendrier-surface").or_else(|| d.document_element()) {
-                target.request_fullscreen()?;
+                fullscreen(&target, "requestFullscreen")?;
             }
             Ok(())
         })?;
