@@ -504,7 +504,7 @@ fn tasks_page(status: Option<&ScheduledTasksView>) -> maud::Markup {
                             dt{(&schedules[&job].label)}
                             dd{(jobs::task_cadence(job))}
                             @if job == JobName::Closeout {dd{(jobs::task_effect(job))}}
-                            @if job == JobName::Recharge {dd{"Désactivée par défaut."}}
+                            @if job == JobName::Recharge {dd{"Désactivée par défaut en services séparés."}}
                         }
                     }
                 }

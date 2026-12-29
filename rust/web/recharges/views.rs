@@ -146,7 +146,7 @@ pub(in crate::web) async fn page(State(app): State<App>, Extension(u): Extension
         "Programmes de recharge",
         html! {
             h1{"Programmes de recharge"}
-            p{"Les recharges automatiques sont désactivées par défaut. Pour créditer les comptes, activez le programme et faites vérifier sa planification par l’exploitation."}
+            p{"Un nouveau programme reste en pause jusqu’à son activation. Pour créditer les comptes, activez le programme et faites vérifier sa planification par l’exploitation."}
             section.recharge-state{
                 h2{"Minuteur d’exécution"}
                 @if let Some(view)=timer.filter(|v| v.available) {

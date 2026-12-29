@@ -383,7 +383,12 @@ async fn probe(State(app): State<App>, route: MatchedPath) -> Response {
     let env = app.config.environment;
     let (status, payload) = if route.as_str() == "/api/ready" {
         (StatusCode::OK, json!({"environment":env,"status":"ready","uptime":app.start.elapsed().as_secs_f64()}))
-    } else if sqlx::query("SELECT 1").execute(&app.config.pool).await.is_ok() {
+    } else if matches!(
+        // Acquisition comprise, répondre avant le délai de cinq secondes des sondes Compose et Kubernetes.
+        tokio::time::timeout(std::time::Duration::from_secs(2), sqlx::query("SELECT 1").execute(&app.config.pool))
+            .await,
+        Ok(Ok(_))
+    ) {
         (StatusCode::OK, json!({"environment":env,"status":"ok"}))
     } else {
         (StatusCode::SERVICE_UNAVAILABLE, json!({"environment":env,"status":"unavailable"}))

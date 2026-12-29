@@ -16,6 +16,10 @@ async fn readiness_csrf_and_anonymous_budgets() {
         assert_eq!(r.json()["status"], "ready");
         assert_eq!(r.headers["x-tempo-environment"], "dev");
     }
+    let health = get(&app, "/api/health", "").await;
+    assert_eq!(health.status, 503);
+    assert_eq!(health.headers["x-tempo-environment"], "dev");
+    assert_eq!(health.json()["status"], "unavailable");
     let r = get(&app, "/api/v1/me", "").await;
     assert_eq!(r.status, 401);
     assert_eq!(r.headers[header::CONTENT_TYPE], "application/problem+json; charset=utf-8");
@@ -34,6 +38,27 @@ async fn readiness_csrf_and_anonymous_budgets() {
     assert_eq!(page.body.matches("<script").count(), 1);
     assert!(page.body.contains(r#"<script type="module" src="/tempo_ui.js"></script>"#));
 }
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn health_reports_a_busy_pool_before_the_container_timeout_then_recovers() {
+    let url = test_url();
+    let mut c = config(&url, "1");
+    c.pool = sqlx::postgres::PgPoolOptions::new().max_connections(1).connect(&url).await.unwrap();
+    let only_connection = c.pool.acquire().await.unwrap();
+    let app = router(c);
+    let response = tokio::time::timeout(std::time::Duration::from_secs(5), get(&app, "/api/health", ""))
+        .await
+        .expect("La sonde du conteneur ne doit pas expirer");
+    assert_eq!(response.status, 503);
+    assert_eq!(response.json(), serde_json::json!({"environment":"dev","status":"unavailable"}));
+    assert_eq!(response.headers[header::CACHE_CONTROL], "no-store");
+    assert_eq!(get(&app, "/api/ready", "").await.status, 200);
+    drop(only_connection);
+    let health = get(&app, "/api/health", "").await;
+    assert_eq!(health.status, 200);
+    assert_eq!(health.json()["status"], "ok");
+}
+
 async fn fresh_organization(db: &PgPool, user: &str, org: &str, password: &str) {
     let hash = bcrypt::hash(password, 4).unwrap();
     sqlx::query(r#"INSERT INTO "Organization"(id,slug,name,"updatedAt") VALUES($1,$1,'Équipe',now())"#)

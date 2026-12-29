@@ -147,7 +147,7 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
             "Congés",
             "/admin/recharges",
             "Programmes de recharge",
-            "Crédits récurrents planifiés, OFF par défaut, activables depuis l’app",
+            "Programmes de crédits récurrents à activer après vérification",
             "RefreshCw",
             all(&["accrual.manage", "balance.allocate"]),
         ),

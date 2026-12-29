@@ -26,11 +26,13 @@ Les calendriers et noms d’opération sont dans `rust/jobs.rs`. Contrôler les 
 
 ### Clôture annuelle
 
-Lorsque la planification est active, `closeout` lance `close-year` **chaque jour à 04 h 05, heure de Paris**. L’horaire de référence ne prouve pas l’activation. Vérifier le minuteur du serveur, le planificateur Compose ou le CronJob Kubernetes suivant l’installation. Dans les services séparés de production, la clôture fait partie des neuf tâches automatiques. Seule la recharge requiert une activation supplémentaire.
+Lorsque la planification est active, `closeout` lance `close-year` **chaque jour à 04 h 05, heure de Paris**. L’horaire de référence ne prouve pas l’activation. Vérifier le minuteur du serveur, le planificateur Compose ou le CronJob Kubernetes suivant l’installation. Dans les services séparés de production, la clôture fait partie des neuf tâches automatiques. Seule la recharge requiert une activation supplémentaire dans ce mode. Sur un serveur dédié Linux avec systemd, la première installation standard active les douze minuteurs, dont la recharge et les deux tâches de sauvegarde et de restauration. Une mise à jour conserve la sélection enregistrée. Chaque programme de recharge reste à activer séparément dans l’application.
 
 Au passage du traitement, la date civile de chaque organisation détermine si elle commence un nouvel exercice. Un exercice débutant le 1er avril à Paris déclenche la clôture de 2026 le 1er avril 2027. Le 1er janvier et le 2 avril ne déclenchent aucune clôture pour cette organisation. Aucun rattrapage historique n’est implicite. Distinguer le journal du passage quotidien (`JobRun`) des clôtures par organisation et exercice (`CloseoutRun`). Un aperçu ou une commande limitée à une organisation ou à une année ne constitue pas un passage automatique.
 
 ## Diagnostic
+
+La sonde `/api/ready` indique que le processus web répond. Pour vérifier aussi PostgreSQL, interroger `/api/health`. Le serveur accorde deux secondes à l’obtention d’une connexion et à la requête de contrôle réunies. Une erreur ou un dépassement produit une réponse HTTP 503. Si `/api/ready` répond en 200 mais que `/api/health` renvoie un 503, vérifier la disponibilité de PostgreSQL, les connexions occupées et les requêtes en attente avant de redémarrer le web. Cette limite ne change pas les délais des requêtes métier.
 
 Comparer l’environnement attendu avec la réponse de `/api/ready`, puis contrôler `/api/health` qui interroge PostgreSQL. Relever le statut et l’identifiant de requête. Vérifier l’espace du volume, l’état de l’unité, le journal de migrations et le dernier passage des tâches. Ne pas copier de données personnelles dans un rapport.
 
