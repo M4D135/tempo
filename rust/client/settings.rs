@@ -43,8 +43,20 @@ fn feature_totals(form: &Element) -> Result {
         }
         let active =
             value == "true" || (value == "inherit" && row.get_attribute("data-initial").as_deref() == Some("true"));
-        if active && row.get_attribute("data-parent").is_none_or(|k| enabled.contains(&k)) {
+        let parent_enabled = row.get_attribute("data-parent").is_none_or(|k| enabled.contains(&k));
+        let blocked = row.query_selector("[data-company-block]")?;
+        let effective = active && parent_enabled && blocked.is_none();
+        if effective {
             enabled.insert(row.get_attribute("data-key").ok_or(JsValue::NULL)?);
+        }
+        let badge = get(&row, "h3 span")?;
+        badge.class_list().toggle_with_force("active", effective)?;
+        badge.set_text_content(Some(if effective { "Actif" } else { "Désactivé" }));
+        if let Some(hint) = blocked {
+            hint.toggle_attribute_with_force("hidden", value == "false")?;
+        }
+        if let Some(hint) = row.query_selector("[data-parent-block]")? {
+            hint.toggle_attribute_with_force("hidden", parent_enabled)?;
         }
         row.toggle_attribute_with_force(
             "hidden",

@@ -22,6 +22,7 @@ fn scheme(document: &Document, button: &Element, dark: bool) -> Result {
     let color = if dark { "dark" } else { "light" };
     root.set_attribute("data-scheme", color)?;
     button.set_attribute("aria-label", if dark { "Passer en mode clair" } else { "Passer en mode sombre" })?;
+    button.set_attribute("title", if dark { "Mode clair" } else { "Mode sombre" })?;
     if button.query_selector("svg")?.is_none() {
         button.set_text_content(Some(if dark { "☀" } else { "☾" }));
     }
@@ -78,6 +79,7 @@ pub fn start() -> Result {
     studio::setup(&document)?;
     shorten::setup(&document)?;
     clock::setup(&document)?;
+    counters::setup(&document)?;
     correction::setup(&document)?;
     qualifications::setup(&document)?;
     wizard::setup(&document)?;
@@ -88,6 +90,7 @@ pub fn start() -> Result {
 mod calendar;
 mod clock;
 mod correction;
+mod counters;
 mod forms;
 mod imports;
 mod palette;

@@ -391,9 +391,16 @@ pub(in crate::web) async fn content(
                             data-current=(row.configured.map(|v|v.to_string()).unwrap_or_else(||"inherit".into())){
                             h3{(item.label)span.active[row.effective]{(if row.effective{"Actif"}else{"Désactivé"})}}
                             p{(item.description)}
-                            @if let Some(block)=row.blocked_by.filter(|&b|b!=item.key)
-                               && let Some(parent)=features::CATALOG.iter().find(|f|f.key==block){
-                                p{"Dépend de « "(parent.label)" », actuellement désactivé."}
+                            @if item.key=="attendance"{
+                                p{"Une règle de badgeuse activée reste nécessaire par équipe."}
+                            }
+                            @if team.is_some() && !row.organization_enabled{
+                                p data-company-block hidden[row.configured==Some(false)]{"L’entreprise a désactivé cet outil. L’équipe ne peut pas l’activer seule."}
+                            }
+                            @if let Some(parent)=item.parent_key.and_then(|key|features::CATALOG.iter().find(|f|f.key==key)){
+                                p data-parent-block hidden[resolved.state.enabled.get(parent.key)==Some(&true)]{
+                                    "Dépend de « "(parent.label)" », actuellement désactivé."
+                                }
                             }
                             @if team.is_none()||item.team_scoped{
                                 @let source=match row.source{

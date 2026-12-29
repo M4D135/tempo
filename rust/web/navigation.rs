@@ -263,6 +263,20 @@ pub(super) fn current<T>(render: impl FnOnce(&Panel) -> T) -> Option<T> {
     PANEL.try_with(render).ok()
 }
 
+#[path = "../counter_labels.rs"]
+mod counter_labels;
+use counter_labels::{compact_count, notification_label};
+
+fn notification_link(unread: i64) -> Markup {
+    let label = notification_label(unread);
+    html! {
+        a.bell href="/notifications" aria-label=(label) title="Notifications"{
+            (icon("Bell"))
+            @if unread>0{span.count{(compact_count(unread))}}
+        }
+    }
+}
+
 pub(super) async fn panel(c: &Config, u: &User, h: &HeaderMap, path: &str) -> Result<Panel> {
     let a = load(c, u).await?;
     let counters = api::shell_counts(c, u, &a.permissions).await?;
@@ -349,9 +363,9 @@ pub(super) async fn panel(c: &Config, u: &User, h: &HeaderMap, path: &str) -> Re
         div.topactions{
           @if admin::allowed(&a.permissions){a.phoneonly href="/admin" aria-label="Administration" title="Administration"{(icon("Settings"))}}
           @else if a.permissions.contains("audit.view"){a.phoneonly href="/admin/audit" aria-label="Journal d’audit" title="Journal d’audit"{(icon("ScrollText"))}}
-          a.bell href="/notifications" aria-label=(format!("Notifications · {} non lues",counters.unread_notifications)) title="Notifications"{(icon("Bell")) @if counters.unread_notifications>0{span.count{(counters.unread_notifications)}}}
+          (notification_link(counters.unread_notifications))
           button.scheme type="button" aria-label="Passer en mode clair" hidden{(icon("Sun"))(icon("Moon"))}
-          button.secondary id="fullscreen" type="button" title="Plein écran" aria-label="Plein écran" hidden{(icon("Expand"))(icon("Shrink"))}
+          button.secondary id="fullscreen" aria-pressed="false" type="button" title="Plein écran" aria-label="Plein écran" hidden{(icon("Expand"))(icon("Shrink"))}
           button.secondary id="account-menu" type="button" popovertarget="account-panel" aria-label="Menu utilisateur"{(portrait)span{(u.display.as_ref().unwrap_or(&u.first))}(icon("ChevronDown"))}
           div id="account-panel" popover{
             a.profilelink href="/profil"{(icon("UserCircle"))"Profil et préférences"}
@@ -382,7 +396,7 @@ pub(super) async fn panel(c: &Config, u: &User, h: &HeaderMap, path: &str) -> Re
           }
           button.secondary.active[more_active] type="button" aria-controls="more-nav" aria-haspopup="dialog" aria-expanded="false"{
               span aria-hidden="true"{(icon("Menu"))}"Plus"
-              @if more_count>0{b.count{(if more_count>9{"9+".to_owned()}else{more_count.to_string()})}}
+              @if more_count>0{b.count{(compact_count(more_count))}}
           }
         }
         dialog id="more-nav" aria-label="Navigation complémentaire"{
@@ -530,6 +544,18 @@ pub(super) async fn save(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bell_limits_only_the_visible_counter() {
+        let empty = notification_link(0).into_string();
+        assert!(empty.contains(r#"aria-label="Notifications""#));
+        assert!(!empty.contains(r#"class="count""#));
+        for (total, badge) in [(1, "1"), (9, "9"), (10, "9+"), (100, "9+")] {
+            let link = notification_link(total).into_string();
+            assert!(link.contains(&format!(r#"aria-label="Notifications — {total} non lues""#)));
+            assert!(link.contains(&format!(r#"<span class="count">{badge}</span>"#)));
+        }
+    }
 
     #[test]
     fn current_section_follows_audit_and_leave_details() {

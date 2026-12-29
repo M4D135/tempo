@@ -374,9 +374,12 @@ pub(super) async fn detail(
     let version = row.try_get::<i32, _>("version")?;
     let requests = if state == "DRAFT" { eligible(&mut tx, &u, &id).await? } else { Vec::new() };
     let entries=sqlx::query(r#"SELECT e.id,e.position,e."informedOn",e."leaveRequestId",r."startDate",r."endDate",l.label,
+       r.status='APPROVED' AS approved,
+       coalesce(nullif(trim(actor."displayName"),''),nullif(trim(concat_ws(' ',actor."firstName",actor."lastName")),''),'Personne inconnue') AS declarant,
        coalesce(p."displayName",concat_ws(' ',p."firstName",p."lastName")) AS person FROM "DepartureOrderEntry" e
        JOIN "LeaveRequest" r ON r.id=e."leaveRequestId" AND r."organizationId"=$1
        JOIN "User" p ON p.id=r."userId" AND p."organizationId"=$1 JOIN "LeaveType" l ON l.id=r."leaveTypeId" AND l."organizationId"=$1
+       LEFT JOIN "User" actor ON actor.id=e."informedById" AND actor."organizationId"=$1
        WHERE e."orderId"=$2 ORDER BY e.position"#).bind(&u.org).bind(&id).fetch_all(&mut *tx).await?;
     tx.commit().await?;
     let mut selected = BTreeMap::new();
@@ -401,15 +404,30 @@ pub(super) async fn detail(
                 @if let Some(snapshot)=row.try_get::<Option<Value>,_>("rulesSnapshot")?{details{summary{"Règles à la publication"}pre{(snapshot)}}}
             }
             @if state!="DRAFT" || !entries.is_empty(){h2{"Ordre enregistré"}}
-            @if entries.is_empty() && state!="DRAFT"{p{"Aucune demande classée."}}
+            @if entries.is_empty() && state=="PUBLISHED"{
+                p role="alert"{"Aucune ligne n’est présente. La décision peut avoir été purgée partiellement."}
+            }@else if entries.is_empty() && state=="ARCHIVED"{p{"Aucune ligne n’est conservée pour cette décision."}}
             @for e in &entries{
                 article{
                     p{(e.try_get::<i32,_>("position")?)". "(e.try_get::<&str,_>("person")?)" · "(e.try_get::<&str,_>("label")?)" · "(actions::range(e.try_get("startDate")?,e.try_get("endDate")?)?)}
-                    @if let Some(date)=e.try_get::<Option<&str>,_>("informedOn")?{p{"Information individuelle le "(pages::date_fr(date))}}
+                    @if state=="PUBLISHED" && !e.try_get::<bool,_>("approved")?{
+                        p role="alert"{"La demande n’est plus validée depuis la publication."}
+                    }
+                    @if let Some(date)=e.try_get::<Option<&str>,_>("informedOn")?{
+                        @let day=home::long_date(date.parse().map_err(|_|Problem::internal())?);
+                        p{
+                            "Information individuelle déclarée le " strong{(day)}
+                            @if state=="PUBLISHED"{
+                                " par " strong{(e.try_get::<&str,_>("declarant")?)}" — sans preuve de réception."
+                            }
+                        }
+                    }
                     @else if state=="PUBLISHED"{
                         form method="post"{
                             (&form) input type="hidden" name="entryId" value=(e.try_get::<&str,_>("id")?);
-                            label{"Date d’information" input type="date" name="informedOn" required;}
+                            label{"Information individuelle donnée le"
+                                input type="date" name="informedOn" aria-label={"Date d’information individuelle de "(e.try_get::<&str,_>("person")?)} required;
+                            }
                             button name="operation" value="inform"{"Consigner l’information"}
                         }
                     }
@@ -418,6 +436,13 @@ pub(super) async fn detail(
             @if state=="DRAFT"{
                 section.record{
                     h2{"Ordre des demandes"}
+                    @let stale=selected.len()-requests.iter().filter(|r|selected.contains_key(&r.id)).count();
+                    @if stale>0{
+                        p role="alert"{
+                            @if stale==1{"Une demande enregistrée n’est plus éligible. Elle sera retirée au prochain enregistrement."}
+                            @else{(stale)" demandes enregistrées ne sont plus éligibles. Elles seront retirées au prochain enregistrement."}
+                        }
+                    }
                     @if requests.is_empty(){p{"Aucune demande approuvée éligible."}}
                     form.ranking method="post"{
                         (&form) input type="hidden" name="eligibleRequestIds" value=(requests.iter().map(|r|r.id.as_str()).collect::<Vec<_>>().join(","));

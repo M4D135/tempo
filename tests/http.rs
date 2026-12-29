@@ -2991,6 +2991,11 @@ async fn feature_settings_scope_mirrors_concurrency_and_inheritance() {
     };
     assert_eq!(mirrors().await.unwrap(), (false, true));
     assert!(get(&t.app, "/messagerie", &t.cookie).await.body.contains("La messagerie est désactivée"));
+    let restricted = get(&t.app, &format!("{path}?teamId={}", t.org), &t.manager_cookie).await;
+    assert_eq!(restricted.status, 200);
+    assert!(restricted.body.contains("Une règle de badgeuse activée reste nécessaire par équipe."));
+    assert!(restricted.body.contains("data-company-block"));
+    assert!(restricted.body.contains("data-parent-block"));
     assert_eq!(team(1, 0, "leave_assistance=inherit").await.status, 409);
     assert_eq!(team(1, 1, "leave_assistance=true").await.status, 400);
     assert_eq!(team(1, 1, "leave_assistance=inherit").await.status, 303);
@@ -3334,16 +3339,40 @@ async fn departure_rechecks_scope_and_records_individual_information_once() {
     let publish = || save("operation=publish&expectedVersion=2&confirm=on");
     sqlx::query(r#"UPDATE "User" SET "primaryTeamId"=NULL WHERE id=$1"#).bind(&t.owner).execute(&t.db).await.unwrap();
     assert_eq!(publish().await.json()["code"], "ineligible_request");
+    assert!(page().await.body.contains("Une demande enregistrée n’est plus éligible"));
     sqlx::query(r#"INSERT INTO "TeamMembership"(id,"userId","teamId","startDate","endDate") VALUES($2,$2,$1,'2031-02-11 13:00','2031-02-11 19:00')"#).bind(&t.org).bind(&t.owner).execute(&t.db).await.unwrap();
     assert_eq!(publish().await.status, 303);
     let published = page().await;
+    assert!(!published.body.contains("La demande n’est plus validée depuis la publication."));
+    assert!(published.body.contains(r#"aria-label="Date d’information individuelle de "#));
     let entry = hidden(&published, "entryId");
     let inform =
         |v: i32, day: &str| save(&format!("operation=inform&expectedVersion={v}&entryId={entry}&informedOn={day}"));
     assert_eq!(inform(3, "2099-12-30").await.status, 422);
+    assert_eq!(inform(3, "2025-02-29").await.status, 422);
     assert_eq!(inform(3, "2025-12-01").await.status, 303);
     assert_eq!(inform(4, "2025-12-01").await.json()["code"], "already_recorded");
+    sqlx::query(r#"UPDATE "User" SET "displayName"='' WHERE id=$1"#).bind(&t.manager).execute(&t.db).await.unwrap();
+    let notified = page().await;
+    assert!(notified.body.contains("lundi 1 décembre 2025"));
+    assert!(notified.body.contains("par <strong>Marie Test</strong> — sans preuve de réception."));
+    assert!(!notified.body.contains(r#"name="informedOn""#));
+    let outsider = LeaveCase::new().await;
+    for actor in [&outsider.manager, &t.manager] {
+        sqlx::query(r#"UPDATE "DepartureOrderEntry" SET "informedById"=$1 WHERE id=$2"#)
+            .bind(actor)
+            .bind(entry)
+            .execute(&t.db)
+            .await
+            .unwrap();
+        let reread = page().await;
+        let name = if actor == &t.manager { "Marie Test" } else { "Personne inconnue" };
+        assert!(reread.body.contains(&format!("par <strong>{name}</strong> — sans preuve de réception.")));
+    }
     assert_eq!(save("operation=archive&expectedVersion=4&confirm=on").await.status, 303);
+    let archived = page().await;
+    assert!(archived.body.contains("lundi 1 décembre 2025"));
+    assert!(!archived.body.contains("par <strong>Marie Test</strong>"));
     let document = get(&t.app, "/api/v1/me/export", &t.cookie).await.json();
     assert_eq!(document["departureOrders"][0]["position"], 1);
     assert_eq!(document["departureOrders"][0]["informedOnDeclared"], "2025-12-01");
@@ -4179,7 +4208,9 @@ async fn browser_navigation_does_not_change_permissions_or_api_responses() {
     let folded = format!("{}; {}", t.cookie, response.cookie());
     let home = get(&t.app, "/accueil", &folded).await;
     assert!(home.body.contains("data-collapsed=\"true\""));
-    assert!(home.body.contains("id=\"account-panel\"") && home.body.contains("id=\"fullscreen\""));
+    assert!(
+        home.body.contains("id=\"account-panel\"") && home.body.contains(r#"id="fullscreen" aria-pressed="false""#)
+    );
     assert_eq!(post(&t.app, "/profil/navigation", &t.cookie, "action=fold&sidebar=other".into()).await.status, 422);
 }
 

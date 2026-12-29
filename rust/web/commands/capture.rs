@@ -245,7 +245,9 @@ impl Demo {
                 "html[data-tempo=ready][data-scheme=dark] #ecrans img",
                 90,
             )?;
+            chrome.wait_for("button.scheme[title='Mode clair']")?;
             chrome.click("button.scheme")?;
+            chrome.wait_for("button.scheme[title='Mode sombre']")?;
             chrome.wait_for("html[data-scheme=light] #ecrans img[src$='-light.jpg']")?;
             chrome.viewport(320, 720, true)?;
             record(
