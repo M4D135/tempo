@@ -24,6 +24,12 @@ Conserver une copie indépendante du serveur. Le transfert hors site par `tempo 
 
 Les calendriers et noms d’opération sont dans `rust/jobs.rs`. Contrôler les dernières exécutions, les retards, les erreurs et la durée. L’activation d’un minuteur se décide séparément. Éviter les déclenchements concurrents par deux ordonnanceurs. Utiliser `tempo email-outbox-status` pour les compteurs d’envoi et `tempo retention --dry-run` avant toute purge.
 
+### Clôture annuelle
+
+Lorsque la planification est active, `closeout` lance `close-year` **chaque jour à 04 h 05, heure de Paris**. L’horaire de référence ne prouve pas l’activation. Vérifier le minuteur du serveur, le planificateur Compose ou le CronJob Kubernetes suivant l’installation. Dans les services séparés de production, la clôture fait partie des neuf tâches automatiques. Seule la recharge requiert une activation supplémentaire.
+
+Au passage du traitement, la date civile de chaque organisation détermine si elle commence un nouvel exercice. Un exercice débutant le 1er avril à Paris déclenche la clôture de 2026 le 1er avril 2027. Le 1er janvier et le 2 avril ne déclenchent aucune clôture pour cette organisation. Aucun rattrapage historique n’est implicite. Distinguer le journal du passage quotidien (`JobRun`) des clôtures par organisation et exercice (`CloseoutRun`). Un aperçu ou une commande limitée à une organisation ou à une année ne constitue pas un passage automatique.
+
 ## Diagnostic
 
 Comparer l’environnement attendu avec la réponse de `/api/ready`, puis contrôler `/api/health` qui interroge PostgreSQL. Relever le statut et l’identifiant de requête. Vérifier l’espace du volume, l’état de l’unité, le journal de migrations et le dernier passage des tâches. Ne pas copier de données personnelles dans un rapport.

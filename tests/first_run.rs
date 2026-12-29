@@ -143,7 +143,12 @@ async fn single_first_admin_and_configuration() {
         let admin = get(&app, "/admin", &cookie).await;
         assert!(admin.body.contains("/admin/taches"));
         assert!(admin.body.contains("tempo-reminders.service"));
-        assert_eq!(get(&app, path, &cookie).await.status, 200);
+        let page = get(&app, path, &cookie).await;
+        assert_eq!(page.status, 200);
+        assert!(page.body.contains("Horaires de référence") && page.body.contains("Tous les jours à 04h05"));
+        assert!(page.body.contains("premier jour de son nouvel exercice"));
+        assert!(!page.body.contains("1er janvier à 02h00"));
+        assert!(!page.body.contains("name=\"expectedActive\""));
         for (job, confirmed, status) in [
             ("../reminders", true, 422),
             ("reminders", false, 422),

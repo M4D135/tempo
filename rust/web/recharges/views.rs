@@ -146,21 +146,17 @@ pub(in crate::web) async fn page(State(app): State<App>, Extension(u): Extension
         "Programmes de recharge",
         html! {
             h1{"Programmes de recharge"}
-            p{"Crédits récurrents planifiés. OFF par défaut : un programme ne crédite qu’une fois activé, et le minuteur reste non activé tant que l’exploitation ne l’a pas allumé."}
+            p{"Les recharges automatiques sont désactivées par défaut. Pour créditer les comptes, activez le programme et faites vérifier sa planification par l’exploitation."}
             section.recharge-state{
                 h2{"Minuteur d’exécution"}
-                @if let Some(view)=timer{
+                @if let Some(view)=timer.filter(|v| v.available) {
                     @if let Some(task)=view.tasks.iter().find(|t| t.job == crate::jobs::JobName::Recharge && t.available) {
-                        @if task.enabled && task.active{
-                            p{"Minuteur activé : les occurrences échues sont exécutées automatiquement."}
-                        } @else {
-                            p{"Minuteur désactivé ("(&task.state)") : les programmes actifs ne créditeront qu’après activation explicite du minuteur."}
-                        }
+                        p{(task.status_label())". "(crate::jobs::task_cadence(task.job))", heure de Paris."}
                     } @else{
-                        p{"Minuteur non installé ou verrouillé : les programmes actifs ne seront pas exécutés tant que l’unité tempo-recharge.timer n’est pas installée."}
+                        p{"Minuteur indisponible. Demandez à l’exploitation de vérifier l’unité tempo-recharge.timer."}
                     }
                 } @else {
-                    p{"État du minuteur indisponible dans cet environnement. Seule l’exploitation peut activer le minuteur de recharge."}
+                    p{"L’état de la planification ne peut pas être vérifié ici. Contactez l’exploitation pour vérifier son activation."}
                 }
                 @if admin{a href="/admin/taches"{"Piloter les tâches"}}
             }

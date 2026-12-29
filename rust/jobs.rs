@@ -626,6 +626,18 @@ pub struct TimerState {
     pub state: String,
 }
 
+impl TimerState {
+    pub fn status_label(&self) -> &'static str {
+        match (self.available, self.enabled, self.active) {
+            (false, _, _) => "Indisponible",
+            (true, true, true) if self.state == "enabled-runtime" => "Planification active jusqu’au redémarrage",
+            (true, true, true) => "Planification active",
+            (true, false, false) => "Planification désactivée",
+            _ => "État partiel — à vérifier",
+        }
+    }
+}
+
 pub fn parse_timer_states(output: &str) -> Vec<TimerState> {
     let rows: Vec<BTreeMap<String, String>> = output
         .trim()
@@ -692,7 +704,9 @@ pub fn task_effect(job: JobName) -> &'static str {
             "Compresse et retire les anciens journaux techniques selon leur taille et leur conservation."
         }
         JobName::Accrual => "Crédite les droits mensuels selon les règles configurées.",
-        JobName::Closeout => "Clôt les exercices et applique les règles de report configurées.",
+        JobName::Closeout => {
+            "Vérifie chaque organisation dans son fuseau horaire. Le premier jour de son nouvel exercice, clôt le précédent et applique ses règles de report."
+        }
         JobName::OffboardingSweep => "Applique les traitements prévus pour les comptes désactivés.",
         JobName::Projection => "Calcule les alertes de solde prévisionnel.",
         JobName::Recharge => {
@@ -714,7 +728,7 @@ pub fn task_cadence(job: JobName) -> &'static str {
         JobName::DependencyAudit => "Lundi à 07h15",
         JobName::Logrotate => "Toutes les 15 minutes",
         JobName::Accrual => "Le 1er du mois à 01h30",
-        JobName::Closeout => "Le 1er janvier à 02h00",
+        JobName::Closeout => "Tous les jours à 04h05",
         JobName::OffboardingSweep => "Tous les jours à 03h45",
         JobName::Projection => "Le 1er du mois à 02h10",
         JobName::Recharge => "Tous les jours à 01h45",
@@ -888,6 +902,38 @@ mod tests {
             "*-*-* 24:30:00 Europe/Paris",
         ] {
             assert!(parse_on_calendar(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn closeout_checks_daily_in_paris_but_only_closes_at_the_local_boundary() {
+        let job = JobName::Closeout;
+        let schedule = schedule_for(job);
+        assert_eq!(task_cadence(job), "Tous les jours à 04h05");
+        assert_eq!(schedule.script.as_deref(), Some("close-year"));
+        assert!(!default_off_jobs().contains(&job));
+        let cadence = parse_on_calendar(&schedule.on_calendar).unwrap();
+        let april = crate::period::Period { start_month: 4, start_day: 1 };
+        let january = crate::period::Period::default();
+        for (timestamp, civil_due, april_due, new_york_due) in [
+            ("2027-01-01T03:05:00Z", Some(2026), None, None),
+            ("2027-03-27T03:05:00Z", None, None, None),
+            ("2027-03-28T02:05:00Z", None, None, None),
+            ("2027-03-31T02:05:00Z", None, None, None),
+            ("2027-04-01T02:05:00Z", None, Some(2026), None),
+            ("2027-04-02T02:05:00Z", None, None, Some(2026)),
+            ("2027-04-03T02:05:00Z", None, None, None),
+            ("2027-10-31T03:05:00Z", None, None, None),
+        ] {
+            let at = ms(timestamp);
+            assert_eq!(previous_occurrence(&cadence, at).unwrap(), at);
+            assert!(previous_occurrence(&cadence, at - 1).unwrap() < at);
+            let instant = DateTime::from_timestamp_millis(at).unwrap();
+            let paris = instant.with_timezone(&chrono_tz::Europe::Paris).date_naive();
+            let new_york = instant.with_timezone(&chrono_tz::America::New_York).date_naive();
+            assert_eq!(january.closeout_year_due(paris), civil_due);
+            assert_eq!(april.closeout_year_due(paris), april_due);
+            assert_eq!(april.closeout_year_due(new_york), new_york_due);
         }
     }
 

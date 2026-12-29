@@ -450,37 +450,96 @@ pub(super) async fn page(State(app): State<App>, Extension(u): Extension<Option<
         Ok(u) => u,
         Err(r) => return Ok(r.into_response()),
     };
-    let status = get_scheduled_tasks(&app.config.pool, &u).await?;
-    Ok(pages::layout(
-        "Tâches automatiques",
-        html! {
-            (crate::web::pages::back_to_admin())
-            h1{"Tâches automatiques"}
-            p{"Sauvegardes, maintenance et traitements planifiés de toute la plateforme. Vous choisissez quand les activer."}
-            p.tasks-explanation{"Une installation n’active aucune tâche. Désactiver la planification empêche les prochains passages et ne coupe pas une exécution déjà en cours."}
-            a.task-refresh href="/admin/taches"{"Actualiser l’état"}
-            @if !status.available {p.tasks-warning{(icons::icon("TriangleAlert"))"Le pilotage des tâches est disponible sur la production du VPS."}}
-            @for t in status.tasks {
-                section{
-                    h2{(jobs::schedule_for(t.job).label)}
-                    p{(jobs::task_cadence(t.job))" · "(t.state)}
-                    p{(jobs::task_effect(t.job))}
-                    @if t.available && (t.job!=JobName::BackupOffsite || t.enabled || t.active){
-                        @let enable = !t.enabled && !t.active;
-                        form method="post" action="/admin/taches"{
-                            input type="hidden" name="job" value=(jobs::job_name_str(t.job));
-                            input type="hidden" name="enabled" value=(enable.to_string());
-                            input type="hidden" name="expectedEnabled" value=(t.enabled.to_string());
-                            input type="hidden" name="expectedActive" value=(t.active.to_string());
-                            @if enable{
-                                label{input type="checkbox" name="confirmed" value="true" required; "Je confirme l’activation de cette tâche"}
-                            }@else{input type="hidden" name="confirmed" value="false";}
-                            button type="submit"{@if enable{"Activer"}@else{"Désactiver"}}
+    let status = match get_scheduled_tasks(&app.config.pool, &u).await {
+        Ok(status) => Some(status),
+        Err(Problem(StatusCode::SERVICE_UNAVAILABLE, "task_control_failed" | "unavailable", ..)) => None,
+        Err(error) => return Err(error),
+    };
+    Ok(pages::layout("Tâches automatiques", tasks_page(status.as_ref()), true))
+}
+
+fn tasks_page(status: Option<&ScheduledTasksView>) -> maud::Markup {
+    let schedules = jobs::job_schedules();
+    html! {
+        (crate::web::pages::back_to_admin())
+        h1{"Tâches automatiques"}
+        p{"Sauvegardes, maintenance et traitements planifiés de toute la plateforme."}
+        p.tasks-explanation{"Les horaires sont indiqués en heure de Paris. Désactiver la planification empêche les prochains passages et ne coupe pas une exécution déjà en cours."}
+        a.task-refresh href="/admin/taches"{"Actualiser l’état"}
+        @if let Some(view) = status {
+            @if view.available {
+                div.task-cards {
+                    @for t in &view.tasks {
+                        @let label = &schedules[&t.job].label;
+                        section{
+                            h2{(label)}
+                            p{(jobs::task_effect(t.job))}
+                            p{strong{(t.status_label())}}
+                            p{(jobs::task_cadence(t.job))". Un court délai peut s’ajouter."}
+                            @let enable = !t.enabled && !t.active;
+                            @if t.available && (t.job!=JobName::BackupOffsite || !enable){
+                                form method="post" action="/admin/taches"{
+                                    input type="hidden" name="job" value=(jobs::job_name_str(t.job));
+                                    input type="hidden" name="enabled" value=(enable.to_string());
+                                    input type="hidden" name="expectedEnabled" value=(t.enabled.to_string());
+                                    input type="hidden" name="expectedActive" value=(t.active.to_string());
+                                    @if enable{
+                                        label{input type="checkbox" name="confirmed" value="true" required;
+                                            span{"J’active « "(label)" ». Un passage manqué peut être exécuté dès l’activation."}
+                                        }
+                                    }@else{input type="hidden" name="confirmed" value="false";}
+                                    button type="submit"{@if enable{"Activer la planification"}@else{"Désactiver la planification"}}
+                                }
+                            } @else { p{"Activation indisponible."} }
+                        }
+                    }
+                }
+            } @else {
+                p.tasks-warning{(icons::icon("TriangleAlert"))"Le pilotage depuis cette page est réservé au VPS de production. Pour une installation en conteneurs, vérifiez l’ordonnanceur avec votre équipe d’exploitation."}
+                details.task-reference{
+                    summary{"Horaires de référence des tâches applicatives"}
+                    p{"Ces horaires ne renseignent pas sur l’activation des tâches dans votre installation."}
+                    dl{
+                        @for job in jobs::tracked_jobs() {
+                            dt{(&schedules[&job].label)}
+                            dd{(jobs::task_cadence(job))}
+                            @if job == JobName::Closeout {dd{(jobs::task_effect(job))}}
+                            @if job == JobName::Recharge {dd{"Désactivée par défaut."}}
                         }
                     }
                 }
             }
-        },
-        true,
-    ))
+        } @else {
+            p.tasks-warning role="alert"{(icons::icon("TriangleAlert"))"État du serveur indisponible. Actualisez l’état avant toute modification."}
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn task_controls_follow_the_timer_not_the_cadence() {
+        for (load, unit, active, expected, action) in [
+            ("loaded", "enabled", "active", "Planification active", Some("Désactiver")),
+            ("loaded", "enabled-runtime", "active", "active jusqu’au redémarrage", Some("Désactiver")),
+            ("loaded", "enabled", "inactive", "État partiel", Some("Désactiver")),
+            ("loaded", "disabled", "active", "État partiel", Some("Désactiver")),
+            ("loaded", "disabled", "inactive", "Planification désactivée", Some("Activer")),
+            ("masked", "masked", "inactive", "Indisponible", None),
+        ] {
+            let raw = format!("Id=tempo-closeout.timer\nLoadState={load}\nUnitFileState={unit}\nActiveState={active}");
+            let tasks = jobs::parse_timer_states(&raw).into_iter().filter(|t| t.job == JobName::Closeout).collect();
+            let page = tasks_page(Some(&ScheduledTasksView { available: true, tasks })).into_string();
+            assert!(page.contains(expected) && page.contains("Tous les jours à 04h05"));
+            assert_eq!(page.contains("<form"), action.is_some());
+            if let Some(action) = action {
+                assert!(page.contains(&format!("{action} la planification")));
+            }
+            assert_eq!(page.contains("passage manqué"), action == Some("Activer"));
+            assert_eq!(page.contains("required"), action == Some("Activer"));
+        }
+        let failure = tasks_page(None).into_string();
+        assert!(failure.contains("État du serveur indisponible") && !failure.contains("<form"));
+    }
 }
