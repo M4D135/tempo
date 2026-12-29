@@ -1,6 +1,11 @@
 use super::*;
 use docker::{call, output};
-use std::{collections::BTreeSet, net::Ipv4Addr, os::unix::fs::PermissionsExt, process::Command};
+use std::{
+    collections::BTreeSet,
+    net::Ipv4Addr,
+    os::unix::fs::PermissionsExt,
+    process::{Command, Stdio},
+};
 const TLS: &str = "Certificat ou configuration TLS invalide. Conservez l’autorité existante.";
 const FAILED: &str = "Contrôle HTTPS du proxy refusé.";
 const CA: &str = "tempo-lan-root-ca.crt";
@@ -355,7 +360,19 @@ impl Docker {
         let host = i.origin().trim_start_matches("https://").to_owned();
         let ca = i.root.join("caddy").join(CA);
         let tmp = format!("/tmp/tempo-ca-{}.crt", Uuid::new_v4().simple());
-        self.copy(i, "tempo-prod", &ca, &tmp)?;
+        // docker cp crée un fichier appartenant à root. Dans /tmp, le compte
+        // applicatif doit créer lui-même la copie publique pour pouvoir l’effacer.
+        let copied = self
+            .compose(i)?
+            .args(["exec", "-T", "tempo-prod", "tee", &tmp])
+            .stdin(regular(&ca).map_err(|_| FAILED)?)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .map_err(|_| FAILED)?;
+        if !copied.success() {
+            return Err(FAILED);
+        }
         let probe = || -> Result<()> {
             let dest = if i.disposable() { "127.0.0.1" } else { "proxy" };
             let request = |path: &str, options: &[&str]| {
@@ -438,7 +455,7 @@ impl Docker {
             Ok(())
         };
         let result = probe();
-        self.exec(i, &["exec", "-T", "tempo-prod", "rm", "-f", &tmp])?;
+        self.exec(i, &["exec", "-T", "tempo-prod", "rm", "-f", "--", &tmp])?;
         result
     }
 }
