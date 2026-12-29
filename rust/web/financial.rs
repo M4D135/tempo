@@ -211,10 +211,11 @@ async fn period_forms(c: &Config, u: &User) -> Result<Markup> {
             }
             section{
                 h2{"Rattrapage des acquisitions"}
-                p.meta{"12 mois et 500 lignes maximum. Les crédits existants sont conservés."}
+                p{"Le calcul utilise les personnes et types actuellement actifs et le taux en vigueur le premier jour de chaque mois. Il ne reconstitue ni les dates d’embauche, ni les temps partiels, ni les absences passées. Vérifiez les droits avant de confirmer."}
+                p.meta{"12 mois et 500 lignes maximum. L’aperçu ne modifie aucun solde. Le rattrapage conserve les crédits existants et n’active aucune tâche automatique."}
                 form method="post" action="/admin/periode-conges/rattrapage"{
-                    label{"Du mois de" input type="month" name="fromMonth" value=(month) max=(month) required;}
-                    label{"Au mois de" input type="month" name="toMonth" value=(month) max=(month) required;}
+                    label{"Du mois de" input type="month" name="fromMonth" value=(month) min="1970-01" max=(month) required;}
+                    label{"Au mois de" input type="month" name="toMonth" value=(month) min="1970-01" max=(month) required;}
                     label{"Personne" select name="userId"{option value=""{"Toutes les personnes actives"}@for (id,name) in people{option value=(id){(name)}}}}
                     label{"Type" select name="leaveTypeId"{option value=""{"Tous les types avec acquisition"}@for (id,name) in options{option value=(id){(name)}}}}
                     button name="action" value="preview"{"Calculer l’aperçu"}
@@ -261,11 +262,19 @@ pub(super) async fn catchup(
             let p = accrual::preview_accrual_catchup(&c.pool, &u, &input, c.environment).await?;
             html! {
                 h1{"Aperçu du rattrapage"}
-                p{(p.ready)" crédits pour "(p.days)" jours · "(p.already_posted)" déjà inscrits · "(p.excluded)" exclus"}
-                section{
+                p role="status"{(p.ready)" crédits pour "(p.days.to_string().replace('.', ","))" jours · "(p.already_posted)" déjà inscrits · "(p.excluded)" exclus · Environnement "(&p.environment)}
+                @if p.rows.is_empty(){p{"Aucune acquisition pour cette sélection."}}
+                section aria-label="Détail des acquisitions à examiner"{
                     @for row in p.rows{
                         article{
-                            div{h3{(row.user_name)" · "(row.leave_type_label)}p{(row.month)" · "(row.quantity)" j"}}
+                            div{
+                                h3{(row.user_name)" · "(row.leave_type_label)}
+                                p{(row.month)" · Taux "(row.quantity.to_string().replace('.', ","))" j"}
+                                p{"Période de solde du "(row.period_start)" au "(row.period_end)}
+                                @if row.policy_id.is_some(){
+                                    p.meta{"Politique applicable · "(row.policy_valid_from.as_deref().unwrap_or("sans début"))" → "(row.policy_valid_to.as_deref().unwrap_or("sans fin"))}
+                                }
+                            }
                             b{(row.status.label())}
                         }
                     }
@@ -298,7 +307,18 @@ pub(super) async fn catchup(
             html! {
                 h1{"Résultat du rattrapage"}
                 p{(result.posted)" crédits inscrits · "(result.already_posted)" déjà inscrits · "(result.excluded)" exclus · "(result.failed)" en erreur"}
-                @for row in result.failed_rows{p{(row.user_name)" · "(row.month)" · "(row.leave_type_label)" · "(row.code)}}
+                @if result.failed>0{
+                    p{"Recalculez l’aperçu pour reprendre les lignes restantes. Les crédits déjà inscrits ne seront pas doublés."}
+                    @for row in result.failed_rows{
+                        p{(row.user_name)" · "(row.month)" · "(row.leave_type_label)" · "
+                            @match row.code.as_str(){
+                                "accrual_preview_changed" => {"Règles ou compte modifiés."}
+                                "forbidden" => {"Droit de gestion retiré."}
+                                _ => {"Crédit non confirmé. Recalculez l’aperçu."}
+                            }
+                        }
+                    }
+                }
             }
         }
         _ => return Err(invalid("validation", "Action inconnue.")),

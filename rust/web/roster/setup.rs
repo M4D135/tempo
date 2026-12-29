@@ -27,14 +27,13 @@ fn state(status: SetupStatus) -> &'static str {
         SetupStatus::Off => "Désactivé",
     }
 }
-async fn load(tx: &mut PgConnection, u: &User, team: &str, date: NaiveDate) -> Result<TeamSetupResult> {
-    let mut flags = store::team_features(tx, &u.org, team).await?.enabled;
-    let features = FeatureFlags {
-        team_planning: flags.remove("team_planning").unwrap_or(false),
-        attendance: flags.remove("attendance").unwrap_or(false),
-        attendance_web: flags.remove("attendance_web").unwrap_or(false),
-        other: flags.into_iter().map(|(k, v)| (k.to_owned(), v)).collect(),
-    };
+async fn load(
+    tx: &mut PgConnection,
+    u: &User,
+    team: &str,
+    date: NaiveDate,
+    features: FeatureFlags,
+) -> Result<TeamSetupResult> {
     let members=sqlx::query_as::<_,(String,bool)>(r#"SELECT p.id,w.id IS NOT NULL FROM "User" p LEFT JOIN "WorkSchedule" w ON w.id=p."workScheduleId" AND w."organizationId"=p."organizationId"
         WHERE p."organizationId"=$1 AND p.status='ACTIVE' AND p."deletedAt" IS NULL AND (p."primaryTeamId"=$2 OR EXISTS(SELECT FROM "TeamMembership" m
         WHERE m."userId"=p.id AND m."teamId"=$2 AND (m."startDate" IS NULL OR m."startDate"::date<=$3) AND (m."endDate" IS NULL OR m."endDate"::date>=$3)))"#)
@@ -88,11 +87,22 @@ pub(in crate::web) async fn page(
         Err(r) => return Ok(r.into_response()),
     };
     let tomorrow = Utc::now().with_timezone(&u.zone).date_naive().succ_opt().ok_or_else(Problem::internal)?;
-    let date = q.date.as_deref().and_then(|d| civil(d).ok()).unwrap_or(tomorrow);
+    let supplied = q.date.as_deref().filter(|d| !d.is_empty());
+    let parsed = supplied.and_then(|d| civil(d).ok());
+    let date = parsed.unwrap_or(tomorrow);
     let mut tx = app.config.pool.begin().await?;
     sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY").execute(&mut *tx).await?;
     let t = db::require(&mut tx, &u, &team, true).await?;
-    let data = load(&mut tx, &u, &team, date).await?;
+    let mut flags = store::team_features(&mut tx, &u.org, &team).await?.enabled;
+    let planning = flags.remove("team_planning").unwrap_or(false);
+    let attendance = flags.remove("attendance").unwrap_or(false);
+    let features = FeatureFlags {
+        team_planning: planning,
+        attendance,
+        attendance_web: flags.remove("attendance_web").unwrap_or(false),
+        other: flags.into_iter().map(|(k, v)| (k.to_owned(), v)).collect(),
+    };
+    let data = load(&mut tx, &u, &team, date, features).await?;
     tx.commit().await?;
     let steps = team_setup_steps();
     let pos = steps.iter().position(|(s, _)| q.step.as_deref() == Some(code(*s))).unwrap_or_default();
@@ -121,7 +131,9 @@ pub(in crate::web) async fn page(
                     h3{(state(c.status))" · "(&c.label)}p{(&c.detail)}
                     @if c.step!=Step::Review{a href=(href(c.step)){"Ouvrir cette étape"}}
                 }
-                p{a href=(format!("/planning-equipe?equipe={team}&debut={date}")){"Ouvrir le planning"}}
+                @let id=clocking::url_encode(&team);
+                @if planning{p{a href=(format!("/planning-equipe?equipe={id}&debut={date}")){"Ouvrir le planning"}}}
+                @if attendance{p{a href=(format!("/equipe-maintenant?teamId={id}")){"Ouvrir le suivi d’équipe"}}}
             }
         },
     };
@@ -153,6 +165,9 @@ pub(in crate::web) async fn page(
                         }
                     }
                 }}
+            }
+            @if supplied.is_some() && parsed.is_none(){
+                p role="alert"{"La date fournie est invalide. La vérification porte sur demain."}
             }
             @if step!=Step::Tools {
                 h2{(label)}

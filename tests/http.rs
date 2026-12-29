@@ -1331,6 +1331,9 @@ async fn monthly_rates_catchup_approval_rechecks_policy_and_duplicates() {
     assert!(exercise.body.contains(r#"type="hidden" name="startMonth" value="1""#));
     assert!(exercise.body.contains(r#"type="date" name="validFrom" value="1970-01-01""#));
     assert!(exercise.body.contains("février") && exercise.body.contains("décembre"));
+    assert!(exercise.body.contains("les dates d’embauche, ni les temps partiels, ni les absences passées"));
+    assert!(exercise.body.contains("L’aperçu ne modifie aucun solde"));
+    assert_eq!(exercise.body.matches(r#"min="1970-01""#).count(), 2);
     let dates =
         |day, month| format!("startDay={day}&startMonth={month}&inactivityProjectionMonths=6&confirmPeriodChange=on");
     assert_eq!(post(&t.app, base, admin, dates(29, 2)).await.json()["code"], "invalid_period");
@@ -1352,12 +1355,18 @@ async fn monthly_rates_catchup_approval_rechecks_policy_and_duplicates() {
     let p = preview().await;
     assert_eq!(p.status, 200);
     assert!(p.body.contains("2 crédits pour 5 jours"));
+    assert_eq!(p.body.matches("Période de solde du 2022-01-01 au 2022-12-31").count(), 2);
+    assert_eq!(p.body.matches("Politique applicable · 2020-01-01 → sans fin").count(), 2);
+    assert_eq!(p.body.matches("Taux 2,5 j").count(), 2);
     assert_eq!(change("1.5").await.status, 303);
     assert_eq!(approve(&p).await.json()["code"], "accrual_preview_changed");
     let p = preview().await;
     let (a, b) = tokio::join!(approve(&p), approve(&p));
     assert_eq!((a.status, b.status), (200, 200));
-    assert!(preview().await.body.contains("2 déjà inscrits"));
+    let seen = preview().await;
+    assert!(seen.body.contains("2 déjà inscrits"));
+    assert!(seen.body.contains("Environnement dev"));
+    assert!(!seen.body.contains("Confirmer le rattrapage"));
     let credited:(i64,f64)=sqlx::query_as(r#"SELECT count(*),sum(t.quantity)::float8 FROM "LeaveBalanceTransaction" t JOIN "LeaveBalanceAccount" a ON a.id=t."accountId" WHERE a."userId"=$1 AND t.type='ACCRUAL'"#)
         .bind(&t.owner).fetch_one(&t.db).await.unwrap();
     assert_eq!(credited, (2, 3.0));
@@ -3019,6 +3028,32 @@ async fn feature_settings_scope_mirrors_concurrency_and_inheritance() {
     .await
     .unwrap();
     assert_eq!(audit, 4);
+}
+
+#[tokio::test]
+#[ignore = "PostgreSQL jetable sur boucle locale uniquement"]
+async fn team_review_links_follow_enabled_tools_and_warn_on_invalid_date() {
+    let t = LeaveCase::new().await;
+    t.promote().await;
+    let path = format!("/admin/equipes/{}/configuration?step=review&date=2027-04-01", t.org);
+    let review = || get(&t.app, &path, &t.manager_cookie);
+    let change = |version, values: &str| {
+        post(&t.app, "/admin/fonctionnalites", &t.manager_cookie, format!("expectedVersion={version}&{values}"))
+    };
+    let tracking = format!("/equipe-maintenant?teamId={}", t.org);
+    let planning = format!("/planning-equipe?equipe={}&amp;debut=2027-04-01", t.org);
+    let both = review().await;
+    assert_eq!(both.status, 200);
+    assert!(both.body.contains(&tracking) && both.body.contains(&planning));
+    assert!(!both.body.contains("La date fournie est invalide"));
+    assert_eq!(change(0, "team_planning=false&attendance_web=false").await.status, 303);
+    let only_tracking = review().await;
+    assert!(only_tracking.body.contains(&tracking) && !only_tracking.body.contains(&planning));
+    assert_eq!(change(1, "team_planning=inherit&attendance=false").await.status, 303);
+    let only_planning = review().await;
+    assert!(only_planning.body.contains(&planning) && !only_planning.body.contains(&tracking));
+    let invalid = get(&t.app, &path.replace("04-01", "02-30"), &t.manager_cookie).await;
+    assert!(invalid.body.contains("La date fournie est invalide. La vérification porte sur demain."));
 }
 
 #[tokio::test]
