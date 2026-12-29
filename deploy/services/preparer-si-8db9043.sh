@@ -42,6 +42,19 @@ tar --no-same-owner -xzf "$archive" -C "$travail"
         test ! -e ../site/taches.tsv
     fi
 )
+# Conserver toutes les dépendances du site même si le dossier est transféré seul.
+joindre() {
+    printf '%s  %s\n' "$1" "$base/$2" | sha256sum --status -c - || erreur 'Correctif absent ou modifié. Reprenez le dossier Services-SI complet.'
+    cp "$base/$2" "$travail/site/$3$2"
+}
+if [ "$1" = prod ]; then
+    joindre 612ee7960fbe8562d681d8910dbbb434092e37c29e24e1f83303ee9698344786 compose-sondes.yaml ''
+    joindre 2c9c0ba9f5b42458d534099f561834dfeeba2b54d09ee2bffe574f656e30fb95 attente-base.yaml ''
+    joindre 9b93008d5cbf1fd1f4e57cd889498579288fc0ba1c169aec5ca4cc8490c3c0c6 kustomization.yaml kubernetes/
+    joindre c2e05ee053d57ba12295da0f2d77f4ede6f0d1b64fbf25a60ec5c7737e077a6d kubernetes-attente-base.json kubernetes/
+else
+    joindre 6ee5ec633ea4a861ef5eb6acf4752a32a745f18848c1d32e431248bf3602fb69 compose-sondes-hors-prod.yaml ''
+fi
 # La fiche SI peut être suivie depuis cette racine en gardant le kit intact.
 for name in tempo images images.json RECETTE.md; do
     ln -s "Tempo-services/$name" "$travail/$name"

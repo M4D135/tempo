@@ -1,0 +1,10 @@
+[
+  {"op":"test","path":"/metadata/name","value":"tempo-web"},
+  {"op":"test","path":"/spec/template/spec/containers/0/name","value":"tempo"},
+  {"op":"test","path":"/spec/template/spec/containers/0/command","value":["/app/tempo","services","web"]},
+  {"op":"replace","path":"/spec/template/spec/containers/0/command","value":[
+    "/bin/sh",
+    "-ec",
+    "for n in 1 2 3 4 5 6 7 8; do\n  if diagnostic=`/app/tempo services check web 2>&1`; then break; fi\n  case \"$diagnostic\" in\n    *\"Connexion PostgreSQL indisponible.\"*) ;;\n    *) break ;;\n  esac\n  echo \"TEMPO - Attente de PostgreSQL ($n/8).\" >&2\n  sleep 3\ndone\nexec /app/tempo services web"
+  ]}
+]

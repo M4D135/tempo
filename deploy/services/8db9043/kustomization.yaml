@@ -1,0 +1,11 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - 03-web.yaml
+patches:
+  - target:
+      group: apps
+      version: v1
+      kind: Deployment
+      name: tempo-web
+    path: kubernetes-attente-base.json
