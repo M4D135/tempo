@@ -1,0 +1,16 @@
+[Match]
+Name=enp0s1
+
+[Link]
+RequiredForOnline=routable
+
+[Network]
+Address=10.0.2.15/24
+DHCP=no
+LinkLocalAddressing=no
+IPv6AcceptRA=no
+
+[Route]
+Destination=10.43.0.0/16
+Scope=link
+PreferredSource=10.0.2.15

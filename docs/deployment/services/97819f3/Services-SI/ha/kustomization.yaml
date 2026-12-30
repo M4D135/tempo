@@ -1,0 +1,52 @@
+# TEMPO 97819f3. Nécessite trois nœuds disponibles et un PVC ReadWriteMany
+# tempo-uploads-ha déjà lié, contenant les fichiers du site.
+# web/ contient uniquement 03-web.yaml et attente-web.yaml renommé kustomization.yaml.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - web
+  - budget.yaml
+patches:
+  - patch: |-
+      apiVersion: v1
+      kind: PersistentVolumeClaim
+      metadata:
+        name: tempo-uploads
+      $patch: delete
+  - target:
+      group: apps
+      version: v1
+      kind: Deployment
+      name: tempo-web
+    patch: |-
+      - op: test
+        path: /spec/template/spec/volumes/0/name
+        value: uploads
+      - op: test
+        path: /spec/template/spec/volumes/0/persistentVolumeClaim/claimName
+        value: tempo-uploads
+      - op: test
+        path: /spec/selector/matchLabels/app
+        value: tempo-web
+      - op: replace
+        path: /spec/template/spec/volumes/0/persistentVolumeClaim/claimName
+        value: tempo-uploads-ha
+      - op: replace
+        path: /spec/replicas
+        value: 3
+      - op: replace
+        path: /spec/strategy
+        value:
+          type: RollingUpdate
+          rollingUpdate:
+            maxUnavailable: 1
+            maxSurge: 0
+      - op: add
+        path: /spec/template/spec/affinity
+        value:
+          podAntiAffinity:
+            requiredDuringSchedulingIgnoredDuringExecution:
+              - topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    app: tempo-web

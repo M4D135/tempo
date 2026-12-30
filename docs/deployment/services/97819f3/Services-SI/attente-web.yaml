@@ -1,0 +1,40 @@
+# TEMPO 97819f3. Complément facultatif pour une résolution tardive du service PostgreSQL.
+# Copier ici le manifeste 03-web.yaml issu de la configuration du site.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - 03-web.yaml
+patches:
+  - target:
+      group: apps
+      version: v1
+      kind: Deployment
+      name: tempo-web
+    patch: |-
+      - op: test
+        path: /spec/template/spec/containers/0/name
+        value: tempo
+      - op: test
+        path: /spec/template/spec/containers/0/command
+        value: ["/app/tempo", "services", "web"]
+      - op: replace
+        path: /spec/template/spec/containers/0/command
+        value:
+          - /bin/sh
+          - -ec
+          - |
+            for n in 1 2 3 4 5 6 7 8; do
+              if diagnostic=`/app/tempo services check web 2>&1`; then
+                echo "TEMPO - Précontrôle web validé ($n/8)."
+                exec /app/tempo services web
+              fi
+              case "$diagnostic" in
+                *"Connexion PostgreSQL indisponible."*) ;;
+                *) echo "TEMPO - Précontrôle web refusé." >&2; exit 1 ;;
+              esac
+              if [ "$n" = 8 ]; then break; fi
+              echo "TEMPO - Attente de PostgreSQL ($n/8)." >&2
+              sleep 5
+            done
+            echo "TEMPO - PostgreSQL indisponible après huit contrôles." >&2
+            exit 1

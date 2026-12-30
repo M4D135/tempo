@@ -1,0 +1,6 @@
+#!/bin/bash
+set -eu
+timeout 90 /lib/systemd/systemd-networkd-wait-online --interface=enp0s1:routable --ipv4
+ip -4 route get 10.43.0.1 |grep -F 'dev enp0s1 src 10.0.2.15'
+test -z "$(ip -4 route list default)"
+test -z "$(ip -6 route list default)"

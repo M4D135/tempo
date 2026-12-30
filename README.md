@@ -10,6 +10,7 @@ Pour commencer, consultez le [guide utilisateur](docs/guide-utilisateurs.md) ou 
 | --- | --- | --- |
 | Machine Linux dédiée, installation connectée | [Lanceur autonome `.sh`](docs/deployment/linux/INSTALLATION.md) et [guide illustré](docs/deployment/linux/Tempo-guide-de-deploiement.pdf) | Vérifier le SHA-256 puis lancer `--verify-bundle` |
 | Conteneurs gérés séparément sur Linux amd64 | [Archive des services](deploy/services/README.md) et [guide PDF](docs/deployment/services/Tempo-guide-administration.pdf) | Vérifier les sommes puis lancer `./tempo services test-pack .` |
+| SI avec K3s sur trois nœuds Linux amd64 | [Kit 97819f3 et limites de la recette](docs/deployment/services/97819f3/README.md) et [fiche SI](docs/deployment/services/97819f3/Services-SI/Fiche-SI-conteneurs.pdf) | Vérifier le ZIP, les trois nœuds, le volume partagé et la réplication PostgreSQL |
 
 Le lanceur embarque le paquet source et l’outil Rust. La construction des images nécessite un accès réseau. Le pack par services inclut les images de l’application et de PostgreSQL, et fonctionne avec Compose ou Kubernetes. Pour mettre à jour un site existant, conserver ses volumes et ses secrets, tester la restauration et examiner les migrations avant de changer de version.
 

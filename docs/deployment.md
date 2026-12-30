@@ -4,6 +4,8 @@ DEV, STAGING et PROD exécutent **la même version de Tempo** derrière un proxy
 
 Pour une instance indépendante, suivre le [guide du lanceur Linux](deployment/linux/Tempo-guide-de-deploiement.pdf) ou le [guide des services séparés](deployment/services/Tempo-guide-administration.pdf). Chacun possède ses propres procédures de sauvegarde et de mise à jour.
 
+Pour le profil K3s à trois nœuds, suivre la [fiche SI et les contrôles de reprise](deployment/services/97819f3/README.md). Ce profil est destiné aux installations indépendantes. Le VPS partagé conserve ses services systemd.
+
 ## Repérer la version active
 
 Le compte d’exploitation travaille dans `/home/ddd/apps/tempo`. Les sources de construction sont dans `repo-work`, celles des tâches dans `repo-jobs`. Le lien unique `current` pointe sur une livraison sous `releases`. Les unités utilisateur systemd lancent le binaire de chaque environnement avec `serve`. Les données et paramètres privés restent hors du dépôt.

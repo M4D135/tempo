@@ -1,0 +1,10 @@
+[Unit]
+StartLimitIntervalSec=1800
+StartLimitBurst=3
+After=network-online.target systemd-modules-load.service
+Wants=network-online.target
+Requires=systemd-networkd.service
+[Service]
+ExecStartPre=/usr/local/sbin/tempo-grappe-ready
+Restart=on-failure
+RestartSec=10
