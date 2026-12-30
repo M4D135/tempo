@@ -50,6 +50,18 @@ absences se posent et se valident dans Tempo. Il nécessite `user.manage`,
   autre texte (M, F…) est une affectation : présent. Les couleurs surtout posées
   le week-end ne sont pas proposées d’office. Les couleurs conditionnelles sont
   ignorées et signalées : seules comptent les couleurs posées à la main.
+- **Couleur des membres**. L’aperçu indique les changements pour chaque profil.
+  Tempo reprend une couleur unique parmi les cellules vides d’absence cochées,
+  sur les demi-journées travaillées de la période, même déjà importées. Les
+  formules, contradictions, codes, fonds blancs et gris de grille (D9D9D9,
+  F0F0F0) sont écartés. Plusieurs couleurs possibles déclenchent un avertissement
+  et laissent la couleur du profil inchangée. Un nouveau compte garde alors sa
+  couleur par défaut. Un autre superadministrateur conserve toujours sa couleur.
+  Cochez **Conserver les couleurs des comptes existants** pour limiter la reprise
+  aux nouveaux comptes. Pour réparer un ancien import, relancez le même fichier
+  sans cocher cette option. Vérifiez les noms, les couleurs et le nombre
+  d’absences avant de confirmer. Si seules les couleurs changent, l’opération
+  est auditée sans créer d’absence ou de mouvement de solde.
 - **Personnes** : rapprochées des comptes actifs de l’organisation par adresse,
   nom complet, prénom seul s’il est unique, ou nom affiché. Un nom ambigu est
   écarté avec une remarque, jamais deviné. Les personnes inconnues reçoivent, au

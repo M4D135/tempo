@@ -70,6 +70,8 @@ pub(super) fn inspect(sheets: &[ExcelSheet], c: &Choices, year: Option<i32>, has
                                 @let matched=c.types.iter().find(|t|normalize_code(&t.1)==item.code).map(|t|t.0.as_str());
                                 label{(&item.code)" ("(item.count)")" select name=(format!("code{i}")){option value=""{"Ignorer"} (options(c,matched))}}
                             }
+                            p{"Tempo reprend la couleur du membre si ses demi-journées d’absence vides et travaillées ont une seule couleur sélectionnée. L’aperçu indique les changements."}
+                            label{input type="checkbox" name="preserveColors"; "Conserver les couleurs des comptes existants"}
                             label{input type="checkbox" name="createMissing"; "Créer les comptes manquants avec le profil employé"}
                             label{"Équipe des nouveaux comptes" select name="teamId"{option value=""{"Aucune"}@for (id,name) in &c.teams{option value=(id) selected[c.teams.len()==1]{(name)}}}}
                             details{summary{"Écarter des personnes"}@for p in &g.people{label{input type="checkbox" name="excluded" value=(&p.key);(&p.name)}}}
@@ -92,6 +94,7 @@ pub(super) fn preview(b: &Batch, built: &Built) -> Response {
         html! {
             h1{"Aperçu de la reprise"}p{(&b.sheet)" · du "(&m.from)" au "(&m.to)}
             p{(t.created)" compte(s) à créer · "(t.existing)" reconnu(s) · "(t.skipped)" personne(s) écartée(s)"}
+            p{(built.colors.len())" couleur(s) de profil à reprendre"}
             p{(t.requests)" absence(s) à enregistrer, soit "(t.halves as f64/2.)" jour(s). Aucun débit de solde."}
             p{"Demi-journées déjà présentes dans TEMPO — "(t.already_in_tempo)". Hors planning — "(t.tempo_only)". Non travaillées — "(t.non_worked_ignored)". Incertaines — "(t.uncertain)"."}
             (issues(&p.issues,p.issue_count))
@@ -102,19 +105,24 @@ pub(super) fn preview(b: &Batch, built: &Built) -> Response {
                     PersonDecision::Ambiguous{candidates}=>{(candidates)" correspondances, personne ignorée"},
                     PersonDecision::Unknown=>"Compte introuvable",
                     PersonDecision::Excluded=>"Exclu",
-                }" · "(person.requests.len())" absence(s)"}
+                }" · "(person.requests.len())" absence(s)"
+                    @if let Some((old,color))=built.colors.get(&person.key){
+                        " · Couleur "@if let Some(before)=old{code{(before)}" → "} code{(color)}
+                    }
+                }
                 ul{@for r in &person.requests{
                     li{(built.choices.types.iter().find(|t|t.0==r.leave_type_id).map(|t|t.2.as_str()).unwrap_or("—"))" du "(&r.start_date)
                         @if r.start_part==DayPart::Afternoon{" après-midi"}" au "(&r.end_date)@if r.end_part==DayPart::Morning{" matin"}" · "(r.halves as f64/2.)" j"}
                 }}
             }}
-            @if t.created+t.requests>0{
+            @if t.created+t.requests>0 || !built.colors.is_empty(){
                 form.form.import method="post" action=(PATH) enctype="multipart/form-data"{
                     (source(b.index,b.year,&b.digest))
                     input type="hidden" name="fingerprint" value=(&built.fingerprint);
                     input type="hidden" name="defaultLeaveTypeId" value=(&m.default_leave_type_id);
                     input type="hidden" name="from" value=(&m.from);input type="hidden" name="to" value=(&m.to);
                     @if let Some(team)=&b.team{input type="hidden" name="teamId" value=(team);}
+                    @if b.preserve_colors{input type="hidden" name="preserveColors" value="1";}
                     @if m.create_missing{input type="hidden" name="createMissing" value="1";}
                     @for color in &m.absence_colors{input type="hidden" name="absenceColors" value=(color);}
                     @for key in &m.excluded{input type="hidden" name="excluded" value=(key);}
@@ -129,11 +137,12 @@ pub(super) fn preview(b: &Batch, built: &Built) -> Response {
         true,
     )
 }
-pub(super) fn receipt(p: &PlanningPlan, credentials: &BTreeMap<String, Credential>) -> Response {
+pub(super) fn receipt(built: &Built, credentials: &BTreeMap<String, Credential>) -> Response {
+    let p = &built.plan;
     pages::layout(
         "Reprise enregistrée",
         html! {
-            h1{"Reprise enregistrée"}p{(p.totals.requests)" absence(s) enregistrée(s), "(credentials.len())" compte(s) créé(s)."}
+            h1{"Reprise enregistrée"}p{(p.totals.requests)" absence(s) enregistrée(s), "(credentials.len())" compte(s) créé(s)."}p{(built.colors.len())" couleur(s) de profil reprise(s)."}
             @if !credentials.is_empty(){
                 p{"Transmettez les mots de passe provisoires par un canal sécurisé. Ils ne seront affichés qu’une fois."}
                 table{thead{tr{th{"Nom"}th{"Identifiant"}th{"Accès provisoire"}}}tbody{@for person in &p.people{

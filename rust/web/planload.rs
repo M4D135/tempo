@@ -49,6 +49,7 @@ impl Choices {
     }
 }
 struct Batch {
+    preserve_colors: bool,
     grid: PlanningGrid,
     team: Option<String>,
     mapping: PlanningMapping,
@@ -59,6 +60,7 @@ struct Batch {
     year: Option<i32>,
 }
 struct Built {
+    colors: BTreeMap<String, (Option<String>, String)>,
     choices: Choices,
     plan: PlanningPlan,
     fingerprint: String,
@@ -143,8 +145,17 @@ pub(super) async fn submit(
     let grid = grid.map_err(planstore::domain)?;
     let mapping = mapping(&f, &grid)?;
     let team = f.text("teamId", 64, false)?;
-    let b =
-        Batch { file: name, digest, sheet, index, year, team: (!team.is_empty()).then(|| team.into()), grid, mapping };
+    let b = Batch {
+        preserve_colors: f.enabled("preserveColors"),
+        file: name,
+        digest,
+        sheet,
+        index,
+        year,
+        team: (!team.is_empty()).then(|| team.into()),
+        grid,
+        mapping,
+    };
     let mut tx = c.pool.begin().await?;
     sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY").execute(&mut *tx).await?;
     let built = context::build(&mut tx, &u, &b).await?;
@@ -161,7 +172,7 @@ pub(super) async fn submit(
             credentials.insert(email.clone(), Credential::prepare(c.authority).await?);
         }
     }
-    let args = (u, b, built.fingerprint, c.authority, credentials);
+    let args = (u, b, built.fingerprint.clone(), c.authority, credentials);
     store::serializable(&c.pool, &args, |tx, (u, b, fp, authority, credentials)| {
         Box::pin(async move {
             let current = context::build(tx, u, b).await?;
@@ -172,5 +183,5 @@ pub(super) async fn submit(
         })
     })
     .await?;
-    Ok(views::receipt(&built.plan, &args.4))
+    Ok(views::receipt(&built, &args.4))
 }

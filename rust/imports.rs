@@ -171,6 +171,8 @@ pub struct PlanningPersonPlan {
     pub name: String,
     pub rows: Vec<usize>,
     pub decision: PersonDecision,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub avatar_color: Option<String>,
     pub absent_halves: usize,
     pub already_in_tempo: usize,
     pub tempo_only: usize,
@@ -722,6 +724,7 @@ pub fn plan_planning_import(
         name: person.name.clone(),
         rows: person.rows.clone(),
         decision,
+        avatar_color: None,
         absent_halves: 0,
         already_in_tempo: 0,
         tempo_only: 0,
@@ -814,46 +817,62 @@ pub fn plan_planning_import(
             }
             HalfReading { state: HalfState::Present, leave_type_id: None, marked: false }
         };
-        let mut reading = |date: &str, half: Half, formula_months: &mut HashSet<String>| -> HalfReading {
-            let Some(cells) = cells_by_half.get(&format!("{date}|{}", half.index())).filter(|c| !c.is_empty()) else {
-                return HalfReading { state: HalfState::Unknown, leave_type_id: None, marked: false };
-            };
-            if let Some(formula) = cells.iter().find(|c| c.formula.unwrap_or(false)) {
-                let month = &date[..7];
-                if formula_months.insert(month.to_string()) {
-                    let month_num: u32 = date[5..7].parse().unwrap_or(0);
-                    plan_issues.push(GridIssue {
-                        row: formula.row,
-                        person: Some(person.name.clone()),
-                        code: "formula".into(),
-                        message: format!(
-                            "{}, {} {} : cellule calculée ignorée.",
-                            person.name,
-                            month_label(month_num),
-                            &date[..4]
-                        ),
-                    });
+        let mut fills = HashSet::new();
+        let mut reading =
+            |date: &str, half: Half, is_worked: bool, formula_months: &mut HashSet<String>| -> HalfReading {
+                let Some(cells) = cells_by_half.get(&format!("{date}|{}", half.index())).filter(|c| !c.is_empty())
+                else {
+                    return HalfReading { state: HalfState::Unknown, leave_type_id: None, marked: false };
+                };
+                if let Some(formula) = cells.iter().find(|c| c.formula.unwrap_or(false)) {
+                    let month = &date[..7];
+                    if formula_months.insert(month.to_string()) {
+                        let month_num: u32 = date[5..7].parse().unwrap_or(0);
+                        plan_issues.push(GridIssue {
+                            row: formula.row,
+                            person: Some(person.name.clone()),
+                            code: "formula".into(),
+                            message: format!(
+                                "{}, {} {} : cellule calculée ignorée.",
+                                person.name,
+                                month_label(month_num),
+                                &date[..4]
+                            ),
+                        });
+                    }
+                    return HalfReading { state: HalfState::Uncertain, leave_type_id: None, marked: false };
                 }
-                return HalfReading { state: HalfState::Uncertain, leave_type_id: None, marked: false };
-            }
-            let readings: Vec<HalfReading> = cells.iter().map(read_cell).collect();
-            if readings.iter().all(|r| r.state == readings[0].state && r.leave_type_id == readings[0].leave_type_id) {
-                let mut r = readings[0].clone();
-                r.marked = readings.iter().any(|x| x.marked);
-                return r;
-            }
-            plan_issues.push(GridIssue {
-                row: cells[0].row,
-                person: Some(person.name.clone()),
-                code: "contradiction".into(),
-                message: format!(
-                    "{}, {} : lignes contradictoires, demi-journée ignorée.",
-                    person.name,
-                    format_jj_mm_aaaa(date)
-                ),
-            });
-            HalfReading { state: HalfState::Uncertain, leave_type_id: None, marked: false }
-        };
+                let readings: Vec<HalfReading> = cells.iter().map(read_cell).collect();
+                if readings.iter().all(|r| r.state == readings[0].state && r.leave_type_id == readings[0].leave_type_id)
+                {
+                    let mut r = readings[0].clone();
+                    r.marked = readings.iter().any(|x| x.marked);
+                    // Déduire la couleur avant le rapprochement des absences déjà importées.
+                    if is_worked && r.state == HalfState::Absent && !r.marked {
+                        for color in cells.iter().filter_map(|cell| cell.color.as_deref()) {
+                            let rgb = color.to_ascii_uppercase();
+                            if rgb.len() == 6
+                                && rgb.bytes().all(|c| c.is_ascii_hexdigit())
+                                && !matches!(rgb.as_str(), "FFFFFF" | "D9D9D9" | "F0F0F0")
+                            {
+                                fills.insert(rgb);
+                            }
+                        }
+                    }
+                    return r;
+                }
+                plan_issues.push(GridIssue {
+                    row: cells[0].row,
+                    person: Some(person.name.clone()),
+                    code: "contradiction".into(),
+                    message: format!(
+                        "{}, {} : lignes contradictoires, demi-journée ignorée.",
+                        person.name,
+                        format_jj_mm_aaaa(date)
+                    ),
+                });
+                HalfReading { state: HalfState::Uncertain, leave_type_id: None, marked: false }
+            };
 
         let mut occupied: HashSet<String> = HashSet::new();
         if let Some(uid) = &user_id
@@ -901,8 +920,8 @@ pub fn plan_planning_import(
 
         for date in &period_dates {
             for half in [Half::Morning, Half::Afternoon] {
-                let current = reading(date, half, &mut formula_months);
                 let is_worked = worked(&person.key, user_id.as_deref(), date, half);
+                let current = reading(date, half, is_worked, &mut formula_months);
                 if current.state == HalfState::Absent {
                     plan.absent_halves += 1;
                 }
@@ -960,6 +979,19 @@ pub fn plan_planning_import(
         }
         close(&mut open, &mut plan);
 
+        if fills.len() == 1 {
+            plan.avatar_color = fills.into_iter().next().map(|rgb| format!("#{rgb}"));
+        } else if fills.len() > 1 {
+            plan_issues.push(GridIssue {
+                row: person.rows.first().copied().unwrap_or(0),
+                person: Some(person.name.clone()),
+                code: "ambiguous_color".into(),
+                message: format!(
+                    "{} · Plusieurs couleurs d’absence détectées. Aucune couleur de profil ne sera reprise.",
+                    person.name
+                ),
+            });
+        }
         if all_requests.len() + plan.requests.len() > 10_000 {
             return Err(planning_err("Ce planning produirait plus de 10 000 absences. Réduisez la période."));
         }
@@ -1305,6 +1337,28 @@ mod tests {
         assert_eq!(local_login_for("!!!", &empty), "personne@tempo.local");
         assert!(local_login_for(&"a".repeat(60), &empty).split('@').next().unwrap().len() <= 48);
     }
+    #[test]
+    fn only_unique_worked_blank_fills_determine_the_profile_color() {
+        let mut g = grid_one();
+        let m = mapping("2030-01-01", "2030-01-03");
+        let preview = |g: &PlanningGrid| {
+            plan_planning_import(g, &m, &[alice()], &[], &HashSet::new(), &|_, _, d, _| d != "2030-01-03").unwrap()
+        };
+        let cells = &mut g.people[0].halves;
+        cells[0].color = Some("00FF00".into()); // code CP
+        cells[1].color = Some("ff0000".into());
+        cells[2].color = Some("0000FF".into());
+        cells[2].formula = Some(true);
+        cells[3].color = Some("AABBCC".into()); // non sélectionnée
+        cells[4].color = Some("00FF00".into()); // repos
+        assert_eq!(preview(&g).people[0].avatar_color.as_deref(), Some("#FF0000"));
+        g.people[0].halves[3].color = Some("0000FF".into());
+        let plan = preview(&g);
+        assert!(plan.people[0].avatar_color.is_none());
+        assert!(plan.issues.iter().any(|i| i.code == "ambiguous_color"));
+        assert_eq!(plan.people[0].absent_halves, 4);
+    }
+
     #[test]
     fn plan_identification() {
         let plan = plan_planning_import(

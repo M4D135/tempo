@@ -423,5 +423,46 @@ async fn planning_import_2030_preview_apply_and_replay() {
     assert_eq!(r.status, 200);
     assert!(r.body.contains("Rien à enregistrer.") && !r.body.contains(r#"name="fingerprint""#));
     assert_eq!(counts(&t).await, expected);
+    let profiles =
+        || {
+            sqlx::query_as::<_,(String,Option<String>)>(
+        r#"SELECT "firstName","avatarColor" FROM "User" WHERE "organizationId"=$1 AND id IN ($2,$3) ORDER BY 1"#)
+        .bind(&t.org).bind(&t.owner).bind(&bruno_id).fetch_all(&t.db)
+        };
+    let red_profiles =
+        vec![("Alice".to_string(), Some("#AA0011".to_string())), ("Bruno".to_string(), Some("#AA0011".to_string()))];
+    assert_eq!(profiles().await.unwrap(), red_profiles);
+    let change = |color: &'static str| {
+        sqlx::query(r#"UPDATE "User" SET "avatarColor"=$2 WHERE id=$1"#).bind(&t.owner).bind(color).execute(&t.db)
+    };
+    change("#123456").await.unwrap();
+    let mut keep = fields.clone();
+    keep.push(("preserveColors", "1"));
+    let preserved = upload(&t.app, path, c, "planning.xlsx", &x, &keep).await;
+    assert!(preserved.body.contains("Rien à enregistrer."));
+    let r = upload(&t.app, path, c, "planning.xlsx", &x, &fields).await;
+    assert!(
+        r.body.contains("1 couleur(s) de profil à reprendre")
+            && r.body.contains("#123456")
+            && r.body.contains("#AA0011")
+    );
+    let mut repair = fields.clone();
+    repair[0] = ("action", "apply");
+    repair.push(("fingerprint", hidden(&r, "fingerprint")));
+    change("#ABCDEF").await.unwrap();
+    assert_eq!(upload(&t.app, path, c, "planning.xlsx", &x, &repair).await.status, 409);
+    assert_eq!(profiles().await.unwrap()[0].1.as_deref(), Some("#ABCDEF"));
+    let fresh = upload(&t.app, path, c, "planning.xlsx", &x, &fields).await;
+    *repair.last_mut().unwrap() = ("fingerprint", hidden(&fresh, "fingerprint"));
+    let fixed = upload(&t.app, path, c, "planning.xlsx", &x, &repair).await;
+    assert_eq!(fixed.status, 200);
+    assert!(
+        fixed.body.contains("1 couleur(s) de profil reprise(s)") && fixed.body.contains("0 absence(s) enregistrée(s)")
+    );
+    assert_eq!(profiles().await.unwrap(), red_profiles);
+    assert_eq!(counts(&t).await, (expected.0, expected.1, expected.2 + 1, expected.3, expected.4));
+    assert_eq!(t.balance().await, before);
+    let replay = upload(&t.app, path, c, "planning.xlsx", &x, &fields).await;
+    assert!(replay.body.contains("Rien à enregistrer."));
     assert_eq!(counts(&foreign).await, untouched);
 }

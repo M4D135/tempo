@@ -25,14 +25,16 @@ async fn load(
     tx: &mut PgConnection,
     org: &str,
     m: &PlanningMapping,
+    profiles: &mut HashMap<String, (Option<String>, bool)>,
 ) -> Result<(Vec<PlanningUser>, Vec<PlanningLeave>)> {
-    let rows=sqlx::query(r#"SELECT id,email,"firstName","lastName","displayName" FROM "User" WHERE "organizationId"=$1 AND status='ACTIVE' AND "deletedAt" IS NULL ORDER BY id LIMIT 5001"#)
+    let rows=sqlx::query(r#"SELECT id,email,"firstName","lastName","displayName","avatarColor","isSuperAdmin" FROM "User" WHERE "organizationId"=$1 AND status='ACTIVE' AND "deletedAt" IS NULL ORDER BY id LIMIT 5001"#)
         .bind(org).fetch_all(&mut *tx).await?;
     if rows.len() > 5000 {
         return Err(invalid("L’organisation compte plus de 5 000 comptes actifs."));
     }
     let mut users = Vec::new();
     for row in rows {
+        profiles.insert(row.try_get(0)?, (row.try_get(5)?, row.try_get(6)?));
         users.push(PlanningUser {
             id: row.try_get(0)?,
             email: row.try_get(1)?,
@@ -82,7 +84,8 @@ pub(super) async fn build(tx: &mut PgConnection, u: &User, b: &Batch) -> Result<
     }
     let from = date(&m.from)?;
     let to = date(&m.to)?;
-    let (users, leaves) = load(tx, &u.org, m).await?;
+    let mut profiles = HashMap::new();
+    let (users, leaves) = load(tx, &u.org, m, &mut profiles).await?;
     let mut taken = users.iter().map(|u| u.email.to_lowercase()).collect::<HashSet<_>>();
     let standard = Work { days: duration::default_schedule(), holidays: BTreeSet::new() };
     let first = plan_planning_import(&b.grid, m, &users, &leaves, &taken, &|_, _, d, h| standard.worked(d, h))
@@ -128,6 +131,7 @@ pub(super) async fn build(tx: &mut PgConnection, u: &User, b: &Batch) -> Result<
         ctx.unwrap_or(&standard).worked(d, h)
     })
     .map_err(planstore::domain)?;
+    let mut colors = BTreeMap::new();
     let mut days = vec![];
     for person in &plan.people {
         let ctx = match &person.decision {
@@ -143,6 +147,22 @@ pub(super) async fn build(tx: &mut PgConnection, u: &User, b: &Batch) -> Result<
             _ => continue,
         }
         .ok_or_else(Problem::internal)?;
+        if let Some(rgb) = &person.avatar_color {
+            let previous = match &person.decision {
+                PersonDecision::Existing { user_id } => {
+                    let (old, founder) = profiles.get(user_id).ok_or_else(changed)?;
+                    (!b.preserve_colors
+                        && (!founder || user_id == &u.id)
+                        && !old.as_ref().is_some_and(|s| s.eq_ignore_ascii_case(rgb)))
+                    .then(|| old.clone())
+                }
+                PersonDecision::New { .. } => Some(None),
+                _ => None,
+            };
+            if let Some(old) = previous {
+                colors.insert(person.key.clone(), (old, rgb.clone()));
+            }
+        }
         for req in &person.requests {
             let period = Period {
                 start_date: date(&req.start_date)?,
@@ -164,10 +184,18 @@ pub(super) async fn build(tx: &mut PgConnection, u: &User, b: &Batch) -> Result<
     #[serde(rename_all = "camelCase")]
     struct Snapshot<'a> {
         plan: String,
+        preserve_colors: bool,
+        colors: &'a BTreeMap<String, (Option<String>, String)>,
         team_id: &'a Option<String>,
         days: Vec<Value>,
     }
-    let snapshot = Snapshot { plan: plan_fingerprint_input(&plan), team_id: &b.team, days };
+    let snapshot = Snapshot {
+        preserve_colors: b.preserve_colors,
+        colors: &colors,
+        plan: plan_fingerprint_input(&plan),
+        team_id: &b.team,
+        days,
+    };
     let fingerprint = format!("{:x}", Sha256::digest(serde_json::to_vec(&snapshot).map_err(|_| Problem::internal())?));
-    Ok(Built { choices, plan, fingerprint })
+    Ok(Built { colors, choices, plan, fingerprint })
 }

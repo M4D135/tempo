@@ -13,7 +13,7 @@ pub(super) async fn apply(
 ) -> Result<()> {
     let plan = &built.plan;
     let t = &plan.totals;
-    if t.created == 0 && t.requests == 0 {
+    if t.created == 0 && t.requests == 0 && built.colors.is_empty() {
         return Ok(());
     }
     let mut users = BTreeMap::new();
@@ -32,6 +32,22 @@ pub(super) async fn apply(
             }
             _ => continue,
         };
+        if let Some((_, color)) = built.colors.get(&p.key) {
+            let updated = sqlx::query(
+                r#"UPDATE "User" SET "avatarColor"=$1,"updatedAt"=now()
+                WHERE id=$2 AND "organizationId"=$3 AND status='ACTIVE' AND "deletedAt" IS NULL
+                AND (NOT "isSuperAdmin" OR id=$4)"#,
+            )
+            .bind(color)
+            .bind(&user)
+            .bind(&u.org)
+            .bind(&u.id)
+            .execute(&mut *tx)
+            .await?;
+            if updated.rows_affected() != 1 {
+                return Err(changed());
+            }
+        }
         users.insert(&p.key, user);
     }
     let job = id();
@@ -76,5 +92,5 @@ pub(super) async fn apply(
         .await?;
     }
     notify::audit(tx,&u.org,Some(&u.id),"planning.import_apply","import_job",&job,json!({"filename":b.file,"fileHash":b.digest,"sheet":b.sheet.chars().take(100).collect::<String>(),
-        "from":b.mapping.from,"to":b.mapping.to,"accounts":t.created,"requests":t.requests,"days":t.halves as f64/2.0,"alreadyInTempo":t.already_in_tempo,"skippedPeople":t.skipped,"issues":plan.issue_count})).await
+        "from":b.mapping.from,"to":b.mapping.to,"accounts":t.created,"colors":built.colors.len(),"requests":t.requests,"days":t.halves as f64/2.0,"alreadyInTempo":t.already_in_tempo,"skippedPeople":t.skipped,"issues":plan.issue_count})).await
 }
